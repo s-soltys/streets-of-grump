@@ -3,17 +3,19 @@ import { fmSynth } from '../audio/fmSynth';
 import { FIGHTER_MAP } from '../data/characters';
 import { ITEM_DEFS } from '../data/items';
 import { getStageDef } from '../data/worlds';
+import { BikerEnemy } from '../entities/BikerEnemy';
 import { EnemyEntity } from '../entities/Enemy';
 import { FighterEntity } from '../entities/Fighter';
 import { PickupEntity } from '../entities/Pickup';
 import { ProjectileEntity } from '../entities/Projectile';
 import { PropEntity } from '../entities/Prop';
+import { SeagullEntity } from '../entities/SeagullEntity';
 import { CameraDirector } from '../systems/CameraDirector';
 import { CombatSystem } from '../systems/CombatSystem';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn, settingsStore } from '../systems/SettingsStore';
-import type { FighterId, ItemType, StageDef, WaveEnemySpawn, WeaponType } from '../types/game';
+import type { BikerSpawn, FighterId, ItemType, StageDef, WaveEnemySpawn, WeaponType } from '../types/game';
 import type { HudSnapshot } from './HudScene';
 
 interface StageInitData {
@@ -30,14 +32,18 @@ export class StageScene extends Phaser.Scene {
   private skylineTile!: Phaser.GameObjects.TileSprite;
   private midBgTile!: Phaser.GameObjects.TileSprite;
   private roadTile!: Phaser.GameObjects.TileSprite;
-  private rainDrops: Phaser.GameObjects.Rectangle[] = [];
-  private riftEmbers: Phaser.GameObjects.Rectangle[] = [];
+  private weatherStreaks: Phaser.GameObjects.Rectangle[] = [];
+  private ambientParticles: Phaser.GameObjects.Rectangle[] = [];
 
   private fighters: FighterEntity[] = [];
   private enemies: EnemyEntity[] = [];
+  private bikers: BikerEnemy[] = [];
   private props: PropEntity[] = [];
   private pickups: PickupEntity[] = [];
   private projectiles: ProjectileEntity[] = [];
+  private seagull: SeagullEntity | null = null;
+  private seagullTimerMs = 0;
+  private seagullCooldownMs = 4500;
   private lastHitEnemy: EnemyEntity | null = null;
 
   private hitstopMs = 0;
@@ -50,6 +56,9 @@ export class StageScene extends Phaser.Scene {
   private stageClearDelayMs = -1;
   private startAtBoss = false;
 
+  private comboCount = 0;
+  private comboTimerMs = 0;
+
   private paused = false;
   private pauseCursor = 0;
   private pauseOverlay!: Phaser.GameObjects.Container;
@@ -58,7 +67,6 @@ export class StageScene extends Phaser.Scene {
   private continueAccum = 0;
   private continueOverlay!: Phaser.GameObjects.Container;
   private continueNumText!: Phaser.GameObjects.BitmapText;
-
   private prevMenuY = 0;
   private scoreAtStart = 0;
 
@@ -83,6 +91,11 @@ export class StageScene extends Phaser.Scene {
     this.continueSeconds = 10;
     this.continueAccum = 0;
     this.lastHitEnemy = null;
+    this.comboCount = 0;
+    this.comboTimerMs = 0;
+    this.seagull = null;
+    this.seagullTimerMs = 0;
+    this.seagullCooldownMs = 4500;
     this.scoreAtStart = sessionStore.state.players[0].score;
   }
 
@@ -90,11 +103,12 @@ export class StageScene extends Phaser.Scene {
     this.inputMgr = new InputManager(this);
     this.fighters = [];
     this.enemies = [];
+    this.bikers = [];
     this.props = [];
     this.pickups = [];
     this.projectiles = [];
-    this.rainDrops = [];
-    this.riftEmbers = [];
+    this.weatherStreaks = [];
+    this.ambientParticles = [];
 
     applyRetroCameraFilters(this, this.cameras.main);
     playStageWipeIn(this, this.cameras.main, 320);
@@ -105,73 +119,27 @@ export class StageScene extends Phaser.Scene {
       this.scene.stop('HudScene');
     });
 
-    // Camera bounds cover full scrolling stage width
     this.cameras.main.setBounds(0, 0, this.stageDef.length, 240);
+    const worldNames = ['W1: GLASGOW', 'W2: BERLIN', 'W3: FANTASY'];
+    window.dispatchEvent(
+      new CustomEvent('sog:stage-change', { detail: `${worldNames[this.stageDef.worldIndex] ?? 'V1.0'} - ${this.stageDef.stageNumber}` })
+    );
 
-    // 3-layer integer-scrolled parallax environment
-    this.skylineTile = this.add
-      .tileSprite(0, 0, 320, 112, this.stageDef.skylineKey)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(-30);
+    this.skylineTile = this.add.tileSprite(0, 0, 320, 112, this.stageDef.skylineKey).setOrigin(0, 0).setScrollFactor(0).setDepth(-30);
+    this.midBgTile = this.add.tileSprite(0, 4, 320, 148, this.stageDef.midBgKey).setOrigin(0, 0).setScrollFactor(0).setDepth(-20);
+    this.roadTile = this.add.tileSprite(0, 144, 320, 96, this.stageDef.roadKey).setOrigin(0, 0).setScrollFactor(0).setDepth(-10);
 
-    this.midBgTile = this.add
-      .tileSprite(0, 6, 320, 148, this.stageDef.midBgKey)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(-20);
+    this.buildAtmosphere();
 
-    this.roadTile = this.add
-      .tileSprite(0, 144, 320, 96, this.stageDef.roadKey)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(-10);
-
-    // Atmospheric weather
-    if (this.stageDef.weather === 'rain' || this.stageDef.weather === 'subway_plaza') {
-      for (let i = 0; i < 26; i++) {
-        const drop = this.add.rectangle(
-          Math.random() * 320,
-          Math.random() * 240,
-          1,
-          7 + Math.floor(Math.random() * 5),
-          0xa2d6ff,
-          this.stageDef.weather === 'rain' ? 0.28 : 0.16
-        );
-        drop.setScrollFactor(0).setDepth(280);
-        this.rainDrops.push(drop);
-      }
-    }
-    if (this.stageDef.weather === 'docks_rift') {
-      for (let i = 0; i < 16; i++) {
-        const ember = this.add.rectangle(
-          Math.random() * 320,
-          20 + Math.random() * 140,
-          2,
-          2,
-          i % 2 === 0 ? 0xd088ff : 0xff77dd,
-          0.65
-        );
-        ember.setScrollFactor(0).setDepth(280);
-        this.riftEmbers.push(ember);
-      }
-    }
-
-    // Combat system
     this.combat = new CombatSystem(this, {
-      onHitstop: (ms) => {
-        this.hitstopMs = Math.max(this.hitstopMs, ms);
-      },
+      onHitstop: (ms) => { this.hitstopMs = Math.max(this.hitstopMs, ms); },
       onShake: (intensity, durationMs) => {
         this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
         this.shakeTimerMs = Math.max(this.shakeTimerMs, durationMs);
       },
       onEnemyHit: (enemy, killed) => {
         this.lastHitEnemy = enemy;
-        if (killed) {
-          this.spawnPopup(`+${enemy.def.scoreValue}`, enemy.worldX, enemy.groundY - 40, 0xffe066);
-        }
-        // Trigger mid-boss / boss reinforcements at 50% HP
+        if (killed) this.spawnPopup(`+${enemy.def.scoreValue}`, enemy.worldX, enemy.groundY - 46, 0xffe066);
         if (enemy.def.isBoss && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.5) {
           this.cameraDirector.triggerBossReinforcements();
         }
@@ -179,16 +147,41 @@ export class StageScene extends Phaser.Scene {
       onDropPickup: (item, x, groundY) => {
         this.pickups.push(new PickupEntity(this, item, x, groundY, true));
       },
-      onPopup: (text, x, y, color) => this.spawnPopup(text, x, y, color)
+      onPopup: (text, x, y, color) => this.spawnPopup(text, x, y, color),
+      onBikerKnockOff: (biker) => {
+        const dis = new EnemyEntity(this, biker.dismountType, biker.worldX, biker.groundY, settingsStore.get().difficulty);
+        dis.takeDamage(1, biker.dir === 1 ? -1 : 1, true, true);
+        this.enemies.push(dis);
+      },
+      onComboHit: (playerIndex) => {
+        this.comboCount += 1;
+        this.comboTimerMs = 2400;
+        if (this.comboCount === 5 || this.comboCount === 10) {
+          fmSynth.sfx('combo_cheer');
+          sessionStore.addScore(playerIndex, this.comboCount * 100);
+        }
+      },
+      onExplosion: (x, groundY, playerIndex) => {
+        for (const en of this.enemies) {
+          if (en.dead || en.state === 'dying') continue;
+          if (Math.hypot(en.worldX - x, (en.groundY - groundY) * 1.4) <= 78) {
+            const res = en.takeDamage(42, en.worldX >= x ? 1 : -1, true, true);
+            this.lastHitEnemy = en;
+            if (res.killed) sessionStore.addScore(playerIndex, en.def.scoreValue);
+          }
+        }
+        this.spawnPopup('BOOM!', x, groundY - 44, 0xff8833);
+      }
     });
 
-    // Camera Director
+    const preBossKey = this.stageDef.preBossCutsceneId;
     this.cameraDirector = new CameraDirector(
       this.stageDef.length,
       this.stageDef.waves,
-      Boolean(this.stageDef.preBossCutsceneId && !sessionStore.state.bossIntroSeen),
+      Boolean(preBossKey && !sessionStore.state.bossIntrosSeen[preBossKey]),
       {
         onSpawnEnemy: (sp, minX, maxX) => this.spawnEnemy(sp, minX, maxX),
+        onSpawnBiker: (bk, minX, maxX) => this.spawnBiker(bk, minX, maxX),
         onWaveStart: (wave) => {
           if (wave.isBossWave) {
             fmSynth.sfx('boss_alert');
@@ -203,9 +196,9 @@ export class StageScene extends Phaser.Scene {
           }
         },
         onPreBossCutscene: () => {
-          sessionStore.state.bossIntroSeen = true;
+          if (preBossKey) sessionStore.state.bossIntrosSeen[preBossKey] = true;
           this.scene.stop('HudScene');
-          this.scene.start('CutsceneScene', { cutsceneId: this.stageDef.preBossCutsceneId });
+          this.scene.start('CutsceneScene', { cutsceneId: preBossKey });
         },
         onStageClear: () => {
           this.stageClearDelayMs = 1500;
@@ -218,41 +211,28 @@ export class StageScene extends Phaser.Scene {
       }
     );
 
-    // Stage props & initial floor pickups
-    for (const p of this.stageDef.props) {
-      this.props.push(new PropEntity(this, p.type, p.x, p.groundY, p.drop));
-    }
-    for (const pk of this.stageDef.pickups) {
-      this.pickups.push(new PickupEntity(this, pk.type, pk.x, pk.groundY, false));
-    }
+    for (const p of this.stageDef.props) this.props.push(new PropEntity(this, p.type, p.x, p.groundY, p.drop));
+    for (const pk of this.stageDef.pickups) this.pickups.push(new PickupEntity(this, pk.type, pk.x, pk.groundY, false));
 
-    // Spawn players (starting near left or right before boss arena if resuming after cutscene)
     const startX = this.startAtBoss ? this.stageDef.waves[this.stageDef.waves.length - 1].lockMinX + 44 : 68;
     sessionStore.resetTeamHealthForStage(0);
-    const p1 = sessionStore.state.players[0];
-    this.fighters.push(new FighterEntity(this, 0, p1.activeFighter, startX, 184));
+    const f1 = new FighterEntity(this, 0, sessionStore.state.players[0].activeFighter, startX, 184);
+    f1.onDropWeapon = (wType, wx, wy) => this.pickups.push(new PickupEntity(this, wType, wx, wy, true));
+    this.fighters.push(f1);
 
-    const p2 = sessionStore.state.players[1];
-    if (p2.active) {
+    if (sessionStore.state.players[1].active) {
       sessionStore.resetTeamHealthForStage(1);
-      this.fighters.push(new FighterEntity(this, 1, p2.activeFighter, startX - 18, 204));
+      const f2 = new FighterEntity(this, 1, sessionStore.state.players[1].activeFighter, startX - 18, 204);
+      f2.onDropWeapon = (wType, wx, wy) => this.pickups.push(new PickupEntity(this, wType, wx, wy, true));
+      this.fighters.push(f2);
     }
 
-    // Stage music
     fmSynth.playTrack(this.stageDef.music);
+    if (this.startAtBoss) this.cameraDirector.jumpToBossWave(this.stageDef.waves.length - 1);
 
-    // Jump straight into boss wave when returning from pre-boss cutscene
-    if (this.startAtBoss) {
-      this.cameraDirector.jumpToBossWave(this.stageDef.waves.length - 1);
-    }
-
-    // Build Pause & Continue overlays (screen-space via scrollFactor 0)
     this.buildOverlays();
-
-    // Launch HUD overlay scene in parallel
     this.scene.launch('HudScene');
 
-    // Stage intro flash banner
     const banner = this.add.bitmapText(160, 96, 'arcade', `${this.stageDef.stageNumber}: ${this.stageDef.title}`, 8)
       .setOrigin(0.5)
       .setTint(0xffcf44)
@@ -261,26 +241,71 @@ export class StageScene extends Phaser.Scene {
     this.time.delayedCall(1900, () => banner.destroy());
   }
 
+  private buildAtmosphere(): void {
+    const w = this.stageDef.weather;
+    if (w === 'rain' || w === 'subway_plaza' || w === 'berlin_night') {
+      const count = w === 'rain' ? 28 : 16;
+      for (let i = 0; i < count; i++) {
+        const drop = this.add.rectangle(Math.random() * 320, Math.random() * 240, 1, 7 + Math.floor(Math.random() * 5), w === 'berlin_night' ? 0x7ae8ff : 0xa2d6ff, 0.24)
+          .setScrollFactor(0).setDepth(280);
+        this.weatherStreaks.push(drop);
+      }
+    } else if (w === 'ubahn_express') {
+      // High-speed fluorescent tunnel light streaks rushing past!
+      for (let i = 0; i < 8; i++) {
+        const light = this.add.rectangle(Math.random() * 320, 44 + (i % 2) * 14, 24, 2, 0x8ef5ff, 0.45)
+          .setScrollFactor(0).setDepth(-15);
+        this.weatherStreaks.push(light);
+      }
+    } else if (w === 'club_lights') {
+      for (let i = 0; i < 6; i++) {
+        const beam = this.add.rectangle(40 + i * 52, 74, 2, 130, i % 2 === 0 ? 0x38bdf8 : 0xff3b70, 0.14)
+          .setScrollFactor(0).setDepth(-12);
+        this.ambientParticles.push(beam);
+      }
+    }
+
+    if (w === 'docks_rift' || w === 'throne_storm') {
+      for (let i = 0; i < 18; i++) {
+        const em = this.add.rectangle(Math.random() * 320, 16 + Math.random() * 140, 2, 2, i % 2 === 0 ? 0xd088ff : 0xff77dd, 0.65)
+          .setScrollFactor(0).setDepth(280);
+        this.ambientParticles.push(em);
+      }
+    } else if (w === 'zelda_meadow') {
+      for (let i = 0; i < 16; i++) {
+        const ff = this.add.rectangle(Math.random() * 320, 50 + Math.random() * 130, 2, 2, 0xfef08a, 0.72)
+          .setScrollFactor(0).setDepth(280);
+        this.ambientParticles.push(ff);
+      }
+    } else if (w === 'airship_clouds') {
+      for (let i = 0; i < 14; i++) {
+        const cloud = this.add.rectangle(Math.random() * 320, 18 + Math.random() * 110, 16, 2, 0xfff8dc, 0.35)
+          .setScrollFactor(0).setDepth(-16);
+        this.weatherStreaks.push(cloud);
+      }
+    }
+  }
+
   private buildOverlays(): void {
     this.pauseOverlay = this.add.container(0, 0).setScrollFactor(0).setDepth(320).setVisible(false);
-    const pBg = this.add.rectangle(160, 120, 320, 240, 0x05060e, 0.7);
-    const pBox = this.add.rectangle(160, 120, 176, 98, 0x101324).setStrokeStyle(2, 0xf5b942);
-    this.pauseOverlay.add([pBg, pBox]);
-    this.pauseOverlay.add(this.add.bitmapText(160, 86, 'arcade', 'PAUSED', 16).setOrigin(0.5).setTint(0xffcf44));
-    const labels = ['RESUME', 'RESTART STAGE', 'QUIT TO TITLE'];
-    labels.forEach((lbl, i) => {
-      const t = this.add.bitmapText(160, 114 + i * 16, 'arcade', lbl, 8).setOrigin(0.5).setName(`pause-opt-${i}`);
-      this.pauseOverlay.add(t);
+    this.pauseOverlay.add([
+      this.add.rectangle(160, 120, 320, 240, 0x05060e, 0.7),
+      this.add.rectangle(160, 120, 176, 98, 0x101324).setStrokeStyle(2, 0xf5b942),
+      this.add.bitmapText(160, 86, 'arcade', 'PAUSED', 16).setOrigin(0.5).setTint(0xffcf44)
+    ]);
+    ['RESUME', 'RESTART STAGE', 'QUIT TO TITLE'].forEach((lbl, i) => {
+      this.pauseOverlay.add(this.add.bitmapText(160, 114 + i * 16, 'arcade', lbl, 8).setOrigin(0.5).setName(`pause-opt-${i}`));
     });
 
     this.continueOverlay = this.add.container(0, 0).setScrollFactor(0).setDepth(330).setVisible(false);
-    const cBg = this.add.rectangle(160, 120, 320, 240, 0x05060e, 0.82);
-    const cBox = this.add.rectangle(160, 120, 210, 96, 0x120e1e).setStrokeStyle(2, 0xe63946);
-    this.continueOverlay.add([cBg, cBox]);
-    this.continueOverlay.add(this.add.bitmapText(160, 88, 'arcade', 'CONTINUE?', 16).setOrigin(0.5).setTint(0xffcf44));
     this.continueNumText = this.add.bitmapText(160, 120, 'arcade', '10', 24).setOrigin(0.5).setTint(0xff4c4c);
-    this.continueOverlay.add(this.continueNumText);
-    this.continueOverlay.add(this.add.bitmapText(160, 152, 'arcade', 'HIT / ENTER TO CONTINUE', 8).setOrigin(0.5).setTint(0xdbe2f4));
+    this.continueOverlay.add([
+      this.add.rectangle(160, 120, 320, 240, 0x05060e, 0.82),
+      this.add.rectangle(160, 120, 210, 96, 0x120e1e).setStrokeStyle(2, 0xe63946),
+      this.add.bitmapText(160, 88, 'arcade', 'CONTINUE?', 16).setOrigin(0.5).setTint(0xffcf44),
+      this.continueNumText,
+      this.add.bitmapText(160, 152, 'arcade', 'HIT / ENTER TO CONTINUE', 8).setOrigin(0.5).setTint(0xdbe2f4)
+    ]);
   }
 
   private refreshPauseMenu(): void {
@@ -293,46 +318,52 @@ export class StageScene extends Phaser.Scene {
   private spawnEnemy(sp: WaveEnemySpawn, lockMinX: number, lockMaxX: number): void {
     const x = sp.side === 'left' ? lockMinX - 24 : lockMaxX + 24;
     const enemy = new EnemyEntity(
-      this,
-      sp.type,
-      x,
+      this, sp.type, x,
       Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, sp.groundY)),
-      settingsStore.get().difficulty,
-      sp.nameOverride
+      settingsStore.get().difficulty, sp.nameOverride
     );
     this.enemies.push(enemy);
-    if (enemy.def.isBoss) {
-      this.lastHitEnemy = enemy;
-    }
+    if (enemy.def.isBoss) this.lastHitEnemy = enemy;
+  }
+
+  private spawnBiker(bk: BikerSpawn, lockMinX: number, lockMaxX: number): void {
+    const biker = new BikerEnemy(
+      this, bk.kind, bk.side, lockMinX, lockMaxX,
+      Math.max(this.stageDef.walkMinY + 6, Math.min(this.stageDef.walkMaxY - 6, bk.groundY)),
+      bk.dismountType
+    );
+    this.bikers.push(biker);
+  }
+
+  private spawnJkMeteor(x: number, groundY: number): void {
+    const ring = this.add.ellipse(Math.round(x), Math.round(groundY), 44, 16, 0xc084fc, 0.35).setStrokeStyle(2, 0xff66dd).setDepth(groundY - 1);
+    this.time.delayedCall(720, () => {
+      ring.destroy();
+      this.combat.spawnFx('rage_ring', x, groundY - 14, false, 0xd884ff, groundY + 12);
+      fmSynth.sfx('explosion');
+      this.shakeIntensity = 2.8;
+      this.shakeTimerMs = 150;
+      for (const f of this.fighters) {
+        if (Math.abs(f.worldX - x) <= 28 && Math.abs(f.groundY - groundY) <= 18 && f.z < 14) {
+          f.takeDamage(18, f.worldX >= x ? 1 : -1, true);
+        }
+      }
+    });
   }
 
   private spawnPopup(text: string, x: number, y: number, color: number): void {
-    const t = this.add.bitmapText(Math.round(x), Math.round(y), 'arcade', text, 8)
-      .setOrigin(0.5)
-      .setTint(color)
-      .setDepth(270);
-    this.tweens.add({
-      targets: t,
-      y: Math.round(y - 18),
-      alpha: 0,
-      duration: 620,
-      onComplete: () => t.destroy()
-    });
+    const t = this.add.bitmapText(Math.round(x), Math.round(y), 'arcade', text, 8).setOrigin(0.5).setTint(color).setDepth(270);
+    this.tweens.add({ targets: t, y: Math.round(y - 18), alpha: 0, duration: 620, onComplete: () => t.destroy() });
   }
 
   private handlePlayerControl(fighter: FighterEntity, dtSec: number, dtMs: number): void {
     const inp = this.inputMgr.poll(fighter.playerIndex, sessionStore.state.twoPlayer, this.time.now);
-
     if (fighter.state === 'victory') return;
-
     if (fighter.state === 'ko') {
       fighter.stateTimerMs -= dtMs;
-      if (fighter.stateTimerMs <= 0) {
-        this.handleFighterKO(fighter);
-      }
+      if (fighter.stateTimerMs <= 0) this.handleFighterKO(fighter);
       return;
     }
-
     if (fighter.state === 'hurt' || fighter.state === 'knockdown') {
       fighter.stateTimerMs -= dtMs;
       if (fighter.stateTimerMs <= 0 && fighter.z <= 0) {
@@ -342,64 +373,44 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
-    // On-the-fly Character Swap!
     if (inp.justSwap && fighter.swapCooldownMs <= 0 && fighter.state !== 'throw') {
       const next = this.getNextLivingTeammate(fighter.playerIndex, fighter.fighterId);
       if (next) {
         fighter.swapTo(next);
         fmSynth.sfx('swap');
-        this.combat.spawnFx('swap_warp', fighter.worldX, fighter.groundY - 22, false, fighter.def.accentColor, fighter.groundY + 10);
+        this.combat.spawnFx('swap_warp', fighter.worldX, fighter.groundY - 26, false, fighter.def.accentColor, fighter.groundY + 10);
         const quip = fighter.def.tagQuips[Math.floor(Math.random() * fighter.def.tagQuips.length)] ?? '';
-        if (quip) this.spawnPopup(quip, fighter.worldX, fighter.groundY - 52, fighter.def.accentColor);
+        if (quip) this.spawnPopup(quip, fighter.worldX, fighter.groundY - 58, fighter.def.accentColor);
         return;
       }
     }
 
-    // Active attack / special / throw timers
     if (
-      fighter.state === 'jab1' ||
-      fighter.state === 'jab2' ||
-      fighter.state === 'finisher' ||
-      fighter.state === 'blitz' ||
-      fighter.state === 'special_def' ||
-      fighter.state === 'special_off' ||
-      fighter.state === 'throw' ||
-      fighter.state === 'pickup' ||
-      fighter.state === 'weapon_swing'
+      fighter.state === 'jab1' || fighter.state === 'jab2' || fighter.state === 'finisher' ||
+      fighter.state === 'blitz' || fighter.state === 'special_def' || fighter.state === 'special_off' ||
+      fighter.state === 'throw' || fighter.state === 'pickup' || fighter.state === 'weapon_swing'
     ) {
       fighter.stateTimerMs -= dtMs;
-      if (inp.justAttack && (fighter.state === 'jab1' || fighter.state === 'jab2')) {
-        fighter.comboQueued = true;
-      }
-
+      if (inp.justAttack && (fighter.state === 'jab1' || fighter.state === 'jab2')) fighter.comboQueued = true;
       if (fighter.shouldFireSpecialProjectile()) {
-        const kind = fighter.def.offProjectileKind;
         this.projectiles.push(
           new ProjectileEntity(
-            this,
-            'player',
-            kind,
-            fighter.playerIndex,
-            fighter.worldX + fighter.facing * 20,
-            fighter.groundY,
-            24,
-            fighter.facing,
-            fighter.def.damage.specialOff
+            this, 'player', fighter.def.offProjectileKind, fighter.playerIndex,
+            fighter.worldX + fighter.facing * 20, fighter.groundY, 26, fighter.facing, fighter.def.damage.specialOff
           )
         );
       }
-
       if (fighter.stateTimerMs <= 0) {
         if (fighter.state === 'jab1' && fighter.comboQueued) {
           fighter.setState('jab2', 200);
           fighter.playAnim('jab2', false);
           fmSynth.sfx('punch_light');
-          fighter.triggerHitbox(38, 16, fighter.def.damage.jab2, false, false);
+          fighter.triggerHitbox(40, 16, fighter.def.damage.jab2, false, false);
         } else if (fighter.state === 'jab2' && fighter.comboQueued) {
           fighter.setState('finisher', 300);
           fighter.playAnim('finisher', false);
           fmSynth.sfx('punch_heavy');
-          fighter.triggerHitbox(44, 18, fighter.def.damage.finisher, true, true);
+          fighter.triggerHitbox(46, 18, fighter.def.damage.finisher, true, true);
         } else {
           fighter.setState('idle', 0);
           fighter.playAnim('idle', true);
@@ -408,17 +419,11 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
-    // Grapple clinch state (2 knees -> throw!)
     if (fighter.state === 'grapple' && fighter.grappleTarget) {
       const target = fighter.grappleTarget;
-      if (target.dead || target.state === 'dying') {
-        fighter.releaseGrapple();
-        fighter.setState('idle', 0);
-        return;
-      }
-      target.worldX = fighter.worldX + fighter.facing * 16;
+      if (target.dead || target.state === 'dying') { fighter.releaseGrapple(); fighter.setState('idle', 0); return; }
+      target.worldX = fighter.worldX + fighter.facing * 18;
       target.groundY = fighter.groundY;
-
       if (inp.justAttack) {
         if ((inp.left && fighter.facing === 1) || (inp.right && fighter.facing === -1) || fighter.grappleKnees >= 2) {
           const throwDir: 1 | -1 = inp.left ? -1 : inp.right ? 1 : (fighter.facing === 1 ? -1 : 1);
@@ -432,15 +437,13 @@ export class StageScene extends Phaser.Scene {
           this.combat.spawnFx('hit_heavy', fighter.worldX + throwDir * 14, fighter.groundY - 26, throwDir === -1);
           return;
         }
-        // Knee strike
         fighter.grappleKnees += 1;
-        fighter.sprite.setFrame(39);
         fmSynth.sfx('hit_light');
-        const killed = target.takeDamage(fighter.def.damage.knee, fighter.facing, false);
-        target.state = killed ? 'dying' : 'grappled';
+        const res = target.takeDamage(fighter.def.damage.knee, fighter.facing, false, true);
+        target.state = res.killed ? 'dying' : 'grappled';
         this.combat.spawnFx('hit_light', target.worldX, target.groundY - 22, fighter.facing === -1);
-        this.hitstopMs = 45;
-        if (killed) {
+        this.hitstopMs = 44;
+        if (res.killed) {
           sessionStore.addScore(fighter.playerIndex, target.def.scoreValue);
           this.lastHitEnemy = target;
           fighter.grappleTarget = null;
@@ -458,18 +461,16 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
-    // Jump / Jump Kick
     if (fighter.state === 'jump' || fighter.state === 'jump_kick') {
       if (fighter.state === 'jump' && inp.justAttack) {
         fighter.setState('jump_kick', 320);
         fighter.playAnim('jump_kick', false);
         fmSynth.sfx('whoosh');
-        fighter.triggerHitbox(40, 16, fighter.def.damage.jumpKick, true, true);
+        fighter.triggerHitbox(42, 16, fighter.def.damage.jumpKick, true, true);
       }
       return;
     }
 
-    // Specials (Defensive 360° or Forward Offensive Blast — cannot drop below 1 HP!)
     if (inp.justSpecial) {
       if (inp.moveX !== 0) {
         fighter.facing = inp.moveX > 0 ? 1 : -1;
@@ -477,41 +478,30 @@ export class StageScene extends Phaser.Scene {
         fighter.setState('special_off', 420);
         fighter.playAnim('special_off', false);
         fmSynth.sfx('special');
-        this.combat.spawnFx(
-          fighter.fighterId === 'danny' ? 'star_burst' : fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke',
-          fighter.worldX + fighter.facing * 12,
-          fighter.groundY - 24,
-          fighter.facing === -1
-        );
+        this.combat.spawnFx(fighter.fighterId === 'danny' ? 'star_burst' : fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke', fighter.worldX + fighter.facing * 12, fighter.groundY - 24, fighter.facing === -1);
       } else {
         if (fighter.hp > 1) fighter.hp = Math.max(1, fighter.hp - 8);
         fighter.invulnMs = 420;
         fighter.setState('special_def', 360);
         fighter.playAnim('special_def', false);
         fmSynth.sfx('special');
-        fighter.triggerHitbox(74, 26, fighter.def.damage.specialDef, true, true);
-        this.combat.spawnFx(
-          fighter.fighterId === 'danny' ? 'star_burst' : fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke',
-          fighter.worldX,
-          fighter.groundY - 20
-        );
+        fighter.triggerHitbox(76, 26, fighter.def.damage.specialDef, true, true);
+        this.combat.spawnFx(fighter.fighterId === 'danny' ? 'star_burst' : fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke', fighter.worldX, fighter.groundY - 20);
       }
       return;
     }
 
-    // Double-tap Blitz Rush Attack
     if ((inp.justBlitzRight || inp.justBlitzLeft) && inp.attack) {
       const dir: 1 | -1 = inp.justBlitzRight ? 1 : -1;
       fighter.facing = dir;
-      fighter.vx = dir * 165;
+      fighter.vx = dir * 168;
       fighter.setState('blitz', 300);
       fighter.playAnim('blitz', false);
       fmSynth.sfx('punch_heavy');
-      fighter.triggerHitbox(46, 18, fighter.def.damage.blitz, true, true);
+      fighter.triggerHitbox(48, 18, fighter.def.damage.blitz, true, true);
       return;
     }
 
-    // Jump
     if (inp.justJump) {
       fighter.vx = inp.moveX * fighter.def.walkSpeedX * 0.92;
       fighter.vy = inp.moveY * fighter.def.walkSpeedY * 0.55;
@@ -522,44 +512,37 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
-    // Attack / Pickup / Weapon Swing / Throwable Kunai
     if (inp.justAttack) {
       const nearPickup = this.pickups.find(
-        (pk) => !pk.collected && Math.abs(pk.worldX - fighter.worldX) <= 22 && Math.abs(pk.groundY - fighter.groundY) <= 14
+        (pk) => !pk.collected && Math.abs(pk.worldX - fighter.worldX) <= 24 && Math.abs(pk.groundY - fighter.groundY) <= 16
       );
-      if (nearPickup) {
-        this.collectPickup(fighter, nearPickup);
-        return;
-      }
+      if (nearPickup) { this.collectPickup(fighter, nearPickup); return; }
 
       if (fighter.equippedWeapon) {
         const wDef = ITEM_DEFS[fighter.equippedWeapon];
         if (wDef.throwable) {
-          this.projectiles.push(
-            new ProjectileEntity(this, 'player', 'kunai', fighter.playerIndex, fighter.worldX + fighter.facing * 16, fighter.groundY, 24, fighter.facing, wDef.value)
-          );
+          this.projectiles.push(new ProjectileEntity(this, 'player', 'kunai', fighter.playerIndex, fighter.worldX + fighter.facing * 18, fighter.groundY, 26, fighter.facing, wDef.value));
           fmSynth.sfx('whoosh');
           fighter.weaponUses -= 1;
-          if (fighter.weaponUses <= 0) fighter.dropWeapon();
+          if (fighter.weaponUses <= 0) fighter.dropWeapon(false);
           fighter.setState('jab1', 180);
           fighter.playAnim('jab1', false);
           return;
         }
         fighter.setState('weapon_swing', 220);
         fighter.playAnim('weapon_swing', false);
-        fmSynth.sfx('punch_heavy');
-        fighter.triggerHitbox(38 + (wDef.rangeBonus ?? 18), 18, fighter.def.damage.jab2, false, true);
+        fmSynth.sfx(fighter.equippedWeapon === 'hero_sword' || fighter.equippedWeapon === 'buster_blade' ? 'sword_slash' : 'punch_heavy');
+        fighter.triggerHitbox(40 + (wDef.rangeBonus ?? 20), 18, fighter.def.damage.jab2, false, true);
         return;
       }
 
       fighter.setState('jab1', 185);
       fighter.playAnim('jab1', false);
       fmSynth.sfx('punch_light');
-      fighter.triggerHitbox(36, 16, fighter.def.damage.jab1, false, false);
+      fighter.triggerHitbox(38, 16, fighter.def.damage.jab1, false, false);
       return;
     }
 
-    // Standard 8-way belt-scroller movement
     if (inp.moveX !== 0 || inp.moveY !== 0) {
       if (inp.moveX !== 0) fighter.facing = inp.moveX > 0 ? 1 : -1;
       const len = Math.hypot(inp.moveX, inp.moveY);
@@ -568,21 +551,15 @@ export class StageScene extends Phaser.Scene {
       fighter.state = 'walk';
       fighter.playAnim('walk', true);
 
-      // Walk-in grapple detection (SoR2 signature!)
       const grabbable = this.enemies.find(
-        (e) =>
-          !e.dead &&
-          e.def.canBeGrappled &&
-          (e.state === 'idle' || e.state === 'walk') &&
-          Math.abs(e.worldX - fighter.worldX) <= 17 &&
-          Math.abs(e.groundY - fighter.groundY) <= 9
+        (e) => !e.dead && e.def.canBeGrappled && (e.state === 'idle' || e.state === 'walk') &&
+          Math.abs(e.worldX - fighter.worldX) <= 18 && Math.abs(e.groundY - fighter.groundY) <= 10
       );
       if (grabbable) {
         fighter.grappleTarget = grabbable;
         fighter.grappleKnees = 0;
         fighter.facing = grabbable.worldX >= fighter.worldX ? 1 : -1;
         fighter.setState('grapple', 0);
-        fighter.sprite.setFrame(38);
         grabbable.startGrappled();
       }
     } else {
@@ -598,20 +575,19 @@ export class StageScene extends Phaser.Scene {
     if (def.kind === 'heal') {
       fighter.hp = fighter.hp + def.value;
       fmSynth.sfx('pickup_food');
-      this.spawnPopup(def.value >= 100 ? 'FULL HP!' : `+${def.value} HP`, fighter.worldX, fighter.groundY - 46, 0x3be07e);
+      this.spawnPopup(def.value >= 100 ? 'FULL HP!' : `+${def.value} HP`, fighter.worldX, fighter.groundY - 50, 0x3be07e);
     } else if (def.kind === 'score') {
       sessionStore.addScore(fighter.playerIndex, def.value);
       fmSynth.sfx('pickup_score');
-      this.spawnPopup(`+${def.value}`, fighter.worldX, fighter.groundY - 46, 0xffcf44);
+      this.spawnPopup(`+${def.value}`, fighter.worldX, fighter.groundY - 50, 0xffcf44);
     } else if (def.kind === 'oneup') {
-      const p = sessionStore.state.players[fighter.playerIndex];
-      p.lives = Math.min(9, p.lives + 1);
+      sessionStore.state.players[fighter.playerIndex].lives = Math.min(9, sessionStore.state.players[fighter.playerIndex].lives + 1);
       fmSynth.sfx('pickup_food');
-      this.spawnPopup('1UP!', fighter.worldX, fighter.groundY - 48, 0xffcf44);
+      this.spawnPopup('1UP!', fighter.worldX, fighter.groundY - 52, 0xffcf44);
     } else if (def.kind === 'weapon') {
       fighter.equipWeapon(def.type as WeaponType);
       fmSynth.sfx('pickup_weapon');
-      this.spawnPopup(def.label, fighter.worldX, fighter.groundY - 46, 0x48e0f0);
+      this.spawnPopup(def.label, fighter.worldX, fighter.groundY - 50, 0x48e0f0);
     }
     pk.destroy();
   }
@@ -632,26 +608,19 @@ export class StageScene extends Phaser.Scene {
       fighter.swapTo(next);
       fighter.invulnMs = 1100;
       fighter.respawnBlinkMs = 1100;
-      this.spawnPopup(`${FIGHTER_MAP[next].shortName}!`, fighter.worldX, fighter.groundY - 48, 0xffcf44);
+      this.spawnPopup(`${FIGHTER_MAP[next].shortName}!`, fighter.worldX, fighter.groundY - 52, 0xffcf44);
       fmSynth.sfx('swap');
       return;
     }
-
-    // All 3 heroes down — spend a life or trigger Continue?
     const pState = sessionStore.state.players[fighter.playerIndex];
     if (pState.lives > 1) {
       pState.lives -= 1;
-      for (const m of pState.team) {
-        m.hp = m.maxHp;
-        m.ko = false;
-        m.pendingRegen = 0;
-      }
+      for (const m of pState.team) { m.hp = m.maxHp; m.ko = false; m.pendingRegen = 0; }
       fighter.swapTo(pState.team[0].id);
       fighter.invulnMs = 1800;
       fighter.respawnBlinkMs = 1800;
-      this.spawnPopup('TRY AGAIN!', fighter.worldX, fighter.groundY - 50, 0x48e0f0);
+      this.spawnPopup('TRY AGAIN!', fighter.worldX, fighter.groundY - 52, 0x48e0f0);
     } else {
-      // Check if all active players are down
       this.continueMode = true;
       this.continueSeconds = 10;
       this.continueAccum = 0;
@@ -664,7 +633,6 @@ export class StageScene extends Phaser.Scene {
     const dtMs = Math.min(delta, 50);
     const dtSec = dtMs / 1000;
 
-    // Update Pause / Continue menus first
     if (this.continueMode) {
       const inp = this.inputMgr.poll(0, false, this.time.now);
       this.continueAccum += dtMs;
@@ -687,10 +655,7 @@ export class StageScene extends Phaser.Scene {
         fmSynth.playTrack(this.stageDef.music);
         return;
       }
-      if (this.continueSeconds <= 0) {
-        this.scene.stop('HudScene');
-        this.scene.start('TitleScene');
-      }
+      if (this.continueSeconds <= 0) { this.scene.stop('HudScene'); this.scene.start('TitleScene'); }
       return;
     }
 
@@ -702,19 +667,13 @@ export class StageScene extends Phaser.Scene {
         this.refreshPauseMenu();
       }
       this.prevMenuY = inp.moveY;
-      if (inp.justStart || this.inputMgr.isEscJustDown()) {
-        this.paused = false;
-        this.pauseOverlay.setVisible(false);
-        return;
-      }
-      if (inp.justAttack) {
+      if (this.inputMgr.isEscJustDown()) { this.paused = false; this.pauseOverlay.setVisible(false); return; }
+      if (inp.justAttack || inp.justStart) {
         fmSynth.sfx('menu_select');
-        if (this.pauseCursor === 0) {
-          this.paused = false;
-          this.pauseOverlay.setVisible(false);
-        } else if (this.pauseCursor === 1) {
-          this.scene.restart({ stageId: this.stageDef.id });
-        } else {
+        if (this.pauseCursor === 0) { this.paused = false; this.pauseOverlay.setVisible(false); }
+        else if (this.pauseCursor === 1) this.scene.restart({ stageId: this.stageDef.id });
+        else {
+          window.dispatchEvent(new CustomEvent('sog:stage-change', { detail: 'V1.0: 3 WORLDS' }));
           this.scene.stop('HudScene');
           this.scene.start('TitleScene');
         }
@@ -722,7 +681,6 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
-    // Check pause toggle
     if (this.inputMgr.isEscJustDown()) {
       this.paused = true;
       this.pauseCursor = 0;
@@ -732,134 +690,146 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
-    // Hitstop freeze frames (signature SoR2 impact crunch!)
     if (this.hitstopMs > 0) {
       this.hitstopMs -= dtMs;
       this.updateShake(dtMs);
       return;
     }
-
     this.updateShake(dtMs);
 
-    // Stage clear delay -> StageClearScene tally
+    if (this.comboTimerMs > 0) {
+      this.comboTimerMs -= dtMs;
+      if (this.comboTimerMs <= 0) this.comboCount = 0;
+    }
+
     if (this.stageClearDelayMs > 0) {
       this.stageClearDelayMs -= dtMs;
       if (this.stageClearDelayMs <= 0) {
-        const earned = Math.max(0, sessionStore.state.players[0].score - this.scoreAtStart);
         this.scene.stop('HudScene');
         this.scene.start('StageClearScene', {
           stageId: this.stageDef.id,
           timeLeft: Math.floor(this.timeLeft),
-          stageScore: earned
+          stageScore: Math.max(0, sessionStore.state.players[0].score - this.scoreAtStart)
         });
       }
       return;
     }
 
-    // Arcade timer countdown
     if (this.timeLeft > 0 && !this.cameraDirector.allWavesCleared) {
       this.timeAccum += dtMs;
-      if (this.timeAccum >= 1000) {
-        this.timeAccum -= 1000;
-        this.timeLeft -= 1;
-      }
+      if (this.timeAccum >= 1000) { this.timeAccum -= 1000; this.timeLeft -= 1; }
     }
+    if (this.bossBannerMs > 0) { this.bossBannerMs -= dtMs; if (this.bossBannerMs <= 0) this.bossBanner = null; }
 
-    if (this.bossBannerMs > 0) {
-      this.bossBannerMs -= dtMs;
-      if (this.bossBannerMs <= 0) this.bossBanner = null;
-    }
+    this.updateAtmosphere(dtSec);
 
-    // Weather particles
-    for (const r of this.rainDrops) {
-      r.y += 240 * dtSec;
-      r.x -= 36 * dtSec;
-      if (r.y > 246) {
-        r.y = -10;
-        r.x = Math.random() * 340;
-      }
-    }
-    for (const em of this.riftEmbers) {
-      em.y -= 18 * dtSec;
-      em.x += Math.sin(this.time.now * 0.003 + em.y) * 10 * dtSec;
-      if (em.y < 8) {
-        em.y = 148;
-        em.x = Math.random() * 320;
-      }
-    }
-
-    // Player controls & combat hit checks
     const minPX = this.cameraDirector.getMinPlayerX();
     const maxPX = this.cameraDirector.getMaxPlayerX();
     for (const f of this.fighters) {
       this.handlePlayerControl(f, dtSec, dtMs);
       f.updateVisuals(dtSec, dtMs, this.stageDef.walkMinY, this.stageDef.walkMaxY, minPX, maxPX);
-      this.combat.resolveFighterAttack(f, this.enemies, this.props);
+      this.combat.resolveFighterAttack(f, this.enemies, this.bikers, this.props, this.seagull);
     }
 
-    // Auto-collect score/food on close walk-over? Classic SoR uses Attack pickup, keep Attack OR direct walk-over for Irn-Bru? Classic Attack pickup only, except let's keep generous Attack range.
-    // Enemies with AI flank slot manager (max 2 non-boss active attackers)
-    this.enemies = this.enemies.filter((e) => !e.dead);
-    const livingNonBoss = this.enemies.filter((e) => e.state !== 'dying' && !e.def.isBoss);
-    const activeAttackers = new Set<EnemyEntity>();
-    for (const e of livingNonBoss) {
-      if (activeAttackers.size < 2) activeAttackers.add(e);
+    // Cheeky Glasgow Stage 1-2 food-stealing seagull!
+    if (this.stageDef.hasSeagull) {
+      this.seagullCooldownMs -= dtMs;
+      const food = this.pickups.find((pk) => !pk.collected && pk.def.kind === 'heal' && Math.abs(pk.worldX - this.cameraDirector.scrollX - 160) < 140);
+      if (!this.seagull && food && this.seagullCooldownMs <= 0) {
+        this.seagullTimerMs += dtMs;
+        if (this.seagullTimerMs >= 3800) {
+          this.seagull = new SeagullEntity(this, this.cameraDirector.scrollX - 24, food.worldX, food.groundY);
+          this.seagullTimerMs = 0;
+          this.seagullCooldownMs = 12000;
+        }
+      }
+      if (this.seagull) {
+        const stole = this.seagull.update(dtSec);
+        if (stole && food && !food.collected) {
+          this.spawnPopup('YOINK!', food.worldX, food.groundY - 24, 0xffaa33);
+          food.destroy();
+        }
+        if (this.seagull.dead) this.seagull = null;
+      }
     }
 
-    for (const enemy of this.enemies) {
-      const target = this.pickNearestFighter(enemy.worldX, enemy.groundY);
-      enemy.updateAI(
-        dtSec,
-        dtMs,
-        target,
-        this.cameraDirector.lockMinX,
-        this.cameraDirector.lockMaxX,
-        this.stageDef.walkMinY,
-        this.stageDef.walkMaxY,
-        activeAttackers.has(enemy),
-        {
-          onMeleeHit: (en, dmg, reachX, knock) => {
-            if (!target) return;
-            if (Math.abs(target.worldX - en.worldX) <= reachX + 10 && Math.abs(target.groundY - en.groundY) <= 15) {
-              const hit = target.takeDamage(dmg, en.facing, knock);
-              if (hit) {
-                fmSynth.sfx(knock ? 'hit_heavy' : 'hit_light');
-                this.combat.spawnFx(knock ? 'hit_heavy' : 'hit_light', target.worldX, target.groundY - 22, en.facing === -1);
-                this.shakeIntensity = knock ? 2.4 : 1.2;
-                this.shakeTimerMs = knock ? 120 : 60;
-              }
-            }
-          },
-          onCastProjectile: (en) => {
-            this.projectiles.push(
-              new ProjectileEntity(this, 'enemy', 'retcon_bolt', 0, en.worldX + en.facing * 16, en.groundY, 24, en.facing, en.def.attackDamage)
-            );
-            fmSynth.sfx('special');
-          },
-          onBossSlam: (en) => {
-            this.shakeIntensity = 3.6;
-            this.shakeTimerMs = 240;
-            fmSynth.sfx('hit_heavy');
-            this.combat.spawnFx('rage_ring', en.worldX, en.groundY - 12, false, 0xf97316);
-            for (const f of this.fighters) {
-              if (Math.abs(f.worldX - en.worldX) <= 68 && Math.abs(f.groundY - en.groundY) <= 28 && f.z < 14) {
-                f.takeDamage(20, f.worldX >= en.worldX ? 1 : -1, true);
-              }
+    // Bikers update + hit check against players
+    this.bikers = this.bikers.filter((b) => !b.dead);
+    for (const bk of this.bikers) {
+      bk.update(dtSec, dtMs, this.cameraDirector.lockMinX, this.cameraDirector.lockMaxX, (dx, dy) => {
+        this.combat.spawnFx('smoke', dx, dy);
+      });
+      if (bk.state === 'charge') {
+        for (const f of this.fighters) {
+          if (bk.hitPlayerSet.has(f)) continue;
+          if (Math.abs(f.worldX - bk.worldX) <= 28 && Math.abs(f.groundY - bk.groundY) <= 14 && f.z < 18) {
+            bk.hitPlayerSet.add(f);
+            if (f.takeDamage(14, bk.dir, true)) {
+              fmSynth.sfx('hit_heavy');
+              this.combat.spawnFx('hit_heavy', f.worldX, f.groundY - 24, bk.dir === -1);
+              this.shakeIntensity = 2.8;
+              this.shakeTimerMs = 140;
             }
           }
         }
-      );
+      }
     }
 
-    // Thrown enemy bowling collision
-    this.combat.resolveThrownBowling(this.enemies);
+    // Enemies AI update
+    this.enemies = this.enemies.filter((e) => !e.dead);
+    const activeAttackers = new Set<EnemyEntity>();
+    for (const e of this.enemies) {
+      if (e.state !== 'dying' && !e.def.isBoss && activeAttackers.size < 2) activeAttackers.add(e);
+    }
+    for (const enemy of this.enemies) {
+      const target = this.pickNearestFighter(enemy.worldX, enemy.groundY);
+      enemy.updateAI(dtSec, dtMs, target, this.cameraDirector.lockMinX, this.cameraDirector.lockMaxX, this.stageDef.walkMinY, this.stageDef.walkMaxY, activeAttackers.has(enemy), {
+        onMeleeHit: (en, dmg, reachX, knock) => {
+          if (target && Math.abs(target.worldX - en.worldX) <= reachX + 10 && Math.abs(target.groundY - en.groundY) <= 15) {
+            if (target.takeDamage(dmg, en.facing, knock)) {
+              fmSynth.sfx(knock ? 'hit_heavy' : 'hit_light');
+              this.combat.spawnFx(knock ? 'hit_heavy' : 'hit_light', target.worldX, target.groundY - 24, en.facing === -1);
+              this.shakeIntensity = knock ? 2.4 : 1.2;
+              this.shakeTimerMs = knock ? 120 : 60;
+            }
+          }
+        },
+        onCastProjectile: (en, spread) => {
+          this.projectiles.push(new ProjectileEntity(this, 'enemy', 'retcon_bolt', 0, en.worldX + en.facing * 16, en.groundY, 26, en.facing, en.def.attackDamage));
+          if (spread) {
+            this.projectiles.push(new ProjectileEntity(this, 'enemy', 'retcon_bolt', 0, en.worldX + en.facing * 16, en.groundY - 20, 26, en.facing, en.def.attackDamage));
+            this.projectiles.push(new ProjectileEntity(this, 'enemy', 'retcon_bolt', 0, en.worldX + en.facing * 16, en.groundY + 20, 26, en.facing, en.def.attackDamage));
+          }
+          fmSynth.sfx('special');
+        },
+        onBossSlam: (en, color) => {
+          this.shakeIntensity = 3.6;
+          this.shakeTimerMs = 240;
+          fmSynth.sfx('hit_heavy');
+          this.combat.spawnFx('rage_ring', en.worldX, en.groundY - 12, false, color);
+          for (const f of this.fighters) {
+            if (Math.abs(f.worldX - en.worldX) <= 72 && Math.abs(f.groundY - en.groundY) <= 28 && f.z < 14) {
+              f.takeDamage(20, f.worldX >= en.worldX ? 1 : -1, true);
+            }
+          }
+        },
+        onJkMeteor: (mx, my) => this.spawnJkMeteor(mx, my),
+        onJkPhase2: (en) => {
+          fmSynth.sfx('boss_transform');
+          this.bossBanner = 'EMPRESS OF RETCON!';
+          this.bossBannerMs = 2400;
+          this.combat.spawnFx('star_burst', en.worldX, en.groundY - 32, false, 0xd884ff);
+          this.shakeIntensity = 4;
+          this.shakeTimerMs = 300;
+        }
+      });
+    }
 
-    // Update props & pickups
+    this.combat.resolveThrownBowling(this.enemies);
     for (const pr of this.props) pr.update(dtMs);
     for (const pk of this.pickups) pk.update(dtSec, dtMs);
     this.pickups = this.pickups.filter((pk) => !pk.collected);
 
-    // Update projectiles & collisions
     for (const proj of this.projectiles) {
       proj.update(dtSec, dtMs);
       if (!proj.active) continue;
@@ -868,24 +838,20 @@ export class StageScene extends Phaser.Scene {
           if (en.dead || en.state === 'dying' || proj.hitIds.has(en)) continue;
           if (Math.abs(en.worldX - proj.worldX) <= 24 && Math.abs(en.groundY - proj.groundY) <= 18) {
             proj.hitIds.add(en);
-            const killed = en.takeDamage(proj.damage, proj.facing, true);
+            const res = en.takeDamage(proj.damage, proj.facing, true, true);
             this.combat.spawnFx('hit_heavy', en.worldX, en.groundY - 24, proj.facing === -1);
             fmSynth.sfx('hit_heavy');
             this.lastHitEnemy = en;
-            if (killed) sessionStore.addScore(proj.playerIndex, en.def.scoreValue);
-            if (!proj.piercing) {
-              proj.destroy();
-              break;
-            }
+            if (res.killed) sessionStore.addScore(proj.playerIndex, en.def.scoreValue);
+            if (!proj.piercing) { proj.destroy(); break; }
           }
         }
       } else {
         for (const f of this.fighters) {
           if (Math.abs(f.worldX - proj.worldX) <= 18 && Math.abs(f.groundY - proj.groundY) <= 14) {
-            const hit = f.takeDamage(proj.damage, proj.facing, false);
-            if (hit) {
+            if (f.takeDamage(proj.damage, proj.facing, false)) {
               fmSynth.sfx('hit_light');
-              this.combat.spawnFx('hit_light', f.worldX, f.groundY - 22, proj.facing === -1);
+              this.combat.spawnFx('hit_light', f.worldX, f.groundY - 24, proj.facing === -1);
             }
             proj.destroy();
             break;
@@ -895,16 +861,17 @@ export class StageScene extends Phaser.Scene {
     }
     this.projectiles = this.projectiles.filter((p) => p.active);
 
-    // Update Camera Director + integer parallax scrolling
-    const livingCount = this.enemies.filter((e) => e.state !== 'dying').length;
+    const livingCount =
+      this.enemies.filter((e) => e.state !== 'dying').length +
+      this.bikers.filter((b) => b.state === 'warn' || b.state === 'charge').length;
     this.cameraDirector.update(dtMs, this.fighters.map((f) => f.worldX), livingCount);
+
     const sx = Math.round(this.cameraDirector.scrollX);
     this.cameras.main.scrollX = sx;
     this.skylineTile.tilePositionX = Math.round(sx * 0.2);
     this.midBgTile.tilePositionX = Math.round(sx * 0.55);
     this.roadTile.tilePositionX = sx;
 
-    // Emit HUD snapshot
     const p1F = this.fighters[0];
     const p2F = this.fighters[1];
     const snap: HudSnapshot = {
@@ -914,6 +881,8 @@ export class StageScene extends Phaser.Scene {
       bossBanner: this.bossBanner,
       p1SwapReady: p1F ? Math.max(0, Math.min(1, 1 - p1F.swapCooldownMs / 1500)) : 1,
       p2SwapReady: p2F ? Math.max(0, Math.min(1, 1 - p2F.swapCooldownMs / 1500)) : 1,
+      comboCount: this.comboCount,
+      comboTimerMs: this.comboTimerMs,
       lastEnemy:
         this.lastHitEnemy && !this.lastHitEnemy.dead && this.lastHitEnemy.hp > 0
           ? {
@@ -929,16 +898,46 @@ export class StageScene extends Phaser.Scene {
     this.events.emit('hud:update', snap);
   }
 
+  private updateAtmosphere(dtSec: number): void {
+    const w = this.stageDef.weather;
+    if (w === 'rain' || w === 'subway_plaza' || w === 'berlin_night') {
+      for (const r of this.weatherStreaks) {
+        r.y += 240 * dtSec;
+        r.x -= 36 * dtSec;
+        if (r.y > 246) { r.y = -10; r.x = Math.random() * 340; }
+      }
+    } else if (w === 'ubahn_express') {
+      for (const l of this.weatherStreaks) {
+        l.x -= 420 * dtSec;
+        if (l.x < -30) { l.x = 340; }
+      }
+    } else if (w === 'airship_clouds') {
+      for (const c of this.weatherStreaks) {
+        c.x -= 95 * dtSec;
+        if (c.x < -24) { c.x = 340; }
+      }
+    } else if (w === 'club_lights') {
+      for (let i = 0; i < this.ambientParticles.length; i++) {
+        this.ambientParticles[i].setAlpha(0.08 + 0.14 * Math.abs(Math.sin(this.time.now * 0.004 + i)));
+      }
+    }
+
+    if (w === 'docks_rift' || w === 'throne_storm' || w === 'zelda_meadow') {
+      for (const em of this.ambientParticles) {
+        em.y -= (w === 'zelda_meadow' ? 12 : 18) * dtSec;
+        em.x += Math.sin(this.time.now * 0.003 + em.y) * 10 * dtSec;
+        if (em.y < 8) { em.y = 148; em.x = Math.random() * 320; }
+      }
+    }
+  }
+
   private pickNearestFighter(x: number, y: number): FighterEntity | null {
     let best: FighterEntity | null = null;
     let bestDist = Infinity;
     for (const f of this.fighters) {
       if (f.state === 'ko') continue;
       const d = Math.hypot(f.worldX - x, (f.groundY - y) * 1.4);
-      if (d < bestDist) {
-        bestDist = d;
-        best = f;
-      }
+      if (d < bestDist) { bestDist = d; best = f; }
     }
     return best;
   }
@@ -950,10 +949,7 @@ export class StageScene extends Phaser.Scene {
       const oy = Math.round((Math.random() * 2 - 1) * this.shakeIntensity);
       this.cameras.main.scrollY = oy;
       this.cameras.main.scrollX = Math.round(this.cameraDirector.scrollX) + ox;
-      if (this.shakeTimerMs <= 0) {
-        this.shakeIntensity = 0;
-        this.cameras.main.scrollY = 0;
-      }
+      if (this.shakeTimerMs <= 0) { this.shakeIntensity = 0; this.cameras.main.scrollY = 0; }
     } else {
       this.cameras.main.scrollY = 0;
     }

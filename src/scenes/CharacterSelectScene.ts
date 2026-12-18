@@ -46,7 +46,7 @@ export class CharacterSelectScene extends Phaser.Scene {
     this.slotFrames = [];
     applyRetroCameraFilters(this, this.cameras.main);
     playStageWipeIn(this, this.cameras.main, 240);
-    fmSynth.playTrack('title');
+    fmSynth.playTrack('select');
 
     const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);

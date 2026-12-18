@@ -8,10 +8,12 @@ export type EnemyState =
   | 'idle'
   | 'walk'
   | 'windup'
+  | 'guard'
   | 'attack1'
   | 'attack2'
   | 'charge'
   | 'slam'
+  | 'teleport'
   | 'hurt'
   | 'grappled'
   | 'thrown'
@@ -39,15 +41,14 @@ export class EnemyEntity {
   public stateTimerMs = 0;
   public attackCooldownMs: number;
   public hitFlashMs = 0;
-  public telegraphMs = 0;
   public attackHitDone = false;
   public spellFired = false;
   public slamFired = false;
+  public jkPhase2Triggered = false;
 
   public throwOwner: 0 | 1 = 0;
   public throwHitSet = new Set<EnemyEntity>();
 
-  public slotSide: 'left' | 'right' | null = null;
   public dead = false;
   private knockedFlat = false;
   private baseTint = 0xffffff;
@@ -66,30 +67,26 @@ export class EnemyEntity {
     const pool = this.def.variants;
     this.displayName = nameOverride ?? pool[Math.floor(Math.random() * pool.length)];
 
-    const hpMult = difficulty === 'hard' ? 1.25 : 1.0;
-    this.maxHp = Math.round(this.def.maxHp * hpMult);
+    this.maxHp = Math.round(this.def.maxHp * (difficulty === 'hard' ? 1.25 : 1.0));
     this.hp = this.maxHp;
 
     this.worldX = x;
     this.groundY = groundY;
-    this.attackCooldownMs = 450 + Math.random() * 500;
+    this.attackCooldownMs = 450 + Math.random() * 520;
 
     if (this.def.tintVariants && this.def.tintVariants.length > 0) {
       this.baseTint = this.def.tintVariants[Math.floor(Math.random() * this.def.tintVariants.length)];
     }
 
-    const shadowW = this.def.isBoss ? 36 : 22;
-    this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 1), shadowW, 6, 0x05050a, 0.56);
+    this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 1), this.def.isBoss ? 36 : 24, 6, 0x05050a, 0.56);
     this.shadow.setDepth(groundY - 1);
 
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY), this.def.textureKey, 0);
     this.sprite.setOrigin(0.5, this.def.footAnchorY / this.def.frameHeight);
-    if (this.baseTint !== 0xffffff) {
-      this.sprite.setTint(this.baseTint);
-    }
+    if (this.baseTint !== 0xffffff) this.sprite.setTint(this.baseTint);
     this.sprite.setDepth(groundY);
     this.playAnim('walk', true);
-    this.stateTimerMs = 380;
+    this.stateTimerMs = 360;
   }
 
   public getBossPhase(): 1 | 2 | 3 {
@@ -106,64 +103,67 @@ export class EnemyEntity {
     }
   }
 
-  public takeDamage(dmg: number, dirFrom: 1 | -1, knockdown: boolean): boolean {
-    if (this.dead || this.state === 'dying') return false;
-    // Allow hits while hurt/idle/walk/windup/grappled; brief i-frames only when flat on ground
-    if (this.state === 'knockdown' && this.knockedFlat) return false;
+  public takeDamage(dmg: number, dirFrom: 1 | -1, knockdown: boolean, canBreakBlock = false): { killed: boolean; blocked: boolean } {
+    if (this.dead || this.state === 'dying' || this.state === 'teleport') return { killed: false, blocked: false };
+    if (this.state === 'knockdown' && this.knockedFlat) return { killed: false, blocked: false };
+
+    // Shield/forearm block behavior on heavy enemies (break with jump-kick/blitz/throw/flank!)
+    const hitFromFront = (dirFrom === 1 && this.facing === -1) || (dirFrom === -1 && this.facing === 1);
+    if (this.def.canBlock && this.state === 'guard' && hitFromFront && !canBreakBlock) {
+      this.hp = Math.max(1, this.hp - Math.round(dmg * 0.15));
+      this.vx = dirFrom * 16;
+      return { killed: false, blocked: true };
+    }
 
     this.hp = Math.max(0, this.hp - dmg);
-    this.hitFlashMs = 110;
+    this.hitFlashMs = 105;
     this.sprite.setTint(0xffffff);
     this.sprite.setTintMode(Phaser.TintModes.FILL);
     this.attackHitDone = true;
 
     if (this.hp <= 0) {
       this.state = 'dying';
-      this.deathTimerMs = this.def.isBoss ? 1400 : 760;
+      this.deathTimerMs = this.def.isFinalBoss ? 1900 : this.def.isBoss ? 1400 : 720;
       this.facing = dirFrom === 1 ? -1 : 1;
       this.vx = dirFrom * 92;
       this.vz = this.def.isBoss ? 185 : 150;
       this.z = Math.max(this.z, 2);
       this.knockedFlat = false;
-      this.slotSide = null;
       this.playAnim('knockdown', false);
-      return true;
+      return { killed: true, blocked: false };
     }
 
-    // Boss armor resists casual flinch unless knockdown hit
     if (this.def.isBoss && !knockdown && (this.state === 'charge' || this.state === 'slam')) {
-      return false;
+      return { killed: false, blocked: false };
     }
 
     if (knockdown && !this.def.isBoss) {
       this.state = 'knockdown';
-      this.stateTimerMs = 880;
+      this.stateTimerMs = 820;
       this.facing = dirFrom === 1 ? -1 : 1;
-      this.vx = dirFrom * 94;
+      this.vx = dirFrom * 96;
       this.vz = 152;
       this.z = Math.max(this.z, 2);
       this.knockedFlat = false;
-      this.slotSide = null;
       this.playAnim('knockdown', false);
     } else if (knockdown && this.def.isBoss) {
       this.state = 'hurt';
-      this.stateTimerMs = 240;
-      this.vx = dirFrom * 48;
+      this.stateTimerMs = 220;
+      this.vx = dirFrom * 44;
       this.playAnim('hurt', false);
     } else {
       this.state = 'hurt';
-      this.stateTimerMs = 260;
+      this.stateTimerMs = 240;
       this.vx = dirFrom * 32;
       this.playAnim('hurt', false);
     }
-    return false;
+    return { killed: false, blocked: false };
   }
 
   public startGrappled(): void {
     this.state = 'grappled';
     this.vx = 0;
     this.vy = 0;
-    this.slotSide = null;
     this.playAnim('hurt', false);
   }
 
@@ -180,13 +180,12 @@ export class EnemyEntity {
     this.throwOwner = ownerIndex;
     this.throwHitSet.clear();
     this.facing = dir === 1 ? -1 : 1;
-    this.vx = dir * 195;
-    this.vz = 165;
+    this.vx = dir * 200;
+    this.vz = 168;
     this.z = 12;
     this.hp = Math.max(0, this.hp - dmg);
-    this.stateTimerMs = 950;
+    this.stateTimerMs = 920;
     this.knockedFlat = false;
-    this.slotSide = null;
     this.playAnim('knockdown', false);
   }
 
@@ -201,8 +200,10 @@ export class EnemyEntity {
     canTakeAttackSlot: boolean,
     callbacks: {
       onMeleeHit: (enemy: EnemyEntity, dmg: number, reachX: number, knock: boolean) => void;
-      onCastProjectile: (enemy: EnemyEntity) => void;
-      onBossSlam: (enemy: EnemyEntity) => void;
+      onCastProjectile: (enemy: EnemyEntity, spread?: boolean) => void;
+      onBossSlam: (enemy: EnemyEntity, color: number) => void;
+      onJkMeteor: (x: number, groundY: number) => void;
+      onJkPhase2: (enemy: EnemyEntity) => void;
     }
   ): void {
     if (this.dead) return;
@@ -210,18 +211,20 @@ export class EnemyEntity {
     if (this.hitFlashMs > 0) {
       this.hitFlashMs -= dtMs;
       if (this.hitFlashMs <= 0) {
-        if (this.baseTint !== 0xffffff) {
-          this.sprite.setTint(this.baseTint);
-        } else {
-          this.sprite.clearTint();
-        }
+        if (this.baseTint !== 0xffffff) this.sprite.setTint(this.baseTint);
+        else this.sprite.clearTint();
         this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
       }
     }
 
     if (this.attackCooldownMs > 0) this.attackCooldownMs -= dtMs;
 
-    // Handle airborne/thrown/dying physics
+    // Trigger Empress J.K. Scowling Phase 2 transformation at 50% HP!
+    if (this.def.role === 'boss_jk' && !this.jkPhase2Triggered && this.hp > 0 && this.hp <= this.maxHp * 0.5) {
+      this.jkPhase2Triggered = true;
+      callbacks.onJkPhase2(this);
+    }
+
     if (this.state === 'dying') {
       this.deathTimerMs -= dtMs;
       this.worldX += this.vx * dtSec;
@@ -233,11 +236,10 @@ export class EnemyEntity {
           this.z = 0;
           this.vz = 0;
           this.knockedFlat = true;
-          this.sprite.setFrame(23);
+          this.sprite.setFrame(7);
           this.vx = 0;
         }
       }
-      // Classic Sega Genesis blinking KO fade-out!
       if (this.deathTimerMs < 460) {
         this.sprite.setAlpha(Math.floor(this.deathTimerMs / 45) % 2 === 0 ? 0.15 : 1);
       }
@@ -266,13 +268,12 @@ export class EnemyEntity {
         if (this.hp <= 0) {
           this.state = 'dying';
           this.deathTimerMs = 520;
-          this.knockedFlat = true;
         } else {
           this.state = 'knockdown';
           this.stateTimerMs = 520;
-          this.knockedFlat = true;
         }
-        this.sprite.setFrame(23);
+        this.knockedFlat = true;
+        this.sprite.setFrame(7);
       }
       this.syncVisuals(walkMinY, walkMaxY, lockMinX + 8, lockMaxX - 8);
       return;
@@ -289,7 +290,7 @@ export class EnemyEntity {
           this.z = 0;
           this.vz = 0;
           this.knockedFlat = true;
-          this.sprite.setFrame(23);
+          this.sprite.setFrame(7);
           this.vx = 0;
         }
       }
@@ -302,7 +303,7 @@ export class EnemyEntity {
       return;
     }
 
-    if (this.state === 'hurt') {
+    if (this.state === 'hurt' || this.state === 'guard') {
       this.stateTimerMs -= dtMs;
       this.worldX += this.vx * dtSec;
       this.vx *= Math.pow(0.05, dtSec);
@@ -311,6 +312,20 @@ export class EnemyEntity {
         this.playAnim('idle', true);
       }
       this.syncVisuals(walkMinY, walkMaxY, lockMinX + 10, lockMaxX - 10);
+      return;
+    }
+
+    if (this.state === 'teleport') {
+      this.stateTimerMs -= dtMs;
+      this.sprite.setAlpha(Math.max(0.1, this.stateTimerMs / 350));
+      if (this.stateTimerMs <= 0) {
+        this.sprite.setAlpha(1);
+        this.worldX = lockMinX + 48 + Math.random() * Math.max(40, lockMaxX - lockMinX - 96);
+        this.groundY = walkMinY + 14 + Math.random() * (walkMaxY - walkMinY - 28);
+        this.state = 'idle';
+        this.playAnim('idle', true);
+      }
+      this.syncVisuals(walkMinY, walkMaxY, lockMinX + 12, lockMaxX - 12);
       return;
     }
 
@@ -340,66 +355,84 @@ export class EnemyEntity {
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
 
-    // Pre-attack telegraph flash (fair classic arcade readability!)
     if (this.state === 'windup') {
       this.stateTimerMs -= dtMs;
-      this.telegraphMs -= dtMs;
       this.facing = dx >= 0 ? 1 : -1;
-      // Amber warning flash pulse
       if (Math.floor(this.stateTimerMs / 45) % 2 === 0) {
-        this.sprite.setTint(0xffaa33);
+        this.sprite.setTint(this.def.role === 'boss_jk' ? 0xd884ff : 0xffaa33);
         this.sprite.setTintMode(Phaser.TintModes.FILL);
       } else {
         this.sprite.clearTint();
         this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
       }
-
       if (this.stateTimerMs <= 0) {
         this.sprite.clearTint();
         this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
         this.attackHitDone = false;
         this.spellFired = false;
         this.slamFired = false;
+        const phase = this.getBossPhase();
+        const roll = Math.random();
 
-        if (this.def.role === 'caster' && absX > 52) {
+        if (this.def.role === 'boss_jk') {
+          if (this.jkPhase2Triggered && roll < 0.34) {
+            this.state = 'slam';
+            this.stateTimerMs = 540;
+            this.playAnim('attack2', false);
+            callbacks.onJkMeteor(target.worldX, target.groundY);
+          } else if (roll < 0.56) {
+            this.state = 'attack2';
+            this.stateTimerMs = 460;
+            this.playAnim('attack2', false);
+          } else if (roll < 0.78) {
+            this.state = 'teleport';
+            this.stateTimerMs = 340;
+          } else {
+            this.state = 'attack1';
+            this.stateTimerMs = 380;
+            this.playAnim('attack1', false);
+          }
+        } else if (this.def.role === 'caster' && absX > 52) {
           this.state = 'attack2';
           this.stateTimerMs = 420;
           this.playAnim('attack2', false);
-        } else if (this.def.role === 'boss_cone') {
-          const phase = this.getBossPhase();
-          const roll = Math.random();
-          if (phase >= 3 && roll < 0.36) {
+        } else if (this.def.role === 'boss_cone' || this.def.role === 'boss_sven') {
+          if (phase >= 2 && roll < 0.42) {
             this.state = 'slam';
-            this.stateTimerMs = 620;
-            this.playAnim('slam', false);
-          } else if (phase >= 2 && roll < 0.68 && absX > 48) {
-            this.state = 'charge';
-            this.stateTimerMs = 680;
-            this.vx = this.facing * (phase === 3 ? 172 : 145);
+            this.stateTimerMs = 600;
             this.playAnim('attack2', false);
+          } else if (roll < 0.68 && absX > 48) {
+            this.state = 'charge';
+            this.stateTimerMs = 640;
+            this.vx = this.facing * (phase === 3 ? 168 : 142);
+            this.playAnim('attack1', false);
           } else {
             this.state = 'attack1';
-            this.stateTimerMs = 420;
+            this.stateTimerMs = 400;
             this.playAnim('attack1', false);
           }
         } else if (this.def.role === 'rusher' && absX > 46) {
           this.state = 'charge';
           this.stateTimerMs = 420;
-          this.vx = this.facing * 135;
+          this.vx = this.facing * 138;
           this.playAnim('attack2', false);
+        } else if (this.def.canBlock && roll < 0.25 && absX <= 54) {
+          this.state = 'guard';
+          this.stateTimerMs = 620;
+          this.playAnim('guard', false);
         } else {
           this.state = 'attack1';
           this.stateTimerMs = 360;
           this.playAnim('attack1', false);
         }
       }
-      this.syncVisuals(walkMinY, walkMaxY, lockMinX + 10, lockMaxX - 10);
+      this.syncVisuals(walkMinY, walkMaxY, lockMinX + 12, lockMaxX - 12);
       return;
     }
 
     if (this.state === 'attack1') {
       this.stateTimerMs -= dtMs;
-      if (!this.attackHitDone && this.stateTimerMs < 210) {
+      if (!this.attackHitDone && this.stateTimerMs < 200) {
         this.attackHitDone = true;
         callbacks.onMeleeHit(this, this.def.attackDamage, this.def.attackRangeX, this.def.isBoss);
       }
@@ -414,9 +447,9 @@ export class EnemyEntity {
 
     if (this.state === 'attack2') {
       this.stateTimerMs -= dtMs;
-      if (this.def.role === 'caster' && !this.spellFired && this.stateTimerMs < 220) {
+      if ((this.def.role === 'caster' || this.def.role === 'boss_jk') && !this.spellFired && this.stateTimerMs < 240) {
         this.spellFired = true;
-        callbacks.onCastProjectile(this);
+        callbacks.onCastProjectile(this, this.def.role === 'boss_jk' && this.jkPhase2Triggered);
       }
       if (this.stateTimerMs <= 0) {
         this.state = 'idle';
@@ -448,49 +481,42 @@ export class EnemyEntity {
       this.stateTimerMs -= dtMs;
       if (!this.slamFired && this.stateTimerMs < 280) {
         this.slamFired = true;
-        callbacks.onBossSlam(this);
+        if (this.def.role === 'boss_sven') callbacks.onBossSlam(this, 0x38bdf8);
+        else if (this.def.role === 'boss_cone') callbacks.onBossSlam(this, 0xf97316);
       }
       if (this.stateTimerMs <= 0) {
         this.state = 'idle';
-        this.attackCooldownMs = 1150;
+        this.attackCooldownMs = 1100;
         this.playAnim('idle', true);
       }
       this.syncVisuals(walkMinY, walkMaxY, lockMinX + 14, lockMaxX - 14);
       return;
     }
 
-    // Idle / Walk tactical positioning using SoR2 flank slots
+    // Tactical flank slot pacing
     this.facing = dx >= 0 ? 1 : -1;
-
     if (!canTakeAttackSlot && !this.def.isBoss) {
-      // Circle menacingly at mid distance so fights stay fair!
       const waitSide = this.worldX >= target.worldX ? 1 : -1;
-      const goalX = target.worldX + waitSide * 86;
-      const goalY = target.groundY + (waitSide === 1 ? 16 : -16);
-      this.moveToward(goalX, goalY, 0.62, dtSec);
+      this.moveToward(target.worldX + waitSide * 86, target.groundY + (waitSide === 1 ? 16 : -16), 0.62, dtSec);
       this.syncVisuals(walkMinY, walkMaxY, lockMinX + 12, lockMaxX - 12);
       return;
     }
 
-    // Decide to initiate attack
     const inMelee = absX <= this.def.attackRangeX && absY <= 13;
-    const inSpellRange = this.def.role === 'caster' && absX >= 56 && absX <= 160 && absY <= 18;
-    const inChargeRange = (this.def.role === 'rusher' || this.def.role === 'boss_cone') && absX >= 58 && absX <= 145 && absY <= 14;
+    const inSpellRange = (this.def.role === 'caster' || this.def.role === 'boss_jk') && absX >= 56 && absX <= 185 && absY <= 22;
+    const inChargeRange = (this.def.role === 'rusher' || this.def.role === 'boss_cone' || this.def.role === 'boss_sven') && absX >= 58 && absX <= 145 && absY <= 15;
 
     if (this.attackCooldownMs <= 0 && (inMelee || inSpellRange || inChargeRange)) {
       this.state = 'windup';
       this.stateTimerMs = this.def.isBoss ? 240 : 190;
-      this.telegraphMs = this.stateTimerMs;
       this.playAnim('idle', true);
       this.syncVisuals(walkMinY, walkMaxY, lockMinX + 12, lockMaxX - 12);
       return;
     }
 
-    const desiredOffset = this.def.role === 'caster' ? 92 : this.def.attackRangeX - 6;
+    const desiredOffset = this.def.role === 'caster' || this.def.role === 'boss_jk' ? 100 : this.def.attackRangeX - 6;
     const side = this.worldX >= target.worldX ? 1 : -1;
-    const goalX = target.worldX + side * desiredOffset;
-    const goalY = target.groundY;
-    this.moveToward(goalX, goalY, 1.0, dtSec);
+    this.moveToward(target.worldX + side * desiredOffset, target.groundY, 1.0, dtSec);
     this.syncVisuals(walkMinY, walkMaxY, lockMinX + 12, lockMaxX - 12);
   }
 
@@ -505,10 +531,8 @@ export class EnemyEntity {
     }
     this.state = 'walk';
     this.playAnim('walk', true);
-    const nx = mx / dist;
-    const ny = my / dist;
-    this.worldX += nx * this.def.walkSpeedX * speedFactor * dtSec;
-    this.groundY += ny * this.def.walkSpeedY * speedFactor * dtSec;
+    this.worldX += (mx / dist) * this.def.walkSpeedX * speedFactor * dtSec;
+    this.groundY += (my / dist) * this.def.walkSpeedY * speedFactor * dtSec;
   }
 
   private syncVisuals(walkMinY: number, walkMaxY: number, minX: number, maxX: number): void {
@@ -520,8 +544,11 @@ export class EnemyEntity {
     const sc = Math.max(0.45, 1 - this.z / 110);
     this.shadow.setScale(sc, sc);
     this.shadow.setDepth(this.groundY - 1);
-
-    this.sprite.setPosition(rx, Math.round(this.groundY - this.z));
+    // Gentle hover bob for Empress J.K. Scowling!
+    const hover = this.def.role === 'boss_jk' && this.state !== 'dying' && this.state !== 'knockdown'
+      ? Math.round(Math.sin(this.scene.time.now * 0.006) * 3) + 4
+      : 0;
+    this.sprite.setPosition(rx, Math.round(this.groundY - this.z - hover));
     this.sprite.setFlipX(this.facing === -1);
     this.sprite.setDepth(this.groundY);
   }

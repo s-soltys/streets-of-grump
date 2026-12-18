@@ -1,56 +1,64 @@
 /**
- * Shared sprite-sheet frame index contracts for all heroes, enemies, bosses, props, items & FX.
- * Future characters #4/#5/#6 simply follow HERO_FRAMES to work out of the box!
+ * Shared sprite-sheet frame contracts for v1.0 high-detail AI-extracted Sega Genesis sheets.
  */
 
 export const HERO_SHEET = {
-  frameWidth: 64,
-  frameHeight: 64,
-  footAnchorY: 60,
+  frameWidth: 80,
+  frameHeight: 80,
+  footAnchorY: 76,
   cols: 8,
-  rows: 7,
-  totalFrames: 56
+  rows: 2,
+  totalFrames: 16
 } as const;
 
+// 16 high-detail poses from extract_ai_sprites.py (row 0 = sheet A, row 1 = sheet B)
 export const HERO_FRAMES = {
-  idle: [0, 1, 2, 3],
-  walk: [4, 5, 6, 7, 8, 9],
-  jab1: [10, 11, 12],
-  jab2: [13, 14, 15],
-  finisher: [16, 17, 18, 19],
-  jump: [20, 21],
-  jump_kick: [22, 23],
-  blitz: [24, 25, 26, 27],
-  special_def: [28, 29, 30, 31, 32],
-  special_off: [33, 34, 35, 36, 37],
-  grapple: [38, 39],
-  throw: [40, 41, 42, 43],
-  hurt: [44, 45],
-  knockdown: [46, 47],
-  pickup: [48, 49],
-  victory: [50, 51, 52, 53],
-  weapon_swing: [54, 55]
+  idle: [0],
+  walk: [1, 2, 3, 2],
+  jump: [4],
+  jump_kick: [5],
+  hurt: [6],
+  knockdown: [7],
+  jab1: [8],
+  jab2: [9],
+  finisher: [10],
+  blitz: [11],
+  special_def: [12],
+  special_off: [13],
+  throw: [14],
+  grapple: [14],
+  pickup: [12],
+  victory: [15],
+  weapon_swing: [8, 9]
 } as const;
 
+// 8 high-detail poses for standard enemies (80x80) and bosses (96x96)
 export const ENEMY_FRAMES = {
-  idle: [0, 1, 2, 3],
-  walk: [4, 5, 6, 7, 8, 9],
-  attack1: [10, 11, 12, 13],
-  attack2: [14, 15, 16, 17],
-  hurt: [18, 19],
-  knockdown: [20, 21, 22, 23]
+  idle: [0],
+  walk: [1, 2, 3, 2],
+  attack1: [4],
+  attack2: [5],
+  guard: [5],
+  hurt: [6],
+  knockdown: [7]
 } as const;
 
-export const BOSS_CONE_FRAMES = {
-  ...ENEMY_FRAMES,
-  slam: [24, 25, 26, 27]
+// 4 mounted biker/scooter/boar poses (96x80)
+export const BIKER_FRAMES = {
+  ride: [0, 1],
+  brake: [2],
+  empty_skid: [3]
 } as const;
 
 export const PROP_FRAMES = {
   phone_booth: [0, 1, 2],
   trash_bin: [3, 4],
   crate: [5, 6],
-  barrel: [7, 8]
+  barrel: [7, 8],
+  sterni_crate: [9, 10],
+  hazard_drum: [11, 12],
+  clay_pot: [13, 14],
+  crystal_pedestal: [15, 16]
 } as const;
 
 export const ITEM_FRAMES = {
@@ -61,7 +69,22 @@ export const ITEM_FRAMES = {
   oneup: 4,
   cone_bat: 5,
   lead_pipe: 6,
-  kunai: 7
+  kunai: 7,
+  doner: 8,
+  club_mate: 9,
+  ubahn_baton: 10,
+  hero_sword: 11,
+  buster_blade: 12
+} as const;
+
+export const HELD_WEAPON_FRAMES = {
+  cone_bat: 0,
+  lead_pipe: 1,
+  kunai: 2,
+  club_mate: 3,
+  ubahn_baton: 4,
+  hero_sword: 5,
+  buster_blade: 6
 } as const;
 
 export const FX_FRAMES = {

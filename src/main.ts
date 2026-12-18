@@ -3,6 +3,7 @@ import { fmSynth } from './audio/fmSynth';
 import { BootScene } from './scenes/BootScene';
 import { CharacterSelectScene } from './scenes/CharacterSelectScene';
 import { CutsceneScene } from './scenes/CutsceneScene';
+import { EndingScene } from './scenes/EndingScene';
 import { HudScene } from './scenes/HudScene';
 import { StageClearScene } from './scenes/StageClearScene';
 import { StageScene } from './scenes/StageScene';
@@ -49,7 +50,8 @@ const config: Phaser.Types.Core.GameConfig = {
     StageScene,
     HudScene,
     StageClearScene,
-    WorldMapScene
+    WorldMapScene,
+    EndingScene
   ]
 };
 
@@ -107,6 +109,12 @@ function wireCabinetControls(): void {
     } else if (document.fullscreenElement && document.exitFullscreen) {
       void document.exitFullscreen();
     }
+  });
+
+  const worldLabel = document.getElementById('cabinet-world-label');
+  window.addEventListener('sog:stage-change', (ev: Event) => {
+    const custom = ev as CustomEvent<string>;
+    if (worldLabel && custom.detail) worldLabel.textContent = custom.detail;
   });
 
   // Unlock Web Audio & focus game cleanly on first interaction (blurring header buttons)

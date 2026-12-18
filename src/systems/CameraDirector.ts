@@ -1,7 +1,8 @@
-import type { WaveDef, WaveEnemySpawn } from '../types/game';
+import type { BikerSpawn, WaveDef, WaveEnemySpawn } from '../types/game';
 
 export interface CameraDirectorCallbacks {
   onSpawnEnemy: (spawn: WaveEnemySpawn, lockMinX: number, lockMaxX: number) => void;
+  onSpawnBiker: (spawn: BikerSpawn, lockMinX: number, lockMaxX: number) => void;
   onWaveStart: (wave: WaveDef) => void;
   onWaveCleared: (wave: WaveDef) => void;
   onPreBossCutscene: () => void;
@@ -10,6 +11,13 @@ export interface CameraDirectorCallbacks {
 
 interface PendingSpawn {
   spawn: WaveEnemySpawn;
+  dueMs: number;
+  lockMinX: number;
+  lockMaxX: number;
+}
+
+interface PendingBiker {
+  spawn: BikerSpawn;
   dueMs: number;
   lockMinX: number;
   lockMaxX: number;
@@ -31,16 +39,12 @@ export class CameraDirector {
   private waves: WaveDef[];
   private cb: CameraDirectorCallbacks;
   private pendingSpawns: PendingSpawn[] = [];
+  private pendingBikers: PendingBiker[] = [];
   private elapsedMs = 0;
   private preBossTriggered = false;
   private hasPreBossCutscene = false;
 
-  constructor(
-    stageLength: number,
-    waves: WaveDef[],
-    hasPreBossCutscene: boolean,
-    cb: CameraDirectorCallbacks
-  ) {
+  constructor(stageLength: number, waves: WaveDef[], hasPreBossCutscene: boolean, cb: CameraDirectorCallbacks) {
     this.stageLength = stageLength;
     this.waves = waves;
     this.hasPreBossCutscene = hasPreBossCutscene;
@@ -64,12 +68,12 @@ export class CameraDirector {
     this.showGoArrow = false;
     this.bossMidSpawned = false;
     for (const sp of wave.spawns) {
-      this.pendingSpawns.push({
-        spawn: sp,
-        dueMs: this.elapsedMs + sp.delayMs,
-        lockMinX: wave.lockMinX,
-        lockMaxX: wave.lockMaxX
-      });
+      this.pendingSpawns.push({ spawn: sp, dueMs: this.elapsedMs + sp.delayMs, lockMinX: wave.lockMinX, lockMaxX: wave.lockMaxX });
+    }
+    if (wave.bikers) {
+      for (const bk of wave.bikers) {
+        this.pendingBikers.push({ spawn: bk, dueMs: this.elapsedMs + bk.delayMs, lockMinX: wave.lockMinX, lockMaxX: wave.lockMaxX });
+      }
     }
     this.cb.onWaveStart(wave);
   }
@@ -78,36 +82,32 @@ export class CameraDirector {
     if (!this.activeWave || !this.activeWave.midReinforcements || this.bossMidSpawned) return;
     this.bossMidSpawned = true;
     for (const sp of this.activeWave.midReinforcements) {
-      this.pendingSpawns.push({
-        spawn: sp,
-        dueMs: this.elapsedMs + sp.delayMs,
-        lockMinX: this.activeWave.lockMinX,
-        lockMaxX: this.activeWave.lockMaxX
-      });
+      this.pendingSpawns.push({ spawn: sp, dueMs: this.elapsedMs + sp.delayMs, lockMinX: this.activeWave.lockMinX, lockMaxX: this.activeWave.lockMaxX });
     }
   }
 
-  public update(dtMs: number, playerXs: number[], livingEnemyCount: number): void {
+  public update(dtMs: number, playerXs: number[], livingThreatCount: number): void {
     this.elapsedMs += dtMs;
 
-    // Dispatch delayed wave spawns
     if (this.pendingSpawns.length > 0) {
-      const remaining: PendingSpawn[] = [];
+      const rem: PendingSpawn[] = [];
       for (const p of this.pendingSpawns) {
-        if (this.elapsedMs >= p.dueMs) {
-          this.cb.onSpawnEnemy(p.spawn, p.lockMinX, p.lockMaxX);
-        } else {
-          remaining.push(p);
-        }
+        if (this.elapsedMs >= p.dueMs) this.cb.onSpawnEnemy(p.spawn, p.lockMinX, p.lockMaxX);
+        else rem.push(p);
       }
-      this.pendingSpawns = remaining;
+      this.pendingSpawns = rem;
     }
 
-    // Track camera X toward lead player
-    const avgX =
-      playerXs.length > 0
-        ? playerXs.reduce((a, b) => a + b, 0) / playerXs.length
-        : this.scrollX + 80;
+    if (this.pendingBikers.length > 0) {
+      const rem: PendingBiker[] = [];
+      for (const b of this.pendingBikers) {
+        if (this.elapsedMs >= b.dueMs) this.cb.onSpawnBiker(b.spawn, b.lockMinX, b.lockMaxX);
+        else rem.push(b);
+      }
+      this.pendingBikers = rem;
+    }
+
+    const avgX = playerXs.length > 0 ? playerXs.reduce((a, b) => a + b, 0) / playerXs.length : this.scrollX + 80;
     const desiredScroll = avgX - 115;
 
     if (this.locked) {
@@ -120,7 +120,6 @@ export class CameraDirector {
       this.scrollX += (target - this.scrollX) * Math.min(1, dtMs * 0.01);
     }
 
-    // Trigger next wave when camera or player reaches triggerX
     if (!this.locked && this.currentWaveIndex < this.waves.length) {
       const nextWave = this.waves[this.currentWaveIndex];
       const leadX = playerXs.length > 0 ? Math.max(...playerXs) : this.scrollX;
@@ -134,8 +133,13 @@ export class CameraDirector {
       }
     }
 
-    // Check if active wave is cleared
-    if (this.locked && this.activeWave && this.pendingSpawns.length === 0 && livingEnemyCount === 0) {
+    if (
+      this.locked &&
+      this.activeWave &&
+      this.pendingSpawns.length === 0 &&
+      this.pendingBikers.length === 0 &&
+      livingThreatCount === 0
+    ) {
       const cleared = this.activeWave;
       this.activeWave = null;
       this.locked = false;
@@ -159,9 +163,5 @@ export class CameraDirector {
   public getMaxPlayerX(): number {
     const rightEdge = this.locked ? this.lockMaxX : Math.min(this.stageLength, this.scrollX + this.viewWidth);
     return rightEdge - 16;
-  }
-
-  public hasPendingSpawns(): boolean {
-    return this.pendingSpawns.length > 0;
   }
 }

@@ -1,17 +1,79 @@
 export type FighterId = 'danny' | 'brian' | 'arin';
 export type RosterSlotId = FighterId | 'slot4' | 'slot5' | 'slot6';
-export type EnemyType = 'ned' | 'bruiser' | 'goblin' | 'witch' | 'rab' | 'conehead';
-export type ItemType = 'haggis' | 'irnbru' | 'cassette' | 'vinyl' | 'oneup' | 'cone_bat' | 'lead_pipe' | 'kunai';
-export type PropType = 'phone_booth' | 'trash_bin' | 'crate' | 'barrel';
-export type WeaponType = 'cone_bat' | 'lead_pipe' | 'kunai';
+
+export type EnemyType =
+  | 'corner'
+  | 'subcrawl'
+  | 'artgoth'
+  | 'docker'
+  | 'jock'
+  | 'conehead'
+  | 'spati'
+  | 'raver'
+  | 'sven'
+  | 'darknut'
+  | 'blackmage'
+  | 'jk';
+
+export type BikerKind = 'glasgow' | 'berlin' | 'fantasy';
+
+export type ItemType =
+  | 'haggis'
+  | 'irnbru'
+  | 'cassette'
+  | 'vinyl'
+  | 'oneup'
+  | 'cone_bat'
+  | 'lead_pipe'
+  | 'kunai'
+  | 'doner'
+  | 'club_mate'
+  | 'ubahn_baton'
+  | 'hero_sword'
+  | 'buster_blade';
+
+export type WeaponType =
+  | 'cone_bat'
+  | 'lead_pipe'
+  | 'kunai'
+  | 'club_mate'
+  | 'ubahn_baton'
+  | 'hero_sword'
+  | 'buster_blade';
+
+export type PropType =
+  | 'phone_booth'
+  | 'trash_bin'
+  | 'crate'
+  | 'barrel'
+  | 'sterni_crate'
+  | 'hazard_drum'
+  | 'clay_pot'
+  | 'crystal_pedestal';
+
 export type Difficulty = 'normal' | 'hard';
-export type MusicTrack = 'title' | 'glasgow_street' | 'glasgow_subway' | 'boss' | 'cutscene' | 'stage_clear' | 'game_over';
+
+export type MusicTrack =
+  | 'title'
+  | 'select'
+  | 'glasgow_street'
+  | 'glasgow_subway'
+  | 'berlin_street'
+  | 'berlin_club'
+  | 'fantasy_zelda'
+  | 'fantasy_airship'
+  | 'boss'
+  | 'final_boss'
+  | 'cutscene'
+  | 'stage_clear'
+  | 'victory_ending'
+  | 'game_over';
 
 export interface FighterStats {
-  power: number;     // 1-5 stars
-  speed: number;     // 1-5 stars
-  technique: number; // 1-5 stars
-  jump: number;      // 1-5 stars
+  power: number;
+  speed: number;
+  technique: number;
+  jump: number;
 }
 
 export interface FighterDef {
@@ -61,7 +123,7 @@ export interface EnemyDef {
   frameHeight: number;
   footAnchorY: number;
   maxHp: number;
-  bars: number; // 1 for grunts, 2 for mid-boss, 3 for world boss
+  bars: number;
   scoreValue: number;
   walkSpeedX: number;
   walkSpeedY: number;
@@ -70,20 +132,24 @@ export interface EnemyDef {
   attackCooldownMs: number;
   isBoss: boolean;
   isMidBoss?: boolean;
+  isFinalBoss?: boolean;
   canBeGrappled: boolean;
+  canBlock?: boolean;
   tintVariants?: number[];
-  role: 'brawler' | 'heavy' | 'rusher' | 'caster' | 'midboss' | 'boss_cone';
+  role: 'brawler' | 'heavy' | 'rusher' | 'caster' | 'midboss' | 'boss_cone' | 'boss_sven' | 'boss_jk';
 }
 
 export interface ItemDef {
   type: ItemType;
   frame: number;
+  heldFrame?: number;
   label: string;
   kind: 'heal' | 'score' | 'oneup' | 'weapon';
-  value: number; // HP heal, score points, or weapon bonus dmg
+  value: number;
   durability?: number;
   rangeBonus?: number;
   throwable?: boolean;
+  slashColor?: number;
 }
 
 export interface PropSpawn {
@@ -101,6 +167,14 @@ export interface WaveEnemySpawn {
   nameOverride?: string;
 }
 
+export interface BikerSpawn {
+  kind: BikerKind;
+  side: 'left' | 'right';
+  groundY: number;
+  delayMs: number;
+  dismountType: EnemyType;
+}
+
 export interface WaveDef {
   id: string;
   triggerX: number;
@@ -109,6 +183,7 @@ export interface WaveDef {
   isBossWave?: boolean;
   bossBanner?: string;
   spawns: WaveEnemySpawn[];
+  bikers?: BikerSpawn[];
   midReinforcements?: WaveEnemySpawn[];
 }
 
@@ -118,10 +193,21 @@ export interface StagePickupSpawn {
   groundY: number;
 }
 
+export type StageWeather =
+  | 'rain'
+  | 'subway_plaza'
+  | 'docks_rift'
+  | 'berlin_night'
+  | 'ubahn_express'
+  | 'club_lights'
+  | 'zelda_meadow'
+  | 'airship_clouds'
+  | 'throne_storm';
+
 export interface StageDef {
   id: string;
   worldIndex: number;
-  stageNumber: string; // "W1-1"
+  stageNumber: string;
   title: string;
   subtitle: string;
   length: number;
@@ -132,7 +218,7 @@ export interface StageDef {
   roadKey: string;
   music: MusicTrack;
   bossMusic?: MusicTrack;
-  weather: 'rain' | 'subway_plaza' | 'docks_rift';
+  weather: StageWeather;
   timeLimit: number;
   waves: WaveDef[];
   props: PropSpawn[];
@@ -141,6 +227,8 @@ export interface StageDef {
   preBossCutsceneId?: string;
   nextStageId?: string;
   playable: boolean;
+  hasSeagull?: boolean;
+  worldClearAfter?: number; // 1, 2, or 3
 }
 
 export interface WorldDef {
@@ -162,7 +250,6 @@ export interface CutsceneLine {
   side: 'left' | 'right';
   text: string;
   accentColor: number;
-  sfx?: string;
 }
 
 export interface CutsceneDef {
@@ -170,7 +257,7 @@ export interface CutsceneDef {
   title: string;
   panelKey: string;
   lines: CutsceneLine[];
-  nextScene: 'StageScene' | 'WorldMapScene';
+  nextScene: 'StageScene' | 'WorldMapScene' | 'EndingScene';
   nextData: Record<string, unknown>;
 }
 
@@ -188,7 +275,7 @@ export interface TeamMemberState {
   hp: number;
   maxHp: number;
   ko: boolean;
-  pendingRegen: number; // recoverable HP cap per bench stint
+  pendingRegen: number;
 }
 
 export interface PlayerSessionState {
@@ -206,8 +293,8 @@ export interface GameSessionState {
   currentStageId: string;
   players: [PlayerSessionState, PlayerSessionState];
   clearedStages: string[];
-  world1Cleared: boolean;
-  bossIntroSeen: boolean;
+  clearedWorlds: number[];
+  bossIntrosSeen: Record<string, boolean>;
 }
 
 export interface PlayerInputState {

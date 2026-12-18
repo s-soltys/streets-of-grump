@@ -8,8 +8,10 @@ export interface HudSnapshot {
   timeLeft: number;
   showGo: boolean;
   bossBanner: string | null;
-  p1SwapReady: number; // 0..1
-  p2SwapReady: number; // 0..1
+  p1SwapReady: number;
+  p2SwapReady: number;
+  comboCount: number;
+  comboTimerMs: number;
   lastEnemy: {
     name: string;
     hp: number;
@@ -41,6 +43,7 @@ export class HudScene extends Phaser.Scene {
   private timerText!: Phaser.GameObjects.BitmapText;
   private goArrow!: Phaser.GameObjects.Sprite;
   private bossBannerText!: Phaser.GameObjects.BitmapText;
+  private comboText!: Phaser.GameObjects.BitmapText;
 
   private enemyContainer!: Phaser.GameObjects.Container;
   private enemyPanel!: Phaser.GameObjects.Rectangle;
@@ -65,21 +68,16 @@ export class HudScene extends Phaser.Scene {
     const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
 
-    // Top subtle SoR2 dark strip backing
     this.add.rectangle(160, 21, 320, 42, 0x05060e, 0.68);
 
-    // ---- 1P HUD (Top-Left) ----
+    // 1P HUD
     this.add.rectangle(16, 16, 26, 26, 0x090b16).setStrokeStyle(1, 0xf5b942);
     this.p1Portrait = this.add.image(16, 16, 'hud-danny');
     this.p1Name = this.add.bitmapText(33, 3, 'arcade', 'DANNY', 8).setTint(0xffcf44);
     this.p1Lives = this.add.bitmapText(120, 3, 'arcade', 'x3', 8).setOrigin(1, 0).setTint(0xffffff);
     this.p1Score = this.add.bitmapText(33, 12, 'arcade', '000000', 8).setTint(0x48e0f0);
-
-    // Classic Yellow-over-Red health bar
     this.add.rectangle(77, 25, 88, 7, 0x7c1118).setStrokeStyle(1, 0x0d0e1a);
     this.p1HpFill = this.add.rectangle(34, 25, 86, 5, 0xffd633).setOrigin(0, 0.5);
-
-    // Swap ready pip + 2 bench teammate mini-bars (clean non-overlapping 8px pixel typography)
     this.add.bitmapText(33, 31, 'arcade', 'TAG', 8).setTint(0x9ca4c0);
     this.p1SwapPip = this.add.rectangle(62, 35, 16, 4, 0x3be07e).setOrigin(0, 0.5);
 
@@ -90,11 +88,11 @@ export class HudScene extends Phaser.Scene {
       this.p1BenchBars.push({ box, bar });
     }
 
-    // ---- Center Stage & Timer ----
+    // Center Stage & Timer
     this.stageText = this.add.bitmapText(160, 4, 'arcade', 'W1-1', 8).setOrigin(0.5, 0).setTint(0x48e0f0);
     this.timerText = this.add.bitmapText(160, 25, 'arcade', '99', 16).setOrigin(0.5).setTint(0xffcf44);
 
-    // ---- 2P HUD (Top-Right, only when 2P Co-Op) ----
+    // 2P HUD
     this.p2Group = this.add.container(0, 0);
     this.p2Group.add(this.add.rectangle(304, 16, 26, 26, 0x090b16).setStrokeStyle(1, 0x48e0f0));
     this.p2Portrait = this.add.image(304, 16, 'hud-brian');
@@ -107,16 +105,17 @@ export class HudScene extends Phaser.Scene {
     this.p2Group.add([this.p2Portrait, this.p2Name, this.p2Lives, this.p2Score, this.p2HpFill, this.p2SwapPip]);
     this.p2Group.setVisible(sessionStore.state.twoPlayer);
 
-    // ---- GO >>> Flashing Arrow ----
+    // Flashing GO arrow & Boss Warning
     this.goArrow = this.add.sprite(280, 62, 'go-arrow', 0);
     this.goArrow.play('go-arrow:flash');
     this.goArrow.setVisible(false);
 
-    // ---- Boss Warning Banner ----
-    this.bossBannerText = this.add.bitmapText(160, 64, 'arcade', '', 16).setOrigin(0.5).setTint(0xff4c4c);
-    this.bossBannerText.setVisible(false);
+    this.bossBannerText = this.add.bitmapText(160, 66, 'arcade', '', 16).setOrigin(0.5).setTint(0xff4c4c).setVisible(false);
 
-    // ---- Enemy / Multi-Bar Boss Health (Bottom-Left) ----
+    // Combo Counter (Top-Right under 2P zone)
+    this.comboText = this.add.bitmapText(312, 86, 'arcade', '', 8).setOrigin(1, 0.5).setTint(0xffcf44).setVisible(false);
+
+    // Enemy / Multi-Bar Boss Health (Bottom-Left)
     this.enemyContainer = this.add.container(0, 0);
     this.enemyPanel = this.add.rectangle(90, 224, 172, 26, 0x070812, 0.84).setStrokeStyle(1, 0x47527c);
     this.enemyPortraitBox = this.add.rectangle(19, 224, 24, 24, 0x101324).setStrokeStyle(1, 0xf97316);
@@ -126,7 +125,10 @@ export class HudScene extends Phaser.Scene {
     this.enemyHpMid = this.add.rectangle(35, 229, 130, 5, 0xe63946).setOrigin(0, 0.5);
     this.enemyHpTop = this.add.rectangle(35, 229, 130, 5, 0x3be07e).setOrigin(0, 0.5);
     this.enemyBarTag = this.add.bitmapText(168, 213, 'arcade', '', 8).setOrigin(1, 0).setTint(0xffcf44);
-    this.enemyContainer.add([this.enemyPanel, this.enemyPortraitBox, this.enemyPortrait, this.enemyName, this.enemyHpBack, this.enemyHpMid, this.enemyHpTop, this.enemyBarTag]);
+    this.enemyContainer.add([
+      this.enemyPanel, this.enemyPortraitBox, this.enemyPortrait, this.enemyName,
+      this.enemyHpBack, this.enemyHpMid, this.enemyHpTop, this.enemyBarTag
+    ]);
     this.enemyContainer.setVisible(false);
 
     const stageScene = this.scene.get('StageScene');
@@ -170,8 +172,7 @@ export class HudScene extends Phaser.Scene {
       this.p2Name.setText(p2Def.shortName);
       this.p2Lives.setText(`x${p2.lives}`);
       this.p2Score.setText(String(p2.score).padStart(6, '0'));
-      const p2Pct = Math.max(0, Math.min(1, p2Mem.hp / Math.max(1, p2Mem.maxHp)));
-      this.p2HpFill.width = Math.round(86 * p2Pct);
+      this.p2HpFill.width = Math.round(86 * Math.max(0, Math.min(1, p2Mem.hp / Math.max(1, p2Mem.maxHp))));
       this.p2SwapPip.width = Math.round(16 * snap.p2SwapReady);
     }
 
@@ -188,6 +189,15 @@ export class HudScene extends Phaser.Scene {
       this.bossBannerText.setVisible(false);
     }
 
+    if (snap.comboCount >= 2 && snap.comboTimerMs > 0) {
+      const tag = snap.comboCount >= 8 ? 'UNSTOPPABLE!' : snap.comboCount >= 5 ? 'RADICAL!' : 'HITS!';
+      this.comboText.setVisible(true);
+      this.comboText.setText(`${snap.comboCount} ${tag}`);
+      this.comboText.setTint(snap.comboCount >= 8 ? 0xff66cc : snap.comboCount >= 5 ? 0x48e0f0 : 0xffcf44);
+    } else {
+      this.comboText.setVisible(false);
+    }
+
     if (snap.lastEnemy && snap.lastEnemy.hp > 0) {
       this.enemyContainer.setVisible(true);
       this.enemyHideTimer = 2600;
@@ -195,9 +205,7 @@ export class HudScene extends Phaser.Scene {
       const hasPortrait = Boolean(snap.lastEnemy.hudKey);
       this.enemyPortraitBox.setVisible(hasPortrait);
       this.enemyPortrait.setVisible(hasPortrait);
-      if (hasPortrait && snap.lastEnemy.hudKey) {
-        this.enemyPortrait.setTexture(snap.lastEnemy.hudKey);
-      }
+      if (hasPortrait && snap.lastEnemy.hudKey) this.enemyPortrait.setTexture(snap.lastEnemy.hudKey);
       const leftX = hasPortrait ? 35 : 12;
       const barW = hasPortrait ? 130 : 146;
       this.enemyName.x = leftX;
@@ -213,19 +221,16 @@ export class HudScene extends Phaser.Scene {
       const inBar = snap.lastEnemy.hp - barIdx * maxBarHp;
       const frac = Math.max(0, Math.min(1, inBar / Math.max(1, maxBarHp)));
 
-      const colors = [0xe63946, 0xffd633, 0x3be07e];
-      const topColor = colors[Math.min(2, barIdx)];
-      const underColor = barIdx > 0 ? colors[Math.min(2, barIdx - 1)] : 0x261014;
-      this.enemyHpMid.setFillStyle(underColor);
+      // Red -> Yellow -> Green -> Purple (4th bar for Empress J.K. Scowling!)
+      const colors = [0xe63946, 0xffd633, 0x3be07e, 0xc084fc];
+      this.enemyHpMid.setFillStyle(barIdx > 0 ? colors[Math.min(3, barIdx - 1)] : 0x261014);
       this.enemyHpMid.width = barIdx > 0 ? barW : 0;
-      this.enemyHpTop.setFillStyle(topColor);
+      this.enemyHpTop.setFillStyle(colors[Math.min(3, barIdx)]);
       this.enemyHpTop.width = Math.round(barW * frac);
       this.enemyBarTag.setText(bars > 1 ? `x${barIdx + 1}` : '');
     } else if (this.enemyHideTimer > 0) {
       this.enemyHideTimer -= 16;
-      if (this.enemyHideTimer <= 0) {
-        this.enemyContainer.setVisible(false);
-      }
+      if (this.enemyHideTimer <= 0) this.enemyContainer.setVisible(false);
     }
   }
 }

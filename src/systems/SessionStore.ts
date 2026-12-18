@@ -5,13 +5,7 @@ function createTeam(lead: FighterId): TeamMemberState[] {
   const ordered: FighterId[] = [lead, ...PLAYABLE_IDS.filter((id) => id !== lead)];
   return ordered.map((id) => {
     const def = FIGHTER_MAP[id];
-    return {
-      id,
-      hp: def.maxHp,
-      maxHp: def.maxHp,
-      ko: false,
-      pendingRegen: 0
-    };
+    return { id, hp: def.maxHp, maxHp: def.maxHp, ko: false, pendingRegen: 0 };
   });
 }
 
@@ -30,31 +24,18 @@ function createPlayerState(playerIndex: 0 | 1, active: boolean, lead: FighterId)
 class SessionStoreClass {
   public state: GameSessionState = this.makeInitialState(false, 'danny', 'brian', 'w1-1');
 
-  public makeInitialState(
-    twoPlayer: boolean,
-    p1Lead: FighterId,
-    p2Lead: FighterId,
-    stageId = 'w1-1'
-  ): GameSessionState {
+  public makeInitialState(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1'): GameSessionState {
     return {
       twoPlayer,
       currentStageId: stageId,
-      players: [
-        createPlayerState(0, true, p1Lead),
-        createPlayerState(1, twoPlayer, p2Lead)
-      ],
+      players: [createPlayerState(0, true, p1Lead), createPlayerState(1, twoPlayer, p2Lead)],
       clearedStages: [],
-      world1Cleared: false,
-      bossIntroSeen: false
+      clearedWorlds: [],
+      bossIntrosSeen: {}
     };
   }
 
-  public startNewCampaign(
-    twoPlayer: boolean,
-    p1Lead: FighterId,
-    p2Lead: FighterId,
-    stageId = 'w1-1'
-  ): void {
+  public startNewCampaign(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1'): void {
     this.state = this.makeInitialState(twoPlayer, p1Lead, p2Lead, stageId);
   }
 
@@ -63,20 +44,18 @@ class SessionStoreClass {
     if (!p.active) return;
     for (const member of p.team) {
       member.ko = false;
-      member.hp = Math.min(member.maxHp, Math.max(member.hp, Math.round(member.maxHp * 0.65)));
+      member.hp = Math.min(member.maxHp, Math.max(member.hp, Math.round(member.maxHp * 0.7)));
       member.pendingRegen = 0;
     }
     const cur = p.team.find((m) => m.id === p.activeFighter);
-    if (!cur || cur.ko) {
-      p.activeFighter = p.team[0].id;
-    }
+    if (!cur || cur.ko) p.activeFighter = p.team[0].id;
   }
 
   public continuePlayer(playerIndex: 0 | 1): void {
     const p = this.state.players[playerIndex];
     p.lives = 3;
     p.continuesUsed += 1;
-    p.score = Math.floor(p.score / 10) * 10 + 1; // Classic arcade continue score marker
+    p.score = Math.floor(p.score / 10) * 10 + 1;
     for (const member of p.team) {
       member.hp = member.maxHp;
       member.ko = false;
@@ -89,10 +68,7 @@ class SessionStoreClass {
     const p = this.state.players[playerIndex];
     const prev = p.score;
     p.score += amount;
-    // Extra 1UP every 25,000 points
-    const prevMilestone = Math.floor(prev / 25000);
-    const nextMilestone = Math.floor(p.score / 25000);
-    if (nextMilestone > prevMilestone) {
+    if (Math.floor(p.score / 30000) > Math.floor(prev / 30000)) {
       p.lives = Math.min(9, p.lives + 1);
       return true;
     }

@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { FIGHTER_MAP } from '../data/characters';
 import { ITEM_DEFS } from '../data/items';
+import { HERO_SHEET } from '../data/spriteFrames';
+import { WEAPON_SOCKETS } from '../data/weaponSockets';
 import { sessionStore } from '../systems/SessionStore';
 import type { FighterDef, FighterId, WeaponType } from '../types/game';
 import type { EnemyEntity } from './Enemy';
@@ -71,10 +73,12 @@ export class FighterEntity {
 
   public equippedWeapon: WeaponType | null = null;
   public weaponUses = 0;
+  public onDropWeapon?: (type: WeaponType, x: number, groundY: number) => void;
 
   public respawnBlinkMs = 0;
   private knockedDownFlat = false;
   private specialProjectileFired = false;
+  private swingProgress = 0;
 
   constructor(scene: Phaser.Scene, playerIndex: 0 | 1, fighterId: FighterId, x: number, groundY: number) {
     this.scene = scene;
@@ -84,11 +88,12 @@ export class FighterEntity {
     this.worldX = x;
     this.groundY = groundY;
 
-    this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 1), 24, 6, 0x05050a, 0.56);
+    this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 1), 26, 6, 0x05050a, 0.56);
     this.shadow.setDepth(groundY - 1);
 
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY), this.def.textureKey, 0);
-    this.sprite.setOrigin(0.5, 60 / 64);
+    // 80x80 high-detail AI sprite sheet anchored cleanly at feet (y=76)
+    this.sprite.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
     this.sprite.setDepth(groundY);
     this.playAnim('idle', true);
   }
@@ -121,6 +126,9 @@ export class FighterEntity {
     this.hitTargets.clear();
     this.comboQueued = false;
     this.specialProjectileFired = false;
+    if (next === 'weapon_swing') {
+      this.swingProgress = 0;
+    }
     if (next !== 'grapple' && next !== 'throw' && this.grappleTarget) {
       this.releaseGrapple();
     }
@@ -144,33 +152,36 @@ export class FighterEntity {
     member.pendingRegen = Math.round(member.maxHp * 0.25);
 
     this.sprite.setTexture(this.def.textureKey, 0);
-    this.invulnMs = Math.max(this.invulnMs, 520);
+    this.invulnMs = Math.max(this.invulnMs, 540);
     this.swapCooldownMs = 1500;
     this.z = Math.max(0, this.z);
     this.setState('special_def', 260);
     this.playAnim('special_def', false);
-    this.triggerHitbox(38, 22, this.def.damage.tagBurst, true, true);
+    this.triggerHitbox(42, 22, this.def.damage.tagBurst, true, true);
   }
 
   public equipWeapon(type: WeaponType): void {
     const def = ITEM_DEFS[type];
     this.equippedWeapon = type;
     this.weaponUses = def.durability ?? 6;
+    const heldIdx = def.heldFrame ?? 0;
     if (!this.weaponSprite) {
-      this.weaponSprite = this.scene.add.sprite(this.worldX, this.groundY - 22, 'items', def.frame);
-      this.weaponSprite.setOrigin(0.3, 0.7);
+      this.weaponSprite = this.scene.add.sprite(this.worldX, this.groundY - 26, 'held-weapons', heldIdx);
+      // Grip handle in held-weapons.png is STRICTLY at pixel (8, 32) in 40x40!
+      this.weaponSprite.setOrigin(8 / 40, 32 / 40);
     } else {
-      this.weaponSprite.setFrame(def.frame);
+      this.weaponSprite.setFrame(heldIdx);
       this.weaponSprite.setVisible(true);
     }
   }
 
-  public dropWeapon(): void {
+  public dropWeapon(scatter = false): void {
+    if (scatter && this.equippedWeapon && this.weaponUses > 0 && this.onDropWeapon) {
+      this.onDropWeapon(this.equippedWeapon, this.worldX - this.facing * 12, this.groundY + 4);
+    }
     this.equippedWeapon = null;
     this.weaponUses = 0;
-    if (this.weaponSprite) {
-      this.weaponSprite.setVisible(false);
-    }
+    if (this.weaponSprite) this.weaponSprite.setVisible(false);
   }
 
   public triggerHitbox(reachX: number, depthY: number, damage: number, knockdown: boolean, heavy: boolean): void {
@@ -180,7 +191,7 @@ export class FighterEntity {
       id: this.attackHitId,
       x: this.worldX + this.facing * (reachX * 0.55),
       groundY: this.groundY,
-      z: this.z + 24,
+      z: this.z + 26,
       reachX,
       depthY,
       damage,
@@ -201,6 +212,10 @@ export class FighterEntity {
     this.hitFlashMs = 110;
     this.sprite.setTint(0xffffff);
     this.sprite.setTintMode(Phaser.TintModes.FILL);
+
+    if (knockdown && this.equippedWeapon) {
+      this.dropWeapon(true);
+    }
 
     if (this.hp <= 0) {
       this.setState('ko', 1100);
@@ -239,12 +254,11 @@ export class FighterEntity {
   }
 
   public updateVisuals(dtSec: number, dtMs: number, walkMinY: number, walkMaxY: number, minX: number, maxX: number): void {
-    // Bench teammate regen (slow green-bar recovery rewarding character swapping!)
+    // Bench teammate regen
     const pState = sessionStore.state.players[this.playerIndex];
     for (const member of pState.team) {
       if (member.id !== this.fighterId && !member.ko && member.hp < member.maxHp && member.pendingRegen > 0) {
-        const gain = 1.6 * dtSec;
-        const step = Math.min(gain, member.pendingRegen, member.maxHp - member.hp);
+        const step = Math.min(1.6 * dtSec, member.pendingRegen, member.maxHp - member.hp);
         member.hp += step;
         member.pendingRegen -= step;
       }
@@ -262,7 +276,10 @@ export class FighterEntity {
       }
     }
 
-    // Physics integration
+    if (this.state === 'weapon_swing') {
+      this.swingProgress = Math.min(1, this.swingProgress + dtMs / 200);
+    }
+
     if (this.state === 'blitz') {
       this.worldX += this.vx * dtSec;
     } else if (this.state === 'hurt' || this.state === 'knockdown' || this.state === 'ko') {
@@ -286,7 +303,7 @@ export class FighterEntity {
           this.playAnim('idle', true);
         } else if ((this.state === 'knockdown' || this.state === 'ko') && !this.knockedDownFlat) {
           this.knockedDownFlat = true;
-          this.sprite.setFrame(47);
+          this.sprite.setFrame(7);
           this.vx = 0;
         }
       }
@@ -295,7 +312,6 @@ export class FighterEntity {
     this.worldX = Math.max(minX, Math.min(maxX, this.worldX));
     this.groundY = Math.max(walkMinY, Math.min(walkMaxY, this.groundY));
 
-    // Sync visuals with integer pixel snapping
     const rx = Math.round(this.worldX);
     const ry = Math.round(this.groundY);
     this.shadow.setPosition(rx, ry + 1);
@@ -303,41 +319,64 @@ export class FighterEntity {
     this.shadow.setScale(shadowScale, shadowScale);
     this.shadow.setDepth(this.groundY - 1);
 
-    this.sprite.setPosition(rx, Math.round(this.groundY - this.z));
+    // Subtle integer bob on attacks for crisp arcade lunge
+    const lungeX =
+      this.state === 'jab1' || this.state === 'jab2' || this.state === 'finisher' || this.state === 'weapon_swing'
+        ? this.facing * 2
+        : 0;
+    this.sprite.setPosition(rx + lungeX, Math.round(this.groundY - this.z));
     this.sprite.setFlipX(this.facing === -1);
     this.sprite.setDepth(this.groundY);
 
-    // Classic invulnerability flicker
     if (this.invulnMs > 0 && this.state !== 'special_def' && this.state !== 'hurt') {
-      this.sprite.setAlpha(Math.floor(this.invulnMs / 55) % 2 === 0 ? 0.52 : 1);
+      this.sprite.setAlpha(Math.floor(this.invulnMs / 55) % 2 === 0 ? 0.55 : 1);
     } else if (this.respawnBlinkMs > 0) {
       this.sprite.setAlpha(Math.floor(this.respawnBlinkMs / 50) % 2 === 0 ? 0.45 : 1);
     } else {
       this.sprite.setAlpha(1);
     }
 
-    // Held weapon sprite sync
-    if (this.weaponSprite && this.equippedWeapon && this.state !== 'knockdown' && this.state !== 'ko') {
-      const swinging = this.state === 'weapon_swing' || this.state === 'finisher';
+    // ---- FIXED FIST-SOCKET WEAPON ANCHORING (Zero floating!) ----
+    if (
+      this.weaponSprite &&
+      this.equippedWeapon &&
+      this.state !== 'knockdown' &&
+      this.state !== 'ko' &&
+      this.state !== 'throw' &&
+      this.state !== 'special_def' &&
+      this.state !== 'special_off'
+    ) {
+      const sockets = WEAPON_SOCKETS[this.fighterId];
+      let sock = sockets.idle;
+      let angleDeg = -28; // natural upright shoulder carry angle
+
+      if (this.state === 'walk') {
+        sock = sockets.walk;
+        const bob = Math.sin(this.scene.time.now * 0.015) * 2;
+        angleDeg = -24 + bob * 3;
+      } else if (this.state === 'weapon_swing') {
+        sock = this.swingProgress < 0.35 ? sockets.jab : sockets.cross;
+        // Crisp windup -> horizontal cleave followthrough
+        angleDeg = this.swingProgress < 0.3 ? -68 : -10 + this.swingProgress * 92;
+      } else if (this.state === 'jab1' || this.state === 'jab2') {
+        sock = sockets.jab;
+        angleDeg = 42;
+      } else if (this.state === 'jump' || this.state === 'jump_kick') {
+        sock = sockets.idle;
+        angleDeg = -45;
+      }
+
+      const wx = rx + lungeX + this.facing * sock.x;
+      const wy = Math.round(this.groundY - this.z - sock.y);
       this.weaponSprite.setVisible(true);
-      this.weaponSprite.setPosition(
-        rx + this.facing * (swinging ? 18 : 10),
-        Math.round(this.groundY - this.z - (swinging ? 20 : 18))
-      );
+      this.weaponSprite.setOrigin(this.facing === 1 ? 8 / 40 : 32 / 40, 32 / 40);
       this.weaponSprite.setFlipX(this.facing === -1);
-      this.weaponSprite.setAngle(this.facing * (swinging ? 78 : -18));
-      this.weaponSprite.setDepth(this.groundY + 0.6);
+      this.weaponSprite.setPosition(wx, wy);
+      this.weaponSprite.setAngle(this.facing * angleDeg);
+      this.weaponSprite.setDepth(this.groundY + 0.5);
     } else if (this.weaponSprite) {
       this.weaponSprite.setVisible(false);
     }
-  }
-
-  public isBusy(): boolean {
-    return (
-      this.state !== 'idle' &&
-      this.state !== 'walk' &&
-      this.state !== 'grapple'
-    );
   }
 
   public destroy(): void {

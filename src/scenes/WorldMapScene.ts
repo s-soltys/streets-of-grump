@@ -5,89 +5,72 @@ import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn, settingsStore } from '../systems/SettingsStore';
 
+interface MapInitData {
+  nextCutsceneId?: string;
+  clearedWorld?: number;
+}
+
 export class WorldMapScene extends Phaser.Scene {
   private inputMgr!: InputManager;
-  private cursor = 0;
-  private options = ['REPLAY GLASGOW (1-1)', 'HARD MODE REPLAY', 'RETURN TO TITLE'];
-  private optTexts: Phaser.GameObjects.BitmapText[] = [];
-  private prevY = 0;
+  private nextCutsceneId?: string;
+  private clearedWorld = 1;
 
   constructor() {
     super({ key: 'WorldMapScene' });
   }
 
+  public init(data: MapInitData): void {
+    this.nextCutsceneId = data?.nextCutsceneId;
+    this.clearedWorld = data?.clearedWorld ?? 1;
+  }
+
   public create(): void {
     this.inputMgr = new InputManager(this);
-    this.cursor = 0;
-    this.optTexts = [];
-    sessionStore.state.world1Cleared = true;
-
     applyRetroCameraFilters(this, this.cameras.main);
     playStageWipeIn(this, this.cameras.main, 300);
-    fmSynth.playTrack('title');
+    fmSynth.playTrack('select');
 
     const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
 
     this.add.image(160, 120, 'world-map-bg');
+    this.add.bitmapText(160, 18, 'arcade', `WORLD ${this.clearedWorld} CLEARED!`, 16).setOrigin(0.5).setTint(0xffcf44);
 
-    this.add.bitmapText(160, 16, 'arcade', 'CAMPAIGN PROGRESS', 16).setOrigin(0.5).setTint(0xffcf44);
-    this.add.bitmapText(160, 35, 'arcade', 'HAPPY BIRTHDAY! WORLD 1 CLEARED!', 8).setOrigin(0.5).setTint(0xffa4c4);
+    const nextW = WORLDS[Math.min(2, this.clearedWorld)];
+    this.add.bitmapText(160, 38, 'arcade', `NEXT STOP: ${nextW.name}`, 8).setOrigin(0.5).setTint(0x48e0f0);
 
-    // Draw the 3 World Nodes (Glasgow cleared, Berlin & Fantasy Realm teased!)
     WORLDS.forEach((w) => {
-      const ring = this.add.circle(w.mapX, w.mapY, 12, w.playable ? 0x3be07e : 0x2f3554);
-      ring.setStrokeStyle(2, w.playable ? 0xffcf44 : w.themeColor);
+      const done = sessionStore.state.clearedWorlds.includes(w.index + 1);
+      const isNext = w.index === this.clearedWorld;
+      const ring = this.add.circle(w.mapX, w.mapY, isNext ? 14 : 11, done ? 0x3be07e : isNext ? 0xffcf44 : 0x2f3554);
+      ring.setStrokeStyle(2, done ? 0xffcf44 : w.themeColor);
       this.add.bitmapText(w.mapX, w.mapY, 'arcade', `W${w.index + 1}`, 8).setOrigin(0.5).setTint(0x0b0d18);
-      this.add.bitmapText(w.mapX, w.mapY + 20, 'arcade', w.name, 8).setOrigin(0.5).setTint(w.playable ? 0x3be07e : 0xbac4df);
-      const badge = w.playable ? 'CLEARED!' : 'SOON';
-      this.add.bitmapText(w.mapX, w.mapY + 31, 'arcade', badge, 8).setOrigin(0.5).setTint(w.playable ? 0xffcf44 : 0x7c86a8);
-      if (w.index === 2) {
-        this.add.bitmapText(w.mapX, w.mapY - 22, 'arcade', 'ZELDA/FF', 8).setOrigin(0.5).setTint(0xd088ff);
+      this.add.bitmapText(w.mapX, w.mapY + 20, 'arcade', w.name.split(' ')[0], 8).setOrigin(0.5).setTint(done ? 0x3be07e : isNext ? 0xffcf44 : 0xbac4df);
+      this.add.bitmapText(w.mapX, w.mapY + 31, 'arcade', done ? 'CLEAR' : isNext ? 'NEXT!' : 'LOCKED', 8).setOrigin(0.5).setTint(done ? 0x3be07e : isNext ? 0xffa4c4 : 0x7c86a8);
+      if (isNext) {
+        this.tweens.add({ targets: ring, scale: 1.25, duration: 480, yoyo: true, repeat: -1 });
       }
     });
 
-    this.add.rectangle(160, 198, 250, 62, 0x0b0d18, 0.92).setStrokeStyle(2, 0xf5b942);
-    this.add.bitmapText(160, 174, 'arcade', `FINAL SCORE: ${String(sessionStore.state.players[0].score).padStart(6, '0')}`, 8)
-      .setOrigin(0.5)
-      .setTint(0x48e0f0);
+    this.add.rectangle(160, 198, 260, 46, 0x0b0d18, 0.92).setStrokeStyle(2, 0xf5b942);
+    this.add.bitmapText(160, 186, 'arcade', `SCORE: ${String(sessionStore.state.players[0].score).padStart(6, '0')}`, 8).setOrigin(0.5).setTint(0x48e0f0);
+    const go = this.add.bitmapText(160, 206, 'arcade', 'CLICK / ATTACK TO TRAVEL!', 8).setOrigin(0.5).setTint(0xffcf44);
+    this.tweens.add({ targets: go, alpha: 0.3, duration: 420, yoyo: true, repeat: -1 });
 
-    this.options.forEach((label, i) => {
-      const t = this.add.bitmapText(160, 190 + i * 12, 'arcade', label, 8).setOrigin(0.5);
-      this.optTexts.push(t);
-    });
-    this.refreshMenu();
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, () => this.proceed());
   }
 
-  private refreshMenu(): void {
-    this.optTexts.forEach((t, i) => {
-      t.setText(`${i === this.cursor ? '>' : ' '} ${this.options[i]}`);
-      t.setTint(i === this.cursor ? 0xffcf44 : 0xdce2f5);
-    });
+  private proceed(): void {
+    fmSynth.sfx('menu_select');
+    if (this.nextCutsceneId) {
+      this.scene.start('CutsceneScene', { cutsceneId: this.nextCutsceneId });
+    } else {
+      this.scene.start('EndingScene');
+    }
   }
 
   public update(): void {
     const inp = this.inputMgr.poll(0, false, this.time.now);
-    if (inp.moveY !== 0 && this.prevY === 0) {
-      this.cursor = (this.cursor + (inp.moveY > 0 ? 1 : 2)) % 3;
-      fmSynth.sfx('menu_move');
-      this.refreshMenu();
-    }
-    this.prevY = inp.moveY;
-
-    if (inp.justAttack || inp.justStart) {
-      fmSynth.sfx('menu_select');
-      if (this.cursor === 0) {
-        settingsStore.setDifficulty('normal');
-        sessionStore.startNewCampaign(sessionStore.state.twoPlayer, 'danny', 'brian', 'w1-1');
-        this.scene.start('StageScene', { stageId: 'w1-1' });
-      } else if (this.cursor === 1) {
-        settingsStore.setDifficulty('hard');
-        sessionStore.startNewCampaign(sessionStore.state.twoPlayer, 'danny', 'brian', 'w1-1');
-        this.scene.start('StageScene', { stageId: 'w1-1' });
-      } else {
-        this.scene.start('TitleScene');
-      }
-    }
+    if (inp.justAttack || inp.justStart) this.proceed();
   }
 }
