@@ -1,0 +1,311 @@
+:root {
+  color-scheme: dark;
+  --bg-deep: #0b0c12;
+  --bg-panel: #151824;
+  --bg-bezel: #1d2130;
+  --border-dim: #2e344d;
+  --border-lit: #f5b942;
+  --text-main: #f4f1e6;
+  --text-muted: #9da6c2;
+  --accent-amber: #f5b942;
+  --accent-red: #e04646;
+  --accent-cyan: #48c9d6;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-deep);
+  background-image:
+    radial-gradient(circle at 50% 18%, rgba(44, 52, 86, 0.45), transparent 60%),
+    linear-gradient(180deg, #090a10 0%, #10131e 50%, #090a10 100%);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  min-height: 100dvh;
+}
+
+.cabinet-shell {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: center;
+  gap: 0.65rem;
+  padding: clamp(0.4rem, 1.2dvh, 0.9rem) clamp(0.5rem, 1.5dvw, 1.2rem);
+}
+
+.cabinet-bar {
+  width: min(100%, calc((100dvh - 6.8rem) * 4 / 3), 1040px);
+  min-width: min(100%, 340px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  padding: 0.36rem 0.65rem;
+  background: var(--bg-panel);
+  border: 2px solid var(--border-dim);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.cabinet-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.brand-led {
+  width: 0.55rem;
+  height: 0.55rem;
+  background: #3be07e;
+  box-shadow: 0 0 8px rgba(59, 224, 126, 0.8);
+  display: inline-block;
+}
+
+.brand-text {
+  font-weight: 800;
+  font-size: clamp(0.75rem, 0.68rem + 0.35dvw, 0.96rem);
+  letter-spacing: 0.08em;
+  color: var(--accent-amber);
+}
+
+.brand-sub {
+  font-size: clamp(0.65rem, 0.6rem + 0.2dvw, 0.75rem);
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+  border-left: 1px solid var(--border-dim);
+  padding-left: 0.5rem;
+}
+
+.cabinet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.arcade-btn {
+  appearance: none;
+  font-family: var(--font-mono);
+  font-size: clamp(0.64rem, 0.6rem + 0.16dvw, 0.74rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-main);
+  background: #23283b;
+  border: 2px solid #414969;
+  padding: 0.28rem 0.55rem;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 80ms ease;
+}
+
+.arcade-btn:hover {
+  background: #2e354d;
+  border-color: #6b76a1;
+}
+
+.arcade-btn:active {
+  transform: translateY(1px);
+}
+
+.arcade-btn:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.arcade-btn[aria-pressed='true'] {
+  border-color: var(--accent-cyan);
+  color: #a6f2fa;
+}
+
+.arcade-btn--accent {
+  background: #4e3410;
+  border-color: var(--accent-amber);
+  color: #ffe39a;
+}
+
+.arcade-btn--accent:hover {
+  background: #674515;
+}
+
+.screen-bezel {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.screen-viewport {
+  position: relative;
+  width: min(calc(100dvw - 2rem), calc((100dvh - 6.8rem) * 4 / 3), 1040px);
+  aspect-ratio: 4 / 3;
+  background: #050508;
+  border: 4px solid var(--bg-bezel);
+  box-shadow:
+    0 0 0 2px #090a0f,
+    0 0 0 4px #333a54,
+    0 20px 48px rgba(0, 0, 0, 0.72),
+    inset 0 0 18px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+
+#game-container {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game-container canvas {
+  display: block;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.crt-overlay {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.24) 2px,
+      rgba(0, 0, 0, 0.24) 4px
+    ),
+    radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, 0.42) 100%);
+  opacity: 0.85;
+  transition: opacity 140ms ease;
+}
+
+.crt-overlay.is-off {
+  opacity: 0;
+}
+
+.cabinet-bar--bottom {
+  justify-content: center;
+  padding: 0.34rem 0.65rem;
+}
+
+.footer-hint {
+  margin: 0;
+  font-size: clamp(0.62rem, 0.56rem + 0.18dvw, 0.74rem);
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.footer-hint .sep {
+  margin: 0 0.5rem;
+  color: #465070;
+}
+
+/* Native <dialog> modal styling following Modern Web Guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+  width: min(92dvw, 720px);
+  max-height: 88dvh;
+  padding: 0;
+  border: 3px solid var(--accent-amber);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82);
+}
+
+dialog[open] {
+  display: block;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(5, 6, 12, 0.78);
+}
+
+.dialog-frame {
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 2px solid var(--border-dim);
+  padding-bottom: 0.6rem;
+}
+
+.dialog-header h1 {
+  margin: 0;
+  font-size: clamp(1rem, 0.9rem + 0.5dvw, 1.25rem);
+  letter-spacing: 0.08em;
+  color: var(--accent-amber);
+}
+
+.controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+
+.control-card {
+  background: #10131e;
+  border: 2px solid var(--border-dim);
+  padding: 0.7rem 0.8rem;
+}
+
+.control-card h2 {
+  margin: 0 0 0.45rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  color: var(--accent-cyan);
+}
+
+.control-card dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.control-card dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.control-card dt {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.control-card dd {
+  margin: 0;
+  color: var(--text-main);
+  text-align: right;
+  font-weight: 600;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 2px solid var(--border-dim);
+  padding-top: 0.65rem;
+}

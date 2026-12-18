@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Streets of Grump: Rage of the Realms</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b0c12'/%3E%3Cpolygon points='8,1 10,6 15,6 11,9 13,14 8,11 3,14 5,9 1,6 6,6' fill='%23ffcf44'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="A 16-bit Streets of Rage 2-style beat 'em up starring Danny Sexbang, Ninja Brian, and Arin Hanson across Glasgow."
+    />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body>
+    <main class="cabinet-shell">
+      <header class="cabinet-bar cabinet-bar--top" aria-label="Arcade cabinet header">
+        <div class="cabinet-brand">
+          <span class="brand-led" aria-hidden="true"></span>
+          <span class="brand-text">STREETS OF GRUMP</span>
+          <span class="brand-sub">W1: GLASGOW</span>
+        </div>
+        <div class="cabinet-actions" role="group" aria-label="Display and audio controls">
+          <button
+            id="btn-scanlines"
+            type="button"
+            class="arcade-btn"
+            aria-pressed="true"
+            title="Toggle CRT scanlines"
+          >
+            CRT: ON
+          </button>
+          <button
+            id="btn-vdp"
+            type="button"
+            class="arcade-btn"
+            aria-pressed="true"
+            title="Toggle 9-bit Sega Genesis VDP palette quantization"
+          >
+            9-BIT: ON
+          </button>
+          <button
+            id="btn-mute"
+            type="button"
+            class="arcade-btn"
+            aria-pressed="false"
+            title="Toggle audio mute"
+          >
+            SFX: ON
+          </button>
+          <button
+            id="btn-fullscreen"
+            type="button"
+            class="arcade-btn"
+            title="Toggle fullscreen"
+          >
+            FULL
+          </button>
+          <button
+            id="btn-controls"
+            type="button"
+            class="arcade-btn arcade-btn--accent"
+            command="show-modal"
+            commandfor="controls-dialog"
+          >
+            MOVES
+          </button>
+        </div>
+      </header>
+
+      <section class="screen-bezel" aria-label="Game screen">
+        <div class="screen-viewport" id="screen-viewport">
+          <div id="game-container"></div>
+          <div class="crt-overlay" id="crt-overlay" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <footer class="cabinet-bar cabinet-bar--bottom">
+        <p class="footer-hint">
+          <span>1P: WASD/ARROWS · Z/J HIT · X/K JUMP · C/L SPEC · Q/U SWAP</span>
+          <span class="sep" aria-hidden="true">|</span>
+          <span>GAMEPAD / GAMEPI READY</span>
+        </p>
+      </footer>
+    </main>
+
+    <dialog id="controls-dialog" aria-labelledby="controls-title" closedby="any">
+      <div class="dialog-frame">
+        <header class="dialog-header">
+          <h1 id="controls-title">MOVES &amp; CONTROLS</h1>
+          <form method="dialog">
+            <button type="submit" value="close" class="arcade-btn" autofocus>CLOSE</button>
+          </form>
+        </header>
+
+        <div class="controls-grid">
+          <section class="control-card">
+            <h2>1P KEYBOARD</h2>
+            <dl>
+              <div><dt>Move</dt><dd>WASD or Arrow Keys</dd></div>
+              <div><dt>Attack / Pickup</dt><dd>Z or J</dd></div>
+              <div><dt>Jump</dt><dd>X or K</dd></div>
+              <div><dt>Special (costs HP)</dt><dd>C or L</dd></div>
+              <div><dt>Swap Hero</dt><dd>Q, U, A or Tab</dd></div>
+              <div><dt>Pause / Confirm</dt><dd>Enter or Space</dd></div>
+            </dl>
+          </section>
+
+          <section class="control-card">
+            <h2>2P CO-OP KEYS</h2>
+            <dl>
+              <div><dt>P1 Move / Act</dt><dd>WASD · F Hit · G Jump · H Spec · R Swap</dd></div>
+              <div><dt>P2 Move / Act</dt><dd>Arrows · Num1// Hit · Num2/. Jump</dd></div>
+              <div><dt>P2 Spec / Swap</dt><dd>Num3/, Spec · Num0/Shift Swap</dd></div>
+            </dl>
+          </section>
+
+          <section class="control-card">
+            <h2>GAMEPAD / GAMEPI</h2>
+            <dl>
+              <div><dt>Move</dt><dd>D-Pad or Left Stick</dd></div>
+              <div><dt>Attack</dt><dd>X / West (or B)</dd></div>
+              <div><dt>Jump</dt><dd>A / South</dd></div>
+              <div><dt>Special</dt><dd>Y / North</dd></div>
+              <div><dt>Swap Hero</dt><dd>LB / RB Shoulders</dd></div>
+              <div><dt>Start / Pause</dt><dd>Start Button</dd></div>
+            </dl>
+          </section>
+
+          <section class="control-card">
+            <h2>COMBAT MECHANICS</h2>
+            <dl>
+              <div><dt>4-Hit Combo</dt><dd>Tap Attack near an enemy</dd></div>
+              <div><dt>Blitz Move</dt><dd>Double-tap Fwd + Attack</dd></div>
+              <div><dt>Grapple &amp; Throw</dt><dd>Walk into enemy → Attack (×2 knee, Dir+Attack throw)</dd></div>
+              <div><dt>Def / Off Special</dt><dd>Neutral Spec (360°) · Fwd + Spec (Blast)</dd></div>
+              <div><dt>Tag-In Attack</dt><dd>Swap bursts &amp; heals benched heroes slowly</dd></div>
+            </dl>
+          </section>
+        </div>
+
+        <footer class="dialog-footer">
+          <form method="dialog">
+            <button type="submit" value="close" class="arcade-btn arcade-btn--accent">
+              BACK TO STREETS
+            </button>
+          </form>
+        </footer>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

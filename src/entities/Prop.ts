@@ -1,0 +1,73 @@
+import Phaser from 'phaser';
+import { PROP_FRAMES } from '../data/spriteFrames';
+import type { ItemType, PropType } from '../types/game';
+
+export class PropEntity {
+  public readonly sprite: Phaser.GameObjects.Sprite;
+  public readonly shadow: Phaser.GameObjects.Ellipse;
+  public readonly propType: PropType;
+  public readonly worldX: number;
+  public readonly groundY: number;
+  public readonly drop?: ItemType;
+  public hp: number;
+  public readonly maxHp: number;
+  public broken = false;
+  private flashTimer = 0;
+  private shakeTimer = 0;
+
+  constructor(scene: Phaser.Scene, propType: PropType, x: number, groundY: number, drop?: ItemType) {
+    this.propType = propType;
+    this.worldX = Math.round(x);
+    this.groundY = Math.round(groundY);
+    this.drop = drop;
+    this.maxHp = propType === 'phone_booth' ? 3 : 2;
+    this.hp = this.maxHp;
+
+    this.shadow = scene.add.ellipse(this.worldX, this.groundY + 1, 28, 7, 0x05050a, 0.52);
+    this.shadow.setDepth(this.groundY - 1);
+
+    const startFrame = PROP_FRAMES[propType][0];
+    this.sprite = scene.add.sprite(this.worldX, this.groundY, 'props', startFrame);
+    this.sprite.setOrigin(0.5, 58 / 64);
+    this.sprite.setDepth(this.groundY);
+  }
+
+  public hit(dmg: number): boolean {
+    if (this.broken) return false;
+    this.hp -= Math.max(1, dmg > 18 ? 2 : 1);
+    this.flashTimer = 90;
+    this.shakeTimer = 140;
+    this.sprite.setTint(0xffffff);
+    this.sprite.setTintMode(Phaser.TintModes.FILL);
+
+    const frames = PROP_FRAMES[this.propType];
+    if (this.hp <= 0) {
+      this.broken = true;
+      this.sprite.setFrame(frames[frames.length - 1]);
+      this.sprite.setDepth(this.groundY - 6);
+      this.shadow.setAlpha(0.25);
+      return true; // just broke
+    }
+    if (frames.length === 3) {
+      this.sprite.setFrame(frames[1]);
+    }
+    return false;
+  }
+
+  public update(dtMs: number): void {
+    if (this.flashTimer > 0) {
+      this.flashTimer -= dtMs;
+      if (this.flashTimer <= 0) {
+        this.sprite.clearTint();
+        this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
+      }
+    }
+    if (this.shakeTimer > 0) {
+      this.shakeTimer -= dtMs;
+      const offset = this.shakeTimer > 0 ? (Math.floor(this.shakeTimer / 25) % 2 === 0 ? -2 : 2) : 0;
+      this.sprite.x = this.worldX + offset;
+    } else {
+      this.sprite.x = this.worldX;
+    }
+  }
+}

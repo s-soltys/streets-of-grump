@@ -1,0 +1,167 @@
+import type { WaveDef, WaveEnemySpawn } from '../types/game';
+
+export interface CameraDirectorCallbacks {
+  onSpawnEnemy: (spawn: WaveEnemySpawn, lockMinX: number, lockMaxX: number) => void;
+  onWaveStart: (wave: WaveDef) => void;
+  onWaveCleared: (wave: WaveDef) => void;
+  onPreBossCutscene: () => void;
+  onStageClear: () => void;
+}
+
+interface PendingSpawn {
+  spawn: WaveEnemySpawn;
+  dueMs: number;
+  lockMinX: number;
+  lockMaxX: number;
+}
+
+export class CameraDirector {
+  public readonly stageLength: number;
+  public readonly viewWidth = 320;
+  public scrollX = 0;
+  public locked = false;
+  public lockMinX = 0;
+  public lockMaxX = 320;
+  public currentWaveIndex = 0;
+  public activeWave: WaveDef | null = null;
+  public allWavesCleared = false;
+  public bossMidSpawned = false;
+  public showGoArrow = false;
+
+  private waves: WaveDef[];
+  private cb: CameraDirectorCallbacks;
+  private pendingSpawns: PendingSpawn[] = [];
+  private elapsedMs = 0;
+  private preBossTriggered = false;
+  private hasPreBossCutscene = false;
+
+  constructor(
+    stageLength: number,
+    waves: WaveDef[],
+    hasPreBossCutscene: boolean,
+    cb: CameraDirectorCallbacks
+  ) {
+    this.stageLength = stageLength;
+    this.waves = waves;
+    this.hasPreBossCutscene = hasPreBossCutscene;
+    this.cb = cb;
+  }
+
+  public jumpToBossWave(bossWaveIndex: number): void {
+    this.currentWaveIndex = bossWaveIndex;
+    const wave = this.waves[bossWaveIndex];
+    if (!wave) return;
+    this.preBossTriggered = true;
+    this.scrollX = Math.max(0, Math.min(this.stageLength - this.viewWidth, wave.lockMinX));
+    this.startWave(wave);
+  }
+
+  private startWave(wave: WaveDef): void {
+    this.activeWave = wave;
+    this.locked = true;
+    this.lockMinX = wave.lockMinX;
+    this.lockMaxX = wave.lockMaxX;
+    this.showGoArrow = false;
+    this.bossMidSpawned = false;
+    for (const sp of wave.spawns) {
+      this.pendingSpawns.push({
+        spawn: sp,
+        dueMs: this.elapsedMs + sp.delayMs,
+        lockMinX: wave.lockMinX,
+        lockMaxX: wave.lockMaxX
+      });
+    }
+    this.cb.onWaveStart(wave);
+  }
+
+  public triggerBossReinforcements(): void {
+    if (!this.activeWave || !this.activeWave.midReinforcements || this.bossMidSpawned) return;
+    this.bossMidSpawned = true;
+    for (const sp of this.activeWave.midReinforcements) {
+      this.pendingSpawns.push({
+        spawn: sp,
+        dueMs: this.elapsedMs + sp.delayMs,
+        lockMinX: this.activeWave.lockMinX,
+        lockMaxX: this.activeWave.lockMaxX
+      });
+    }
+  }
+
+  public update(dtMs: number, playerXs: number[], livingEnemyCount: number): void {
+    this.elapsedMs += dtMs;
+
+    // Dispatch delayed wave spawns
+    if (this.pendingSpawns.length > 0) {
+      const remaining: PendingSpawn[] = [];
+      for (const p of this.pendingSpawns) {
+        if (this.elapsedMs >= p.dueMs) {
+          this.cb.onSpawnEnemy(p.spawn, p.lockMinX, p.lockMaxX);
+        } else {
+          remaining.push(p);
+        }
+      }
+      this.pendingSpawns = remaining;
+    }
+
+    // Track camera X toward lead player
+    const avgX =
+      playerXs.length > 0
+        ? playerXs.reduce((a, b) => a + b, 0) / playerXs.length
+        : this.scrollX + 80;
+    const desiredScroll = avgX - 115;
+
+    if (this.locked) {
+      const maxLockScroll = Math.max(this.lockMinX, this.lockMaxX - this.viewWidth);
+      const target = Math.max(this.lockMinX, Math.min(maxLockScroll, desiredScroll));
+      this.scrollX += (target - this.scrollX) * Math.min(1, dtMs * 0.008);
+    } else {
+      const maxScroll = Math.max(0, this.stageLength - this.viewWidth);
+      const target = Math.max(this.scrollX, Math.min(maxScroll, desiredScroll));
+      this.scrollX += (target - this.scrollX) * Math.min(1, dtMs * 0.01);
+    }
+
+    // Trigger next wave when camera or player reaches triggerX
+    if (!this.locked && this.currentWaveIndex < this.waves.length) {
+      const nextWave = this.waves[this.currentWaveIndex];
+      const leadX = playerXs.length > 0 ? Math.max(...playerXs) : this.scrollX;
+      if (this.scrollX >= nextWave.triggerX - 100 || leadX >= nextWave.triggerX + 80) {
+        if (nextWave.isBossWave && this.hasPreBossCutscene && !this.preBossTriggered) {
+          this.preBossTriggered = true;
+          this.cb.onPreBossCutscene();
+          return;
+        }
+        this.startWave(nextWave);
+      }
+    }
+
+    // Check if active wave is cleared
+    if (this.locked && this.activeWave && this.pendingSpawns.length === 0 && livingEnemyCount === 0) {
+      const cleared = this.activeWave;
+      this.activeWave = null;
+      this.locked = false;
+      this.currentWaveIndex += 1;
+      this.cb.onWaveCleared(cleared);
+
+      if (this.currentWaveIndex >= this.waves.length) {
+        this.allWavesCleared = true;
+        this.showGoArrow = false;
+        this.cb.onStageClear();
+      } else {
+        this.showGoArrow = true;
+      }
+    }
+  }
+
+  public getMinPlayerX(): number {
+    return (this.locked ? this.lockMinX : this.scrollX) + 16;
+  }
+
+  public getMaxPlayerX(): number {
+    const rightEdge = this.locked ? this.lockMaxX : Math.min(this.stageLength, this.scrollX + this.viewWidth);
+    return rightEdge - 16;
+  }
+
+  public hasPendingSpawns(): boolean {
+    return this.pendingSpawns.length > 0;
+  }
+}

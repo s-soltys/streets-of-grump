@@ -1,0 +1,119 @@
+import Phaser from 'phaser';
+import { fmSynth } from '../audio/fmSynth';
+import { FIGHTER_MAP } from '../data/characters';
+import { getStageDef } from '../data/worlds';
+import { InputManager } from '../systems/InputManager';
+import { sessionStore } from '../systems/SessionStore';
+import { applyRetroCameraFilters, playStageWipeIn, settingsStore } from '../systems/SettingsStore';
+
+interface ClearData {
+  stageId: string;
+  timeLeft: number;
+  stageScore: number;
+}
+
+export class StageClearScene extends Phaser.Scene {
+  private inputMgr!: InputManager;
+  private stageId = 'w1-1';
+  private timeLeft = 0;
+  private clearBonus = 3000;
+  private timeBonus = 0;
+  private hpBonus = 0;
+  private tallyShown = 0;
+  private totalText!: Phaser.GameObjects.BitmapText;
+  private readyPrompt!: Phaser.GameObjects.BitmapText;
+  private ready = false;
+
+  constructor() {
+    super({ key: 'StageClearScene' });
+  }
+
+  public init(data: ClearData): void {
+    this.stageId = data?.stageId ?? 'w1-1';
+    this.timeLeft = Math.max(0, data?.timeLeft ?? 0);
+    this.clearBonus = 3000;
+    this.timeBonus = this.timeLeft * 50;
+    const p1 = sessionStore.state.players[0];
+    const hpSum = p1.team.reduce((acc, m) => acc + Math.max(0, Math.round(m.hp)), 0);
+    this.hpBonus = hpSum * 10;
+    this.tallyShown = 0;
+    this.ready = false;
+  }
+
+  public create(): void {
+    this.inputMgr = new InputManager(this);
+    applyRetroCameraFilters(this, this.cameras.main);
+    playStageWipeIn(this, this.cameras.main, 240);
+    fmSynth.playTrack('stage_clear');
+
+    const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
+
+    const stage = getStageDef(this.stageId);
+    if (!sessionStore.state.clearedStages.includes(stage.id)) {
+      sessionStore.state.clearedStages.push(stage.id);
+    }
+
+    this.add.rectangle(160, 120, 320, 240, 0x0b0e1e);
+    this.add.rectangle(160, 120, 286, 198, 0x10142a).setStrokeStyle(2, 0xf5b942);
+
+    this.add.bitmapText(160, 36, 'arcade', 'STAGE CLEAR!', 16).setOrigin(0.5).setTint(0xffcf44);
+    this.add.bitmapText(160, 58, 'arcade', `${stage.stageNumber} - ${stage.title}`, 8).setOrigin(0.5).setTint(0x48e0f0);
+
+    const p1 = sessionStore.state.players[0];
+    const heroDef = FIGHTER_MAP[p1.activeFighter];
+    const hero = this.add.sprite(56, 128, heroDef.textureKey, 0);
+    hero.play(`${heroDef.textureKey}:victory`);
+
+    this.add.bitmapText(96, 86, 'arcade', 'CLEAR BONUS', 8).setTint(0xdbe2f4);
+    this.add.bitmapText(278, 86, 'arcade', String(this.clearBonus).padStart(6, '0'), 8).setOrigin(1, 0).setTint(0xffcf44);
+
+    this.add.bitmapText(96, 106, 'arcade', 'TIME BONUS', 8).setTint(0xdbe2f4);
+    this.add.bitmapText(278, 106, 'arcade', String(this.timeBonus).padStart(6, '0'), 8).setOrigin(1, 0).setTint(0x3be07e);
+
+    this.add.bitmapText(96, 126, 'arcade', 'HP BONUS', 8).setTint(0xdbe2f4);
+    this.add.bitmapText(278, 126, 'arcade', String(this.hpBonus).padStart(6, '0'), 8).setOrigin(1, 0).setTint(0x48e0f0);
+
+    this.add.rectangle(186, 146, 184, 2, 0x5c6896);
+    this.add.bitmapText(96, 158, 'arcade', 'SCORE', 8).setTint(0xffa4c4);
+    this.totalText = this.add.bitmapText(278, 158, 'arcade', String(p1.score).padStart(6, '0'), 8)
+      .setOrigin(1, 0)
+      .setTint(0xffcf44);
+
+    const totalAdd = this.clearBonus + this.timeBonus + this.hpBonus;
+    sessionStore.addScore(0, totalAdd);
+    if (sessionStore.state.twoPlayer) sessionStore.addScore(1, totalAdd);
+    this.tallyShown = p1.score - totalAdd;
+
+    this.add.bitmapText(160, 184, 'arcade', heroDef.victoryLine, 8).setOrigin(0.5).setTint(heroDef.accentColor);
+    this.readyPrompt = this.add.bitmapText(160, 206, 'arcade', 'PRESS ATTACK FOR NEXT STAGE', 8)
+      .setOrigin(0.5)
+      .setTint(0xffcf44)
+      .setVisible(false);
+  }
+
+  public update(): void {
+    const target = sessionStore.state.players[0].score;
+    if (this.tallyShown < target) {
+      this.tallyShown = Math.min(target, this.tallyShown + 260);
+      this.totalText.setText(String(this.tallyShown).padStart(6, '0'));
+      if (Math.random() < 0.35) fmSynth.sfx('score_tick');
+    } else if (!this.ready) {
+      this.ready = true;
+      this.readyPrompt.setVisible(true);
+    }
+
+    const inp = this.inputMgr.poll(0, false, this.time.now);
+    if ((inp.justAttack || inp.justStart) && this.tallyShown >= target) {
+      fmSynth.sfx('menu_select');
+      const stage = getStageDef(this.stageId);
+      if (stage.nextCutsceneId) {
+        this.scene.start('CutsceneScene', { cutsceneId: stage.nextCutsceneId });
+      } else if (stage.nextStageId) {
+        this.scene.start('StageScene', { stageId: stage.nextStageId });
+      } else {
+        this.scene.start('WorldMapScene', { world1JustCleared: true });
+      }
+    }
+  }
+}
