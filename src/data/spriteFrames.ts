@@ -1,38 +1,135 @@
 /**
- * Shared sprite-sheet frame contracts for v1.0 high-detail AI-extracted Sega Genesis sheets.
+ * Shared sprite-sheet frame & cell contracts for v1.2 modern-retro sheets (480x360).
  */
 
 export const HERO_SHEET = {
-  frameWidth: 80,
-  frameHeight: 80,
-  footAnchorY: 76,
+  frameWidth: 120,
+  frameHeight: 120,
+  footAnchorY: 114,
   cols: 8,
-  rows: 2,
-  totalFrames: 16
+  rows: 4,
+  totalFrames: 32
 } as const;
 
-// 16 high-detail poses from extract_ai_sprites.py (row 0 = sheet A, row 1 = sheet B)
+export const BIKER_SHEET = {
+  frameWidth: 144,
+  frameHeight: 120,
+  footAnchorY: 114,
+  cols: 4,
+  rows: 1,
+  totalFrames: 4
+} as const;
+
+export const PROPS_SHEET = {
+  frameWidth: 72,
+  frameHeight: 96,
+  footAnchorY: 88,
+  cols: 17,
+  rows: 1,
+  totalFrames: 17
+} as const;
+
+export const ITEMS_SHEET = {
+  frameWidth: 36,
+  frameHeight: 36,
+  cols: 13,
+  rows: 1,
+  totalFrames: 13
+} as const;
+
+export const HELD_WEAPONS_SHEET = {
+  frameWidth: 60,
+  frameHeight: 60,
+  gripX: 12,
+  gripY: 48,
+  cols: 7,
+  rows: 1,
+  totalFrames: 7
+} as const;
+
+export const FX_SHEET = {
+  frameWidth: 72,
+  frameHeight: 72,
+  cols: 6,
+  rows: 5,
+  totalFrames: 30
+} as const;
+
+export const SEAGULL_SHEET = {
+  frameWidth: 48,
+  frameHeight: 36,
+  cols: 3,
+  rows: 1,
+  totalFrames: 3
+} as const;
+
+export const CORVID_SHEET = {
+  frameWidth: 48,
+  frameHeight: 36,
+  cols: 4,
+  rows: 1,
+  totalFrames: 4
+} as const;
+
+export const CORVID_FX_SHEET = {
+  frameWidth: 36,
+  frameHeight: 36,
+  cols: 4,
+  rows: 1,
+  totalFrames: 4
+} as const;
+
+export const GO_ARROW_SHEET = {
+  frameWidth: 96,
+  frameHeight: 48,
+  cols: 2,
+  rows: 1,
+  totalFrames: 2
+} as const;
+
+export const HERO_PORTRAIT_ANIM_SHEET = {
+  frameWidth: 96,
+  frameHeight: 96,
+  cols: 3,
+  rows: 1,
+  totalFrames: 3
+} as const;
+
+/**
+ * 32-frame v1.2 Hero sheet layout (8x4 of 120x120):
+ *  Row 0 (0..7)  : 8-frame true opposite-leg stride walk cycle
+ *  Row 1 (8..15) : idle_0, idle_inhale, idle_exhale, jump_rise, jump_fall, jump_kick, pickup, hurt
+ *  Row 2 (16..23): attack_windup, jab1, jab2, heavy_windup, finisher, blitz, weapon_windup, weapon_cleave
+ *  Row 3 (24..31): special_def, special_off, throw, knockdown, victory, (29..31 reserved)
+ */
 export const HERO_FRAMES = {
-  idle: [0],
-  walk: [1, 2, 3, 2],
-  jump: [4],
-  jump_kick: [5],
-  hurt: [6],
-  knockdown: [7],
-  jab1: [8],
-  jab2: [9],
-  finisher: [10],
-  blitz: [11],
-  special_def: [12],
-  special_off: [13],
-  throw: [14],
-  grapple: [14],
-  pickup: [12],
-  victory: [15],
-  weapon_swing: [8, 9]
+  idle: [8, 9, 8, 10],
+  walk: [0, 1, 2, 3, 4, 5, 6, 7],
+  jump: [11, 12],
+  jump_kick: [13],
+  pickup: [14],
+  hurt: [15],
+  knockdown: [27],
+  jab1: [16, 17],
+  jab2: [16, 18],
+  finisher: [19, 20, 20],
+  blitz: [16, 21],
+  weapon_swing_1: [22, 23],
+  weapon_swing_2: [23, 18, 22],
+  weapon_swing_3: [19, 22, 23, 23],
+  weapon_blitz: [16, 21],
+  weapon_jump: [11, 23],
+  weapon_throw: [22, 17],
+  /** Legacy alias kept for backwards compatibility */
+  weapon_swing: [22, 23],
+  special_def: [24],
+  special_off: [25],
+  grapple: [26],
+  throw: [26],
+  victory: [28]
 } as const;
 
-// 8 high-detail poses for standard enemies (80x80) and bosses (96x96)
+// 8 high-detail poses for standard (120x120), heavy (144x144), large_boss (160x160), and colossus (208x208)
 export const ENEMY_FRAMES = {
   idle: [0],
   walk: [1, 2, 3, 2],
@@ -43,7 +140,7 @@ export const ENEMY_FRAMES = {
   knockdown: [7]
 } as const;
 
-// 4 mounted biker/scooter/boar poses (96x80)
+// 4 mounted biker/scooter/boar poses (144x120)
 export const BIKER_FRAMES = {
   ride: [0, 1],
   brake: [2],
@@ -94,5 +191,11 @@ export const FX_FRAMES = {
   star_burst: [11, 12, 13, 14],
   rage_ring: [15, 16, 17, 18],
   death_glare: [19, 20],
-  swap_warp: [21, 22, 23]
+  swap_warp: [21, 22, 23],
+  slash_arc: [24],
+  debris_wood: [25],
+  debris_glass: [26],
+  debris_crystal: [27],
+  dust_puff: [28],
+  shock_ring: [29]
 } as const;

@@ -1,8 +1,28 @@
 import Phaser from 'phaser';
+import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL } from '../config/display';
+import { ROSTER_SLOTS } from '../data/characters';
 import { ENEMY_DEFS } from '../data/enemies';
-import { BIKER_FRAMES, ENEMY_FRAMES, FX_FRAMES, HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
-import { applyRetroCameraFilters } from '../systems/SettingsStore';
+import { resolveEntitySize } from '../data/entitySizes';
+import {
+  BIKER_FRAMES,
+  BIKER_SHEET,
+  CORVID_FX_SHEET,
+  CORVID_SHEET,
+  ENEMY_FRAMES,
+  FX_FRAMES,
+  FX_SHEET,
+  GO_ARROW_SHEET,
+  HELD_WEAPONS_SHEET,
+  HERO_FRAMES,
+  HERO_PORTRAIT_ANIM_SHEET,
+  HERO_SHEET,
+  ITEMS_SHEET,
+  PROPS_SHEET,
+  SEAGULL_SHEET
+} from '../data/spriteFrames';
+import { featureFlags } from '../systems/FeatureFlags';
 import { sessionStore } from '../systems/SessionStore';
+import { applyRetroCameraFilters } from '../systems/SettingsStore';
 
 declare global {
   interface Window {
@@ -25,77 +45,193 @@ function resolveAsset(path: string): string {
   return url;
 }
 
+const PORTRAIT_IDS = [
+  'danny',
+  'brian',
+  'arin',
+  'jk',
+  'boss_cone',
+  'boss_sven',
+  'boss_baki',
+  'boss_yujiro',
+  'corvid_elder'
+] as const;
+
+const KEY_ART_KEYS = [
+  'title-bg',
+  'ending-birthday',
+  'bg-corvid-sanctuary',
+  'world-map-bg',
+  'cutscene-intro',
+  'cutscene-berlin',
+  'cutscene-corvid',
+  'cutscene-baki',
+  'cutscene-fantasy'
+] as const;
+
+const STAGE_PARALLAX_KEYS = [
+  // Layer 0 Skies (768x156)
+  'sky-glasgow-night',
+  'sky-glasgow-rift',
+  'sky-berlin-night',
+  'sky-berlin-underground',
+  'sky-fantasy-meadow',
+  'sky-fantasy-clouds',
+  'sky-fantasy-storm',
+  // Layer 1 Far Landmarks (768x164 & 768x120 train)
+  'far-glasgow-skyline',
+  'far-berlin-skyline',
+  'far-berlin-ubahn-train',
+  'far-baki-crowd',
+  'far-fantasy-castle',
+  'far-fantasy-islands',
+  'far-fantasy-spires',
+  // Layer 2 Midground Architecture (960x166 RGBA)
+  'mid-glasgow-street',
+  'mid-glasgow-subway',
+  'mid-glasgow-docks',
+  'mid-berlin-street',
+  'mid-berlin-ubahn',
+  'mid-baki-arena',
+  'mid-fantasy-zelda',
+  'mid-fantasy-airship',
+  'mid-fantasy-throne',
+  // Layer 3 Seamless Roads (256x150 RGB)
+  'road-glasgow',
+  'road-subway',
+  'road-docks',
+  'road-berlin',
+  'road-ubahn',
+  'road-baki-arena',
+  'road-zelda',
+  'road-airship',
+  'road-throne',
+  // Layer 4 Sparse Foreground Parallax (960x360 RGBA)
+  'fg-glasgow-street',
+  'fg-glasgow-docks',
+  'fg-berlin-urban',
+  'fg-fantasy-ruins',
+  'fg-fantasy-airship',
+  'fg-fantasy-throne'
+] as const;
+
 export class BootScene extends Phaser.Scene {
   constructor() {
     super({ key: 'BootScene' });
   }
 
   public preload(): void {
-    const border = this.add.rectangle(160, 120, 164, 14, 0x0b0c14);
+    const barW = 240;
+    const barH = 18;
+    const border = this.add.rectangle(CENTER_X, CENTER_Y, barW, barH, 0x0b0c14);
     border.setStrokeStyle(2, 0xf5b942);
-    const fill = this.add.rectangle(82, 120, 0, 8, 0x48c9d6).setOrigin(0, 0.5);
-    this.load.on(Phaser.Loader.Events.PROGRESS, (v: number) => { fill.width = Math.round(156 * v); });
+    const fill = this.add.rectangle(CENTER_X - barW / 2 + 4, CENTER_Y, 0, barH - 6, 0x48c9d6).setOrigin(0, 0.5);
+    this.load.on(Phaser.Loader.Events.PROGRESS, (v: number) => {
+      fill.width = Math.round((barW - 8) * v);
+    });
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
+      console.warn(`[BootScene] Optional/missing asset failed to load: ${file.key} (${file.url})`);
+    });
 
-    // Key art & endings
-    for (const k of [
-      'title-bg', 'ending-birthday', 'bg-corvid-sanctuary',
-      'cutscene-intro', 'cutscene-berlin', 'cutscene-corvid', 'cutscene-baki', 'cutscene-fantasy', 'world-map-bg'
-    ]) {
+    // Key art, cutscenes, world map & sanctuary (480x360 / 480x168)
+    for (const k of KEY_ART_KEYS) {
       this.load.image(k, resolveAsset(`assets/art/${k}.png`));
     }
 
-    // All 9 portraits & HUD icons
-    for (const id of ['danny', 'brian', 'arin', 'jk', 'boss_cone', 'boss_sven', 'boss_baki', 'boss_yujiro', 'corvid_elder']) {
+    // All 9 static portraits (96x96) & HUD icons (36x36)
+    for (const id of PORTRAIT_IDS) {
       this.load.image(`portrait-${id}`, resolveAsset(`assets/art/portrait-${id}.png`));
       this.load.image(`hud-${id}`, resolveAsset(`assets/art/hud-${id}.png`));
     }
 
-    // All 3 World backdrops & skylines
-    for (const k of [
-      'bg-glasgow-skyline', 'bg-glasgow-street', 'bg-glasgow-subway', 'bg-glasgow-docks',
-      'bg-berlin-skyline', 'bg-berlin-street', 'bg-berlin-ubahn', 'bg-berlin-club', 'bg-baki-arena',
-      'bg-fantasy-zelda', 'bg-fantasy-airship', 'bg-fantasy-throne',
-      'road-glasgow', 'road-subway', 'road-docks', 'road-berlin', 'road-ubahn', 'road-zelda', 'road-airship', 'road-throne'
-    ]) {
+    // Multi-layer 5-band stage parallax textures (excludes unused legacy bg-berlin-club)
+    for (const k of STAGE_PARALLAX_KEYS) {
       this.load.image(k, resolveAsset(`assets/art/${k}.png`));
     }
 
-    // High-detail AI Hero Sheets (80x80, 16 poses)
-    for (const key of ['hero-danny', 'hero-brian', 'hero-arin']) {
-      this.load.spritesheet(key, resolveAsset(`assets/sprites/${key}.png`), {
-        frameWidth: HERO_SHEET.frameWidth,
-        frameHeight: HERO_SHEET.frameHeight
+    // Dynamic unlocked hero spritesheets (120x120, 8x4 = 32 frames) + 3-frame animated portraits (96x96)
+    const unlockedHeroes = ROSTER_SLOTS.filter((slot) => slot.unlocked);
+    for (const slot of unlockedHeroes) {
+      const size = resolveEntitySize(slot);
+      this.load.spritesheet(slot.textureKey, resolveAsset(`assets/sprites/${slot.textureKey}.png`), {
+        frameWidth: size.frameWidth || HERO_SHEET.frameWidth,
+        frameHeight: size.frameHeight || HERO_SHEET.frameHeight
+      });
+      const animPortraitKey = slot.portraitAnimKey ?? `portrait-${slot.id}-anim`;
+      this.load.spritesheet(animPortraitKey, resolveAsset(`assets/art/${animPortraitKey}.png`), {
+        frameWidth: HERO_PORTRAIT_ANIM_SHEET.frameWidth,
+        frameHeight: HERO_PORTRAIT_ANIM_SHEET.frameHeight
       });
     }
 
-    // All 14 Enemy & Boss Sheets (includes Baki & Yujiro!)
+    // All 14 Enemy & Boss sheets sized via unified EntitySizeProfile (120 / 144 / 160 / 208)
     for (const def of Object.values(ENEMY_DEFS)) {
+      const size = resolveEntitySize(def);
       this.load.spritesheet(def.textureKey, resolveAsset(`assets/sprites/${def.textureKey}.png`), {
-        frameWidth: def.frameWidth,
-        frameHeight: def.frameHeight
+        frameWidth: size.frameWidth,
+        frameHeight: size.frameHeight
       });
     }
 
-    // Mounted Biker / Scooter / War-Boar Sheets (96x80, 4 poses)
+    // Mounted Biker / Scooter / War-Boar sheets (144x120, 4 poses)
     for (const bk of ['biker-glasgow', 'biker-berlin', 'biker-fantasy']) {
-      this.load.spritesheet(bk, resolveAsset(`assets/sprites/${bk}.png`), { frameWidth: 96, frameHeight: 80 });
+      this.load.spritesheet(bk, resolveAsset(`assets/sprites/${bk}.png`), {
+        frameWidth: BIKER_SHEET.frameWidth,
+        frameHeight: BIKER_SHEET.frameHeight
+      });
     }
 
-    // Props, items, fist-grip held weapons, FX, seagull, corvid flock & GO arrow
-    this.load.spritesheet('props', resolveAsset('assets/sprites/props.png'), { frameWidth: 48, frameHeight: 64 });
-    this.load.spritesheet('items', resolveAsset('assets/sprites/items.png'), { frameWidth: 24, frameHeight: 24 });
-    this.load.spritesheet('held-weapons', resolveAsset('assets/sprites/held-weapons.png'), { frameWidth: 40, frameHeight: 40 });
-    this.load.spritesheet('fx', resolveAsset('assets/sprites/fx.png'), { frameWidth: 48, frameHeight: 48 });
-    this.load.spritesheet('seagull', resolveAsset('assets/sprites/seagull.png'), { frameWidth: 32, frameHeight: 24 });
-    this.load.spritesheet('corvid', resolveAsset('assets/sprites/corvid.png'), { frameWidth: 32, frameHeight: 24 });
-    this.load.spritesheet('corvid-fx', resolveAsset('assets/sprites/corvid-fx.png'), { frameWidth: 24, frameHeight: 24 });
-    this.load.spritesheet('go-arrow', resolveAsset('assets/sprites/go-arrow.png'), { frameWidth: 64, frameHeight: 32 });
+    // Cohesive modern-retro world assets (props, items, held weapons, FX, birds, GO arrow)
+    this.load.spritesheet('props', resolveAsset('assets/sprites/props.png'), {
+      frameWidth: PROPS_SHEET.frameWidth,
+      frameHeight: PROPS_SHEET.frameHeight
+    });
+    this.load.spritesheet('items', resolveAsset('assets/sprites/items.png'), {
+      frameWidth: ITEMS_SHEET.frameWidth,
+      frameHeight: ITEMS_SHEET.frameHeight
+    });
+    this.load.spritesheet('held-weapons', resolveAsset('assets/sprites/held-weapons.png'), {
+      frameWidth: HELD_WEAPONS_SHEET.frameWidth,
+      frameHeight: HELD_WEAPONS_SHEET.frameHeight
+    });
+    this.load.spritesheet('fx', resolveAsset('assets/sprites/fx.png'), {
+      frameWidth: FX_SHEET.frameWidth,
+      frameHeight: FX_SHEET.frameHeight
+    });
+    this.load.spritesheet('seagull', resolveAsset('assets/sprites/seagull.png'), {
+      frameWidth: SEAGULL_SHEET.frameWidth,
+      frameHeight: SEAGULL_SHEET.frameHeight
+    });
+    this.load.spritesheet('corvid', resolveAsset('assets/sprites/corvid.png'), {
+      frameWidth: CORVID_SHEET.frameWidth,
+      frameHeight: CORVID_SHEET.frameHeight
+    });
+    this.load.spritesheet('corvid-fx', resolveAsset('assets/sprites/corvid-fx.png'), {
+      frameWidth: CORVID_FX_SHEET.frameWidth,
+      frameHeight: CORVID_FX_SHEET.frameHeight
+    });
+    this.load.spritesheet('go-arrow', resolveAsset('assets/sprites/go-arrow.png'), {
+      frameWidth: GO_ARROW_SHEET.frameWidth,
+      frameHeight: GO_ARROW_SHEET.frameHeight
+    });
 
-    // Offline 8x8 arcade bitmap font
-    this.load.bitmapFont('arcade', resolveAsset('assets/font/arcade-font.png'), resolveAsset('assets/font/arcade-font.xml'));
+    // Dual integer BMFonts: native 8px ('arcade') + native 12px ('arcade12')
+    this.load.bitmapFont(
+      FONT_SMALL,
+      resolveAsset('assets/font/arcade-font.png'),
+      resolveAsset('assets/font/arcade-font.xml')
+    );
+    this.load.bitmapFont(
+      FONT_MED,
+      resolveAsset('assets/font/arcade-font-12.png'),
+      resolveAsset('assets/font/arcade-font-12.xml')
+    );
   }
 
   public create(): void {
+    // Re-apply URL overrides cleanly if deep-linked
+    featureFlags.applyUrlOverrides();
+
     this.registerHeroAnimations();
     this.registerEnemyAnimations();
     this.registerFxAnimations();
@@ -132,15 +268,18 @@ export class BootScene extends Phaser.Scene {
   }
 
   private registerHeroAnimations(): void {
-    for (const key of ['hero-danny', 'hero-brian', 'hero-arin']) {
-      this.makeAnim(key, 'idle', HERO_FRAMES.idle, 4, -1);
-      this.makeAnim(key, 'walk', HERO_FRAMES.walk, 9, -1);
-      this.makeAnim(key, 'jab1', HERO_FRAMES.jab1, 14, 0);
-      this.makeAnim(key, 'jab2', HERO_FRAMES.jab2, 14, 0);
-      this.makeAnim(key, 'finisher', HERO_FRAMES.finisher, 12, 0);
+    for (const slot of ROSTER_SLOTS) {
+      if (!slot.unlocked) continue;
+      const key = slot.textureKey;
+      if (!this.textures.exists(key)) continue;
+      this.makeAnim(key, 'idle', HERO_FRAMES.idle, 5, -1);
+      this.makeAnim(key, 'walk', HERO_FRAMES.walk, 15, -1);
+      this.makeAnim(key, 'jab1', HERO_FRAMES.jab1, 18, 0);
+      this.makeAnim(key, 'jab2', HERO_FRAMES.jab2, 18, 0);
+      this.makeAnim(key, 'finisher', HERO_FRAMES.finisher, 14, 0);
       this.makeAnim(key, 'jump', HERO_FRAMES.jump, 6, 0);
       this.makeAnim(key, 'jump_kick', HERO_FRAMES.jump_kick, 8, 0);
-      this.makeAnim(key, 'blitz', HERO_FRAMES.blitz, 10, 0);
+      this.makeAnim(key, 'blitz', HERO_FRAMES.blitz, 14, 0);
       this.makeAnim(key, 'special_def', HERO_FRAMES.special_def, 10, 0);
       this.makeAnim(key, 'special_off', HERO_FRAMES.special_off, 10, 0);
       this.makeAnim(key, 'grapple', HERO_FRAMES.grapple, 6, 0);
@@ -149,13 +288,21 @@ export class BootScene extends Phaser.Scene {
       this.makeAnim(key, 'knockdown', HERO_FRAMES.knockdown, 5, 0);
       this.makeAnim(key, 'pickup', HERO_FRAMES.pickup, 8, 0);
       this.makeAnim(key, 'victory', HERO_FRAMES.victory, 4, -1);
-      this.makeAnim(key, 'weapon_swing', HERO_FRAMES.weapon_swing, 12, 0);
+      // Weapon Combat 2.0 + legacy alias
+      this.makeAnim(key, 'weapon_swing_1', HERO_FRAMES.weapon_swing_1, 16, 0);
+      this.makeAnim(key, 'weapon_swing_2', HERO_FRAMES.weapon_swing_2, 16, 0);
+      this.makeAnim(key, 'weapon_swing_3', HERO_FRAMES.weapon_swing_3, 14, 0);
+      this.makeAnim(key, 'weapon_blitz', HERO_FRAMES.weapon_blitz, 14, 0);
+      this.makeAnim(key, 'weapon_jump', HERO_FRAMES.weapon_jump, 12, 0);
+      this.makeAnim(key, 'weapon_throw', HERO_FRAMES.weapon_throw, 14, 0);
+      this.makeAnim(key, 'weapon_swing', HERO_FRAMES.weapon_swing, 14, 0);
     }
   }
 
   private registerEnemyAnimations(): void {
     for (const def of Object.values(ENEMY_DEFS)) {
       const k = def.textureKey;
+      if (!this.textures.exists(k)) continue;
       this.makeAnim(k, 'idle', ENEMY_FRAMES.idle, 4, -1);
       this.makeAnim(k, 'walk', ENEMY_FRAMES.walk, 8, -1);
       this.makeAnim(k, 'attack1', ENEMY_FRAMES.attack1, 8, 0);
@@ -165,31 +312,45 @@ export class BootScene extends Phaser.Scene {
       this.makeAnim(k, 'knockdown', ENEMY_FRAMES.knockdown, 5, 0);
     }
     for (const bk of ['biker-glasgow', 'biker-berlin', 'biker-fantasy']) {
+      if (!this.textures.exists(bk)) continue;
       this.makeAnim(bk, 'ride', BIKER_FRAMES.ride, 10, -1);
     }
   }
 
   private registerFxAnimations(): void {
-    this.makeAnim('fx', 'hit_light', FX_FRAMES.hit_light, 20, 0);
-    this.makeAnim('fx', 'hit_heavy', FX_FRAMES.hit_heavy, 18, 0);
-    this.makeAnim('fx', 'smoke', FX_FRAMES.smoke, 12, 0);
-    this.makeAnim('fx', 'star_burst', FX_FRAMES.star_burst, 14, 0);
-    this.makeAnim('fx', 'rage_ring', FX_FRAMES.rage_ring, 14, 0);
-    this.makeAnim('fx', 'death_glare', FX_FRAMES.death_glare, 16, 0);
-    this.makeAnim('fx', 'swap_warp', FX_FRAMES.swap_warp, 16, 0);
-    this.makeAnim('go-arrow', 'flash', [0, 1], 4, -1);
-    this.makeAnim('seagull', 'flap', [0, 1, 2, 1], 9, -1);
-    this.makeAnim('corvid', 'perch', [0, 0, 0, 1], 2, -1);
-    this.makeAnim('corvid', 'fly', [2, 3], 10, -1);
-    this.makeAnim('corvid-fx', 'burst', [2, 3], 12, 0);
+    if (this.textures.exists('fx')) {
+      this.makeAnim('fx', 'hit_light', FX_FRAMES.hit_light, 20, 0);
+      this.makeAnim('fx', 'hit_heavy', FX_FRAMES.hit_heavy, 18, 0);
+      this.makeAnim('fx', 'smoke', FX_FRAMES.smoke, 12, 0);
+      this.makeAnim('fx', 'star_burst', FX_FRAMES.star_burst, 14, 0);
+      this.makeAnim('fx', 'rage_ring', FX_FRAMES.rage_ring, 14, 0);
+      this.makeAnim('fx', 'death_glare', FX_FRAMES.death_glare, 16, 0);
+      this.makeAnim('fx', 'swap_warp', FX_FRAMES.swap_warp, 16, 0);
+      this.makeAnim('fx', 'slash_arc', FX_FRAMES.slash_arc, 18, 0);
+      this.makeAnim('fx', 'debris_wood', FX_FRAMES.debris_wood, 14, 0);
+      this.makeAnim('fx', 'debris_glass', FX_FRAMES.debris_glass, 14, 0);
+      this.makeAnim('fx', 'debris_crystal', FX_FRAMES.debris_crystal, 14, 0);
+      this.makeAnim('fx', 'dust_puff', FX_FRAMES.dust_puff, 14, 0);
+      this.makeAnim('fx', 'shock_ring', FX_FRAMES.shock_ring, 14, 0);
+    }
+    if (this.textures.exists('go-arrow')) this.makeAnim('go-arrow', 'flash', [0, 1], 4, -1);
+    if (this.textures.exists('seagull')) this.makeAnim('seagull', 'flap', [0, 1, 2, 1], 9, -1);
+    if (this.textures.exists('corvid')) {
+      this.makeAnim('corvid', 'perch', [0, 0, 0, 1], 2, -1);
+      this.makeAnim('corvid', 'fly', [2, 3], 10, -1);
+    }
+    if (this.textures.exists('corvid-fx')) this.makeAnim('corvid-fx', 'burst', [2, 3], 12, 0);
   }
 
   private makeAnim(texture: string, name: string, frames: readonly number[], frameRate: number, repeat: number): void {
     const key = `${texture}:${name}`;
     if (this.anims.exists(key)) return;
+    const tex = this.textures.get(texture);
+    const maxFrame = Math.max(0, tex.frameTotal - 2); // frameTotal includes __BASE
+    const safeFrames = frames.map((f) => Math.min(f, maxFrame));
     this.anims.create({
       key,
-      frames: this.anims.generateFrameNumbers(texture, { frames: [...frames] }),
+      frames: this.anims.generateFrameNumbers(texture, { frames: safeFrames }),
       frameRate,
       repeat
     });

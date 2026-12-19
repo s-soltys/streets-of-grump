@@ -1,5 +1,61 @@
-import type { ItemDef, ItemType } from '../types/game';
+import type { ItemDef, ItemType, WeaponClass, WeaponType } from '../types/game';
 import { HELD_WEAPON_FRAMES, ITEM_FRAMES } from './spriteFrames';
+
+export interface WeaponClassFrameData {
+  swing1Ms: number;
+  swing2Ms: number;
+  swing3Ms: number;
+  blitzMs: number;
+  jumpMs: number;
+  throwMs: number;
+  hitstop1Ms: number;
+  hitstop2Ms: number;
+  hitstop3Ms: number;
+  throwSpeedPx: number;
+}
+
+/**
+ * Shared Weapon Combat 2.0 frame timing & velocity table (480x360).
+ * Individual weapons apply subtle speedMult adjustments on top of their class.
+ */
+export const WEAPON_CLASS_TIMING: Record<WeaponClass, WeaponClassFrameData> = {
+  light: {
+    swing1Ms: 180,
+    swing2Ms: 190,
+    swing3Ms: 250,
+    blitzMs: 280,
+    jumpMs: 280,
+    throwMs: 210,
+    hitstop1Ms: 42,
+    hitstop2Ms: 48,
+    hitstop3Ms: 72,
+    throwSpeedPx: 520
+  },
+  medium: {
+    swing1Ms: 215,
+    swing2Ms: 230,
+    swing3Ms: 310,
+    blitzMs: 320,
+    jumpMs: 320,
+    throwMs: 230,
+    hitstop1Ms: 50,
+    hitstop2Ms: 58,
+    hitstop3Ms: 86,
+    throwSpeedPx: 470
+  },
+  heavy: {
+    swing1Ms: 260,
+    swing2Ms: 280,
+    swing3Ms: 380,
+    blitzMs: 360,
+    jumpMs: 350,
+    throwMs: 260,
+    hitstop1Ms: 62,
+    hitstop2Ms: 70,
+    hitstop3Ms: 104,
+    throwSpeedPx: 440
+  }
+};
 
 export const ITEM_DEFS: Record<ItemType, ItemDef> = {
   haggis: { type: 'haggis', frame: ITEM_FRAMES.haggis, label: 'ROAST HAGGIS', kind: 'heal', value: 999 },
@@ -16,8 +72,17 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     kind: 'weapon',
     value: 16,
     durability: 7,
-    rangeBonus: 20,
-    slashColor: 0xf97316
+    rangeBonus: 30,
+    slashColor: 0xf97316,
+    weaponClass: 'medium',
+    weaponProfile: {
+      weaponClass: 'medium',
+      speedMult: 1.0,
+      throwMult: 1.35,
+      slashStyle: 'blunt_arc',
+      sfxSwing: 'weapon_swing_blunt',
+      sfxHit: 'weapon_hit_metal'
+    }
   },
   lead_pipe: {
     type: 'lead_pipe',
@@ -25,10 +90,20 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     heldFrame: HELD_WEAPON_FRAMES.lead_pipe,
     label: 'CLYDE PIPE',
     kind: 'weapon',
-    value: 19,
+    value: 22,
     durability: 8,
-    rangeBonus: 22,
-    slashColor: 0xcbd5e1
+    rangeBonus: 36,
+    slashColor: 0xcbd5e1,
+    weaponClass: 'heavy',
+    weaponProfile: {
+      weaponClass: 'heavy',
+      speedMult: 0.92,
+      throwMult: 1.45,
+      depthBonus: 6,
+      slashStyle: 'heavy_arc',
+      sfxSwing: 'weapon_swing_blunt',
+      sfxHit: 'weapon_hit_metal'
+    }
   },
   kunai: {
     type: 'kunai',
@@ -36,11 +111,21 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     heldFrame: HELD_WEAPON_FRAMES.kunai,
     label: 'KUNAI',
     kind: 'weapon',
-    value: 22,
-    durability: 3,
-    rangeBonus: 12,
+    value: 14,
+    durability: 5,
+    rangeBonus: 18,
     throwable: true,
-    slashColor: 0xe2e8f0
+    slashColor: 0xe2e8f0,
+    weaponClass: 'light',
+    weaponProfile: {
+      weaponClass: 'light',
+      speedMult: 1.25,
+      throwMult: 1.6,
+      ammoThrow: true,
+      slashStyle: 'blade_flick',
+      sfxSwing: 'whoosh',
+      sfxHit: 'weapon_hit_blade'
+    }
   },
   club_mate: {
     type: 'club_mate',
@@ -48,10 +133,20 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     heldFrame: HELD_WEAPON_FRAMES.club_mate,
     label: 'CLUB-MATE',
     kind: 'weapon',
-    value: 17,
+    value: 15,
     durability: 6,
-    rangeBonus: 16,
-    slashColor: 0xfacc15
+    rangeBonus: 22,
+    slashColor: 0xfacc15,
+    weaponClass: 'light',
+    weaponProfile: {
+      weaponClass: 'light',
+      speedMult: 1.15,
+      throwMult: 1.45,
+      shatterOnLastHit: true,
+      slashStyle: 'blunt_snap',
+      sfxSwing: 'weapon_swing_blunt',
+      sfxHit: 'weapon_hit_metal'
+    }
   },
   ubahn_baton: {
     type: 'ubahn_baton',
@@ -59,10 +154,19 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     heldFrame: HELD_WEAPON_FRAMES.ubahn_baton,
     label: 'STROBE BATON',
     kind: 'weapon',
-    value: 22,
+    value: 20,
     durability: 8,
-    rangeBonus: 24,
-    slashColor: 0x38bdf8
+    rangeBonus: 34,
+    slashColor: 0x38bdf8,
+    weaponClass: 'medium',
+    weaponProfile: {
+      weaponClass: 'medium',
+      speedMult: 1.08,
+      throwMult: 1.35,
+      slashStyle: 'neon_streak',
+      sfxSwing: 'weapon_swing_blunt',
+      sfxHit: 'weapon_hit_metal'
+    }
   },
   hero_sword: {
     type: 'hero_sword',
@@ -70,10 +174,20 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     heldFrame: HELD_WEAPON_FRAMES.hero_sword,
     label: 'HERO SWORD',
     kind: 'weapon',
-    value: 26,
+    value: 24,
     durability: 10,
-    rangeBonus: 26,
-    slashColor: 0x4ade80
+    rangeBonus: 40,
+    slashColor: 0x4ade80,
+    weaponClass: 'medium',
+    weaponProfile: {
+      weaponClass: 'medium',
+      speedMult: 1.05,
+      throwMult: 1.5,
+      guardBreakBonus: 1.15,
+      slashStyle: 'blade_cleave',
+      sfxSwing: 'sword_slash',
+      sfxHit: 'weapon_hit_blade'
+    }
   },
   buster_blade: {
     type: 'buster_blade',
@@ -83,7 +197,23 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     kind: 'weapon',
     value: 32,
     durability: 9,
-    rangeBonus: 32,
-    slashColor: 0x67e8f9
+    rangeBonus: 52,
+    slashColor: 0x67e8f9,
+    weaponClass: 'heavy',
+    weaponProfile: {
+      weaponClass: 'heavy',
+      speedMult: 0.8,
+      throwMult: 1.65,
+      depthBonus: 10,
+      slashStyle: 'greatsword_cleave',
+      sfxSwing: 'weapon_cleave',
+      sfxHit: 'weapon_hit_blade'
+    }
   }
 };
+
+export function getWeaponTiming(weaponType: WeaponType): WeaponClassFrameData {
+  const def = ITEM_DEFS[weaponType];
+  const cls: WeaponClass = def.weaponProfile?.weaponClass ?? def.weaponClass ?? 'medium';
+  return WEAPON_CLASS_TIMING[cls];
+}

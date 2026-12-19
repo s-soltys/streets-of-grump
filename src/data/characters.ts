@@ -1,8 +1,8 @@
 import type { FighterDef, FighterId, RosterSlotId } from '../types/game';
 
 /**
- * 6-Slot Streets of Rage 2-style character roster.
- * Future characters #4-#6 drop right into slot4-slot6 using the same 56-frame sheet contract.
+ * 6-Slot Streets of Rage 2-style character roster (calibrated for 480x360 modern-retro canvas).
+ * Future characters #4-#6 drop right into slot4-slot6 using the same 32-frame 120x120 sheet contract.
  */
 export const ROSTER_SLOTS: FighterDef[] = [
   {
@@ -14,12 +14,15 @@ export const ROSTER_SLOTS: FighterDef[] = [
     accentColor: 0x3fa9f5,
     textureKey: 'hero-danny',
     portraitKey: 'portrait-danny',
+    portraitAnimKey: 'portrait-danny-anim',
     hudKey: 'hud-danny',
+    sizeClass: 'standard',
+    strideCyclePx: 76,
     stats: { power: 3, speed: 4, technique: 4, jump: 4 },
     maxHp: 110,
-    walkSpeedX: 98,
-    walkSpeedY: 60,
-    jumpVelocity: 245,
+    walkSpeedX: 142,
+    walkSpeedY: 88,
+    jumpVelocity: 368,
     damage: {
       jab1: 11,
       jab2: 14,
@@ -48,12 +51,15 @@ export const ROSTER_SLOTS: FighterDef[] = [
     accentColor: 0xe63946,
     textureKey: 'hero-brian',
     portraitKey: 'portrait-brian',
+    portraitAnimKey: 'portrait-brian-anim',
     hudKey: 'hud-brian',
+    sizeClass: 'standard',
+    strideCyclePx: 84,
     stats: { power: 3, speed: 5, technique: 5, jump: 5 },
     maxHp: 96,
-    walkSpeedX: 118,
-    walkSpeedY: 70,
-    jumpVelocity: 268,
+    walkSpeedX: 166,
+    walkSpeedY: 102,
+    jumpVelocity: 402,
     damage: {
       jab1: 10,
       jab2: 13,
@@ -82,12 +88,15 @@ export const ROSTER_SLOTS: FighterDef[] = [
     accentColor: 0xf59e0b,
     textureKey: 'hero-arin',
     portraitKey: 'portrait-arin',
+    portraitAnimKey: 'portrait-arin-anim',
     hudKey: 'hud-arin',
+    sizeClass: 'standard',
+    strideCyclePx: 70,
     stats: { power: 5, speed: 3, technique: 3, jump: 3 },
     maxHp: 128,
-    walkSpeedX: 86,
-    walkSpeedY: 54,
-    jumpVelocity: 230,
+    walkSpeedX: 128,
+    walkSpeedY: 80,
+    jumpVelocity: 345,
     damage: {
       jab1: 14,
       jab2: 17,
@@ -117,11 +126,13 @@ export const ROSTER_SLOTS: FighterDef[] = [
     textureKey: 'hero-danny',
     portraitKey: 'portrait-danny',
     hudKey: 'hud-danny',
+    sizeClass: 'standard',
+    strideCyclePx: 74,
     stats: { power: 0, speed: 0, technique: 0, jump: 0 },
     maxHp: 100,
-    walkSpeedX: 90,
-    walkSpeedY: 56,
-    jumpVelocity: 240,
+    walkSpeedX: 136,
+    walkSpeedY: 84,
+    jumpVelocity: 360,
     damage: {
       jab1: 10, jab2: 12, finisher: 20, jumpKick: 15, blitz: 20,
       specialDef: 22, specialOff: 26, knee: 12, throwDmg: 24, tagBurst: 15
@@ -144,11 +155,13 @@ export const ROSTER_SLOTS: FighterDef[] = [
     textureKey: 'hero-brian',
     portraitKey: 'portrait-brian',
     hudKey: 'hud-brian',
+    sizeClass: 'standard',
+    strideCyclePx: 74,
     stats: { power: 0, speed: 0, technique: 0, jump: 0 },
     maxHp: 100,
-    walkSpeedX: 90,
-    walkSpeedY: 56,
-    jumpVelocity: 240,
+    walkSpeedX: 136,
+    walkSpeedY: 84,
+    jumpVelocity: 360,
     damage: {
       jab1: 10, jab2: 12, finisher: 20, jumpKick: 15, blitz: 20,
       specialDef: 22, specialOff: 26, knee: 12, throwDmg: 24, tagBurst: 15
@@ -171,11 +184,13 @@ export const ROSTER_SLOTS: FighterDef[] = [
     textureKey: 'hero-arin',
     portraitKey: 'portrait-arin',
     hudKey: 'hud-arin',
+    sizeClass: 'standard',
+    strideCyclePx: 74,
     stats: { power: 0, speed: 0, technique: 0, jump: 0 },
     maxHp: 100,
-    walkSpeedX: 90,
-    walkSpeedY: 56,
-    jumpVelocity: 240,
+    walkSpeedX: 136,
+    walkSpeedY: 84,
+    jumpVelocity: 360,
     damage: {
       jab1: 10, jab2: 12, finisher: 20, jumpKick: 15, blitz: 20,
       specialDef: 22, specialOff: 26, knee: 12, throwDmg: 24, tagBurst: 15

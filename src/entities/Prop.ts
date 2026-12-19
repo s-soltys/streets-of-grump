@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
-import { PROP_FRAMES } from '../data/spriteFrames';
+import { PROPS_SHEET, PROP_FRAMES } from '../data/spriteFrames';
 import type { ItemType, PropType } from '../types/game';
+
+export type PropMaterial = 'wood' | 'glass' | 'crystal' | 'metal';
 
 export class PropEntity {
   public readonly sprite: Phaser.GameObjects.Sprite;
@@ -23,13 +25,26 @@ export class PropEntity {
     this.maxHp = propType === 'phone_booth' ? 3 : 2;
     this.hp = this.maxHp;
 
-    this.shadow = scene.add.ellipse(this.worldX, this.groundY + 1, 28, 7, 0x05050a, 0.52);
+    this.shadow = scene.add.ellipse(this.worldX, this.groundY + 2, 42, 11, 0x05050a, 0.52);
     this.shadow.setDepth(this.groundY - 1);
 
     const startFrame = PROP_FRAMES[propType][0];
     this.sprite = scene.add.sprite(this.worldX, this.groundY, 'props', startFrame);
-    this.sprite.setOrigin(0.5, 58 / 64);
+    this.sprite.setOrigin(0.5, PROPS_SHEET.footAnchorY / PROPS_SHEET.frameHeight);
     this.sprite.setDepth(this.groundY);
+  }
+
+  public getMaterial(): PropMaterial {
+    if (this.propType === 'phone_booth' || this.propType === 'sterni_crate' || this.propType === 'clay_pot') {
+      return 'glass';
+    }
+    if (this.propType === 'crystal_pedestal') {
+      return 'crystal';
+    }
+    if (this.propType === 'trash_bin' || this.propType === 'hazard_drum') {
+      return 'metal';
+    }
+    return 'wood';
   }
 
   public hit(dmg: number): boolean {
@@ -64,7 +79,7 @@ export class PropEntity {
     }
     if (this.shakeTimer > 0) {
       this.shakeTimer -= dtMs;
-      const offset = this.shakeTimer > 0 ? (Math.floor(this.shakeTimer / 25) % 2 === 0 ? -2 : 2) : 0;
+      const offset = this.shakeTimer > 0 ? (Math.floor(this.shakeTimer / 25) % 2 === 0 ? -3 : 3) : 0;
       this.sprite.x = this.worldX + offset;
     } else {
       this.sprite.x = this.worldX;

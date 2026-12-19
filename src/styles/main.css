@@ -43,7 +43,7 @@ body {
 }
 
 .cabinet-bar {
-  width: min(100%, calc((100dvh - 6.8rem) * 4 / 3), 1040px);
+  width: min(100%, calc((100dvh - 6.8rem) * 4 / 3), 960px);
   min-width: min(100%, 340px);
   display: flex;
   flex-wrap: wrap;
@@ -144,7 +144,7 @@ body {
 
 .screen-viewport {
   position: relative;
-  width: min(calc(100dvw - 2rem), calc((100dvh - 6.8rem) * 4 / 3), 1040px);
+  width: min(calc(100dvw - 2rem), calc((100dvh - 6.8rem) * 4 / 3), 960px);
   aspect-ratio: 4 / 3;
   background: #050508;
   border: 4px solid var(--bg-bezel);

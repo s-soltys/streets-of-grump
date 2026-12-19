@@ -8,29 +8,36 @@ interface PrevButtons {
   jump: boolean;
   special: boolean;
   swap: boolean;
+  throwBtn: boolean;
+  rb: boolean;
   start: boolean;
   lastLeftTapAt: number;
   lastRightTapAt: number;
+  lastAttackAt: number;
+  lastJumpAt: number;
 }
 
 const DOUBLE_TAP_MS = 250;
+const CHORD_WINDOW_MS = 60;
 
 export class InputManager {
   private scene: Phaser.Scene;
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
   private prev: [PrevButtons, PrevButtons];
+  private chordReady: [boolean, boolean] = [false, false];
+  private justRbPressed: [boolean, boolean] = [false, false];
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     const kb = scene.input.keyboard;
     const names = [
       'W', 'A', 'S', 'D',
-      'F', 'G', 'H', 'R',
-      'Z', 'X', 'C', 'Q', 'U', 'J', 'K', 'L',
+      'F', 'G', 'H', 'R', 'T',
+      'Z', 'X', 'C', 'V', 'Q', 'U', 'I', 'J', 'K', 'L', 'M',
       'UP', 'DOWN', 'LEFT', 'RIGHT',
       'ENTER', 'SPACE', 'TAB', 'ESC',
       'ONE', 'TWO', 'THREE', 'ZERO',
-      'NUMPAD_ONE', 'NUMPAD_TWO', 'NUMPAD_THREE', 'NUMPAD_ZERO',
+      'NUMPAD_ONE', 'NUMPAD_TWO', 'NUMPAD_THREE', 'NUMPAD_FOUR', 'NUMPAD_ZERO',
       'FORWARD_SLASH', 'PERIOD', 'COMMA', 'SHIFT'
     ];
     if (kb) {
@@ -63,9 +70,13 @@ export class InputManager {
       jump: false,
       special: false,
       swap: false,
+      throwBtn: false,
+      rb: false,
       start: false,
       lastLeftTapAt: -9999,
-      lastRightTapAt: -9999
+      lastRightTapAt: -9999,
+      lastAttackAt: -9999,
+      lastJumpAt: -9999
     };
   }
 
@@ -75,16 +86,20 @@ export class InputManager {
 
   private readGamepad(index: 0 | 1): {
     left: boolean; right: boolean; up: boolean; down: boolean;
-    attack: boolean; jump: boolean; special: boolean; swap: boolean; start: boolean;
+    attack: boolean; jump: boolean; special: boolean; swap: boolean; throwBtn: boolean; rb: boolean; start: boolean;
   } {
     const pads = this.scene.input.gamepad?.gamepads;
     const pad = pads?.[index];
     if (!pad || !pad.connected) {
-      return { left: false, right: false, up: false, down: false, attack: false, jump: false, special: false, swap: false, start: false };
+      return {
+        left: false, right: false, up: false, down: false,
+        attack: false, jump: false, special: false, swap: false, throwBtn: false, rb: false, start: false
+      };
     }
     const axisX = pad.axes[0]?.getValue() ?? 0;
     const axisY = pad.axes[1]?.getValue() ?? 0;
     const btn = (i: number) => Boolean(pad.buttons[i]?.pressed);
+    const rb = btn(5);
     return {
       left: pad.left || btn(14) || axisX < -0.45,
       right: pad.right || btn(15) || axisX > 0.45,
@@ -93,7 +108,9 @@ export class InputManager {
       attack: btn(2) || btn(1), // X or B (SNES/GamePi/Xbox comfortable)
       jump: btn(0),             // A / South
       special: btn(3),          // Y / North
-      swap: btn(4) || btn(5),   // LB / RB shoulders
+      swap: btn(4),             // LB shoulder always swaps
+      throwBtn: rb,             // RB shoulder throws/grabs weapon (StageScene falls back to swap if unarmed)
+      rb,
       start: btn(9)             // Start
     };
   }
@@ -101,10 +118,13 @@ export class InputManager {
   public poll(playerIndex: 0 | 1, twoPlayerMode: boolean, nowMs: number): PlayerInputState {
     const dlg = document.getElementById('controls-dialog') as HTMLDialogElement | null;
     if (dlg?.open) {
+      this.chordReady[playerIndex] = false;
+      this.justRbPressed[playerIndex] = false;
       return {
         left: false, right: false, up: false, down: false,
         attack: false, justAttack: false, jump: false, justJump: false,
         special: false, justSpecial: false, swap: false, justSwap: false,
+        throwBtn: false, justThrow: false,
         justStart: false, justBlitzLeft: false, justBlitzRight: false,
         moveX: 0, moveY: 0
       };
@@ -118,6 +138,7 @@ export class InputManager {
     let jump = gp.jump;
     let special = gp.special;
     let swap = gp.swap;
+    let throwBtn = gp.throwBtn;
     let start = gp.start;
 
     if (playerIndex === 0) {
@@ -130,6 +151,7 @@ export class InputManager {
         jump = jump || this.down('X') || this.down('K') || this.down('G');
         special = special || this.down('C') || this.down('L') || this.down('H');
         swap = swap || this.down('Q') || this.down('U') || this.down('R') || this.down('TAB');
+        throwBtn = throwBtn || this.down('V') || this.down('I') || this.down('T');
         start = start || this.down('ENTER') || this.down('SPACE');
       } else {
         left = left || this.down('A');
@@ -140,6 +162,7 @@ export class InputManager {
         jump = jump || this.down('G') || this.down('X');
         special = special || this.down('H') || this.down('C');
         swap = swap || this.down('R') || this.down('Q') || this.down('TAB');
+        throwBtn = throwBtn || this.down('T') || this.down('V');
         start = start || this.down('ENTER');
       }
     } else if (twoPlayerMode) {
@@ -151,12 +174,19 @@ export class InputManager {
       jump = jump || this.down('NUMPAD_TWO') || this.down('PERIOD') || this.down('K');
       special = special || this.down('NUMPAD_THREE') || this.down('COMMA') || this.down('L');
       swap = swap || this.down('NUMPAD_ZERO') || this.down('SHIFT') || this.down('U');
+      throwBtn = throwBtn || this.down('NUMPAD_FOUR') || this.down('M') || this.down('I');
       start = start || this.down('NUMPAD_ZERO');
     }
 
     const p = this.prev[playerIndex];
     const justLeft = left && !p.left;
     const justRight = right && !p.right;
+    const justAttack = attack && !p.attack;
+    const justJump = jump && !p.jump;
+    const justSpecial = special && !p.special;
+    const justSwap = swap && !p.swap;
+    const justThrow = throwBtn && !p.throwBtn;
+    const justRb = gp.rb && !p.rb;
 
     let justBlitzLeft = false;
     let justBlitzRight = false;
@@ -177,19 +207,32 @@ export class InputManager {
       }
     }
 
+    if (justAttack) p.lastAttackAt = nowMs;
+    if (justJump) p.lastJumpAt = nowMs;
+
+    // 60ms universal 4-button chord (Attack + Jump) for deliberate Weapon Throw on Pi handhelds
+    const attackJumpChord =
+      (justAttack && jump && nowMs - p.lastJumpAt <= CHORD_WINDOW_MS) ||
+      (justJump && attack && nowMs - p.lastAttackAt <= CHORD_WINDOW_MS) ||
+      (justAttack && justJump);
+    this.chordReady[playerIndex] = attackJumpChord;
+    this.justRbPressed[playerIndex] = justRb;
+
     const state: PlayerInputState = {
       left,
       right,
       up,
       down,
       attack,
-      justAttack: attack && !p.attack,
+      justAttack,
       jump,
-      justJump: jump && !p.jump,
+      justJump,
       special,
-      justSpecial: special && !p.special,
+      justSpecial,
       swap,
-      justSwap: swap && !p.swap,
+      justSwap,
+      throwBtn,
+      justThrow,
       justStart: start && !p.start,
       justBlitzLeft,
       justBlitzRight,
@@ -203,9 +246,28 @@ export class InputManager {
     p.jump = jump;
     p.special = special;
     p.swap = swap;
+    p.throwBtn = throwBtn;
+    p.rb = gp.rb;
     p.start = start;
 
     return state;
+  }
+
+  /** True on the tick a grounded player presses Attack + Jump within 60ms (4-button gamepad throw chord). */
+  public isAttackJumpChord(playerIndex: 0 | 1): boolean {
+    return this.chordReady[playerIndex];
+  }
+
+  /** Clears chord timestamps once consumed by Weapon Throw so jump/attack don't double-fire. */
+  public consumeAttackJumpChord(playerIndex: 0 | 1): void {
+    this.chordReady[playerIndex] = false;
+    this.prev[playerIndex].lastAttackAt = -9999;
+    this.prev[playerIndex].lastJumpAt = -9999;
+  }
+
+  /** True when gamepad RB was tapped this tick (allows fallback to Swap Hero when unarmed). */
+  public isGamepadRbJustDown(playerIndex: 0 | 1): boolean {
+    return this.justRbPressed[playerIndex];
   }
 
   public isEscJustDown(): boolean {

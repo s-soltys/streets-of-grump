@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
+import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
+import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
@@ -54,32 +56,44 @@ export class StageClearScene extends Phaser.Scene {
       sessionStore.state.clearedWorlds.push(stage.worldClearAfter);
     }
 
-    this.add.rectangle(160, 120, 320, 240, 0x0b0e1e);
-    this.add.rectangle(160, 120, 286, 198, 0x10142a).setStrokeStyle(2, 0xf5b942);
-    this.add.bitmapText(160, 36, 'arcade', 'STAGE CLEAR!', 16).setOrigin(0.5).setTint(0xffcf44);
-    this.add.bitmapText(160, 58, 'arcade', `${stage.stageNumber} - ${stage.title}`, 8).setOrigin(0.5).setTint(0x48e0f0);
+    this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x0b0e1e);
+    this.add.rectangle(CENTER_X, CENTER_Y, 430, 298, 0x10142a).setStrokeStyle(2, 0xf5b942);
+    this.add.bitmapText(CENTER_X, 54, FONT_SMALL, 'STAGE CLEAR!', 24).setOrigin(0.5).setTint(0xffcf44);
+    this.add.bitmapText(CENTER_X, 86, FONT_MED, `${stage.stageNumber} - ${stage.title}`, 12).setOrigin(0.5).setTint(0x48e0f0);
 
     const p1 = sessionStore.state.players[0];
     const heroDef = FIGHTER_MAP[p1.activeFighter];
-    this.add.sprite(56, 146, heroDef.textureKey, 15);
+    const hero = this.add
+      .sprite(90, 242, heroDef.textureKey, HERO_FRAMES.victory[0])
+      .setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+    if (this.anims.exists(`${heroDef.textureKey}:victory`)) {
+      hero.play(`${heroDef.textureKey}:victory`);
+    }
 
-    this.add.bitmapText(96, 86, 'arcade', 'CLEAR BONUS', 8).setTint(0xdbe2f4);
-    this.add.bitmapText(278, 86, 'arcade', String(this.clearBonus).padStart(6, '0'), 8).setOrigin(1, 0).setTint(0xffcf44);
-    this.add.bitmapText(96, 106, 'arcade', 'TIME BONUS', 8).setTint(0xdbe2f4);
-    this.add.bitmapText(278, 106, 'arcade', String(this.timeBonus).padStart(6, '0'), 8).setOrigin(1, 0).setTint(0x3be07e);
-    this.add.bitmapText(96, 126, 'arcade', 'HP BONUS', 8).setTint(0xdbe2f4);
-    this.add.bitmapText(278, 126, 'arcade', String(this.hpBonus).padStart(6, '0'), 8).setOrigin(1, 0).setTint(0x48e0f0);
-    this.add.rectangle(186, 146, 184, 2, 0x5c6896);
-    this.add.bitmapText(96, 158, 'arcade', 'SCORE', 8).setTint(0xffa4c4);
-    this.totalText = this.add.bitmapText(278, 158, 'arcade', String(p1.score).padStart(6, '0'), 8).setOrigin(1, 0).setTint(0xffcf44);
+    this.add.bitmapText(158, 126, FONT_MED, 'CLEAR BONUS', 12).setTint(0xdbe2f4);
+    this.add.bitmapText(422, 126, FONT_MED, String(this.clearBonus).padStart(6, '0'), 12).setOrigin(1, 0).setTint(0xffcf44);
+    this.add.bitmapText(158, 156, FONT_MED, 'TIME BONUS', 12).setTint(0xdbe2f4);
+    this.add.bitmapText(422, 156, FONT_MED, String(this.timeBonus).padStart(6, '0'), 12).setOrigin(1, 0).setTint(0x3be07e);
+    this.add.bitmapText(158, 186, FONT_MED, 'HP BONUS', 12).setTint(0xdbe2f4);
+    this.add.bitmapText(422, 186, FONT_MED, String(this.hpBonus).padStart(6, '0'), 12).setOrigin(1, 0).setTint(0x48e0f0);
+    this.add.rectangle(290, 214, 268, 2, 0x5c6896);
+    this.add.bitmapText(158, 230, FONT_MED, 'SCORE', 12).setTint(0xffa4c4);
+    this.totalText = this.add
+      .bitmapText(422, 230, FONT_MED, String(p1.score).padStart(6, '0'), 12)
+      .setOrigin(1, 0)
+      .setTint(0xffcf44);
 
     const totalAdd = this.clearBonus + this.timeBonus + this.hpBonus;
     sessionStore.addScore(0, totalAdd);
     if (sessionStore.state.twoPlayer) sessionStore.addScore(1, totalAdd);
     this.tallyShown = p1.score - totalAdd;
 
-    this.add.bitmapText(160, 184, 'arcade', heroDef.victoryLine, 8).setOrigin(0.5).setTint(heroDef.accentColor);
-    this.readyPrompt = this.add.bitmapText(160, 206, 'arcade', 'CLICK / ATTACK TO CONTINUE', 8).setOrigin(0.5).setTint(0xffcf44).setVisible(false);
+    this.add.bitmapText(CENTER_X, 276, FONT_MED, heroDef.victoryLine, 12).setOrigin(0.5).setTint(heroDef.accentColor);
+    this.readyPrompt = this.add
+      .bitmapText(CENTER_X, 308, FONT_MED, 'CLICK / ATTACK TO CONTINUE', 12)
+      .setOrigin(0.5)
+      .setTint(0xffcf44)
+      .setVisible(false);
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
       if (this.tallyShown >= sessionStore.state.players[0].score) this.proceed();

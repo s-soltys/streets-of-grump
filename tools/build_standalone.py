@@ -3,6 +3,9 @@
 Bundle the compiled dist/ folder into a single self-contained HTML file
 (dist-standalone/streets-of-grump.html) with all JS, CSS, PNG art, sprites,
 and BMFont XML embedded inline so it can be downloaded and played offline.
+
+Excludes /studio/-only assets (such as _qa_preview.png and unused backdrops)
+to keep the offline single-file build lean.
 """
 
 from pathlib import Path
@@ -16,6 +19,12 @@ DIST = ROOT / "dist"
 OUT_DIR = ROOT / "dist-standalone"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 OUT_FILE = OUT_DIR / "streets-of-grump.html"
+
+# Studio-only or legacy files not needed by the standalone runtime
+STANDALONE_EXCLUDE_REL = {
+    "assets/sprites/_qa_preview.png",
+    "assets/art/bg-berlin-club.png",
+}
 
 
 def mime_for(path: Path) -> str:
@@ -41,8 +50,9 @@ def main():
 
     html = re.sub(r'<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"[^>]*/?>', replace_css, index_html)
 
-    # Collect all assets under dist/assets/{art,sprites,font}
+    # Collect runtime assets under dist/assets/{art,sprites,font}
     manifest = {}
+    skipped = 0
     for sub in ["art", "sprites", "font"]:
         folder = DIST / "assets" / sub
         if not folder.exists():
@@ -51,6 +61,9 @@ def main():
             if not f.is_file():
                 continue
             rel = f.relative_to(DIST).as_posix()
+            if rel in STANDALONE_EXCLUDE_REL or f.name.startswith("_"):
+                skipped += 1
+                continue
             b64 = base64.b64encode(f.read_bytes()).decode("ascii")
             manifest[rel] = {"mime": mime_for(f), "b64": b64}
 
@@ -68,7 +81,7 @@ def main():
 
     OUT_FILE.write_text(html, encoding="utf-8")
     size_mb = OUT_FILE.stat().st_size / (1024 * 1024)
-    print(f"Wrote {OUT_FILE} ({size_mb:.2f} MB, {len(manifest)} embedded assets)")
+    print(f"Wrote {OUT_FILE} ({size_mb:.2f} MB, {len(manifest)} embedded assets, {skipped} studio-only skipped)")
 
 
 if __name__ == "__main__":

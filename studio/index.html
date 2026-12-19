@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Streets of Grump — Dev Content Studio</title>
+    <title>Streets of Grump — Dev Content Studio (V1.2)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -14,16 +14,26 @@
   <body>
     <header class="studio-header">
       <div class="studio-brand">
-        <span class="studio-badge">DEV STUDIO</span>
+        <span class="studio-badge">DEV STUDIO V1.2</span>
         <div>
           <h1>STREETS OF GRUMP</h1>
-          <p class="studio-subtitle">V1.1 Content Browser · Sprites · Screens · FM Jukebox · Story Arc</p>
+          <p class="studio-subtitle">
+            V1.2 Modern-Retro Content Browser · 480×360 · 32-Frame Sprites · 5-Layer Art · Hybrid Audio · Feature Flags
+          </p>
         </div>
       </div>
       <div class="studio-header-actions">
-        <a class="studio-btn studio-btn--primary" href="../">PLAY GAME</a>
-        <a class="studio-btn" href="../?scene=CorvidRitualScene">TEST RITUAL</a>
-        <a class="studio-btn" href="../?stage=w2-3&amp;boss=1&amp;corvid=1">TEST BAKI+YUJIRO</a>
+        <a class="studio-btn studio-btn--primary" data-game-link="" href="../">PLAY GAME</a>
+        <a class="studio-btn" data-game-link="?scene=CorvidRitualScene" href="../?scene=CorvidRitualScene">
+          TEST RITUAL
+        </a>
+        <a
+          class="studio-btn"
+          data-game-link="?stage=w2-3&amp;boss=1&amp;corvid=1"
+          href="../?stage=w2-3&amp;boss=1&amp;corvid=1"
+        >
+          TEST BAKI+YUJIRO
+        </a>
       </div>
     </header>
 
@@ -42,10 +52,10 @@
             aria-selected="true"
             focusgroupstart
           >
-            CHARACTERS &amp; ANIMS
+            CHARACTERS &amp; SPRITES
           </button>
           <button type="button" role="tab" id="tab-screens" aria-selected="false">
-            SCREENS &amp; ART
+            ART &amp; SCREENS
           </button>
           <button type="button" role="tab" id="tab-audio" aria-selected="false">
             MUSIC &amp; SFX JUKEBOX
@@ -53,10 +63,13 @@
           <button type="button" role="tab" id="tab-story" aria-selected="false">
             STORY ARC &amp; PHASES
           </button>
+          <button type="button" role="tab" id="tab-flags" aria-selected="false">
+            FEATURE FLAGS <span id="tab-flags-badge" class="tab-pill" hidden>0</span>
+          </button>
         </div>
 
         <div class="tabpanels-grid">
-          <!-- TAB 1: CHARACTERS & ANIMS -->
+          <!-- TAB 1: CHARACTERS & SPRITES -->
           <section
             role="tabpanel"
             id="panel-characters"
@@ -65,12 +78,13 @@
           >
             <div class="panel-inner">
               <div class="toolbar">
-                <div class="chip-row" id="char-filters" role="group" aria-label="Filter characters">
-                  <button type="button" class="chip is-active" data-filter="all">All (21)</button>
-                  <button type="button" class="chip" data-filter="hero">Heroes</button>
+                <div class="chip-row" id="char-filters" role="group" aria-label="Filter sprites">
+                  <button type="button" class="chip is-active" data-filter="all">All (28)</button>
+                  <button type="button" class="chip" data-filter="hero">Heroes (32f)</button>
                   <button type="button" class="chip" data-filter="boss">Bosses</button>
                   <button type="button" class="chip" data-filter="enemy">Enemies</button>
                   <button type="button" class="chip" data-filter="biker">Bikers &amp; Corvids</button>
+                  <button type="button" class="chip" data-filter="world">World Props, Items &amp; FX</button>
                 </div>
                 <div class="controls-row">
                   <button type="button" class="studio-btn" id="anim-play-toggle" aria-pressed="true">PLAYING</button>
@@ -87,20 +101,58 @@
                     ZOOM
                     <select id="anim-zoom">
                       <option value="1">1x</option>
+                      <option value="1.5">1.5x</option>
                       <option value="2" selected>2x</option>
                       <option value="3">3x</option>
                     </select>
                   </label>
-                  <button type="button" class="studio-btn" id="toggle-corvid-aura" aria-pressed="true">CORVID AURA: ON</button>
-                  <button type="button" class="studio-btn" id="toggle-sockets" aria-pressed="false">SOCKETS</button>
+                  <button type="button" class="studio-btn" id="toggle-corvid-aura" aria-pressed="true">
+                    CORVID AURA: ON
+                  </button>
+                  <button type="button" class="studio-btn" id="toggle-sockets" aria-pressed="false">
+                    SOCKETS &amp; BOXES
+                  </button>
                   <button type="button" class="studio-btn" id="toggle-grid" aria-pressed="true">GRID</button>
                 </div>
               </div>
+
+              <!-- 1:1 Pixel Scale Comparison Strip -->
+              <section class="scale-strip-card" aria-label="Entity size-class 1:1 pixel height comparison">
+                <div class="scale-strip-head">
+                  <div>
+                    <h2 class="section-heading" style="margin: 0;">
+                      1:1 PIXEL SCALE COMPARISON — VARIABLE SIZE CLASSES (480×360 CANVAS)
+                    </h2>
+                    <p class="studio-subtitle">
+                      True 1:1 pixel ratio comparing Danny (STANDARD 88px), Baki (HEAVY 102px), Conehead (LARGE BOSS
+                      128px), towering Yujiro (LARGE BOSS 136px), and the Colossus (172px) template.
+                    </p>
+                  </div>
+                  <div class="controls-row">
+                    <span class="size-badge size-badge--standard">STANDARD 88px</span>
+                    <span class="size-badge size-badge--heavy">HEAVY 102px</span>
+                    <span class="size-badge size-badge--large_boss">LARGE BOSS 136px</span>
+                    <span class="size-badge size-badge--colossus">COLOSSUS 172px</span>
+                    <button type="button" class="studio-btn" id="scale-strip-zoom" aria-pressed="true">
+                      SCALE: 2x
+                    </button>
+                  </div>
+                </div>
+                <div class="scale-strip-stage">
+                  <canvas
+                    id="scale-comparison-canvas"
+                    width="640"
+                    height="220"
+                    aria-label="Side-by-side 1:1 pixel height comparison of Danny, Baki, Conehead, Yujiro, and Colossus"
+                  ></canvas>
+                </div>
+              </section>
+
               <div id="char-grid" class="char-grid"></div>
             </div>
           </section>
 
-          <!-- TAB 2: SCREENS & ART -->
+          <!-- TAB 2: ART & SCREENS -->
           <section
             role="tabpanel"
             id="panel-screens"
@@ -111,15 +163,19 @@
               <div class="toolbar">
                 <div class="chip-row" id="art-filters" role="group" aria-label="Filter art assets">
                   <button type="button" class="chip is-active" data-filter="all">All Art</button>
+                  <button type="button" class="chip" data-filter="portraits">Portraits &amp; Strips</button>
                   <button type="button" class="chip" data-filter="key">Key Art &amp; Cutscenes</button>
-                  <button type="button" class="chip" data-filter="glasgow">Glasgow</button>
-                  <button type="button" class="chip" data-filter="berlin">Berlin &amp; Baki</button>
-                  <button type="button" class="chip" data-filter="fantasy">Fantasy</button>
-                  <button type="button" class="chip" data-filter="portraits">Portraits &amp; HUD</button>
-                  <button type="button" class="chip" data-filter="sheets">Tiles, Props &amp; Sheets</button>
+                  <button type="button" class="chip" data-filter="parallax">Stage Parallax Layers</button>
+                  <button type="button" class="chip" data-filter="roads">Cohesive AI Roads</button>
+                  <button type="button" class="chip" data-filter="sheets">World Sheets &amp; Fonts</button>
+                </div>
+                <div class="controls-row">
+                  <span class="studio-subtitle" id="art-summary-readout">
+                    Eager-loaded thumbnails · Checkered backdrop on alpha-cutout layers (far / mid / fg / sheets)
+                  </span>
                 </div>
               </div>
-              <div id="art-grid" class="art-grid"></div>
+              <div id="art-sections" class="art-sections"></div>
             </div>
           </section>
 
@@ -131,28 +187,63 @@
             hidden="until-found"
           >
             <div class="panel-inner">
-              <div class="jukebox-deck">
+              <div class="jukebox-deck" id="jukebox-deck" data-mix="modern">
                 <div class="jukebox-meta">
-                  <span class="meta-kicker">YM2612-STYLE FM SYNTHESIZER</span>
+                  <div class="jukebox-kicker-row">
+                    <span class="meta-kicker" id="audio-engine-kicker">MODERN-RETRO HYBRID SYNTH</span>
+                    <span class="tag tag--bars" id="audio-mix-pill">STEREO FX · LIVE A/B</span>
+                  </div>
                   <h2 id="now-playing-title">Select a track to play</h2>
-                  <p id="now-playing-sub">17 looping/jingle FM tracks · 27 arcade SFX · zero external audio files</p>
+                  <p id="now-playing-sub">
+                    17 multi-section compositions (up to 8 bars / 128 steps) · 33 dual-mode SFX · zero external audio
+                    files
+                  </p>
                 </div>
-                <canvas id="spectrum-canvas" width="320" height="64" aria-label="Audio spectrum visualizer"></canvas>
+                <canvas
+                  id="spectrum-canvas"
+                  width="320"
+                  height="64"
+                  aria-label="Live 32-bar audio spectrum visualizer"
+                ></canvas>
                 <div class="jukebox-controls">
-                  <button type="button" class="studio-btn studio-btn--primary" id="btn-audio-stop">STOP</button>
-                  <label class="ctrl-label">
-                    VOL
-                    <input type="range" id="audio-volume" min="0" max="1" step="0.05" value="0.38" />
-                  </label>
+                  <div class="mix-toggle-group" role="group" aria-label="Audio mix mode">
+                    <button
+                      type="button"
+                      class="studio-btn mix-btn"
+                      id="btn-mix-modern"
+                      aria-pressed="true"
+                    >
+                      MODERN-RETRO HYBRID
+                    </button>
+                    <button
+                      type="button"
+                      class="studio-btn mix-btn"
+                      id="btn-mix-classic"
+                      aria-pressed="false"
+                    >
+                      CLASSIC 16-BIT FM
+                    </button>
+                  </div>
+                  <div class="controls-row">
+                    <button type="button" class="studio-btn studio-btn--primary" id="btn-audio-stop">STOP</button>
+                    <label class="ctrl-label">
+                      VOL
+                      <input type="range" id="audio-volume" min="0" max="1" step="0.05" value="0.38" />
+                    </label>
+                  </div>
                 </div>
               </div>
+
               <div class="audio-split">
                 <div>
-                  <h3 class="section-heading">SOUNDTRACK (17 TRACKS)</h3>
+                  <h3 class="section-heading" id="track-list-heading">SOUNDTRACK (17 TRACKS)</h3>
                   <div id="track-list" class="track-list"></div>
                 </div>
                 <div>
-                  <h3 class="section-heading">SFX SOUNDBOARD (27)</h3>
+                  <div class="sfx-head-row">
+                    <h3 class="section-heading" id="sfx-board-heading" style="margin: 0;">SFX SOUNDBOARD (33)</h3>
+                    <div class="chip-row" id="sfx-filters" role="group" aria-label="Filter SFX category"></div>
+                  </div>
                   <div id="sfx-board" class="sfx-board"></div>
                 </div>
               </div>
@@ -177,10 +268,14 @@
                 <div class="notebook-head">
                   <div>
                     <h2 class="section-heading" style="margin: 0;">STORY &amp; CHARACTER IDEA NOTEBOOK</h2>
-                    <p class="studio-subtitle">Saved locally in your browser — draft new characters, arcs, or phases and copy as Markdown.</p>
+                    <p class="studio-subtitle">
+                      Saved locally in your browser — draft new characters, arcs, or phases and copy as Markdown.
+                    </p>
                   </div>
                   <div class="controls-row">
-                    <button type="button" class="studio-btn studio-btn--primary" id="btn-copy-notes">COPY MARKDOWN</button>
+                    <button type="button" class="studio-btn studio-btn--primary" id="btn-copy-notes">
+                      COPY MARKDOWN
+                    </button>
                     <button type="button" class="studio-btn" id="btn-reset-notes">CLEAR</button>
                   </div>
                 </div>
@@ -191,6 +286,47 @@
                 ></textarea>
                 <p id="notebook-status" class="notebook-status" aria-live="polite"></p>
               </section>
+            </div>
+          </section>
+
+          <!-- TAB 5: FEATURE FLAGS CONTROL PANEL -->
+          <section
+            role="tabpanel"
+            id="panel-flags"
+            aria-labelledby="tab-flags"
+            hidden="until-found"
+          >
+            <div class="panel-inner">
+              <div class="toolbar">
+                <div class="chip-row" id="flags-filters" role="group" aria-label="Filter feature flags by category">
+                  <button type="button" class="chip is-active" data-filter="all">All (12)</button>
+                  <button type="button" class="chip" data-filter="visual">Visual</button>
+                  <button type="button" class="chip" data-filter="stage">Stage</button>
+                  <button type="button" class="chip" data-filter="combat">Combat</button>
+                  <button type="button" class="chip" data-filter="audio">Audio</button>
+                  <button type="button" class="chip" data-filter="engine">Engine</button>
+                </div>
+                <div class="controls-row flags-actions-row">
+                  <button type="button" class="studio-btn" id="btn-flags-reset">RESET DEFAULTS</button>
+                  <button type="button" class="studio-btn" id="btn-flags-copy">COPY ?ff= URL</button>
+                  <a
+                    class="studio-btn studio-btn--primary"
+                    id="btn-flags-launch"
+                    href="../"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    LAUNCH GAME WITH FLAGS
+                  </a>
+                  <span id="flags-status" class="notebook-status" aria-live="polite"></span>
+                </div>
+                <div class="flags-url-bar">
+                  <span class="meta-kicker">LIVE SHAREABLE QUERY</span>
+                  <code id="flags-query-preview">?ff=</code>
+                </div>
+              </div>
+
+              <div id="flags-grid" class="flags-grid"></div>
             </div>
           </section>
         </div>

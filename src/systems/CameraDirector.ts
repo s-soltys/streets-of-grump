@@ -1,3 +1,4 @@
+import { GAME_WIDTH } from '../config/display';
 import type { BikerSpawn, WaveDef, WaveEnemySpawn } from '../types/game';
 
 export interface CameraDirectorCallbacks {
@@ -23,13 +24,22 @@ interface PendingBiker {
   lockMaxX: number;
 }
 
+/**
+ * Beat 'em up horizontal camera & wave lock director (v1.2, 480x360).
+ *
+ * - Supports wide combat lock arenas (600-680px on 480px viewport) so the camera
+ *   maintains 120-200px of live horizontal micro-panning during fights, keeping
+ *   all 5 parallax layers smoothly in motion.
+ * - Uses frame-rate independent exponential damping and a smooth +32px lock glide
+ *   at wave triggers (leadX >= triggerX where triggerX = lockMinX + 140).
+ */
 export class CameraDirector {
   public readonly stageLength: number;
-  public readonly viewWidth = 320;
+  public readonly viewWidth: number;
   public scrollX = 0;
   public locked = false;
   public lockMinX = 0;
-  public lockMaxX = 320;
+  public lockMaxX: number;
   public currentWaveIndex = 0;
   public activeWave: WaveDef | null = null;
   public allWavesCleared = false;
@@ -44,11 +54,28 @@ export class CameraDirector {
   private preBossTriggered = false;
   private hasPreBossCutscene = false;
 
-  constructor(stageLength: number, waves: WaveDef[], hasPreBossCutscene: boolean, cb: CameraDirectorCallbacks) {
+  /** Forward sightline lead (308px ahead on a 480px viewport). */
+  private readonly leadOffsetX = 172;
+  /** Playable player horizontal margin from screen/lock edges. */
+  private readonly edgeMarginX = 24;
+
+  constructor(
+    stageLength: number,
+    waves: WaveDef[],
+    hasPreBossCutscene: boolean,
+    cb: CameraDirectorCallbacks,
+    viewWidth = GAME_WIDTH
+  ) {
     this.stageLength = stageLength;
+    this.viewWidth = viewWidth;
+    this.lockMaxX = viewWidth;
     this.waves = waves;
     this.hasPreBossCutscene = hasPreBossCutscene;
     this.cb = cb;
+  }
+
+  public isLocked(): boolean {
+    return this.locked;
   }
 
   public jumpToBossWave(bossWaveIndex: number): void {
@@ -68,11 +95,21 @@ export class CameraDirector {
     this.showGoArrow = false;
     this.bossMidSpawned = false;
     for (const sp of wave.spawns) {
-      this.pendingSpawns.push({ spawn: sp, dueMs: this.elapsedMs + sp.delayMs, lockMinX: wave.lockMinX, lockMaxX: wave.lockMaxX });
+      this.pendingSpawns.push({
+        spawn: sp,
+        dueMs: this.elapsedMs + sp.delayMs,
+        lockMinX: wave.lockMinX,
+        lockMaxX: wave.lockMaxX
+      });
     }
     if (wave.bikers) {
       for (const bk of wave.bikers) {
-        this.pendingBikers.push({ spawn: bk, dueMs: this.elapsedMs + bk.delayMs, lockMinX: wave.lockMinX, lockMaxX: wave.lockMaxX });
+        this.pendingBikers.push({
+          spawn: bk,
+          dueMs: this.elapsedMs + bk.delayMs,
+          lockMinX: wave.lockMinX,
+          lockMaxX: wave.lockMaxX
+        });
       }
     }
     this.cb.onWaveStart(wave);
@@ -82,12 +119,18 @@ export class CameraDirector {
     if (!this.activeWave || !this.activeWave.midReinforcements || this.bossMidSpawned) return;
     this.bossMidSpawned = true;
     for (const sp of this.activeWave.midReinforcements) {
-      this.pendingSpawns.push({ spawn: sp, dueMs: this.elapsedMs + sp.delayMs, lockMinX: this.activeWave.lockMinX, lockMaxX: this.activeWave.lockMaxX });
+      this.pendingSpawns.push({
+        spawn: sp,
+        dueMs: this.elapsedMs + sp.delayMs,
+        lockMinX: this.activeWave.lockMinX,
+        lockMaxX: this.activeWave.lockMaxX
+      });
     }
   }
 
   public update(dtMs: number, playerXs: number[], livingThreatCount: number): void {
     this.elapsedMs += dtMs;
+    const dtSec = dtMs / 1000;
     let spawnedThisTick = false;
 
     if (this.pendingSpawns.length > 0) {
@@ -116,23 +159,30 @@ export class CameraDirector {
       this.pendingBikers = rem;
     }
 
-    const avgX = playerXs.length > 0 ? playerXs.reduce((a, b) => a + b, 0) / playerXs.length : this.scrollX + 80;
-    const desiredScroll = avgX - 115;
+    const avgX =
+      playerXs.length > 0
+        ? playerXs.reduce((a, b) => a + b, 0) / playerXs.length
+        : this.scrollX + this.leadOffsetX;
+    const desiredScroll = avgX - this.leadOffsetX;
 
     if (this.locked) {
+      // Wide lock arenas (600-680px) permit 120-200px of live combat camera panning
       const maxLockScroll = Math.max(this.lockMinX, this.lockMaxX - this.viewWidth);
       const target = Math.max(this.lockMinX, Math.min(maxLockScroll, desiredScroll));
-      this.scrollX += (target - this.scrollX) * Math.min(1, dtMs * 0.008);
+      const lerp = 1 - Math.exp(-6.0 * dtSec);
+      this.scrollX += (target - this.scrollX) * lerp;
     } else {
       const maxScroll = Math.max(0, this.stageLength - this.viewWidth);
       const target = Math.max(this.scrollX, Math.min(maxScroll, desiredScroll));
-      this.scrollX += (target - this.scrollX) * Math.min(1, dtMs * 0.01);
+      const lerp = 1 - Math.exp(-7.5 * dtSec);
+      this.scrollX += (target - this.scrollX) * lerp;
     }
 
     if (!this.locked && this.currentWaveIndex < this.waves.length) {
       const nextWave = this.waves[this.currentWaveIndex];
-      const leadX = playerXs.length > 0 ? Math.max(...playerXs) : this.scrollX;
-      if (this.scrollX >= nextWave.triggerX - 100 || leadX >= nextWave.triggerX + 80) {
+      const leadX = playerXs.length > 0 ? Math.max(...playerXs) : this.scrollX + this.leadOffsetX;
+      // Trigger cleanly when the lead hero steps onto triggerX (smooth +32px glide into lockMinX)
+      if (leadX >= nextWave.triggerX || this.scrollX >= nextWave.lockMinX) {
         if (nextWave.isBossWave && this.hasPreBossCutscene && !this.preBossTriggered) {
           this.preBossTriggered = true;
           this.cb.onPreBossCutscene();
@@ -167,11 +217,13 @@ export class CameraDirector {
   }
 
   public getMinPlayerX(): number {
-    return (this.locked ? this.lockMinX : this.scrollX) + 16;
+    return (this.locked ? this.lockMinX : this.scrollX) + this.edgeMarginX;
   }
 
   public getMaxPlayerX(): number {
-    const rightEdge = this.locked ? this.lockMaxX : Math.min(this.stageLength, this.scrollX + this.viewWidth);
-    return rightEdge - 16;
+    const rightEdge = this.locked
+      ? this.lockMaxX
+      : Math.min(this.stageLength, this.scrollX + this.viewWidth);
+    return rightEdge - this.edgeMarginX;
   }
 }

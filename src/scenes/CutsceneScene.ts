@@ -1,6 +1,16 @@
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
+import {
+  CENTER_X,
+  CENTER_Y,
+  FONT_MED,
+  FONT_SMALL,
+  GAME_HEIGHT,
+  GAME_WIDTH,
+  PORTRAIT_SIZE
+} from '../config/display';
 import { CUTSCENES } from '../data/cutscenes';
+import { featureFlags } from '../systems/FeatureFlags';
 import { InputManager } from '../systems/InputManager';
 import { applyRetroCameraFilters, playStageWipeIn, settingsStore } from '../systems/SettingsStore';
 import type { CutsceneDef } from '../types/game';
@@ -45,31 +55,63 @@ export class CutsceneScene extends Phaser.Scene {
     const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
 
-    this.add.rectangle(160, 120, 320, 240, 0x090a14);
+    this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x090a14);
 
-    this.add.bitmapText(160, 12, 'arcade', this.def.title, 8).setOrigin(0.5).setTint(0xffcf44);
-    this.add.image(160, 78, this.def.panelKey);
+    this.add.bitmapText(CENTER_X, 14, FONT_MED, this.def.title, 12).setOrigin(0.5).setTint(0xffcf44);
+    this.add.image(CENTER_X, 112, this.def.panelKey).setDisplaySize(GAME_WIDTH, 168);
 
-    const dlgBox = this.add.rectangle(160, 182, 304, 84, 0x101324, 0.96).setInteractive({ useHandCursor: true }).setName('dlg-box');
+    const dlgBox = this.add
+      .rectangle(CENTER_X, 268, 456, 122, 0x101324, 0.96)
+      .setInteractive({ useHandCursor: true })
+      .setName('dlg-box');
     dlgBox.setStrokeStyle(2, 0x5c6896);
     dlgBox.on(Phaser.Input.Events.POINTER_DOWN, () => this.advance());
 
-    this.frameBorder = this.add.rectangle(42, 182, 54, 54, 0x0b0d18);
+    this.frameBorder = this.add.rectangle(68, 268, PORTRAIT_SIZE + 6, PORTRAIT_SIZE + 6, 0x0b0d18);
     this.frameBorder.setStrokeStyle(2, 0xf5b942);
-    this.portrait = this.add.image(42, 182, this.def.lines[0].portraitKey);
+    this.portrait = this.add.image(68, 268, this.def.lines[0].portraitKey).setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
 
-    this.speakerText = this.add.bitmapText(76, 146, 'arcade', '', 8).setTint(0xffcf44);
-    this.bodyText = this.add.bitmapText(76, 160, 'arcade', '', 8).setMaxWidth(222).setTint(0xf2f4fa);
-    this.nextHint = this.add.bitmapText(302, 214, 'arcade', 'NEXT>', 8).setOrigin(1, 0.5).setTint(0xffcf44);
+    this.speakerText = this.add.bitmapText(128, 216, FONT_MED, '', 12).setTint(0xffcf44);
+    this.bodyText = this.add.bitmapText(128, 236, FONT_MED, '', 12).setMaxWidth(322).setTint(0xf2f4fa);
+    this.nextHint = this.add.bitmapText(456, 318, FONT_SMALL, 'NEXT>', 8).setOrigin(1, 0.5).setTint(0xffcf44);
     this.nextHint.setVisible(false);
 
-    const skip = this.add.bitmapText(160, 232, 'arcade', 'CLICK/HIT: NEXT  ENTER: SKIP', 8)
+    const skip = this.add
+      .bitmapText(CENTER_X, 346, FONT_SMALL, 'CLICK/HIT: NEXT  ENTER: SKIP', 8)
       .setOrigin(0.5)
       .setTint(0x7c86a8)
       .setInteractive({ useHandCursor: true });
     skip.on(Phaser.Input.Events.POINTER_DOWN, () => this.finish());
 
     this.loadLine();
+  }
+
+  private resolvePortraitAnimKey(portraitKey: string): string | null {
+    if (!featureFlags.isEnabled('animatedPortraits')) return null;
+    const animKey = `${portraitKey}-anim`;
+    return this.textures.exists(animKey) ? animKey : null;
+  }
+
+  private syncPortraitFrame(): void {
+    const line = this.def.lines[this.lineIdx];
+    if (!line) return;
+    const animKey = this.resolvePortraitAnimKey(line.portraitKey);
+    if (!animKey) return;
+
+    let frame = 0;
+    if (!this.lineDone) {
+      // Expressive talking cadence during typewriter reveal
+      frame = Math.floor(this.charCount / 4) % 2 === 0 ? 1 : line.text.includes('!') ? 2 : 0;
+    } else if (line.text.includes('!') && this.charCount > 0) {
+      frame = Math.floor(this.time.now / 260) % 10 === 0 ? 1 : 2;
+    } else {
+      frame = Math.floor(this.time.now / 180) % 22 === 0 ? 1 : 0;
+    }
+
+    if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== frame) {
+      this.portrait.setTexture(animKey, frame);
+      this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
+    }
   }
 
   private loadLine(): void {
@@ -97,18 +139,22 @@ export class CutsceneScene extends Phaser.Scene {
       }
     }
 
-    this.portrait.setTexture(line.portraitKey);
+    const animKey = this.resolvePortraitAnimKey(line.portraitKey);
+    this.portrait.setTexture(animKey ?? line.portraitKey, animKey ? 0 : undefined);
+    this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
     const leftSide = line.side === 'left';
-    this.frameBorder.setPosition(leftSide ? 42 : 278, 182);
+    const px = leftSide ? 68 : GAME_WIDTH - 68;
+    this.frameBorder.setPosition(px, 268);
     this.frameBorder.setStrokeStyle(2, line.accentColor);
-    this.portrait.setPosition(leftSide ? 42 : 278, 182);
+    this.portrait.setPosition(px, 268);
     this.portrait.setFlipX(!leftSide && line.portraitKey.includes('danny'));
 
-    this.speakerText.setPosition(leftSide ? 76 : 16, 146);
+    const textX = leftSide ? 128 : 24;
+    this.speakerText.setPosition(textX, 216);
     this.speakerText.setText(line.style === 'baki_narrator' ? `[${line.speaker}]` : line.speaker);
     this.speakerText.setTint(line.accentColor);
 
-    this.bodyText.setPosition(leftSide ? 76 : 16, 160);
+    this.bodyText.setPosition(textX, 236);
     this.bodyText.setText('');
   }
 
@@ -149,6 +195,8 @@ export class CutsceneScene extends Phaser.Scene {
         this.nextHint.setVisible(true);
       }
     }
+
+    this.syncPortraitFrame();
 
     const inp = this.inputMgr.poll(0, false, this.time.now);
     if (inp.justStart || this.inputMgr.isEscJustDown()) {

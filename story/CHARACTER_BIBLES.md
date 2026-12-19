@@ -1,20 +1,45 @@
-# Streets of Grump — Character Design & Consistency Bibles
+# Streets of Grump — Character Design, Size-Class & Animation Bibles (v1.2 Modern-Retro)
 
-This document locks the canonical visual briefings, color palettes, target sprite heights, and sheet layouts for every hero, boss, NPC, enemy, and biker in **Streets of Grump: Rage of the Realms**. Always anchor future art and sprite generations to these exact descriptions so characters remain consistent across iterations.
+This document locks the canonical visual briefings, color palettes, unified `480×360` Entity Size-Class contracts, 32-frame Hero animation layouts, and AI generation/extraction templates for every hero, boss, NPC, enemy, and biker in **Streets of Grump: Rage of the Realms**. Always anchor future art and sprite generations to these exact specs (and pass canonical single-pose references via `ImagePaths`) so characters remain 100% tonally and visually cohesive across waves.
 
-## Sheet & Frame Contracts
+---
 
-| Category | Cell Size | Layout | Foot Anchor Y | Target Idle Height | Background Key |
-|---|---|---|---|---|---|
-| Playable Hero | `80×80` | `8×2` (16 poses: Sheet A rows 0–7, Sheet B rows 8–15) | `76` | `57–60 px` | `#FF00FF` flat magenta |
-| Standard Enemy | `80×80` | `4×2` (8 poses) | `76` | `54–62 px` | `#FF00FF` flat magenta |
-| Boss / Mini-Boss | `96×96` | `4×2` (8 poses) | `92` | `68–82 px` | `#FF00FF` flat magenta |
-| Biker / Mount | `96×80` | `4×1` (4 poses from `2×2` grid) | `76` | `58–60 px` | `#FF00FF` flat magenta |
-| Portrait | `48×48` | Single bevel-framed bust (`hud-*` at `24×24`) | — | — | Stage/accent backdrop |
+## Global v1.2 Modern-Retro Style Rules
 
-**Hero 16-Pose Index Contract:** `0` idle, `1` walk1, `2` walk2, `3` walk3, `4` jump, `5` jump_kick, `6` hurt, `7` knockdown, `8` jab1, `9` jab2, `10` finisher, `11` blitz, `12` special_def, `13` special_off, `14` throw, `15` victory.
+- **Canvas & Resolution:** `480×360` internal 4:3 arcade canvas (`1.5×` of classic `320×240`), `walkMinY = 222 .. walkMaxY = 338` (`218..342` in Fight Dome / Throne arenas).
+- **Art Style Anchor:** Crisp modern-retro 32-bit arcade pixel art (*Streets of Rage 4* / *Metal Slug* / *Capcom CPS-3* aesthetic) with rich 4–5 stop shading ramps, expressive faces, weathered material textures, and **selective hue-tinted dark outlines ("sel-out")** — NEVER harsh flat `#000000` "concrete" contours and NEVER flat procedural MS-Paint shapes!
+- **Color Richness:** Extracted sprite sheets use unified **128-color** modern-retro palettes (portraits use **144-color** palettes). Classic 9-bit Sega Genesis VDP quantization (`FeatureFlags.modernColorDepth = false`) is applied non-destructively at runtime via WebGL shader.
+- **Extraction Pipeline (`tools/extract_ai_sprites.py` v2.0):** Connected-component pose segmentation (zero cell-boundary limb slicing), HSV+distance `#FF00FF` chroma keying + 3-ring magenta un-matting, 1px pre-scale thick-ink thinning, `LANCZOS` resampling, crisp `alpha >= 155` cutoff, and selective hue-tinted contour pass.
+- **Zero-Limp Walk Generation Rule:** Never pass an existing `4×2` grid sheet as `ImagePaths` when generating new walk poses (diffusion models copy the old grid verbatim). Always pass a **single cropped idle sprite** + `portrait_*` + a color-coded mannequin pose guide (`pose_guide_walk_a.png` / `pose_guide_walk_b.png`) to generate Half-Cycle A (`0..3`, near leg forward / near arm back) and Half-Cycle B (`4..7`, far leg forward / near arm forward) cleanly.
 
-**Enemy/Boss 8-Pose Index Contract:** `0` idle, `1` walk1, `2` walk2, `3` walk3, `4` attack1, `5` attack2/guard, `6` hurt, `7` knockdown.
+---
+
+## Unified Sheet, Size-Class & Frame Contracts (`src/data/entitySizes.ts`, `src/data/spriteFrames.ts`)
+
+| Category / `sizeClass` | Cell Size | Layout | Foot Anchor Y | Target Idle Height | Shadow (`W×H`) | Background Key |
+|---|---|---|---|---|---|---|
+| **Playable Hero (`standard`)** | `120×120` | `8×4` (32 frames: `960×480`) | `114` | `86–91 px` | `38×10` | `#FF00FF` flat magenta |
+| **Standard Enemy (`standard`)** | `120×120` | `4×2` (8 poses: `480×240`) | `114` | `82–87 px` | `38×10` | `#FF00FF` flat magenta |
+| **Heavy / Mini-Boss (`heavy`)** | `144×144` | `4×2` (8 poses: `576×288`) | `136` | `98–106 px` | `50×13` | `#FF00FF` flat magenta |
+| **Large Boss (`large_boss`)** | `160×160` | `4×2` (8 poses: `640×320`) | `152` | `120–136 px` | `64×16` | `#FF00FF` flat magenta |
+| **Colossus Template (`colossus`)** | `208×208` | `4×2` (8 poses: `832×416`) | `198` | `160–186 px` | `96×22` | `#FF00FF` flat magenta |
+| **Biker / Mount (`biker`)** | `144×120` | `4×1` (4 poses: `576×120`) | `114` | `88–92 px` | `48×12` | `#FF00FF` flat magenta |
+| **Portrait (`portrait-*`)** | `96×96` | Single bevel-framed bust (`hud-*` at `36×36`) | — | — | — | Stage/accent backdrop |
+| **Animated Hero Portrait** | `96×96` | `3×1` (`288×96`: `0` neutral, `1` blink/talk, `2` shout/glare) | — | — | — | Stage/accent backdrop |
+
+### Hero 32-Frame Index Contract (`HERO_SHEET` `8×4` @ `120×120`, `footAnchorY: 114`)
+- **Row 0 (`0..7`) — 8-Frame True Opposite-Stride Walk Cycle** (contact stride `~36–40 px` calibrated 1:1 to `strideCyclePx = 70–84 px`):
+  - `0` Contact-A (near leg heel strike fwd, far leg back, near arm back) · `1` Down-A · `2` Passing-A · `3` Up-A
+  - `4` Contact-B (**opposite stride:** far leg heel strike fwd, near leg back, near arm fwd) · `5` Down-B · `6` Passing-B · `7` Up-B
+- **Row 1 (`8..15`) — Breathing Idle, Jump & Utility:**
+  - `8` `idle_0`, `9` `idle_inhale`, `10` `idle_exhale`, `11` `jump_rise`, `12` `jump_fall`, `13` `jump_kick`, `14` `pickup` (kneeling reach), `15` `hurt`
+- **Row 2 (`16..23`) — Multi-Frame Combos & Weapon Combat 2.0:**
+  - `16` `attack_windup`, `17` `jab1`, `18` `jab2`, `19` `heavy_windup`, `20` `finisher`, `21` `blitz`, `22` `weapon_windup` (raised over-shoulder empty fist), `23` `weapon_cleave` (extended forward slash empty fist)
+- **Row 3 (`24..31`) — Specials, Grapple, Knockdown, Victory & Reserve:**
+  - `24` `special_def`, `25` `special_off`, `26` `grapple`/`throw`, `27` `knockdown`, `28` `victory`, `29..31` reserved for future expansion
+
+### Enemy / Boss 8-Pose Index Contract (`4×2`)
+`0` idle, `1` walk1, `2` walk2, `3` walk3, `4` attack1, `5` attack2/guard, `6` hurt, `7` knockdown.
 
 ---
 
@@ -22,30 +47,35 @@ This document locks the canonical visual briefings, color palettes, target sprit
 
 ### 1. Danny Sexbang (`hero-danny`)
 - **Role:** Glam Rock Brawler (Balanced / Starlight specials)
-- **Target Height:** `58 px` (`80×80`, `footAnchorY: 76`)
-- **Palette:** Royal Blue `#2563EB` / `#3FA9F5`, Gold `#FACC15`, Crimson `#DC2626`, Hair `#4A2B18`, Skin `#F2BE96`
-- **Canonical Visual Brief:** Tall, lanky glam-rock hero with big curly dark-brown hair, bright confident smile, royal-blue spandex jumpsuit featuring a bold gold six-pointed Star of David chest emblem, crimson scarf/cape fluttering behind, red fingerless gloves and matching headband/belt, energetic heroic pose.
-- **Prompt Anchor:** `"16-bit Sega Genesis arcade pixel art sprite, tall charismatic glam-rock hero with big curly dark-brown hair, royal-blue spandex bodysuit with gold six-pointed star chest emblem, flowing crimson cape, red gloves and belt, crisp dark indigo outline, zero text"`
+- **Size Class & Height:** `standard` (`120×120`, `footAnchorY: 114`), Target Idle Height **`88 px`** (`strideCyclePx: 76`)
+- **Palette:** Royal Blue `#2563EB` / `#3FA9F5`, Gold `#FACC15`, Crimson `#DC2626`, Hair `#4A2B18`, Skin `#F2BE96`, Sel-Out Midnight Cobalt `#14244C`
+- **Canonical Visual Brief:** Tall, lanky glam-rock hero with big curly dark-brown afro hair, bright confident grin, royal-blue spandex bodysuit with bold gold six-pointed Star of David chest emblem, crimson briefs & flowing crimson cape, gold belt, gold wrist cuffs, and gold boots.
+- **Prompt Anchor:** `"Modern-retro 32-bit arcade pixel art sprite, tall lanky glam-rock hero with big curly dark-brown afro hair, bright confident smile, royal-blue spandex bodysuit with gold six-pointed star chest emblem, red briefs, gold belt, gold wrist cuffs and gold boots, flowing crimson cape, crisp hue-tinted dark outlines, zero text"`
+- **Animated Portrait (`portrait-danny-anim.png`):** `0` bright confident smile, `1` warm squinting laugh/talk, `2` golden-sparkle heroic rock battle roar.
 - **Corvid Awakened Visual:** Pulsing violet-gold rune ring under boots, 3 orbiting obsidian-violet/gold feathers, radiant violet-cyan surge on finishers/specials.
 
 ### 2. Ninja Brian (`hero-brian`)
 - **Role:** Silent Ph.D Assassin (Speed / Technique / Death Glare)
-- **Target Height:** `57 px` (`80×80`, `footAnchorY: 76`)
-- **Palette:** Matte Obsidian `#1A1D29`, Charcoal Slate `#343A4E`, Crimson Sash `#E63946`, Steel Kunai `#CBD5E1`, Cold Stare White `#F8FAFC`
-- **Canonical Visual Brief:** Sleek ninja draped head-to-toe in matte-black cloth hood, mask, and gi with subtle slate highlights so folds read clearly against dark alleys; bright crimson waist sash and forearm wraps; ONLY his unblinking, intensely glaring eyes are visible. Deadpan posture, zero grin.
-- **Prompt Anchor:** `"16-bit Sega Genesis arcade pixel art sprite, sleek matte-black hooded ninja assassin with crimson waist sash and forearm wraps, face completely masked except intense unblinking glaring white eyes, crisp slate highlights, dark outline, zero text"`
+- **Size Class & Height:** `standard` (`120×120`, `footAnchorY: 114`), Target Idle Height **`86 px`** (`strideCyclePx: 84`)
+- **Palette:** Matte Obsidian `#1A1D29`, Charcoal Slate `#343A4E`, Crimson Neck Scarf `#E63946`, Steel Kunai `#CBD5E1`, Cold Stare White `#F8FAFC`, Sel-Out Slate Navy `#181C2E`
+- **Canonical Visual Brief:** Sleek ninja draped head-to-toe in matte dark-charcoal cloth hood, mask, and gi with crisp cool-slate fold highlights so silhouettes pop against dark Glasgow/Berlin alleys; crimson red neck scarf with two fluttering rear tails; dark waist belt, wrapped forearms/shins, dark tabi shoes with red sole trim; ONLY his unblinking, intensely glaring eyes are visible. Deadpan posture, zero grin.
+- **Prompt Anchor:** `"Modern-retro 32-bit arcade pixel art sprite, sleek matte-charcoal hooded ninja assassin with crimson neck scarf and fluttering tails, dark wrapped forearms and shins, tabi shoes with red trim, face completely masked except intense unblinking glaring eyes, crisp slate highlights, dark slate-indigo outline, zero text"`
+- **Animated Portrait (`portrait-brian-anim.png`):** `0` cold unblinking stare, `1` narrowed judgmental brow, `2` glowing crimson Death Glare eyes with red rim light.
 - **Corvid Awakened Visual:** Violet-gold ring beneath feet; his silent stare harmonizes directly with the Elder Corvid.
 
 ### 3. Arin Hanson (`hero-arin`)
 - **Role:** Video Game Boy (Heavy Power / Grump Rage / Chin Shockwave)
-- **Target Height:** `60 px` (`80×80`, `footAnchorY: 76`)
-- **Palette:** Dark Charcoal Hoodie `#2B2D3A`, Grump Amber `#F59E0B`, Brown Hair `#523420`, Iconic Blonde Streak `#FDE047`, Denim `#364B6B`
-- **Canonical Visual Brief:** Stocky determined brawler with long messy dark-brown hair sporting his signature bright blonde streak on the front side lock, scruffy goatee, intense slightly grumpy furrowed brow and determined chin-forward stance, dark hoodie/jacket with amber Grump trim, rolled cuffs, sturdy boots.
-- **Prompt Anchor:** `"16-bit Sega Genesis arcade pixel art sprite, stocky determined arcade brawler with long messy brown hair and bright blonde front highlight streak, scruffy goatee, dark charcoal hoodie with amber accents, dark jeans and boots, fierce chin-forward grin, zero text"`
+- **Size Class & Height:** `standard` (`120×120`, `footAnchorY: 114`), Target Idle Height **`91 px`** (`strideCyclePx: 70`)
+- **Palette:** Burgundy/Maroon Hoodie `#8E2434` / `#5C1420`, Black Tee `#1C1D24`, Blue Denim `#2D4A78`, Brown Hair `#523420`, Signature Blonde Streak `#FDE047`, Red-White Sneakers `#DC2626` / `#F8FAFC`, Sel-Out Deep Wine `#33101E`
+- **Canonical Visual Brief *(Corrected v1.2 Canon)*:** Stocky determined brawler with messy dark-brown hair sporting his iconic bright blonde front highlight streak, scruffy dark beard & goatee, intense furrowed grumpy brow and determined chin-forward stance, **burgundy/maroon unzipped zip-up hoodie worn open over a black t-shirt**, dark blue jeans, and red-and-white low-top canvas sneakers.
+- **Prompt Anchor:** `"Modern-retro 32-bit arcade pixel art sprite, stocky determined arcade brawler with messy dark-brown hair and bright blonde front highlight streak, scruffy dark beard and goatee, burgundy maroon open zip-up hoodie over black t-shirt, dark blue jeans, red-and-white canvas sneakers, furrowed grumpy brow, crisp hue-tinted dark outlines, zero text"`
+- **Animated Portrait (`portrait-arin-anim.png`):** `0` closed-mouth grumpy scowl, `1` mid-rant grumbling talk, `2` furious Video Game Boy flame roar.
 - **Corvid Awakened Visual:** Violet-gold rune ring + orbiting feathers amplifying Grump Rage and Chin Shockwave.
 
-### 4–6. Future Character Slots (`slot4`, `slot5`, `slot6`)
-- Reserved for future birthday-pack additions. Drop each new hero directly into `ROSTER_SLOTS` using the `80×80` 16-frame sheet contract, `portrait-<id>.png`, `hud-<id>.png`, and `WEAPON_SOCKETS`. All future heroes **automatically** inherit the `corvid_awakening` visual aura and dynamic `CorvidRitualScene` rescue/ritual positioning.
+### 4–6. Future Character Slots (`slot4`, `slot5`, `slot6`) — Drop-In Template
+1. Generate canonical `portrait_<id>` (`1:1`), `portrait_<id>_anim` (`16:9` 3×1), `sprite_<id>_a` & `sprite_<id>_b` (`16:9` 4×2), `sprite_<id>_actions` (`16:9` 4×2), plus `sprite_<id>_walk_a` & `sprite_<id>_walk_b` (`16:9` 1×4 using `pose_guide_walk_{a,b}.png`).
+2. Add 1 line to `HERO_SPECS` in `tools/extract_ai_sprites.py` and run `python3 tools/extract_ai_sprites.py` (automatically extracts `960×480` sheet, `96×96`/`36×36`/`288×96` portraits, and auto-measures `WEAPON_SOCKETS`!).
+3. Register the hero in `ROSTER_SLOTS` (`src/data/characters.ts`) and `CHARACTER_BRIEFS` (`src/data/storyArc.ts`). Tag-swap, Weapon Combat 2.0, Corvid Awakening aura, and `CorvidRitualScene` positioning work automatically!
 
 ---
 
@@ -53,9 +83,9 @@ This document locks the canonical visual briefings, color palettes, target sprit
 
 ### Elder Corvid — The Raven Oracle (`portrait-corvid_elder`, `corvid.png`, `corvid-fx.png`)
 - **Role:** Spiritual-yet-cheesy guardian of the Berlin Corvid Sanctuary
+- **Assets:** `portrait-corvid_elder.png` (`96×96`), `hud-corvid_elder.png` (`36×36`), `corvid.png` (`48×36` × 4), `corvid-fx.png` (`36×36` × 4)
 - **Palette:** Midnight Black `#0E111D`, Iridescent Indigo `#312E81`, Violet Sheen `#A855F7`, Golden Eye/Charm `#FACC15`, Silver Crescent `#CBD5E1`
-- **Canonical Visual Brief:** Majestic oversized European raven with glossy midnight-black plumage shimmering iridescent violet-blue under moonlight, sharp slate-charcoal beak, wise glowing golden eyes, and a delicate silver crescent charm at its breast. Surrounded by Berlin crows, hooded crows, and ravens perched on brick archways and an ancient oak.
-- **Prompt Anchor:** `"16-bit Sega Genesis pixel art majestic raven oracle, glossy black feathers with iridescent violet-blue wing sheen, wise glowing golden eyes, ornate silver crescent charm at throat, moonlit violet twilight glow, zero text"`
+- **Canonical Visual Brief:** Majestic oversized European raven with glossy midnight-black plumage shimmering iridescent violet-blue under moonlight, sharp slate-charcoal beak, wise glowing golden eyes, and a delicate silver crescent charm at its breast.
 
 ---
 
@@ -63,29 +93,37 @@ This document locks the canonical visual briefings, color palettes, target sprit
 
 ### Baki Hanma (`boss-baki`)
 - **Role:** World 2 Mid-Arc Rigged Ambush (`w2-2`) & World 2 Primary Boss (`w2-3` Underground Dome)
-- **Target Height:** `74 px` (`96×96`, `footAnchorY: 92`)
+- **Size Class & Height:** `heavy` (`144×144`, `footAnchorY: 136`), Target Idle Height **`102 px`** (compact hyper-shredded powerhouse — noticeably broader & denser than heroes while still dwarfed by his father Yujiro!)
 - **Palette:** Sun-tanned Muscle Skin `#D99164` / `#9E5636`, Chestnut Spiky Hair `#5B321C`, Crimson Trunks `#DC2626`, White Wrist/Ankle Tape `#F1F5F9`, Ink Hatch `#180E10`
 - **Canonical Visual Brief (Baki Manga Style!):** Compact, insanely shredded martial-arts prodigy rendered with unmistakable *Baki the Grappler* aesthetic: heavy black ink crosshatching, exaggerated striated muscle bundles and subtle vascular veins across shoulders/abs/quads, spiky chestnut-brown hair swept forward slightly, intense almond eyes and fearless cocky grin, bright crimson fighting trunks, white athletic tape on wrists and ankles, barefoot low-gravity Cockroach Dash stance.
-- **Prompt Anchor:** `"16-bit Sega Mega Drive arcade pixel art strongly inspired by Baki the Grappler manga art style, ultra-shredded muscular young martial artist with heavy black ink crosshatching and visible veins, spiky chestnut-brown hair, crimson fighting shorts, white wrist and ankle tape, cocky fearless grin, zero text"`
 
 ### Yujiro Hanma — "The Ogre" (`boss-yujiro`)
-- **Role:** Surprise Mid-Boss Jump-In Partner (`w2-3`, enters when Baki hits ~38% HP)
-- **Target Height:** `82 px` (`96×96`, `footAnchorY: 92`) — towering over heroes and Baki!
+- **Role:** Surprise Mid-Boss Jump-In Partner (`w2-3`, enters when Baki hits ~40% HP)
+- **Size Class & Height:** `large_boss` (`160×160`, `footAnchorY: 152`), Target Idle Height **`136 px`** (**1.55× hero height** — visibly towering monster!)
 - **Palette:** Bronze-Red Ogre Skin `#CE7B54` / `#8A3D24`, Wild Crimson Hair `#B91C1C` / `#EF4444`, Black Martial Gi `#14141C`, Gold Belt `#EAB308`, Demon Crimson Aura `#991B1B`
 - **Canonical Visual Brief (Baki Manga Style!):** Monstrously towering pinnacle-of-strength silhouette drawn with raw *Baki the Grappler* intensity: absurdly wide V-tapered torso, bulging crosshatched traps/pecs/forearms covered in vascular ridges, wild flowing crimson-red mane sweeping dramatically backward, open torn black kung-fu shirt revealing his sculpted chest & Demon Back contours, loose black trousers with dark slippers, deeply shadowed sinister brows and mocking aristocratic sneer.
-- **Prompt Anchor:** `"16-bit Sega Mega Drive arcade pixel art strongly inspired by Baki the Grappler manga art style, towering monstrously muscular martial arts master with wild flowing crimson-red hair, extreme ink crosshatching and bulging veins, torn open black kung-fu shirt showing sculpted torso, loose black pants, sinister mocking sneer, zero text"`
 
 ### Sven Gatekeeper (`boss-sven`)
 - **Role:** World 2 Stage 1 Mini-Boss (`w2-1` Kotti & Späti Night, guarding access to the U8 line)
-- **Target Height:** `74 px` (`96×96`, `footAnchorY: 92`)
+- **Size Class & Height:** `large_boss` (`160×160`, `footAnchorY: 152`), Target Idle Height **`120 px`** (imposing wall-of-muscle club bouncer!)
 - **Canonical Visual Brief:** Stoic heavily tattooed Berlin techno bouncer in black tactical jacket, silver facial piercings, stern beard, deadpan arms-crossed refusal (*"Heute leider nicht."*).
 
 ---
 
-## World 1 (Glasgow) & World 3 (Fantasy Realm) Antagonists
+## World 1 (Glasgow), World 3 (Fantasy Realm) & Future Giant Boss Templates
 
-- **Auld Jock (`miniboss-jock`, `68 px` in `96×96`):** Burly Barras market bruiser in flat cap and heavy vintage jacket.
-- **Lord Conehead McGrump (`boss-conehead`, `78 px` in `96×96`):** Enchanted Glasgow Duke of Wellington-inspired armored colossus crowned with an iconic orange-and-white traffic cone.
-- **Empress J.K. Scowling (`boss-jk`, `74 px` in `96×96`):** Final villain of World 3; ornate violet-black robes, dramatic scowl, levitating cursed quill firing Retcon Bolts and summoning Retcon Meteors in Phase 2.
-- **Standard Grunts (`80×80`, 8 poses):** `enemy-corner` (`57 px`), `enemy-subcrawl` (`56 px`), `enemy-artgoth` (`58 px`), `enemy-docker` (`62 px`), `enemy-spati` (`57 px`), `enemy-raver` (`57 px`), `enemy-darknut` (`62 px`), `enemy-blackmage` (`54 px`).
-- **Mounted Rushers (`96×80`, 4 poses):** `biker-glasgow` (e-bike delivery rider, `58 px`), `biker-berlin` (Vespa scooter rider, `58 px`), `biker-fantasy` (armored war-boar charger, `60 px`).
+- **Large Bosses (`large_boss`, `160×160`, `footAnchorY: 152`):**
+  - **Lord Conehead McGrump (`boss-conehead`, `128 px`):** Enchanted Glasgow Duke of Wellington-inspired armored colossus crowned with an iconic orange-and-white traffic cone.
+  - **Empress J.K. Scowling (`boss-jk`, `122 px`):** Final villain of World 3; ornate violet-black robes, dramatic scowl, levitating cursed quill firing Retcon Bolts and summoning Retcon Meteors in Phase 2.
+- **Heavy Bruisers & Mini-Bosses (`heavy`, `144×144`, `footAnchorY: 136`):**
+  - **Auld Jock (`miniboss-jock`, `106 px`):** Burly Barras market bruiser in flat cap and heavy vintage jacket.
+  - **Rupee Darknut (`enemy-darknut`, `100 px`):** Armored emerald-and-steel temple guardian with shield block.
+  - **Govan Docker (`enemy-docker`, `98 px`):** Broad-shouldered Clyde shipyard bruiser.
+- **Standard Grunts (`standard`, `120×120`, `footAnchorY: 114`, 8 poses):**
+  - `enemy-corner` (`86 px`), `enemy-subcrawl` (`85 px`), `enemy-artgoth` (`87 px`), `enemy-spati` (`86 px`), `enemy-raver` (`86 px`), `enemy-blackmage` (`82 px`).
+- **Mounted Rushers (`biker`, `144×120`, `footAnchorY: 114`, 4 poses):**
+  - `biker-glasgow` (`88 px`, e-bike delivery rider), `biker-berlin` (`88 px`, Vespa scooter rider), `biker-fantasy` (`92 px`, armored war-boar charger).
+- **Future Giant / Colossus Boss Template (`colossus`, `208×208`, `footAnchorY: 198`, `160–186 px`):**
+  - Generate an 8-pose `4×2` `#FF00FF` sheet (`sprite_boss_<id>`) + `portrait_boss_<id>` (`1:1`).
+  - Add 1 entry to `ENEMY_SPECS` in `tools/extract_ai_sprites.py` with `size_class="colossus"` and target height `160–186`.
+  - Add 1 entry to `ENEMY_DEFS` (`src/data/enemies.ts`) with `sizeClass: 'colossus'`. `BootScene`, `EnemyEntity`, `CombatSystem`, shadows, super-armor, hurtboxes, and slam shockwaves automatically scale with zero engine code edits!

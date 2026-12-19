@@ -1,24 +1,30 @@
 import Phaser from 'phaser';
 import { fmSynth } from './audio/fmSynth';
+import { GAME_HEIGHT, GAME_VERSION_LABEL, GAME_WIDTH } from './config/display';
 import { BootScene } from './scenes/BootScene';
 import { CharacterSelectScene } from './scenes/CharacterSelectScene';
 import { CorvidRitualScene } from './scenes/CorvidRitualScene';
 import { CutsceneScene } from './scenes/CutsceneScene';
 import { EndingScene } from './scenes/EndingScene';
 import { HudScene } from './scenes/HudScene';
+import { PauseScene } from './scenes/PauseScene';
 import { StageClearScene } from './scenes/StageClearScene';
 import { StageScene } from './scenes/StageScene';
 import { TitleScene } from './scenes/TitleScene';
 import { WorldMapScene } from './scenes/WorldMapScene';
+import { featureFlags } from './systems/FeatureFlags';
 import { settingsStore } from './systems/SettingsStore';
 
 declare const __STUDIO_ENABLED__: boolean;
 
+// Apply session-only ?ff=... feature flag overrides before scene boot
+featureFlags.applyUrlOverrides();
+
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'game-container',
-  width: 320,
-  height: 240,
+  width: GAME_WIDTH,
+  height: GAME_HEIGHT,
   backgroundColor: '#05050a',
   pixelArt: true,
   antialias: false,
@@ -31,7 +37,10 @@ const config: Phaser.Types.Core.GameConfig = {
     pixelArt: true,
     antialias: false,
     roundPixels: true,
-    sdfShapes: false
+    sdfShapes: false,
+    stencil: false,
+    mipmapRegeneration: false,
+    powerPreference: 'high-performance'
   },
   input: {
     keyboard: true,
@@ -40,10 +49,10 @@ const config: Phaser.Types.Core.GameConfig = {
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.NO_CENTER,
-    width: 320,
-    height: 240,
-    min: { width: 320, height: 240 },
-    snap: { width: 320, height: 240 }
+    autoRound: true,
+    width: GAME_WIDTH,
+    height: GAME_HEIGHT,
+    min: { width: 320, height: 240 }
   },
   scene: [
     BootScene,
@@ -53,6 +62,7 @@ const config: Phaser.Types.Core.GameConfig = {
     CorvidRitualScene,
     StageScene,
     HudScene,
+    PauseScene,
     StageClearScene,
     WorldMapScene,
     EndingScene
@@ -71,8 +81,14 @@ function wireCabinetControls(): void {
   const controlsBtn = document.getElementById('btn-controls') as HTMLButtonElement | null;
   const controlsDialog = document.getElementById('controls-dialog') as HTMLDialogElement | null;
 
+  const worldLabel = document.getElementById('cabinet-world-label');
+  if (worldLabel) {
+    worldLabel.textContent = GAME_VERSION_LABEL;
+  }
+
   const syncUi = () => {
     const s = settingsStore.get();
+    const vdpActive = s.vdpQuantize || !featureFlags.isEnabled('modernColorDepth');
     if (btnCrt) {
       btnCrt.setAttribute('aria-pressed', String(s.crt));
       btnCrt.textContent = s.crt ? 'CRT: ON' : 'CRT: OFF';
@@ -81,8 +97,8 @@ function wireCabinetControls(): void {
       crtOverlay.classList.toggle('is-off', !s.crt);
     }
     if (btnVdp) {
-      btnVdp.setAttribute('aria-pressed', String(s.vdpQuantize));
-      btnVdp.textContent = s.vdpQuantize ? '9-BIT: ON' : '9-BIT: OFF';
+      btnVdp.setAttribute('aria-pressed', String(vdpActive));
+      btnVdp.textContent = vdpActive ? '9-BIT: ON' : '9-BIT: OFF';
     }
     if (btnMute) {
       btnMute.setAttribute('aria-pressed', String(s.muted));
@@ -92,6 +108,7 @@ function wireCabinetControls(): void {
 
   syncUi();
   settingsStore.subscribe(syncUi);
+  featureFlags.subscribe(syncUi);
 
   btnCrt?.addEventListener('click', () => {
     const s = settingsStore.get();
@@ -115,7 +132,6 @@ function wireCabinetControls(): void {
     }
   });
 
-  const worldLabel = document.getElementById('cabinet-world-label');
   window.addEventListener('sog:stage-change', (ev: Event) => {
     const custom = ev as CustomEvent<string>;
     if (worldLabel && custom.detail) worldLabel.textContent = custom.detail;

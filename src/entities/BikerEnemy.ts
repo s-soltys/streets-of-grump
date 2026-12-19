@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
+import { FONT_SMALL, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
+import { BIKER_FRAMES, BIKER_SHEET } from '../data/spriteFrames';
 import type { BikerKind, EnemyType } from '../types/game';
 
 export class BikerEnemy {
@@ -13,7 +15,7 @@ export class BikerEnemy {
   public worldX: number;
   public groundY: number;
   public dir: 1 | -1;
-  public speed = 212;
+  public speed = 310;
   public state: 'warn' | 'charge' | 'empty_skid' | 'done' = 'warn';
   public timerMs = 680;
   public hitPlayerSet = new Set<object>();
@@ -34,26 +36,26 @@ export class BikerEnemy {
     this.dismountType = dismountType;
     this.dir = side === 'left' ? 1 : -1;
     this.groundY = groundY;
-    this.worldX = side === 'left' ? lockMinX - 42 : lockMaxX + 42;
+    this.worldX = side === 'left' ? lockMinX - 64 : lockMaxX + 64;
 
     const tex = `biker-${kind}`;
-    this.shadow = scene.add.ellipse(Math.round(this.worldX), Math.round(groundY + 1), 46, 8, 0x05050a, 0.52);
+    this.shadow = scene.add.ellipse(Math.round(this.worldX), Math.round(groundY + 2), 68, 13, 0x05050a, 0.52);
     this.shadow.setDepth(groundY - 1);
 
-    this.sprite = scene.add.sprite(Math.round(this.worldX), Math.round(groundY), tex, 0);
-    this.sprite.setOrigin(0.5, 76 / 80);
+    this.sprite = scene.add.sprite(Math.round(this.worldX), Math.round(groundY), tex, BIKER_FRAMES.ride[0]);
+    this.sprite.setOrigin(0.5, BIKER_SHEET.footAnchorY / BIKER_SHEET.frameHeight);
     this.sprite.setFlipX(this.dir === -1);
     this.sprite.setDepth(groundY);
     this.sprite.setVisible(false);
 
-    // Incoming lane warning signifier!
-    const warnScreenX = side === 'left' ? 22 : 298;
+    // Incoming lane warning signifier (480x360 safe margins)
+    const warnScreenX = side === 'left' ? 32 : GAME_WIDTH - 32;
     this.warningText = scene.add
-      .bitmapText(warnScreenX, Math.round(groundY - 18), 'arcade', side === 'left' ? '!>' : '<!', 16)
+      .bitmapText(warnScreenX, Math.round(groundY - 26), FONT_SMALL, side === 'left' ? '!>' : '<!', 16)
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setTint(0xff4444)
-      .setDepth(290);
+      .setDepth(STAGE_DEPTHS.BANNER);
 
     fmSynth.sfx('bike_rev');
   }
@@ -63,7 +65,7 @@ export class BikerEnemy {
     this.state = 'empty_skid';
     this.timerMs = 950;
     this.sprite.stop();
-    this.sprite.setFrame(3); // empty riderless skidding bike / scooter / war-boar!
+    this.sprite.setFrame(BIKER_FRAMES.empty_skid[0]);
     return true;
   }
 
@@ -87,7 +89,7 @@ export class BikerEnemy {
     this.puffAccum += dtMs;
     if (this.puffAccum >= 95) {
       this.puffAccum = 0;
-      onDust(this.worldX - this.dir * 26, this.groundY - 4);
+      onDust(this.worldX - this.dir * 38, this.groundY - 6);
     }
 
     if (this.state === 'empty_skid') {
@@ -95,11 +97,11 @@ export class BikerEnemy {
       this.sprite.setAlpha(Math.floor(this.timerMs / 50) % 2 === 0 ? 0.55 : 1);
     }
 
-    this.shadow.setPosition(Math.round(this.worldX), Math.round(this.groundY + 1));
+    this.shadow.setPosition(Math.round(this.worldX), Math.round(this.groundY + 2));
     this.sprite.setPosition(Math.round(this.worldX), Math.round(this.groundY));
     this.sprite.setDepth(this.groundY);
 
-    if (this.worldX < lockMinX - 88 || this.worldX > lockMaxX + 88 || (this.state === 'empty_skid' && this.timerMs <= 0)) {
+    if (this.worldX < lockMinX - 130 || this.worldX > lockMaxX + 130 || (this.state === 'empty_skid' && this.timerMs <= 0)) {
       this.dead = true;
       this.destroy();
     }

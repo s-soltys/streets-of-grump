@@ -1,6 +1,65 @@
 export type FighterId = 'danny' | 'brian' | 'arin';
 export type RosterSlotId = FighterId | 'slot4' | 'slot5' | 'slot6';
 
+export type EntitySizeClass = 'standard' | 'heavy' | 'large_boss' | 'colossus';
+
+export interface EntitySizeProfile {
+  sizeClass: EntitySizeClass;
+  frameWidth: number;
+  frameHeight: number;
+  footAnchorY: number;
+  targetHeightPx: number;
+  displayScale: number;
+  hurtboxRadiusX: number;
+  hurtboxDepthY: number;
+  hurtboxHeightZ: number;
+  shadowWidth: number;
+  shadowHeight: number;
+  hitFxOffsetY: number;
+  hitFlashScale: number;
+  knockbackResist: number;
+  superArmorHits: number;
+  meleeDepthToleranceY: number;
+  popupOffsetY: number;
+  strideCyclePx: number;
+}
+
+export type FighterState =
+  | 'idle'
+  | 'walk'
+  | 'jab1'
+  | 'jab2'
+  | 'finisher'
+  | 'jump'
+  | 'jump_kick'
+  | 'blitz'
+  | 'special_def'
+  | 'special_off'
+  | 'grapple'
+  | 'throw'
+  | 'hurt'
+  | 'knockdown'
+  | 'pickup'
+  | 'victory'
+  | 'ko'
+  | 'weapon_swing'
+  | 'weapon_swing_1'
+  | 'weapon_swing_2'
+  | 'weapon_swing_3'
+  | 'weapon_blitz'
+  | 'weapon_jump'
+  | 'weapon_throw';
+
+export type ProjectileOwner = 'player' | 'enemy';
+export type ProjectileKind =
+  | 'star_blast'
+  | 'death_glare'
+  | 'chin_wave'
+  | 'retcon_bolt'
+  | 'kunai'
+  | 'corvid_swoop'
+  | 'thrown_weapon';
+
 export type EnemyType =
   | 'corner'
   | 'subcrawl'
@@ -42,6 +101,44 @@ export type WeaponType =
   | 'ubahn_baton'
   | 'hero_sword'
   | 'buster_blade';
+
+export type WeaponClass = 'light' | 'medium' | 'heavy';
+
+export type SlashStyle =
+  | 'blade_flick'
+  | 'blunt_snap'
+  | 'blunt_arc'
+  | 'neon_streak'
+  | 'blade_cleave'
+  | 'heavy_arc'
+  | 'greatsword_cleave';
+
+export type WeaponSfxKey =
+  | 'whoosh'
+  | 'punch_light'
+  | 'punch_heavy'
+  | 'hit_light'
+  | 'hit_heavy'
+  | 'sword_slash'
+  | 'weapon_swing_blunt'
+  | 'weapon_cleave'
+  | 'weapon_hit_metal'
+  | 'weapon_hit_blade'
+  | 'weapon_break'
+  | 'prop_glass_smash';
+
+export interface WeaponCombatProfile {
+  weaponClass: WeaponClass;
+  speedMult: number;
+  throwMult: number;
+  depthBonus?: number;
+  ammoThrow?: boolean;
+  shatterOnLastHit?: boolean;
+  guardBreakBonus?: number;
+  slashStyle: SlashStyle;
+  sfxSwing: WeaponSfxKey;
+  sfxHit: WeaponSfxKey;
+}
 
 export type PropType =
   | 'phone_booth'
@@ -90,7 +187,11 @@ export interface FighterDef {
   accentColor: number;
   textureKey: string;
   portraitKey: string;
+  portraitAnimKey?: string;
   hudKey: string;
+  sizeClass?: EntitySizeClass;
+  sizeOverride?: Partial<EntitySizeProfile>;
+  strideCyclePx?: number;
   stats: FighterStats;
   maxHp: number;
   walkSpeedX: number;
@@ -124,6 +225,9 @@ export interface EnemyDef {
   textureKey: string;
   portraitKey?: string;
   hudKey?: string;
+  sizeClass?: EntitySizeClass;
+  sizeOverride?: Partial<EntitySizeProfile>;
+  strideCyclePx?: number;
   frameWidth: number;
   frameHeight: number;
   footAnchorY: number;
@@ -141,7 +245,17 @@ export interface EnemyDef {
   canBeGrappled: boolean;
   canBlock?: boolean;
   tintVariants?: number[];
-  role: 'brawler' | 'heavy' | 'rusher' | 'caster' | 'midboss' | 'boss_cone' | 'boss_sven' | 'boss_baki' | 'boss_yujiro' | 'boss_jk';
+  role:
+    | 'brawler'
+    | 'heavy'
+    | 'rusher'
+    | 'caster'
+    | 'midboss'
+    | 'boss_cone'
+    | 'boss_sven'
+    | 'boss_baki'
+    | 'boss_yujiro'
+    | 'boss_jk';
 }
 
 export interface ItemDef {
@@ -155,6 +269,8 @@ export interface ItemDef {
   rangeBonus?: number;
   throwable?: boolean;
   slashColor?: number;
+  weaponClass?: WeaponClass;
+  weaponProfile?: WeaponCombatProfile;
 }
 
 export interface PropSpawn {
@@ -198,6 +314,7 @@ export interface StagePickupSpawn {
   type: ItemType;
   x: number;
   groundY: number;
+  remainingUses?: number;
 }
 
 export type StageWeather =
@@ -212,6 +329,41 @@ export type StageWeather =
   | 'airship_clouds'
   | 'throne_storm';
 
+export type AmbientPresetId =
+  | 'glasgow_neon_rain'
+  | 'glasgow_subway_plaza'
+  | 'glasgow_docks_rift'
+  | 'berlin_kotti_night'
+  | 'berlin_ubahn_express'
+  | 'berlin_fight_dome'
+  | 'fantasy_emerald_meadow'
+  | 'fantasy_sky_airship'
+  | 'fantasy_retcon_throne';
+
+export interface ParallaxLayerSpec {
+  textureKey: string;
+  scrollFactorX: number;
+  y: number;
+  height: number;
+  depth: number;
+  driftSpeedX?: number;
+  alpha?: number;
+  tint?: number;
+  isForeground?: boolean;
+  lockDimAlpha?: number;
+}
+
+export interface StageVisualTemplate {
+  sky: ParallaxLayerSpec;
+  farLandmark: ParallaxLayerSpec;
+  midground: ParallaxLayerSpec;
+  road: ParallaxLayerSpec;
+  foreground?: ParallaxLayerSpec;
+  midDynamicKey?: string;
+  ambientPreset: AmbientPresetId;
+  curbShadowAlpha?: number;
+}
+
 export interface StageDef {
   id: string;
   worldIndex: number;
@@ -224,6 +376,7 @@ export interface StageDef {
   skylineKey: string;
   midBgKey: string;
   roadKey: string;
+  visuals?: StageVisualTemplate;
   music: MusicTrack;
   bossMusic?: MusicTrack;
   weather: StageWeather;
@@ -280,6 +433,40 @@ export interface GameSettings {
   difficulty: Difficulty;
 }
 
+export interface HudWeaponSnapshot {
+  type: WeaponType;
+  label: string;
+  itemFrame: number;
+  uses: number;
+  maxUses: number;
+  slashColor: number;
+}
+
+export interface HudEnemySnapshot {
+  name: string;
+  hp: number;
+  maxHp: number;
+  bars: number;
+  isBoss: boolean;
+  hudKey?: string;
+}
+
+export interface HudSnapshot {
+  stageNumber: string;
+  timeLeft: number;
+  showGo: boolean;
+  bossBanner: string | null;
+  p1SwapReady: number;
+  p2SwapReady: number;
+  p1Weapon?: HudWeaponSnapshot | null;
+  p2Weapon?: HudWeaponSnapshot | null;
+  p1PortraitMood?: 0 | 1 | 2;
+  p2PortraitMood?: 0 | 1 | 2;
+  comboCount: number;
+  comboTimerMs: number;
+  lastEnemy: HudEnemySnapshot | null;
+}
+
 export interface TeamMemberState {
   id: FighterId;
   hp: number;
@@ -322,6 +509,8 @@ export interface PlayerInputState {
   justSpecial: boolean;
   swap: boolean;
   justSwap: boolean;
+  throwBtn?: boolean;
+  justThrow?: boolean;
   justStart: boolean;
   justBlitzLeft: boolean;
   justBlitzRight: boolean;

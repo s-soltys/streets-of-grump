@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
+import { FONT_SMALL, STAGE_DEPTHS } from '../config/display';
 import { ITEM_DEFS } from '../data/items';
+import { featureFlags } from '../systems/FeatureFlags';
 import type { ItemDef, ItemType } from '../types/game';
 
 export class PickupEntity {
@@ -12,36 +14,82 @@ export class PickupEntity {
   public vz = 0;
   public vx = 0;
   public collected = false;
+  public remainingUses?: number;
+  public pickupCooldownMs = 0;
   private ageMs = 0;
+  private glintTimerMs = 0;
+  private hintText: Phaser.GameObjects.BitmapText | null = null;
+  private currentHint: 'PICK' | 'SWAP' | null = null;
 
-  constructor(scene: Phaser.Scene, itemType: ItemType, x: number, groundY: number, pop = false) {
+  constructor(
+    scene: Phaser.Scene,
+    itemType: ItemType,
+    x: number,
+    groundY: number,
+    pop = false,
+    remainingUses?: number,
+    pickupCooldownMs = 0
+  ) {
     this.def = ITEM_DEFS[itemType];
     this.worldX = x;
     this.groundY = groundY;
+    this.pickupCooldownMs = pickupCooldownMs;
+    if (this.def.kind === 'weapon') {
+      this.remainingUses = remainingUses !== undefined ? Math.max(1, remainingUses) : (this.def.durability ?? 6);
+    }
     if (pop) {
-      this.z = 16;
-      this.vz = 135;
-      this.vx = (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 18);
+      this.z = 22;
+      this.vz = 200;
+      this.vx = (Math.random() < 0.5 ? -1 : 1) * (26 + Math.random() * 28);
     }
 
-    this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 1), 16, 4, 0x05050a, 0.5);
+    this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 2), 24, 6, 0x05050a, 0.5);
     this.shadow.setDepth(groundY - 2);
 
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY - this.z), 'items', this.def.frame);
     this.sprite.setOrigin(0.5, 0.9);
-    this.sprite.setDepth(groundY + 1);
+    this.sprite.setDepth(groundY + 0.5);
+  }
+
+  public canBePickedUp(): boolean {
+    return !this.collected && this.pickupCooldownMs <= 0 && this.z < 28;
+  }
+
+  /** Displays or hides contextual PICK / SWAP micro-prompt when combatReadabilityHints is enabled. */
+  public setHint(mode: 'PICK' | 'SWAP' | null): void {
+    const allowed = mode !== null && featureFlags.isEnabled('combatReadabilityHints') && this.canBePickedUp();
+    const target = allowed ? mode : null;
+    if (target === this.currentHint) return;
+    this.currentHint = target;
+
+    if (!target) {
+      if (this.hintText) this.hintText.setVisible(false);
+      return;
+    }
+
+    if (!this.hintText) {
+      this.hintText = this.sprite.scene.add
+        .bitmapText(Math.round(this.worldX), Math.round(this.groundY - 38), FONT_SMALL, target, 8)
+        .setOrigin(0.5)
+        .setDepth(STAGE_DEPTHS.POPUP - 2);
+    }
+    this.hintText.setText(target);
+    this.hintText.setTint(target === 'SWAP' ? 0xfacc15 : 0x48e0f0);
+    this.hintText.setVisible(true);
   }
 
   public update(dtSec: number, dtMs: number): void {
     if (this.collected) return;
     this.ageMs += dtMs;
+    if (this.pickupCooldownMs > 0) this.pickupCooldownMs = Math.max(0, this.pickupCooldownMs - dtMs);
+
     if (this.z > 0 || this.vz > 0) {
       this.worldX += this.vx * dtSec;
       this.z += this.vz * dtSec;
-      this.vz -= 460 * dtSec;
+      this.vz -= 690 * dtSec;
       if (this.z <= 0) {
         this.z = 0;
-        if (Math.abs(this.vz) > 65) {
+        if (Math.abs(this.vz) > 95) {
           this.vz = -this.vz * 0.35;
           this.vx *= 0.45;
         } else {
@@ -50,13 +98,42 @@ export class PickupEntity {
         }
       }
     }
-    const bob = this.z === 0 ? Math.round(Math.sin(this.ageMs * 0.006)) : 0;
-    this.shadow.setPosition(Math.round(this.worldX), Math.round(this.groundY + 1));
-    this.sprite.setPosition(Math.round(this.worldX), Math.round(this.groundY - this.z + bob));
+
+    const bob = this.z === 0 ? Math.round(Math.sin(this.ageMs * 0.006) * 1.5) : 0;
+    const rx = Math.round(this.worldX);
+    const ry = Math.round(this.groundY);
+    this.shadow.setPosition(rx, ry + 2);
+    const shadowScale = Math.max(0.5, 1 - this.z / 160);
+    this.shadow.setScale(shadowScale, shadowScale);
+    this.shadow.setDepth(this.groundY - 2);
+    this.sprite.setPosition(rx, Math.round(this.groundY - this.z + bob));
     this.sprite.setDepth(this.groundY + 0.5);
-    // Subtle retro sparkle blink on score/1UP items
+
+    if (this.hintText && this.hintText.visible) {
+      const hintBob = Math.round(Math.sin(this.ageMs * 0.01) * 2);
+      this.hintText.setPosition(rx, Math.round(this.groundY - 40 + hintBob));
+    }
+
+    // Subtle retro sparkle blink on score/1UP items + periodic metallic glint on floor weapons
     if (this.def.kind === 'oneup' || this.def.kind === 'score') {
       this.sprite.setAlpha(Math.floor(this.ageMs / 160) % 4 === 0 ? 0.8 : 1);
+    } else if (this.def.kind === 'weapon') {
+      if (this.pickupCooldownMs > 0) {
+        this.sprite.setAlpha(Math.floor(this.ageMs / 65) % 2 === 0 ? 0.55 : 1);
+      } else {
+        this.sprite.setAlpha(1);
+        this.glintTimerMs += dtMs;
+        if (this.glintTimerMs >= 1400) {
+          if (this.glintTimerMs < 1490) {
+            this.sprite.setTint(0xffffff);
+            this.sprite.setTintMode(Phaser.TintModes.FILL);
+          } else {
+            this.glintTimerMs = 0;
+            this.sprite.clearTint();
+            this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
+          }
+        }
+      }
     }
   }
 
@@ -64,5 +141,7 @@ export class PickupEntity {
     this.collected = true;
     this.sprite.destroy();
     this.shadow.destroy();
+    this.hintText?.destroy();
+    this.hintText = null;
   }
 }

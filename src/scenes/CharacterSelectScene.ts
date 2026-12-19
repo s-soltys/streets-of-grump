@@ -1,6 +1,17 @@
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
+import {
+  CENTER_X,
+  CENTER_Y,
+  FONT_MED,
+  FONT_SMALL,
+  GAME_HEIGHT,
+  GAME_WIDTH,
+  PORTRAIT_SIZE
+} from '../config/display';
 import { FIGHTER_MAP, PLAYABLE_IDS, ROSTER_SLOTS } from '../data/characters';
+import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
+import { featureFlags } from '../systems/FeatureFlags';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn, settingsStore } from '../systems/SettingsStore';
@@ -10,6 +21,10 @@ interface SelectInitData {
   twoPlayer?: boolean;
   startStageId?: string;
 }
+
+const GRID_START_X = 60;
+const GRID_STEP_X = 106;
+const GRID_ROW_Y = [108, 214] as const;
 
 export class CharacterSelectScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -21,6 +36,7 @@ export class CharacterSelectScene extends Phaser.Scene {
   private p2Locked = false;
 
   private slotFrames: Phaser.GameObjects.Rectangle[] = [];
+  private slotPortraits: Array<{ id: FighterId; img: Phaser.GameObjects.Image } | null> = [];
   private p1Tag!: Phaser.GameObjects.BitmapText;
   private p2Tag!: Phaser.GameObjects.BitmapText;
   private detailContainer!: Phaser.GameObjects.Container;
@@ -44,6 +60,7 @@ export class CharacterSelectScene extends Phaser.Scene {
   public create(): void {
     this.inputMgr = new InputManager(this);
     this.slotFrames = [];
+    this.slotPortraits = [];
     applyRetroCameraFilters(this, this.cameras.main);
     playStageWipeIn(this, this.cameras.main, 240);
     fmSynth.playTrack('select');
@@ -51,31 +68,27 @@ export class CharacterSelectScene extends Phaser.Scene {
     const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
 
-    this.add.rectangle(160, 120, 320, 240, 0x0e1326);
-    for (let y = 0; y < 240; y += 8) {
-      this.add.rectangle(160, y, 320, 1, 0x1a2244, 0.7);
+    this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x0e1326);
+    for (let y = 0; y < GAME_HEIGHT; y += 12) {
+      this.add.rectangle(CENTER_X, y, GAME_WIDTH, 1, 0x1a2244, 0.7);
     }
 
-    this.add.bitmapText(160, 13, 'arcade', 'PLAYER SELECT', 16).setOrigin(0.5).setTint(0xffcf44);
-    this.add.bitmapText(160, 30, 'arcade', 'SWAP BETWEEN ALL 3 ANYTIME!', 8).setOrigin(0.5).setTint(0x48e0f0);
+    this.add.bitmapText(CENTER_X, 20, FONT_SMALL, 'PLAYER SELECT', 24).setOrigin(0.5).setTint(0xffcf44);
+    this.add.bitmapText(CENTER_X, 44, FONT_MED, 'SWAP BETWEEN ALL 3 ANYTIME!', 12).setOrigin(0.5).setTint(0x48e0f0);
 
-    // 6-slot SoR2 grid
-    const startX = 52;
-    const stepX = 62;
-    const rowY = [76, 136];
-
+    // 6-slot SoR2 grid (100x100 frames holding 1:1 native 96x96 portraits!)
     ROSTER_SLOTS.forEach((slot, i) => {
       const col = i % 3;
       const row = Math.floor(i / 3);
-      const sx = startX + col * stepX;
-      const sy = rowY[row];
+      const sx = GRID_START_X + col * GRID_STEP_X;
+      const sy = GRID_ROW_Y[row];
 
-      const frame = this.add.rectangle(sx, sy, 52, 52, slot.unlocked ? 0x182038 : 0x111421);
+      const frame = this.add.rectangle(sx, sy, PORTRAIT_SIZE + 4, PORTRAIT_SIZE + 4, slot.unlocked ? 0x182038 : 0x111421);
       frame.setStrokeStyle(2, slot.unlocked ? 0x4b5882 : 0x2a3048);
       this.slotFrames.push(frame);
 
       if (slot.unlocked) {
-        const img = this.add.image(sx, sy, slot.portraitKey).setInteractive({ useHandCursor: true });
+        const img = this.add.image(sx, sy, slot.portraitKey).setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE).setInteractive({ useHandCursor: true });
         img.on(Phaser.Input.Events.POINTER_DOWN, () => {
           fmSynth.unlock();
           if (this.p1Idx === i) {
@@ -87,29 +100,35 @@ export class CharacterSelectScene extends Phaser.Scene {
           }
           this.refreshView();
         });
+        this.slotPortraits.push({ id: slot.id as FighterId, img });
       } else {
-        this.add.bitmapText(sx, sy - 6, 'arcade', '???', 8).setOrigin(0.5).setTint(0x556080);
-        this.add.bitmapText(sx, sy + 10, 'arcade', 'SOON', 8).setOrigin(0.5).setTint(0x3f4866);
+        this.slotPortraits.push(null);
+        this.add.bitmapText(sx, sy - 8, FONT_MED, '???', 12).setOrigin(0.5).setTint(0x556080);
+        this.add.bitmapText(sx, sy + 14, FONT_SMALL, 'SOON', 8).setOrigin(0.5).setTint(0x3f4866);
       }
     });
 
-    this.p1Tag = this.add.bitmapText(52, 44, 'arcade', '1P', 8).setOrigin(0.5).setTint(0xffcf44);
-    this.p2Tag = this.add.bitmapText(114, 108, 'arcade', '2P', 8).setOrigin(0.5).setTint(0x48e0f0);
+    this.p1Tag = this.add.bitmapText(GRID_START_X, 54, FONT_MED, '1P', 12).setOrigin(0.5).setTint(0xffcf44);
+    this.p2Tag = this.add.bitmapText(GRID_START_X + GRID_STEP_X, 160, FONT_MED, '2P', 12).setOrigin(0.5).setTint(0x48e0f0);
     this.p2Tag.setVisible(this.twoPlayer);
 
-    // Right info card
-    const card = this.add.rectangle(262, 106, 98, 118, 0x0b0d18, 0.92);
+    // Right hero preview card (fits 120x120 hero sprite + stats cleanly)
+    const card = this.add.rectangle(398, 161, 140, 206, 0x0b0d18, 0.92);
     card.setStrokeStyle(2, 0x4b5882);
 
-    this.previewSprite = this.add.sprite(262, 96, 'hero-danny', 0).setDepth(10);
+    const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
+    this.previewSprite = this.add
+      .sprite(398, 152, 'hero-danny', HERO_FRAMES.idle[0])
+      .setOrigin(0.5, footOriginY)
+      .setDepth(10);
     this.detailContainer = this.add.container(0, 0).setDepth(10);
 
     // Bottom info strip
-    const bot = this.add.rectangle(160, 198, 300, 50, 0x0a0d19, 0.94).setDepth(2);
+    const bot = this.add.rectangle(CENTER_X, 304, 456, 62, 0x0a0d19, 0.94).setDepth(2);
     bot.setStrokeStyle(2, 0xf5b942);
 
     // Clickable confirm hint
-    const goZone = this.add.rectangle(160, 232, 260, 14, 0x000000, 0).setInteractive({ useHandCursor: true });
+    const goZone = this.add.rectangle(CENTER_X, 348, 360, 18, 0x000000, 0).setInteractive({ useHandCursor: true });
     goZone.on(Phaser.Input.Events.POINTER_DOWN, () => {
       fmSynth.unlock();
       fmSynth.sfx('menu_select');
@@ -118,6 +137,33 @@ export class CharacterSelectScene extends Phaser.Scene {
     });
 
     this.refreshView();
+  }
+
+  private refreshPortraitFrames(): void {
+    const useAnim = featureFlags.isEnabled('animatedPortraits');
+    const blinkTick = Math.floor(this.time.now / 160) % 20 === 0;
+
+    this.slotPortraits.forEach((entry, i) => {
+      if (!entry) return;
+      const animKey = `portrait-${entry.id}-anim`;
+      const isP1 = i === this.p1Idx;
+      const isP2 = this.twoPlayer && i === this.p2Idx;
+      const locked = (isP1 && this.p1Locked) || (isP2 && this.p2Locked);
+
+      if (useAnim && this.textures.exists(animKey)) {
+        const frame = locked ? 2 : (isP1 || isP2) && blinkTick ? 1 : 0;
+        if (entry.img.texture.key !== animKey || Number(entry.img.frame.name) !== frame) {
+          entry.img.setTexture(animKey, frame);
+          entry.img.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
+        }
+      } else {
+        const staticKey = FIGHTER_MAP[entry.id].portraitKey;
+        if (entry.img.texture.key !== staticKey) {
+          entry.img.setTexture(staticKey);
+          entry.img.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
+        }
+      }
+    });
   }
 
   private refreshView(): void {
@@ -130,21 +176,25 @@ export class CharacterSelectScene extends Phaser.Scene {
       } else if (this.twoPlayer && i === this.p2Idx) {
         frame.setStrokeStyle(3, this.p2Locked ? 0x3be07e : 0x48e0f0);
       } else {
-        frame.setStrokeStyle(2, i < 3 ? 0x4b5882 : 0x2a3048);
+        frame.setStrokeStyle(2, i < PLAYABLE_IDS.length ? 0x4b5882 : 0x2a3048);
       }
     });
 
-    this.p1Tag.setPosition(52 + this.p1Idx * 62, 44);
+    this.p1Tag.setPosition(GRID_START_X + (this.p1Idx % 3) * GRID_STEP_X, 54);
     this.p1Tag.setTint(this.p1Locked ? 0x3be07e : 0xffcf44);
     if (this.twoPlayer) {
       this.p2Tag.setVisible(true);
-      this.p2Tag.setPosition(52 + this.p2Idx * 62, 108);
+      this.p2Tag.setPosition(GRID_START_X + (this.p2Idx % 3) * GRID_STEP_X, 160);
       this.p2Tag.setTint(this.p2Locked ? 0x3be07e : 0x48e0f0);
     }
 
-    this.previewSprite.setTexture(def.textureKey, 0);
-    this.previewSprite.play(`${def.textureKey}:idle`, true);
+    const previewAnim = this.p1Locked ? `${def.textureKey}:victory` : `${def.textureKey}:idle`;
+    this.previewSprite.setTexture(def.textureKey, HERO_FRAMES.idle[0]);
+    if (this.anims.exists(previewAnim)) {
+      this.previewSprite.play(previewAnim, true);
+    }
 
+    this.refreshPortraitFrames();
     this.detailContainer.removeAll(true);
 
     const stats: Array<[string, number]> = [
@@ -154,35 +204,37 @@ export class CharacterSelectScene extends Phaser.Scene {
       ['JMP', def.stats.jump]
     ];
     this.detailContainer.add(
-      this.add.bitmapText(262, 106, 'arcade', def.shortName, 8).setOrigin(0.5).setTint(def.accentColor)
+      this.add.bitmapText(398, 168, FONT_MED, def.shortName, 12).setOrigin(0.5).setTint(def.accentColor)
     );
     stats.forEach(([label, val], idx) => {
-      const y = 120 + idx * 11;
-      this.detailContainer.add(this.add.bitmapText(220, y, 'arcade', label, 8).setOrigin(0, 0.5).setTint(0xdbe2f4));
+      const y = 190 + idx * 18;
+      this.detailContainer.add(this.add.bitmapText(338, y, FONT_MED, label, 12).setOrigin(0, 0.5).setTint(0xdbe2f4));
       for (let s = 0; s < 5; s++) {
         this.detailContainer.add(
-          this.add.rectangle(256 + s * 9, y, 7, 6, s < val ? 0xffcf44 : 0x252c44)
+          this.add.rectangle(388 + s * 14, y, 10, 8, s < val ? 0xffcf44 : 0x252c44)
         );
       }
     });
 
-    // Bottom move list (sized strictly to stay inside 300px box!)
+    // Bottom move list (sized strictly inside 456px box)
     this.detailContainer.add(
-      this.add.bitmapText(18, 179, 'arcade', `${def.shortName} - ${def.title}`, 8).setTint(0xffcf44)
+      this.add.bitmapText(24, 279, FONT_MED, `${def.shortName} - ${def.title}`, 12).setTint(0xffcf44)
     );
     this.detailContainer.add(
-      this.add.bitmapText(18, 193, 'arcade', `BLITZ: ${def.blitzName}`, 8).setTint(0xdce2f5)
+      this.add.bitmapText(24, 298, FONT_MED, `BLITZ: ${def.blitzName}`, 12).setTint(0xdce2f5)
     );
     this.detailContainer.add(
-      this.add.bitmapText(18, 207, 'arcade', `SP: ${def.specialDefName} / ${def.specialOffName}`.slice(0, 35), 8).setTint(0x48e0f0)
+      this.add.bitmapText(24, 317, FONT_SMALL, `SP: ${def.specialDefName} / ${def.specialOffName}`.slice(0, 52), 8).setTint(0x48e0f0)
     );
     const hint = this.twoPlayer ? 'P1: WASD+F  P2: ARROWS+NUM1' : 'CLICK HERO / ENTER: FIGHT';
     this.detailContainer.add(
-      this.add.bitmapText(160, 232, 'arcade', hint, 8).setOrigin(0.5).setTint(0x9ca4c0)
+      this.add.bitmapText(CENTER_X, 348, FONT_SMALL, hint, 8).setOrigin(0.5).setTint(0x9ca4c0)
     );
   }
 
   public update(): void {
+    this.refreshPortraitFrames();
+
     const inp1 = this.inputMgr.poll(0, this.twoPlayer, this.time.now);
     const inp2 = this.inputMgr.poll(1, this.twoPlayer, this.time.now);
 
