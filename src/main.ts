@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { fmSynth } from './audio/fmSynth';
 import { BootScene } from './scenes/BootScene';
 import { CharacterSelectScene } from './scenes/CharacterSelectScene';
+import { CorvidRitualScene } from './scenes/CorvidRitualScene';
 import { CutsceneScene } from './scenes/CutsceneScene';
 import { EndingScene } from './scenes/EndingScene';
 import { HudScene } from './scenes/HudScene';
@@ -10,6 +11,8 @@ import { StageScene } from './scenes/StageScene';
 import { TitleScene } from './scenes/TitleScene';
 import { WorldMapScene } from './scenes/WorldMapScene';
 import { settingsStore } from './systems/SettingsStore';
+
+declare const __STUDIO_ENABLED__: boolean;
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -47,6 +50,7 @@ const config: Phaser.Types.Core.GameConfig = {
     TitleScene,
     CharacterSelectScene,
     CutsceneScene,
+    CorvidRitualScene,
     StageScene,
     HudScene,
     StageClearScene,
@@ -142,6 +146,12 @@ function wireCabinetControls(): void {
     }
   });
   window.addEventListener('keydown', () => fmSynth.unlock(), { once: true });
+
+  const studioBtn = document.getElementById('btn-studio');
+  const isStandalone = Boolean((window as unknown as { __SOG_INLINE_ASSETS__?: unknown }).__SOG_INLINE_ASSETS__);
+  if (studioBtn && (!__STUDIO_ENABLED__ || isStandalone)) {
+    studioBtn.remove();
+  }
 
   // Modern Web Guidance progressive enhancement fallbacks for Invoker Commands & closedby
   if (controlsDialog && controlsBtn && !('commandForElement' in HTMLButtonElement.prototype)) {

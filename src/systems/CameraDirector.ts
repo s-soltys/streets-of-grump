@@ -88,12 +88,17 @@ export class CameraDirector {
 
   public update(dtMs: number, playerXs: number[], livingThreatCount: number): void {
     this.elapsedMs += dtMs;
+    let spawnedThisTick = false;
 
     if (this.pendingSpawns.length > 0) {
       const rem: PendingSpawn[] = [];
       for (const p of this.pendingSpawns) {
-        if (this.elapsedMs >= p.dueMs) this.cb.onSpawnEnemy(p.spawn, p.lockMinX, p.lockMaxX);
-        else rem.push(p);
+        if (this.elapsedMs >= p.dueMs) {
+          spawnedThisTick = true;
+          this.cb.onSpawnEnemy(p.spawn, p.lockMinX, p.lockMaxX);
+        } else {
+          rem.push(p);
+        }
       }
       this.pendingSpawns = rem;
     }
@@ -101,8 +106,12 @@ export class CameraDirector {
     if (this.pendingBikers.length > 0) {
       const rem: PendingBiker[] = [];
       for (const b of this.pendingBikers) {
-        if (this.elapsedMs >= b.dueMs) this.cb.onSpawnBiker(b.spawn, b.lockMinX, b.lockMaxX);
-        else rem.push(b);
+        if (this.elapsedMs >= b.dueMs) {
+          spawnedThisTick = true;
+          this.cb.onSpawnBiker(b.spawn, b.lockMinX, b.lockMaxX);
+        } else {
+          rem.push(b);
+        }
       }
       this.pendingBikers = rem;
     }
@@ -136,6 +145,7 @@ export class CameraDirector {
     if (
       this.locked &&
       this.activeWave &&
+      !spawnedThisTick &&
       this.pendingSpawns.length === 0 &&
       this.pendingBikers.length === 0 &&
       livingThreatCount === 0

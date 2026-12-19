@@ -394,6 +394,8 @@ def main():
         ("sprite_boss_cone", "boss-conehead", 78, 96, 96, 92),
         ("sprite_boss_sven", "boss-sven", 74, 96, 96, 92),
         ("sprite_boss_jk", "boss-jk", 74, 96, 96, 92),
+        ("sprite_boss_baki", "boss-baki", 74, 96, 96, 92),
+        ("sprite_boss_yujiro", "boss-yujiro", 82, 96, 96, 92),
     ]
     for prefix, out_name, th, cw, ch, fy in boss_specs:
         fr = process_enemy(prefix, out_name, th, cw, ch, fy, colors=32)
@@ -434,9 +436,9 @@ def main():
     print(f"Wrote {SOCKET_TS}")
 
     # Generate QA contact sheet composited on dark Glasgow navy so ANY magenta halo or clipping is obvious!
-    qa = Image.new("RGBA", (6 * 102, 3 * 104), (24, 22, 42, 255))
+    qa = Image.new("RGBA", (6 * 102, 4 * 104), (24, 22, 42, 255))
     draw = ImageDraw.Draw(qa)
-    for i, (label, fr) in enumerate(previews[:18]):
+    for i, (label, fr) in enumerate(previews[:24]):
         gx = (i % 6) * 102
         gy = (i // 6) * 104
         # Ground reference line at bottom of each preview box

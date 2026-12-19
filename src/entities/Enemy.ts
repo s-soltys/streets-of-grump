@@ -45,6 +45,8 @@ export class EnemyEntity {
   public spellFired = false;
   public slamFired = false;
   public jkPhase2Triggered = false;
+  public scriptedInvincibleFloor = 0;
+  private afterimageAccum = 0;
 
   public throwOwner: 0 | 1 = 0;
   public throwHitSet = new Set<EnemyEntity>();
@@ -89,6 +91,15 @@ export class EnemyEntity {
     this.stateTimerMs = 360;
   }
 
+  public startSkyDrop(startZ = 165): void {
+    this.z = startZ;
+    this.vz = -80;
+    this.state = 'slam';
+    this.stateTimerMs = 950;
+    this.slamFired = false;
+    this.playAnim('attack2', false);
+  }
+
   public getBossPhase(): 1 | 2 | 3 {
     const ratio = this.hp / Math.max(1, this.maxHp);
     if (ratio > 0.66) return 1;
@@ -115,7 +126,8 @@ export class EnemyEntity {
       return { killed: false, blocked: true };
     }
 
-    this.hp = Math.max(0, this.hp - dmg);
+    const floorHp = this.scriptedInvincibleFloor > 0 ? Math.ceil(this.maxHp * this.scriptedInvincibleFloor) : 0;
+    this.hp = Math.max(floorHp, this.hp - dmg);
     this.hitFlashMs = 105;
     this.sprite.setTint(0xffffff);
     this.sprite.setTintMode(Phaser.TintModes.FILL);
@@ -392,6 +404,47 @@ export class EnemyEntity {
             this.stateTimerMs = 380;
             this.playAnim('attack1', false);
           }
+        } else if (this.def.role === 'boss_baki') {
+          // Baki Hanma: blazing Cockroach Dash, Mach Punch, Spinning Whip Kick!
+          if (roll < 0.4 && absX > 42) {
+            this.state = 'charge';
+            this.stateTimerMs = 500;
+            this.vx = this.facing * (phase === 3 ? 210 : 188);
+            this.playAnim('attack2', false);
+          } else if (roll < 0.68) {
+            this.state = 'attack2';
+            this.stateTimerMs = 380;
+            this.vx = this.facing * 60;
+            this.playAnim('attack2', false);
+          } else if (this.def.canBlock && roll < 0.8 && absX <= 56) {
+            this.state = 'guard';
+            this.stateTimerMs = 420;
+            this.playAnim('guard', false);
+          } else {
+            this.state = 'attack1';
+            this.stateTimerMs = 320;
+            this.playAnim('attack1', false);
+          }
+        } else if (this.def.role === 'boss_yujiro') {
+          // Yujiro Hanma: Demon Back earthquake slam, Ogre straight punch, intimidating rush!
+          if (roll < 0.36) {
+            this.state = 'slam';
+            this.stateTimerMs = 640;
+            this.playAnim('attack2', false);
+          } else if (roll < 0.66 && absX > 48) {
+            this.state = 'charge';
+            this.stateTimerMs = 580;
+            this.vx = this.facing * 158;
+            this.playAnim('attack1', false);
+          } else if (this.def.canBlock && roll < 0.78 && absX <= 62) {
+            this.state = 'guard';
+            this.stateTimerMs = 460;
+            this.playAnim('guard', false);
+          } else {
+            this.state = 'attack1';
+            this.stateTimerMs = 380;
+            this.playAnim('attack1', false);
+          }
         } else if (this.def.role === 'caster' && absX > 52) {
           this.state = 'attack2';
           this.stateTimerMs = 420;
@@ -447,12 +500,20 @@ export class EnemyEntity {
 
     if (this.state === 'attack2') {
       this.stateTimerMs -= dtMs;
-      if ((this.def.role === 'caster' || this.def.role === 'boss_jk') && !this.spellFired && this.stateTimerMs < 240) {
+      if (this.def.role === 'boss_baki') {
+        this.worldX += this.vx * dtSec;
+        this.vx *= Math.pow(0.08, dtSec);
+        if (!this.attackHitDone && this.stateTimerMs < 220) {
+          this.attackHitDone = true;
+          callbacks.onMeleeHit(this, this.def.attackDamage + 2, this.def.attackRangeX + 10, true);
+        }
+      } else if ((this.def.role === 'caster' || this.def.role === 'boss_jk') && !this.spellFired && this.stateTimerMs < 240) {
         this.spellFired = true;
         callbacks.onCastProjectile(this, this.def.role === 'boss_jk' && this.jkPhase2Triggered);
       }
       if (this.stateTimerMs <= 0) {
         this.state = 'idle';
+        this.vx = 0;
         this.attackCooldownMs = this.def.attackCooldownMs;
         this.playAnim('idle', true);
       }
@@ -463,6 +524,19 @@ export class EnemyEntity {
     if (this.state === 'charge') {
       this.stateTimerMs -= dtMs;
       this.worldX += this.vx * dtSec;
+      if (this.def.role === 'boss_baki' || this.def.role === 'boss_yujiro') {
+        this.afterimageAccum += dtMs;
+        if (this.afterimageAccum >= 52) {
+          this.afterimageAccum = 0;
+          const ghost = this.scene.add.sprite(this.sprite.x, this.sprite.y, this.def.textureKey, this.sprite.frame.name);
+          ghost.setOrigin(0.5, this.def.footAnchorY / this.def.frameHeight);
+          ghost.setFlipX(this.sprite.flipX);
+          ghost.setTint(this.def.role === 'boss_yujiro' ? 0xef4444 : 0xf97316);
+          ghost.setAlpha(0.45);
+          ghost.setDepth(this.groundY - 0.5);
+          this.scene.tweens.add({ targets: ghost, alpha: 0, duration: 190, onComplete: () => ghost.destroy() });
+        }
+      }
       if (!this.attackHitDone && absX < this.def.attackRangeX * 0.9 && absY < 16) {
         this.attackHitDone = true;
         callbacks.onMeleeHit(this, this.def.attackDamage + 3, this.def.attackRangeX, true);
@@ -479,14 +553,28 @@ export class EnemyEntity {
 
     if (this.state === 'slam') {
       this.stateTimerMs -= dtMs;
-      if (!this.slamFired && this.stateTimerMs < 280) {
+      // Handle dramatic sky-drop landing (used by Yujiro Hanma!)
+      if (this.z > 0) {
+        this.z += this.vz * dtSec;
+        this.vz -= 680 * dtSec;
+        if (this.z <= 0) {
+          this.z = 0;
+          this.vz = 0;
+          if (!this.slamFired) {
+            this.slamFired = true;
+            callbacks.onBossSlam(this, this.def.role === 'boss_yujiro' ? 0xef4444 : 0xf97316);
+          }
+          this.stateTimerMs = Math.min(this.stateTimerMs, 280);
+        }
+      } else if (!this.slamFired && this.stateTimerMs < 280) {
         this.slamFired = true;
         if (this.def.role === 'boss_sven') callbacks.onBossSlam(this, 0x38bdf8);
         else if (this.def.role === 'boss_cone') callbacks.onBossSlam(this, 0xf97316);
+        else if (this.def.role === 'boss_yujiro') callbacks.onBossSlam(this, 0xef4444);
       }
-      if (this.stateTimerMs <= 0) {
+      if (this.stateTimerMs <= 0 && this.z <= 0) {
         this.state = 'idle';
-        this.attackCooldownMs = 1100;
+        this.attackCooldownMs = this.def.role === 'boss_yujiro' ? 880 : 1100;
         this.playAnim('idle', true);
       }
       this.syncVisuals(walkMinY, walkMaxY, lockMinX + 14, lockMaxX - 14);
@@ -504,7 +592,15 @@ export class EnemyEntity {
 
     const inMelee = absX <= this.def.attackRangeX && absY <= 13;
     const inSpellRange = (this.def.role === 'caster' || this.def.role === 'boss_jk') && absX >= 56 && absX <= 185 && absY <= 22;
-    const inChargeRange = (this.def.role === 'rusher' || this.def.role === 'boss_cone' || this.def.role === 'boss_sven') && absX >= 58 && absX <= 145 && absY <= 15;
+    const inChargeRange =
+      (this.def.role === 'rusher' ||
+        this.def.role === 'boss_cone' ||
+        this.def.role === 'boss_sven' ||
+        this.def.role === 'boss_baki' ||
+        this.def.role === 'boss_yujiro') &&
+      absX >= 54 &&
+      absX <= 155 &&
+      absY <= 16;
 
     if (this.attackCooldownMs <= 0 && (inMelee || inSpellRange || inChargeRange)) {
       this.state = 'windup';

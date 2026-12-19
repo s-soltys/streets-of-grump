@@ -37,7 +37,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     blitzName: 'SEXBANG SLIDE',
     offProjectileKind: 'star_blast',
     tagQuips: ['TIME TO ROCK!', 'FEEL THE GLAM!', 'TOTALLY RAD!'],
-    victoryLine: 'ROCK N ROLL SAVES GLASGOW!'
+    victoryLine: 'ROCK N ROLL SAVES THE REALMS!'
   },
   {
     id: 'brian',

@@ -7,7 +7,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     panelKey: 'cutscene-intro',
     lines: [
       { speaker: 'J.K. SCOWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'GLASGOW, BOW TO MY CURSED QUILL! WITH ONE RETCON, YOUR CITY, MUSIC, AND MAGIC TURN GREY!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'NOT COOL, LADY! NOBODY CANCELS ROCK N ROLL OR HIJACKS THE FOUR CORNERS!' },
+      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'WHOA! SOME WEIRD FORCE JUST BOUND US TOGETHER! WE GOTTA FIGHT OUR WAY OUT OF GLASGOW!' },
       { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '...' },
       { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'IM THE VIDEO GAME BOY, AND WERE CLEARING EVERY STOP ON THE CLOCKWORK! SWAP IN!' }
     ],
@@ -31,12 +31,52 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     title: 'WORLD 2: BERLIN',
     panelKey: 'cutscene-berlin',
     lines: [
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE MADE IT TO KREUZBERG! QUICK, GRAB A DONER AND A CLUB-MATE!' },
-      { speaker: 'J.K. SCOWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'TOO LATE! EVEN YOUR TECHNO CLUBS WORK FOR ME NOW. NOBODY GETS PAST THE DOOR!' },
+      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE ESCAPED GLASGOW! NOW KREUZBERG... QUICK, GRAB A DONER AND A CLUB-MATE!' },
+      { speaker: 'SVEN GATEKEEPER', portraitKey: 'portrait-boss_sven', side: 'right', accentColor: 0x38bdf8, text: 'HEUTE LEIDER NICHT. AND WATCH THE U8 TUNNEL... SOME SHREDDED KID IS LOOKING FOR A FIGHT.' },
       { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (PUTS ON ALL-BLACK SHADES.)' }
     ],
     nextScene: 'StageScene',
     nextData: { stageId: 'w2-1' }
+  },
+  berlin_baki_ambush: {
+    id: 'berlin_baki_ambush',
+    title: 'U8 EXPRESS: THE GRAPPLER',
+    panelKey: 'cutscene-baki',
+    music: 'baki_arena',
+    lines: [
+      { speaker: 'NARRATOR', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, style: 'baki_narrator', text: 'BENEATH BERLIN, A 17-YEAR-OLD WHO TRAINS AGAINST IMAGINARY 100KG MANTISES BLOCKED THE TRACKS.' },
+      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, text: 'HEH. SCOWLING SAID YOU GUYS ARE STRONG. SHOW ME IF YOU CAN EVEN TOUCH MY SHADOW!' },
+      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'UH... ARIN? WHY CAN I HEAR BOSS MUSIC COMING FROM HIS ABS?!' }
+    ],
+    nextScene: 'StageScene',
+    nextData: { stageId: 'w2-2', startAtBoss: true }
+  },
+  berlin_baki_rematch: {
+    id: 'berlin_baki_rematch',
+    title: 'UNDERGROUND FIGHT DOME',
+    panelKey: 'cutscene-baki',
+    music: 'baki_arena',
+    lines: [
+      { speaker: 'NARRATOR', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, style: 'baki_narrator', text: 'WHEN THREE DORKS RETURN FROM A ROOFTOP FULL OF CROWS, EVEN THE UNDERGROUND ARENA HOLDS ITS BREATH.' },
+      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, text: 'WAIT... THAT VIOLET FEATHER AURA! OKAY, NOW I AM ACTUALLY TRYING!' },
+      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE GOT BLESSED BY ACTUAL BERLIN CORVIDS! EAT CROW-POWER, ABS-BOY!' }
+    ],
+    nextScene: 'StageScene',
+    nextData: { stageId: 'w2-3', startAtBoss: true }
+  },
+  berlin_hanma_exit: {
+    id: 'berlin_hanma_exit',
+    title: 'THE HANMA DENIAL',
+    panelKey: 'cutscene-baki',
+    music: 'cutscene',
+    lines: [
+      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, text: 'WHEW! GOOD WARM-UP. OBVIOUSLY WE WERE JUST PRETENDING TO LOSE. TOTALLY TRAINING!' },
+      { speaker: 'YUJIRO HANMA', portraitKey: 'portrait-boss_yujiro', side: 'right', accentColor: 0xdc2626, text: 'KUKUKU... AS IF THREE SPANDEX CLOWNS HAD A REAL CHANCE! MY DEMON BACK WAS ASLEEP!' },
+      { speaker: 'NARRATOR', portraitKey: 'portrait-boss_yujiro', side: 'right', accentColor: 0xef4444, style: 'baki_narrator', text: 'YES, THE TWO STRONGEST CREATURES ON EARTH DEFINITELY MEANT TO GET LAUNCHED BY A TRAFFIC CONE.' },
+      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'DID THEY JUST... BACKFLIP THROUGH THE CONCRETE CEILING?! ...ANYWAY, NEXT RIFT!' }
+    ],
+    nextScene: 'WorldMapScene',
+    nextData: { nextCutsceneId: 'fantasy_intro', clearedWorld: 2 }
   },
   berlin_boss_intro: {
     id: 'berlin_boss_intro',
@@ -48,7 +88,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
       { speaker: 'SVEN GATEKEEPER', portraitKey: 'portrait-boss_sven', side: 'right', accentColor: 0x38bdf8, text: '...CAPES? DEFINITELY NO. GET OUT!' }
     ],
     nextScene: 'StageScene',
-    nextData: { stageId: 'w2-3', startAtBoss: true }
+    nextData: { stageId: 'w2-1', startAtBoss: true }
   },
   fantasy_intro: {
     id: 'fantasy_intro',

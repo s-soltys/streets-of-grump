@@ -69,6 +69,10 @@ export class StageScene extends Phaser.Scene {
   private continueNumText!: Phaser.GameObjects.BitmapText;
   private prevMenuY = 0;
   private scoreAtStart = 0;
+  private yujiroEntered = false;
+  private scriptedDefeatTimerMs = 0;
+  private scriptedDefeatTriggered = false;
+  private scriptedDefeatDelayMs = -1;
 
   constructor() {
     super({ key: 'StageScene' });
@@ -97,6 +101,10 @@ export class StageScene extends Phaser.Scene {
     this.seagullTimerMs = 0;
     this.seagullCooldownMs = 4500;
     this.scoreAtStart = sessionStore.state.players[0].score;
+    this.yujiroEntered = false;
+    this.scriptedDefeatTimerMs = 0;
+    this.scriptedDefeatTriggered = false;
+    this.scriptedDefeatDelayMs = -1;
   }
 
   public create(): void {
@@ -142,6 +150,15 @@ export class StageScene extends Phaser.Scene {
         if (killed) this.spawnPopup(`+${enemy.def.scoreValue}`, enemy.worldX, enemy.groundY - 46, 0xffe066);
         if (enemy.def.isBoss && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.5) {
           this.cameraDirector.triggerBossReinforcements();
+        }
+        if (
+          this.stageDef.id === 'w2-3' &&
+          enemy.def.type === 'baki' &&
+          !this.yujiroEntered &&
+          enemy.hp > 0 &&
+          enemy.hp <= enemy.maxHp * 0.38
+        ) {
+          this.triggerYujiroJumpIn(enemy);
         }
       },
       onDropPickup: (item, x, groundY) => {
@@ -283,6 +300,18 @@ export class StageScene extends Phaser.Scene {
           .setScrollFactor(0).setDepth(-16);
         this.weatherStreaks.push(cloud);
       }
+    } else if (w === 'baki_arena') {
+      // Dramatic overhead fight-dome crimson/amber dust motes + floodlight beams
+      for (let i = 0; i < 3; i++) {
+        const beam = this.add.rectangle(76 + i * 84, 72, 22, 148, 0xfff2c2, 0.06)
+          .setScrollFactor(0).setDepth(-12);
+        this.ambientParticles.push(beam);
+      }
+      for (let i = 0; i < 14; i++) {
+        const mote = this.add.rectangle(Math.random() * 320, 30 + Math.random() * 140, 2, 2, i % 2 === 0 ? 0xf97316 : 0xef4444, 0.55)
+          .setScrollFactor(0).setDepth(280);
+        this.ambientParticles.push(mote);
+      }
     }
   }
 
@@ -322,8 +351,79 @@ export class StageScene extends Phaser.Scene {
       Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, sp.groundY)),
       settingsStore.get().difficulty, sp.nameOverride
     );
+    if (this.cameraDirector.activeWave?.isScriptedDefeatWave && sp.type === 'baki') {
+      enemy.scriptedInvincibleFloor = 0.42;
+      enemy.attackCooldownMs = 280;
+    }
     this.enemies.push(enemy);
     if (enemy.def.isBoss) this.lastHitEnemy = enemy;
+  }
+
+  private triggerYujiroJumpIn(baki: EnemyEntity): void {
+    this.yujiroEntered = true;
+    baki.hp = Math.max(baki.hp, Math.round(baki.maxHp * 0.38));
+    this.spawnPopup('HANMA BLOOD!', baki.worldX, baki.groundY - 58, 0xef4444);
+    fmSynth.sfx('boss_transform');
+    fmSynth.sfx('boss_alert');
+    fmSynth.playTrack('yujiro_ogre');
+    this.bossBanner = 'YUJIRO HANMA ENTERS!';
+    this.bossBannerMs = 2800;
+    this.cameras.main.flash(260, 220, 40, 40);
+    this.shakeIntensity = 4.2;
+    this.shakeTimerMs = 340;
+
+    const dropX = this.cameraDirector.lockMinX + 215;
+    const yujiro = new EnemyEntity(this, 'yujiro', dropX, 190, settingsStore.get().difficulty, 'YUJIRO HANMA');
+    yujiro.startSkyDrop(165);
+    this.enemies.push(yujiro);
+    this.lastHitEnemy = yujiro;
+  }
+
+  private triggerScriptedDefeat(): void {
+    if (this.scriptedDefeatTriggered) return;
+    this.scriptedDefeatTriggered = true;
+    this.scriptedDefeatDelayMs = 1250;
+    this.bossBanner = 'DEFEATED?!';
+    this.bossBannerMs = 1500;
+    fmSynth.sfx('boss_transform');
+    this.cameras.main.flash(320, 239, 68, 68);
+    this.shakeIntensity = 4.5;
+    this.shakeTimerMs = 380;
+    for (const f of this.fighters) {
+      f.hp = Math.max(1, f.hp);
+      f.setState('knockdown', 1400);
+      f.playAnim('knockdown', false);
+    }
+  }
+
+  private spawnCorvidSurge(fighter: FighterEntity): void {
+    if (!sessionStore.getTeamModifiers().corvidSurgeFinisher) return;
+    const bird = new ProjectileEntity(
+      this,
+      'player',
+      'corvid_swoop',
+      fighter.playerIndex,
+      fighter.worldX + fighter.facing * 18,
+      fighter.groundY,
+      26,
+      fighter.facing,
+      Math.round(fighter.def.damage.finisher * 0.85)
+    );
+    this.projectiles.push(bird);
+    fmSynth.sfx('corvid_caw');
+    const burst = this.add.sprite(
+      Math.round(fighter.worldX + fighter.facing * 16),
+      Math.round(fighter.groundY - 26),
+      'corvid-fx',
+      2
+    );
+    burst.setDepth(fighter.groundY + 5);
+    if (this.anims.exists('corvid-fx:burst')) {
+      burst.play('corvid-fx:burst');
+      burst.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => burst.destroy());
+    } else {
+      this.time.delayedCall(200, () => burst.destroy());
+    }
   }
 
   private spawnBiker(bk: BikerSpawn, lockMinX: number, lockMaxX: number): void {
@@ -357,6 +457,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private handlePlayerControl(fighter: FighterEntity, dtSec: number, dtMs: number): void {
+    if (this.scriptedDefeatTriggered) return;
     const inp = this.inputMgr.poll(fighter.playerIndex, sessionStore.state.twoPlayer, this.time.now);
     if (fighter.state === 'victory') return;
     if (fighter.state === 'ko') {
@@ -399,6 +500,7 @@ export class StageScene extends Phaser.Scene {
             fighter.worldX + fighter.facing * 20, fighter.groundY, 26, fighter.facing, fighter.def.damage.specialOff
           )
         );
+        this.spawnCorvidSurge(fighter);
       }
       if (fighter.stateTimerMs <= 0) {
         if (fighter.state === 'jab1' && fighter.comboQueued) {
@@ -411,6 +513,7 @@ export class StageScene extends Phaser.Scene {
           fighter.playAnim('finisher', false);
           fmSynth.sfx('punch_heavy');
           fighter.triggerHitbox(46, 18, fighter.def.damage.finisher, true, true);
+          this.spawnCorvidSurge(fighter);
         } else {
           fighter.setState('idle', 0);
           fighter.playAnim('idle', true);
@@ -472,15 +575,18 @@ export class StageScene extends Phaser.Scene {
     }
 
     if (inp.justSpecial) {
+      const spMult = sessionStore.getTeamModifiers().specialHpCostMultiplier;
       if (inp.moveX !== 0) {
         fighter.facing = inp.moveX > 0 ? 1 : -1;
-        if (fighter.hp > 1) fighter.hp = Math.max(1, fighter.hp - 10);
+        const cost = Math.max(1, Math.round(10 * spMult));
+        if (fighter.hp > 1) fighter.hp = Math.max(1, fighter.hp - cost);
         fighter.setState('special_off', 420);
         fighter.playAnim('special_off', false);
         fmSynth.sfx('special');
         this.combat.spawnFx(fighter.fighterId === 'danny' ? 'star_burst' : fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke', fighter.worldX + fighter.facing * 12, fighter.groundY - 24, fighter.facing === -1);
       } else {
-        if (fighter.hp > 1) fighter.hp = Math.max(1, fighter.hp - 8);
+        const cost = Math.max(1, Math.round(8 * spMult));
+        if (fighter.hp > 1) fighter.hp = Math.max(1, fighter.hp - cost);
         fighter.invulnMs = 420;
         fighter.setState('special_def', 360);
         fighter.playAnim('special_def', false);
@@ -494,17 +600,31 @@ export class StageScene extends Phaser.Scene {
     if ((inp.justBlitzRight || inp.justBlitzLeft) && inp.attack) {
       const dir: 1 | -1 = inp.justBlitzRight ? 1 : -1;
       fighter.facing = dir;
-      fighter.vx = dir * 168;
+      fighter.vx = dir * 168 * sessionStore.getTeamModifiers().speedMultiplier;
       fighter.setState('blitz', 300);
       fighter.playAnim('blitz', false);
       fmSynth.sfx('punch_heavy');
       fighter.triggerHitbox(48, 18, fighter.def.damage.blitz, true, true);
+      if (sessionStore.getTeamModifiers().corvidAura) {
+        for (let g = 1; g <= 3; g++) {
+          this.time.delayedCall(g * 45, () => {
+            const ghost = this.add.sprite(fighter.sprite.x, fighter.sprite.y, fighter.def.textureKey, 11);
+            ghost.setOrigin(0.5, 76 / 80);
+            ghost.setFlipX(fighter.facing === -1);
+            ghost.setTint(g % 2 === 0 ? 0x48e0f0 : 0xc084fc);
+            ghost.setAlpha(0.52);
+            ghost.setDepth(fighter.groundY - 0.6);
+            this.tweens.add({ targets: ghost, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
+          });
+        }
+      }
       return;
     }
 
     if (inp.justJump) {
-      fighter.vx = inp.moveX * fighter.def.walkSpeedX * 0.92;
-      fighter.vy = inp.moveY * fighter.def.walkSpeedY * 0.55;
+      const spdMult = sessionStore.getTeamModifiers().speedMultiplier;
+      fighter.vx = inp.moveX * fighter.def.walkSpeedX * spdMult * 0.92;
+      fighter.vy = inp.moveY * fighter.def.walkSpeedY * spdMult * 0.55;
       fighter.vz = fighter.def.jumpVelocity;
       fighter.setState('jump', 0);
       fighter.playAnim('jump', false);
@@ -546,8 +666,9 @@ export class StageScene extends Phaser.Scene {
     if (inp.moveX !== 0 || inp.moveY !== 0) {
       if (inp.moveX !== 0) fighter.facing = inp.moveX > 0 ? 1 : -1;
       const len = Math.hypot(inp.moveX, inp.moveY);
-      fighter.worldX += (inp.moveX / len) * fighter.def.walkSpeedX * dtSec;
-      fighter.groundY += (inp.moveY / len) * fighter.def.walkSpeedY * dtSec;
+      const spdMult = sessionStore.getTeamModifiers().speedMultiplier;
+      fighter.worldX += (inp.moveX / len) * fighter.def.walkSpeedX * spdMult * dtSec;
+      fighter.groundY += (inp.moveY / len) * fighter.def.walkSpeedY * spdMult * dtSec;
       fighter.state = 'walk';
       fighter.playAnim('walk', true);
 
@@ -603,6 +724,11 @@ export class StageScene extends Phaser.Scene {
   }
 
   private handleFighterKO(fighter: FighterEntity): void {
+    if (this.cameraDirector.activeWave?.isScriptedDefeatWave) {
+      fighter.hp = 1;
+      this.triggerScriptedDefeat();
+      return;
+    }
     const next = this.getNextLivingTeammate(fighter.playerIndex, fighter.fighterId);
     if (next) {
       fighter.swapTo(next);
@@ -715,6 +841,29 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
+    if (this.scriptedDefeatDelayMs > 0) {
+      this.scriptedDefeatDelayMs -= dtMs;
+      for (const f of this.fighters) {
+        f.updateVisuals(dtSec, dtMs, this.stageDef.walkMinY, this.stageDef.walkMaxY, this.cameraDirector.getMinPlayerX(), this.cameraDirector.getMaxPlayerX());
+      }
+      if (this.scriptedDefeatDelayMs <= 0) {
+        this.scene.stop('HudScene');
+        this.scene.start('CorvidRitualScene', {
+          defeatedFighterIds: this.fighters.map((f) => f.fighterId),
+          stageId: this.stageDef.id
+        });
+      }
+      return;
+    }
+
+    if (this.cameraDirector.activeWave?.isScriptedDefeatWave && !this.scriptedDefeatTriggered) {
+      this.scriptedDefeatTimerMs += dtMs;
+      if (this.scriptedDefeatTimerMs >= 13500) {
+        this.triggerScriptedDefeat();
+        return;
+      }
+    }
+
     if (this.timeLeft > 0 && !this.cameraDirector.allWavesCleared) {
       this.timeAccum += dtMs;
       if (this.timeAccum >= 1000) { this.timeAccum -= 1000; this.timeLeft -= 1; }
@@ -786,6 +935,15 @@ export class StageScene extends Phaser.Scene {
       enemy.updateAI(dtSec, dtMs, target, this.cameraDirector.lockMinX, this.cameraDirector.lockMaxX, this.stageDef.walkMinY, this.stageDef.walkMaxY, activeAttackers.has(enemy), {
         onMeleeHit: (en, dmg, reachX, knock) => {
           if (target && Math.abs(target.worldX - en.worldX) <= reachX + 10 && Math.abs(target.groundY - en.groundY) <= 15) {
+            if (this.cameraDirector.activeWave?.isScriptedDefeatWave) {
+              const effDmg = Math.max(dmg, 18);
+              if (target.hp - effDmg <= Math.round(target.maxHp * 0.16)) {
+                target.hp = 1;
+                this.combat.spawnFx('hit_heavy', target.worldX, target.groundY - 24, en.facing === -1);
+                this.triggerScriptedDefeat();
+                return;
+              }
+            }
             if (target.takeDamage(dmg, en.facing, knock)) {
               fmSynth.sfx(knock ? 'hit_heavy' : 'hit_light');
               this.combat.spawnFx(knock ? 'hit_heavy' : 'hit_light', target.worldX, target.groundY - 24, en.facing === -1);
@@ -843,6 +1001,15 @@ export class StageScene extends Phaser.Scene {
             fmSynth.sfx('hit_heavy');
             this.lastHitEnemy = en;
             if (res.killed) sessionStore.addScore(proj.playerIndex, en.def.scoreValue);
+            if (
+              this.stageDef.id === 'w2-3' &&
+              en.def.type === 'baki' &&
+              !this.yujiroEntered &&
+              en.hp > 0 &&
+              en.hp <= en.maxHp * 0.38
+            ) {
+              this.triggerYujiroJumpIn(en);
+            }
             if (!proj.piercing) { proj.destroy(); break; }
           }
         }
@@ -874,13 +1041,14 @@ export class StageScene extends Phaser.Scene {
 
     const p1F = this.fighters[0];
     const p2F = this.fighters[1];
+    const swapCd = Math.max(1, sessionStore.getTeamModifiers().swapCooldownMs);
     const snap: HudSnapshot = {
       stageNumber: this.stageDef.stageNumber,
       timeLeft: this.timeLeft,
       showGo: this.cameraDirector.showGoArrow,
       bossBanner: this.bossBanner,
-      p1SwapReady: p1F ? Math.max(0, Math.min(1, 1 - p1F.swapCooldownMs / 1500)) : 1,
-      p2SwapReady: p2F ? Math.max(0, Math.min(1, 1 - p2F.swapCooldownMs / 1500)) : 1,
+      p1SwapReady: p1F ? Math.max(0, Math.min(1, 1 - p1F.swapCooldownMs / swapCd)) : 1,
+      p2SwapReady: p2F ? Math.max(0, Math.min(1, 1 - p2F.swapCooldownMs / swapCd)) : 1,
       comboCount: this.comboCount,
       comboTimerMs: this.comboTimerMs,
       lastEnemy:
@@ -919,6 +1087,17 @@ export class StageScene extends Phaser.Scene {
     } else if (w === 'club_lights') {
       for (let i = 0; i < this.ambientParticles.length; i++) {
         this.ambientParticles[i].setAlpha(0.08 + 0.14 * Math.abs(Math.sin(this.time.now * 0.004 + i)));
+      }
+    } else if (w === 'baki_arena') {
+      for (let i = 0; i < this.ambientParticles.length; i++) {
+        const p = this.ambientParticles[i];
+        if (i < 3) {
+          p.setAlpha(0.05 + 0.04 * Math.abs(Math.sin(this.time.now * 0.002 + i * 1.4)));
+        } else {
+          p.y -= 16 * dtSec;
+          p.x += Math.sin(this.time.now * 0.004 + p.y) * 9 * dtSec;
+          if (p.y < 14) { p.y = 160; p.x = Math.random() * 320; }
+        }
       }
     }
 

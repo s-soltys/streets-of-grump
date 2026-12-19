@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Streets of Grump — Dev Content Studio</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b0c12'/%3E%3Cpolygon points='8,1 14,5 14,11 8,15 2,11 2,5' fill='%23a855f7'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/src/studio/studio.css" />
+  </head>
+  <body>
+    <header class="studio-header">
+      <div class="studio-brand">
+        <span class="studio-badge">DEV STUDIO</span>
+        <div>
+          <h1>STREETS OF GRUMP</h1>
+          <p class="studio-subtitle">V1.1 Content Browser · Sprites · Screens · FM Jukebox · Story Arc</p>
+        </div>
+      </div>
+      <div class="studio-header-actions">
+        <a class="studio-btn studio-btn--primary" href="../">PLAY GAME</a>
+        <a class="studio-btn" href="../?scene=CorvidRitualScene">TEST RITUAL</a>
+        <a class="studio-btn" href="../?stage=w2-3&amp;boss=1&amp;corvid=1">TEST BAKI+YUJIRO</a>
+      </div>
+    </header>
+
+    <main class="studio-main">
+      <div class="tabs-shell">
+        <div
+          class="tablist scroller-x"
+          role="tablist"
+          focusgroup="tablist nomemory"
+          aria-label="Dev Studio sections"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="tab-characters"
+            aria-selected="true"
+            focusgroupstart
+          >
+            CHARACTERS &amp; ANIMS
+          </button>
+          <button type="button" role="tab" id="tab-screens" aria-selected="false">
+            SCREENS &amp; ART
+          </button>
+          <button type="button" role="tab" id="tab-audio" aria-selected="false">
+            MUSIC &amp; SFX JUKEBOX
+          </button>
+          <button type="button" role="tab" id="tab-story" aria-selected="false">
+            STORY ARC &amp; PHASES
+          </button>
+        </div>
+
+        <div class="tabpanels-grid">
+          <!-- TAB 1: CHARACTERS & ANIMS -->
+          <section
+            role="tabpanel"
+            id="panel-characters"
+            aria-labelledby="tab-characters"
+            tabindex="0"
+          >
+            <div class="panel-inner">
+              <div class="toolbar">
+                <div class="chip-row" id="char-filters" role="group" aria-label="Filter characters">
+                  <button type="button" class="chip is-active" data-filter="all">All (21)</button>
+                  <button type="button" class="chip" data-filter="hero">Heroes</button>
+                  <button type="button" class="chip" data-filter="boss">Bosses</button>
+                  <button type="button" class="chip" data-filter="enemy">Enemies</button>
+                  <button type="button" class="chip" data-filter="biker">Bikers &amp; Corvids</button>
+                </div>
+                <div class="controls-row">
+                  <button type="button" class="studio-btn" id="anim-play-toggle" aria-pressed="true">PLAYING</button>
+                  <button type="button" class="studio-btn" id="anim-step">STEP +1</button>
+                  <label class="ctrl-label">
+                    SPEED
+                    <select id="anim-speed">
+                      <option value="0.5">0.5x</option>
+                      <option value="1" selected>1x</option>
+                      <option value="1.5">1.5x</option>
+                    </select>
+                  </label>
+                  <label class="ctrl-label">
+                    ZOOM
+                    <select id="anim-zoom">
+                      <option value="1">1x</option>
+                      <option value="2" selected>2x</option>
+                      <option value="3">3x</option>
+                    </select>
+                  </label>
+                  <button type="button" class="studio-btn" id="toggle-corvid-aura" aria-pressed="true">CORVID AURA: ON</button>
+                  <button type="button" class="studio-btn" id="toggle-sockets" aria-pressed="false">SOCKETS</button>
+                  <button type="button" class="studio-btn" id="toggle-grid" aria-pressed="true">GRID</button>
+                </div>
+              </div>
+              <div id="char-grid" class="char-grid"></div>
+            </div>
+          </section>
+
+          <!-- TAB 2: SCREENS & ART -->
+          <section
+            role="tabpanel"
+            id="panel-screens"
+            aria-labelledby="tab-screens"
+            hidden="until-found"
+          >
+            <div class="panel-inner">
+              <div class="toolbar">
+                <div class="chip-row" id="art-filters" role="group" aria-label="Filter art assets">
+                  <button type="button" class="chip is-active" data-filter="all">All Art</button>
+                  <button type="button" class="chip" data-filter="key">Key Art &amp; Cutscenes</button>
+                  <button type="button" class="chip" data-filter="glasgow">Glasgow</button>
+                  <button type="button" class="chip" data-filter="berlin">Berlin &amp; Baki</button>
+                  <button type="button" class="chip" data-filter="fantasy">Fantasy</button>
+                  <button type="button" class="chip" data-filter="portraits">Portraits &amp; HUD</button>
+                  <button type="button" class="chip" data-filter="sheets">Tiles, Props &amp; Sheets</button>
+                </div>
+              </div>
+              <div id="art-grid" class="art-grid"></div>
+            </div>
+          </section>
+
+          <!-- TAB 3: MUSIC & SFX JUKEBOX -->
+          <section
+            role="tabpanel"
+            id="panel-audio"
+            aria-labelledby="tab-audio"
+            hidden="until-found"
+          >
+            <div class="panel-inner">
+              <div class="jukebox-deck">
+                <div class="jukebox-meta">
+                  <span class="meta-kicker">YM2612-STYLE FM SYNTHESIZER</span>
+                  <h2 id="now-playing-title">Select a track to play</h2>
+                  <p id="now-playing-sub">17 looping/jingle FM tracks · 27 arcade SFX · zero external audio files</p>
+                </div>
+                <canvas id="spectrum-canvas" width="320" height="64" aria-label="Audio spectrum visualizer"></canvas>
+                <div class="jukebox-controls">
+                  <button type="button" class="studio-btn studio-btn--primary" id="btn-audio-stop">STOP</button>
+                  <label class="ctrl-label">
+                    VOL
+                    <input type="range" id="audio-volume" min="0" max="1" step="0.05" value="0.38" />
+                  </label>
+                </div>
+              </div>
+              <div class="audio-split">
+                <div>
+                  <h3 class="section-heading">SOUNDTRACK (17 TRACKS)</h3>
+                  <div id="track-list" class="track-list"></div>
+                </div>
+                <div>
+                  <h3 class="section-heading">SFX SOUNDBOARD (27)</h3>
+                  <div id="sfx-board" class="sfx-board"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 4: STORY ARC & PHASES -->
+          <section
+            role="tabpanel"
+            id="panel-story"
+            aria-labelledby="tab-story"
+            hidden="until-found"
+          >
+            <div class="panel-inner">
+              <h2 class="section-heading">ACTIVE GAMEPLAY PHASES</h2>
+              <div id="phases-grid" class="phases-grid"></div>
+
+              <h2 class="section-heading">STORY ARC TIMELINE (WORLDS 1–3 + FUTURE)</h2>
+              <div id="story-timeline" class="story-timeline"></div>
+
+              <section class="notebook-card">
+                <div class="notebook-head">
+                  <div>
+                    <h2 class="section-heading" style="margin: 0;">STORY &amp; CHARACTER IDEA NOTEBOOK</h2>
+                    <p class="studio-subtitle">Saved locally in your browser — draft new characters, arcs, or phases and copy as Markdown.</p>
+                  </div>
+                  <div class="controls-row">
+                    <button type="button" class="studio-btn studio-btn--primary" id="btn-copy-notes">COPY MARKDOWN</button>
+                    <button type="button" class="studio-btn" id="btn-reset-notes">CLEAR</button>
+                  </div>
+                </div>
+                <textarea
+                  id="story-notebook"
+                  rows="8"
+                  placeholder="### Future Character / Story Node&#10;- Name:&#10;- Appearance Brief (palette, outfit, iconic silhouette):&#10;- World / Stage / Antagonist:&#10;- Gameplay Phase Mutation:"
+                ></textarea>
+                <p id="notebook-status" class="notebook-status" aria-live="polite"></p>
+              </section>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <dialog id="art-lightbox" closedby="any" aria-labelledby="lightbox-title">
+      <div class="lightbox-frame">
+        <header class="lightbox-header">
+          <div>
+            <h2 id="lightbox-title">Asset Preview</h2>
+            <p id="lightbox-meta"></p>
+          </div>
+          <form method="dialog">
+            <button type="submit" class="studio-btn" autofocus>CLOSE</button>
+          </form>
+        </header>
+        <div class="lightbox-body">
+          <img id="lightbox-img" alt="" />
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/studio/studio.ts"></script>
+  </body>
+</html>

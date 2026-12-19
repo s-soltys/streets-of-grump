@@ -1,18 +1,22 @@
-# Streets of Grump: Rage of the Realms (v1.0)
+# Streets of Grump: Rage of the Realms (v1.1)
 
-A full 16-bit *Streets of Rage 1 & 2*-style 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 Worlds and 9 playable stages** against satirical villain **Empress J.K. Scowling**.
+A full 16-bit *Streets of Rage 1 & 2*-style 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 Worlds and 9 playable stages** against **Lord Conehead**, **Baki & Yujiro Hanma**, and satirical final villain **Empress J.K. Scowling**.
 
-## What's in v1.0
+## What's New in v1.1
 
-- **High-detail 16-bit arcade sprites** extracted from custom Sega Mega Drive-style sheets: 16 poses per hero (`80×80`), 8 poses per enemy (`80×80`) & boss (`96×96`), and 4 poses per mounted biker/steed (`96×80`).
-- **Fixed fist-grip weapons**: Dedicated `held-weapons.png` anchored directly to auto-measured hero fist sockets (`src/data/weaponSockets.ts`) — zero floating weapons, with swing follow-through arcs, slash colors, and knockdown scatter drops.
-- **Mounted Biker / Scooter / War-Boar Rushes**: Incoming lane warnings (`!>` / `<!`), engine rev SFX, knock-off dismounts into on-foot enemies, and empty skidding vehicles/boars!
-- **3 Worlds × 9 Stages**:
-  - **World 1 — Glasgow** (deep insider lore): `W1-1 Sauchiehall & Barras` (Four Corners punks, Govan Dockers, E-Bike Delivery Riders, Mid-Boss **Auld Jock**), `W1-2 Clockwork Subcrawl` (orange SPT runners, West End Art-Goths, cheeky food-stealing **Seagull**), `W1-3 Clyde Dockyard` (**Lord Conehead McGrump**).
-  - **World 2 — Berlin**: `W2-1 Kotti & Späti Night` (Späti regulars, U8 Vespa riders, Döner heals, Club-Mate weapons), `W2-2 U8 Express Tunnel` (high-speed tunnel lights, Strobe Ravers, Explosive Hazard Drums), `W2-3 Concrete Club` (**Sven the Gatekeeper** — *"Heute leider nicht."*).
-  - **World 3 — Fantasy Realm**: `W3-1 Emerald Ruins` (Zelda homage: clay pots, Hero's Sword, blocking Rupee Darknuts, War-Boar Chargers), `W3-2 Crystal Airship` (Final Fantasy homage: Retcon Black Mages, Buster Blade), `W3-3 Retcon Spire Throne` (2-phase final boss **Empress J.K. Scowling** + Retcon Meteors + Birthday Victory Ending!).
-- **Catchy 14-track YM2612-style Web Audio FM Soundtrack** (16th-note lookahead sequencer, slap bass, detuned leads, 90s house triad chord stabs, harp arps, 7-piece drum kit + **25 retro SFX**).
-- **Gameplay Variety**: Combo counter (`RADICAL!` / `UNSTOPPABLE!`), forearm/shield blocking (`BLOCK!` clang), explosive red hazard drums, grapple/bowling throws, on-the-fly **Character Swap** with bench HP regen, and 3-World Stage Select.
+- **Berlin Baki & Corvid Awakening Arc:**
+  - `W2-1 Kotti & Spati Night`: Mini-boss **Sven Gatekeeper** guards the U8 entrance (*"Heute leider nicht."*).
+  - `W2-2 U8 Express Tunnel`: Scripted rigged ambush against **Baki Hanma** (rendered with authentic *Baki the Grappler* ink-crosshatched manga pixel art; no life lost!).
+  - **Corvid Sanctuary Ritual (`CorvidRitualScene`)**: Uncontrolled/benched teammate(s) dynamically rescue the fallen hero(es), gather in a moonlit Berlin courtyard filled with ravens & crows, hold a spiritual-yet-cheesy council with **Elder Corvid**, and perform an animated team ritual that permanently unlocks the **`corvid_awakening`** gameplay phase (`+25% DMG`, `+12% SPD`, `-25% SP Cost`, `1100ms` Swap CD, violet-gold Corvid Spirit Aura around every hero, and piercing spectral raven **Corvid Surge** finishers & specials!).
+  - `W2-3 Underground Fight Dome`: Empowered rematch against **Baki Hanma** inside a brutalist fight dome — when Baki drops to 38% HP, **Yujiro Hanma ("The Ogre")** crashes down from above for a dual boss showdown, ending in a cheesy Baki-style *"We were just training / pretending!"* exit cutscene with deadpan narrator commentary!
+- **Story Bible & Character Design Consistency System:**
+  - [`story/CHARACTER_BIBLES.md`](story/CHARACTER_BIBLES.md) — locked visual briefs, palette hex codes, target sprite heights, and prompt anchors for every hero, boss, NPC, enemy, and biker.
+  - [`story/STORY_ARC.md`](story/STORY_ARC.md) — living narrative & gameplay-phase design tracker with structured expansion slots for future characters `#4–#6`.
+  - [`src/data/storyArc.ts`](src/data/storyArc.ts) — typed story nodes, phase modifiers, and character briefs shared between gameplay and the Dev Studio.
+- **Dev Content Studio (`/studio/`):**
+  - Open `./studio/` from the top arcade bar to browse all **21 animated characters/sprites** (with play/pause/step, speed, zoom, Corvid Aura, fist-socket, and grid overlays + appearance briefs), **all generated screens & art** (with native lightbox), **FM Music & SFX Jukebox** (17 tracks + 27 SFX + live spectrum visualizer), and the **Story Arc & Phases Timeline** (with 1-click `TEST IN GAME` deep links and a local Markdown idea notebook).
+  - Strippable in production builds via `npm run build:prod` (`VITE_DISABLE_STUDIO=true`) and automatically omitted from single-file standalone exports.
+- **17-Track YM2612-Style Web Audio FM Soundtrack + 27 Arcade SFX:** Includes *Parliament of Ravens*, *Underground Fight Dome*, and *The Ogre Descends*.
 
 ## Play Locally
 
@@ -23,14 +27,16 @@ npm install
 npm run dev
 ```
 
-Open the URL printed by Vite in your browser and click inside the cabinet screen to focus keyboard controls.
+- Game: `/`
+- Dev Studio: `/studio/`
 
-### Build & Single-File Standalone Export
+### Build Modes
 
 ```bash
-npm run typecheck
-npm run build
-python3 tools/build_standalone.py
+npm run typecheck         # Strict TypeScript check
+npm run build             # Multi-page build (game + /studio/)
+npm run build:prod        # Production build WITHOUT /studio/
+npm run build:standalone  # Single-file offline HTML export (no /studio/)
 ```
 
 Outputs a self-contained single-file HTML bundle at `dist-standalone/streets-of-grump.html`.
@@ -45,12 +51,6 @@ Outputs a self-contained single-file HTML bundle at `dist-standalone/streets-of-
 | Special (costs HP) | `C` / `L` / `H` | `H` / `Num3` or `,` | `Y` |
 | **Swap Hero** | `Q` / `U` / `R` / `Tab` | `R` / `Num0` or `Shift` | `LB` / `RB` |
 | Start / Pause | `Enter` / `Space` / `Esc` | `Enter` / `Esc` | `Start` |
-
-- **3-hit combo:** Tap Attack near enemies. **Blitz:** Double-tap Forward + Attack.
-- **Grapple & Bowling Throw:** Walk into a standing grunt → Attack (up to 2 knees), then Direction + Attack to throw.
-- **Guard Break:** Break Docker/Darknut/Sven guards using Jump-Kick, Blitz, Finisher, Special, or Weapons.
-- **Stage Select:** On the Title screen choose `STAGE SELECT`, then press **Left/Right** to switch between **Glasgow**, **Berlin**, and **Fantasy Realm**!
-- **Header toggles:** `CRT` scanlines/curvature, `9-BIT` Sega Genesis VDP palette quantization (`Phaser.Filters.Quantize`), `SFX` mute, `FULL`, and `MOVES`.
 
 ## Raspberry Pi Zero 2 W / GamePi Setup
 

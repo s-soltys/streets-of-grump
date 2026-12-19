@@ -170,8 +170,8 @@ def main():
     quantize_genesis(e_img, 56, 7.5).save(OUT_DIR / "ending-birthday.png")
     print("Wrote ending-birthday.png (320x240)")
 
-    # Portraits (all 6!)
-    for name in ["danny", "brian", "arin", "jk", "boss_cone", "boss_sven"]:
+    # Portraits (all 9!)
+    for name in ["danny", "brian", "arin", "jk", "boss_cone", "boss_sven", "boss_baki", "boss_yujiro", "corvid_elder"]:
         process_portrait(f"portrait_{name}", name)
 
     # Skylines (512x112 seamlessly mirrored)
@@ -188,10 +188,17 @@ def main():
     process_bg("bg_glasgow_subway", "bg-glasgow-subway", 0.08, 0.78, 0.32, 36, 44)
     process_bg("bg_glasgow_docks", "bg-glasgow-docks", 0.0, 0.72, 0.45, 36, 44)
 
-    # World 2: Berlin
+    # World 2: Berlin & Baki Underground Fight Dome
     process_bg("bg_berlin_street", "bg-berlin-street", 0.0, 0.82, 0.9, 44, 46)
     process_bg("bg_berlin_ubahn", "bg-berlin-ubahn", 0.05, 0.78, 0.55, 36, 44)
     process_bg("bg_berlin_club", "bg-berlin-club", 0.0, 0.82, 0.78, 36, 46)
+    process_bg("bg_baki_arena", "bg-baki-arena", 0.02, 0.88, 0.82, 40, 48, 1.15)
+
+    # Berlin Corvid Sanctuary (320x240 full scene!)
+    c_img = fit_cover(Image.open(find_source("bg_corvid_sanctuary")), 320, 240, 0.52)
+    c_img = ImageEnhance.Color(ImageEnhance.Contrast(c_img).enhance(1.08)).enhance(1.14)
+    quantize_genesis(c_img, 48, 7.5).save(OUT_DIR / "bg-corvid-sanctuary.png")
+    print("Wrote bg-corvid-sanctuary.png (320x240)")
 
     # World 3: Fantasy Realm
     process_bg("bg_fantasy_zelda", "bg-fantasy-zelda", 0.0, 0.86, 0.45, 36, 48, 1.18)
@@ -201,6 +208,8 @@ def main():
     # Cutscenes
     process_cutscene("bg_glasgow_docks", "cutscene-intro", (245, 185, 66), 0.35)
     process_cutscene("bg_berlin_street", "cutscene-berlin", (72, 224, 240), 0.55)
+    process_cutscene("bg_corvid_sanctuary", "cutscene-corvid", (168, 85, 247), 0.52)
+    process_cutscene("bg_baki_arena", "cutscene-baki", (239, 68, 68), 0.52)
     process_cutscene("bg_fantasy_zelda", "cutscene-fantasy", (192, 132, 252), 0.40)
 
     # World Map (keep crisp tactical retro map!)

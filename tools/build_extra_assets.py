@@ -374,6 +374,94 @@ def make_seagull():
     print("Wrote seagull.png ->", sg.size)
 
 
+def make_corvid():
+    """128x24 (4 frames of 32x24): 0 perched idle, 1 perched caw/tilt, 2 wings-up swoop, 3 wings-down glide."""
+    cv = Image.new("RGBA", (128, 24), (0, 0, 0, 0))
+    d = ImageDraw.Draw(cv)
+    outline = (10, 10, 20)
+    body = (24, 24, 42)
+    sheen = (68, 54, 134)
+    violet_hi = (146, 98, 232)
+    beak = (76, 82, 102)
+    eye = (250, 204, 21)
+
+    # Frame 0: Perched idle
+    ox = 0
+    d.polygon([(ox + 8, 17), (ox + 4, 21), (ox + 10, 21), (ox + 14, 18)], fill=body, outline=outline)  # tail
+    d.ellipse([ox + 10, 10, ox + 22, 19], fill=body, outline=outline)
+    d.ellipse([ox + 16, 4, ox + 24, 12], fill=body, outline=outline)
+    d.polygon([(ox + 23, 6), (ox + 29, 8), (ox + 23, 10)], fill=beak, outline=outline)
+    d.point((ox + 21, 7), fill=eye)
+    d.polygon([(ox + 11, 12), (ox + 19, 12), (ox + 16, 17), (ox + 9, 17)], fill=sheen, outline=outline)
+    d.line([(ox + 12, 13), (ox + 17, 13)], fill=violet_hi)
+    d.line([(ox + 14, 19), (ox + 13, 22)], fill=(96, 102, 122))
+    d.line([(ox + 18, 19), (ox + 19, 22)], fill=(96, 102, 122))
+
+    # Frame 1: Perched head-tilt / caw
+    ox = 32
+    d.polygon([(ox + 7, 17), (ox + 3, 20), (ox + 10, 21), (ox + 14, 18)], fill=body, outline=outline)
+    d.ellipse([ox + 10, 10, ox + 22, 19], fill=body, outline=outline)
+    d.ellipse([ox + 17, 3, ox + 25, 11], fill=body, outline=outline)
+    d.polygon([(ox + 24, 4), (ox + 30, 5), (ox + 24, 7)], fill=beak, outline=outline)
+    d.polygon([(ox + 24, 7), (ox + 29, 10), (ox + 24, 9)], fill=beak, outline=outline)
+    d.point((ox + 22, 6), fill=eye)
+    d.polygon([(ox + 11, 12), (ox + 19, 11), (ox + 17, 17), (ox + 8, 16)], fill=sheen, outline=outline)
+    d.line([(ox + 12, 13), (ox + 18, 12)], fill=violet_hi)
+    d.line([(ox + 14, 19), (ox + 13, 22)], fill=(96, 102, 122))
+    d.line([(ox + 18, 19), (ox + 19, 22)], fill=(96, 102, 122))
+
+    # Frame 2: Wings-up swoop
+    ox = 64
+    d.polygon([(ox + 2, 12), (ox + 10, 11), (ox + 10, 15), (ox + 3, 16)], fill=body, outline=outline)
+    d.ellipse([ox + 9, 10, ox + 24, 17], fill=body, outline=outline)
+    d.polygon([(ox + 10, 11), (ox + 19, 10), (ox + 13, 2), (ox + 4, 4)], fill=sheen, outline=outline)
+    d.line([(ox + 7, 5), (ox + 13, 3)], fill=violet_hi)
+    d.polygon([(ox + 22, 11), (ox + 30, 13), (ox + 23, 15)], fill=beak, outline=outline)
+    d.point((ox + 21, 12), fill=eye)
+
+    # Frame 3: Wings-down glide
+    ox = 96
+    d.polygon([(ox + 2, 11), (ox + 10, 10), (ox + 10, 14), (ox + 3, 15)], fill=body, outline=outline)
+    d.ellipse([ox + 9, 9, ox + 24, 16], fill=body, outline=outline)
+    d.polygon([(ox + 10, 13), (ox + 20, 13), (ox + 14, 22), (ox + 4, 20)], fill=sheen, outline=outline)
+    d.line([(ox + 6, 19), (ox + 14, 20)], fill=violet_hi)
+    d.polygon([(ox + 22, 10), (ox + 30, 12), (ox + 23, 14)], fill=beak, outline=outline)
+    d.point((ox + 21, 11), fill=eye)
+
+    cv.save(SPR / "corvid.png")
+    print("Wrote corvid.png ->", cv.size)
+
+
+def make_corvid_fx():
+    """96x24 (4 frames of 24x24): 0 violet-black feather, 1 gold-tipped feather, 2-3 wing burst."""
+    fx = Image.new("RGBA", (96, 24), (0, 0, 0, 0))
+    d = ImageDraw.Draw(fx)
+
+    # Frame 0: Glowing violet-black feather
+    d.polygon([(4, 19), (10, 12), (19, 4), (16, 14), (9, 19)], fill=(48, 32, 86), outline=(14, 10, 26))
+    d.line([(4, 20), (18, 5)], fill=(192, 132, 252))
+    d.point((15, 7), fill=(238, 210, 255))
+
+    # Frame 1: Gold-tipped sacred feather
+    ox = 24
+    d.polygon([(ox + 4, 19), (ox + 10, 11), (ox + 20, 4), (ox + 16, 15), (ox + 9, 19)], fill=(76, 36, 124), outline=(22, 14, 34))
+    d.polygon([(ox + 14, 7), (ox + 20, 4), (ox + 18, 10)], fill=(250, 204, 21))
+    d.line([(ox + 4, 20), (ox + 18, 5)], fill=(254, 240, 138))
+
+    # Frame 2: Spectral raven-wing burst 1
+    ox = 48
+    d.polygon([(ox + 2, 14), (ox + 9, 5), (ox + 12, 11), (ox + 16, 5), (ox + 22, 14), (ox + 16, 18), (ox + 12, 14), (ox + 8, 18)], fill=(138, 72, 248), outline=(36, 18, 72))
+    d.line([(ox + 6, 11), (ox + 12, 14), (ox + 18, 11)], fill=(250, 204, 21))
+
+    # Frame 3: Spectral raven-wing burst 2 (wider bloom)
+    ox = 72
+    d.polygon([(ox + 1, 12), (ox + 7, 2), (ox + 12, 9), (ox + 17, 2), (ox + 23, 12), (ox + 18, 20), (ox + 12, 14), (ox + 6, 20)], fill=(192, 132, 252), outline=(68, 28, 132))
+    d.polygon([(ox + 8, 10), (ox + 12, 13), (ox + 16, 10), (ox + 12, 17)], fill=(254, 240, 138))
+
+    fx.save(SPR / "corvid-fx.png")
+    print("Wrote corvid-fx.png ->", fx.size)
+
+
 def main():
     make_road_berlin()
     make_road_ubahn()
@@ -383,7 +471,9 @@ def main():
     expand_props()
     expand_items_and_held_weapons()
     make_seagull()
-    print("All v1.0 extra sprites, roads, held-weapons, and seagull ready!")
+    make_corvid()
+    make_corvid_fx()
+    print("All v1.1 extra sprites, roads, held-weapons, seagull, and corvids ready!")
 
 
 if __name__ == "__main__":

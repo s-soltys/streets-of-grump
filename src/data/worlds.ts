@@ -328,11 +328,14 @@ const W2_1: StageDef = {
       triggerX: 1390,
       lockMinX: 1390,
       lockMaxX: 1710,
+      isBossWave: true,
+      bossBanner: 'WARNING! SVEN',
       spawns: [
-        { type: 'raver', side: 'right', groundY: 170, delayMs: 200 },
-        { type: 'raver', side: 'left', groundY: 210, delayMs: 650 },
-        { type: 'spati', side: 'right', groundY: 194, delayMs: 1100 },
-        { type: 'spati', side: 'left', groundY: 174, delayMs: 2100 }
+        { type: 'sven', side: 'right', groundY: 190, delayMs: 450, nameOverride: 'SVEN GATEKEEPER' },
+        { type: 'spati', side: 'left', groundY: 174, delayMs: 1800 }
+      ],
+      midReinforcements: [
+        { type: 'raver', side: 'right', groundY: 212, delayMs: 400 }
       ]
     }
   ],
@@ -352,10 +355,11 @@ const W2_2: StageDef = {
   midBgKey: 'bg-berlin-ubahn',
   roadKey: 'road-ubahn',
   music: 'berlin_club',
-  bossMusic: 'boss',
+  bossMusic: 'baki_arena',
   weather: 'ubahn_express',
   timeLimit: 99,
   playable: true,
+  preBossCutsceneId: 'berlin_baki_ambush',
   props: [
     { type: 'sterni_crate', x: 240, groundY: 156, drop: 'ubahn_baton' },
     { type: 'hazard_drum', x: 560, groundY: 194 },
@@ -408,15 +412,16 @@ const W2_2: StageDef = {
       ]
     },
     {
-      id: 'w2-2-d',
+      id: 'w2-2-ambush',
       triggerX: 1400,
       lockMinX: 1400,
       lockMaxX: 1720,
+      isBossWave: true,
+      isScriptedDefeatWave: true,
+      scriptedDefeatNextScene: 'CorvidRitualScene',
+      bossBanner: 'BAKI HANMA APPEARS!',
       spawns: [
-        { type: 'docker', side: 'right', groundY: 178, delayMs: 200, nameOverride: 'SIGNALMAN' },
-        { type: 'raver', side: 'left', groundY: 208, delayMs: 600 },
-        { type: 'raver', side: 'right', groundY: 214, delayMs: 1400 },
-        { type: 'spati', side: 'left', groundY: 172, delayMs: 2100 }
+        { type: 'baki', side: 'right', groundY: 190, delayMs: 450, nameOverride: 'BAKI HANMA' }
       ]
     }
   ],
@@ -427,20 +432,20 @@ const W2_3: StageDef = {
   id: 'w2-3',
   worldIndex: 1,
   stageNumber: 'W2-3',
-  title: 'CONCRETE CLUB',
-  subtitle: 'THE VELVET ROPE',
+  title: 'UNDERGROUND DOME',
+  subtitle: 'HANMA BLOODLINE',
   length: 1260,
   walkMinY: 148,
   walkMaxY: 226,
   skylineKey: 'bg-berlin-skyline',
-  midBgKey: 'bg-berlin-club',
+  midBgKey: 'bg-baki-arena',
   roadKey: 'road-berlin',
-  music: 'berlin_club',
-  bossMusic: 'boss',
-  weather: 'club_lights',
+  music: 'baki_arena',
+  bossMusic: 'baki_arena',
+  weather: 'baki_arena',
   timeLimit: 99,
   playable: true,
-  preBossCutsceneId: 'berlin_boss_intro',
+  preBossCutsceneId: 'berlin_baki_rematch',
   worldClearAfter: 2,
   props: [
     { type: 'sterni_crate', x: 250, groundY: 158, drop: 'ubahn_baton' },
@@ -470,7 +475,7 @@ const W2_3: StageDef = {
       lockMaxX: 800,
       spawns: [
         { type: 'raver', side: 'right', groundY: 174, delayMs: 200 },
-        { type: 'docker', side: 'left', groundY: 206, delayMs: 650, nameOverride: 'BOUNCER' }
+        { type: 'docker', side: 'left', groundY: 206, delayMs: 650, nameOverride: 'DOJO SEC' }
       ],
       bikers: [
         { kind: 'berlin', side: 'right', groundY: 190, delayMs: 1200, dismountType: 'raver' }
@@ -482,17 +487,13 @@ const W2_3: StageDef = {
       lockMinX: 900,
       lockMaxX: 1220,
       isBossWave: true,
-      bossBanner: 'BOSS: SVEN!',
+      bossBanner: 'BOSS: BAKI HANMA!',
       spawns: [
-        { type: 'sven', side: 'right', groundY: 190, delayMs: 500, nameOverride: 'SVEN' }
-      ],
-      midReinforcements: [
-        { type: 'raver', side: 'left', groundY: 170, delayMs: 250 },
-        { type: 'spati', side: 'right', groundY: 214, delayMs: 950 }
+        { type: 'baki', side: 'right', groundY: 190, delayMs: 500, nameOverride: 'BAKI HANMA' }
       ]
     }
   ],
-  nextCutsceneId: 'fantasy_intro'
+  nextCutsceneId: 'berlin_hanma_exit'
 };
 
 // ======================== WORLD 3: FANTASY REALM ========================

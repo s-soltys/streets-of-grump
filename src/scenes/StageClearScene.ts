@@ -89,7 +89,10 @@ export class StageClearScene extends Phaser.Scene {
   private proceed(): void {
     fmSynth.sfx('menu_select');
     const stage = getStageDef(this.stageId);
-    if (stage.worldClearAfter && stage.worldClearAfter < 3 && stage.nextCutsceneId) {
+    if (stage.id === 'w2-3') {
+      sessionStore.unlockStoryNode('berlin_dome_hanmas', 'hanma_respect');
+      this.scene.start('CutsceneScene', { cutsceneId: 'berlin_hanma_exit' });
+    } else if (stage.worldClearAfter && stage.worldClearAfter < 3 && stage.nextCutsceneId) {
       this.scene.start('WorldMapScene', { nextCutsceneId: stage.nextCutsceneId, clearedWorld: stage.worldClearAfter });
     } else if (stage.nextCutsceneId) {
       this.scene.start('CutsceneScene', { cutsceneId: stage.nextCutsceneId });

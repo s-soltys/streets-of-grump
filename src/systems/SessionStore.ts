@@ -1,4 +1,5 @@
 import { FIGHTER_MAP, PLAYABLE_IDS } from '../data/characters';
+import { getTeamModifiers, type ComputedTeamModifiers, type StoryPhaseId } from '../data/storyArc';
 import type { FighterId, GameSessionState, PlayerSessionState, TeamMemberState } from '../types/game';
 
 function createTeam(lead: FighterId): TeamMemberState[] {
@@ -25,18 +26,66 @@ class SessionStoreClass {
   public state: GameSessionState = this.makeInitialState(false, 'danny', 'brian', 'w1-1');
 
   public makeInitialState(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1'): GameSessionState {
+    const phases: StoryPhaseId[] = ['bound_by_force'];
+    const completedNodes = ['glasgow_binding'];
+    if (stageId === 'w2-3' || stageId.startsWith('w3-')) {
+      phases.push('corvid_awakening');
+      completedNodes.push('berlin_corvid_ritual');
+    }
+    if (stageId.startsWith('w3-')) {
+      phases.push('hanma_respect');
+      completedNodes.push('berlin_dome_hanmas');
+    }
     return {
       twoPlayer,
       currentStageId: stageId,
       players: [createPlayerState(0, true, p1Lead), createPlayerState(1, twoPlayer, p2Lead)],
       clearedStages: [],
       clearedWorlds: [],
-      bossIntrosSeen: {}
+      bossIntrosSeen: {},
+      completedStoryNodes: completedNodes,
+      activePhases: phases
     };
   }
 
   public startNewCampaign(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1'): void {
     this.state = this.makeInitialState(twoPlayer, p1Lead, p2Lead, stageId);
+  }
+
+  public unlockStoryNode(nodeId: string, phase?: StoryPhaseId): void {
+    if (!this.state.completedStoryNodes.includes(nodeId)) {
+      this.state.completedStoryNodes.push(nodeId);
+    }
+    if (phase && !this.state.activePhases.includes(phase)) {
+      this.state.activePhases.push(phase);
+    }
+  }
+
+  public hasPhase(phase: StoryPhaseId): boolean {
+    return this.state.activePhases.includes(phase);
+  }
+
+  public setPhaseEnabled(phase: StoryPhaseId, enabled: boolean): void {
+    const has = this.state.activePhases.includes(phase);
+    if (enabled && !has) {
+      this.state.activePhases.push(phase);
+    } else if (!enabled && has) {
+      this.state.activePhases = this.state.activePhases.filter((p) => p !== phase);
+    }
+  }
+
+  public getTeamModifiers(): ComputedTeamModifiers {
+    return getTeamModifiers(this.state.activePhases);
+  }
+
+  public healWholeParty(): void {
+    for (const p of this.state.players) {
+      for (const m of p.team) {
+        m.ko = false;
+        m.hp = m.maxHp;
+        m.pendingRegen = 0;
+      }
+    }
   }
 
   public resetTeamHealthForStage(playerIndex: 0 | 1): void {

@@ -40,7 +40,7 @@ export class CutsceneScene extends Phaser.Scene {
     this.inputMgr = new InputManager(this);
     applyRetroCameraFilters(this, this.cameras.main);
     playStageWipeIn(this, this.cameras.main, 260);
-    fmSynth.playTrack('cutscene');
+    fmSynth.playTrack(this.def.music ?? 'cutscene');
 
     const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
@@ -50,7 +50,7 @@ export class CutsceneScene extends Phaser.Scene {
     this.add.bitmapText(160, 12, 'arcade', this.def.title, 8).setOrigin(0.5).setTint(0xffcf44);
     this.add.image(160, 78, this.def.panelKey);
 
-    const dlgBox = this.add.rectangle(160, 182, 304, 84, 0x101324, 0.96).setInteractive({ useHandCursor: true });
+    const dlgBox = this.add.rectangle(160, 182, 304, 84, 0x101324, 0.96).setInteractive({ useHandCursor: true }).setName('dlg-box');
     dlgBox.setStrokeStyle(2, 0x5c6896);
     dlgBox.on(Phaser.Input.Events.POINTER_DOWN, () => this.advance());
 
@@ -83,6 +83,20 @@ export class CutsceneScene extends Phaser.Scene {
     this.lineDone = false;
     this.nextHint.setVisible(false);
 
+    const dlgBox = this.children.getByName('dlg-box') as Phaser.GameObjects.Rectangle | null;
+    if (dlgBox) {
+      if (line.style === 'baki_narrator') {
+        dlgBox.setFillStyle(0x21080c, 0.96);
+        dlgBox.setStrokeStyle(2, 0xef4444);
+      } else if (line.style === 'corvid_mystic') {
+        dlgBox.setFillStyle(0x160d2a, 0.96);
+        dlgBox.setStrokeStyle(2, 0xa855f7);
+      } else {
+        dlgBox.setFillStyle(0x101324, 0.96);
+        dlgBox.setStrokeStyle(2, 0x5c6896);
+      }
+    }
+
     this.portrait.setTexture(line.portraitKey);
     const leftSide = line.side === 'left';
     this.frameBorder.setPosition(leftSide ? 42 : 278, 182);
@@ -91,7 +105,7 @@ export class CutsceneScene extends Phaser.Scene {
     this.portrait.setFlipX(!leftSide && line.portraitKey.includes('danny'));
 
     this.speakerText.setPosition(leftSide ? 76 : 16, 146);
-    this.speakerText.setText(line.speaker);
+    this.speakerText.setText(line.style === 'baki_narrator' ? `[${line.speaker}]` : line.speaker);
     this.speakerText.setTint(line.accentColor);
 
     this.bodyText.setPosition(leftSide ? 76 : 16, 160);

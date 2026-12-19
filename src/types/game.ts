@@ -11,6 +11,8 @@ export type EnemyType =
   | 'spati'
   | 'raver'
   | 'sven'
+  | 'baki'
+  | 'yujiro'
   | 'darknut'
   | 'blackmage'
   | 'jk';
@@ -60,6 +62,9 @@ export type MusicTrack =
   | 'glasgow_subway'
   | 'berlin_street'
   | 'berlin_club'
+  | 'corvid_sanctuary'
+  | 'baki_arena'
+  | 'yujiro_ogre'
   | 'fantasy_zelda'
   | 'fantasy_airship'
   | 'boss'
@@ -136,7 +141,7 @@ export interface EnemyDef {
   canBeGrappled: boolean;
   canBlock?: boolean;
   tintVariants?: number[];
-  role: 'brawler' | 'heavy' | 'rusher' | 'caster' | 'midboss' | 'boss_cone' | 'boss_sven' | 'boss_jk';
+  role: 'brawler' | 'heavy' | 'rusher' | 'caster' | 'midboss' | 'boss_cone' | 'boss_sven' | 'boss_baki' | 'boss_yujiro' | 'boss_jk';
 }
 
 export interface ItemDef {
@@ -181,6 +186,8 @@ export interface WaveDef {
   lockMinX: number;
   lockMaxX: number;
   isBossWave?: boolean;
+  isScriptedDefeatWave?: boolean;
+  scriptedDefeatNextScene?: 'CorvidRitualScene';
   bossBanner?: string;
   spawns: WaveEnemySpawn[];
   bikers?: BikerSpawn[];
@@ -200,6 +207,7 @@ export type StageWeather =
   | 'berlin_night'
   | 'ubahn_express'
   | 'club_lights'
+  | 'baki_arena'
   | 'zelda_meadow'
   | 'airship_clouds'
   | 'throne_storm';
@@ -250,14 +258,16 @@ export interface CutsceneLine {
   side: 'left' | 'right';
   text: string;
   accentColor: number;
+  style?: 'normal' | 'baki_narrator' | 'corvid_mystic';
 }
 
 export interface CutsceneDef {
   id: string;
   title: string;
   panelKey: string;
+  music?: MusicTrack;
   lines: CutsceneLine[];
-  nextScene: 'StageScene' | 'WorldMapScene' | 'EndingScene';
+  nextScene: 'StageScene' | 'WorldMapScene' | 'EndingScene' | 'CorvidRitualScene';
   nextData: Record<string, unknown>;
 }
 
@@ -295,6 +305,8 @@ export interface GameSessionState {
   clearedStages: string[];
   clearedWorlds: number[];
   bossIntrosSeen: Record<string, boolean>;
+  completedStoryNodes: string[];
+  activePhases: ('bound_by_force' | 'corvid_awakening' | 'hanma_respect')[];
 }
 
 export interface PlayerInputState {

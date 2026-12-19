@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { FX_FRAMES } from '../data/spriteFrames';
 
 export type ProjectileOwner = 'player' | 'enemy';
-export type ProjectileKind = 'star_blast' | 'death_glare' | 'chin_wave' | 'retcon_bolt' | 'kunai';
+export type ProjectileKind = 'star_blast' | 'death_glare' | 'chin_wave' | 'retcon_bolt' | 'kunai' | 'corvid_swoop';
 
 export class ProjectileEntity {
   public readonly sprite: Phaser.GameObjects.Sprite;
@@ -40,7 +40,7 @@ export class ProjectileEntity {
     this.z = z;
     this.facing = facing;
     this.damage = damage;
-    this.piercing = kind === 'death_glare' || kind === 'chin_wave';
+    this.piercing = kind === 'death_glare' || kind === 'chin_wave' || kind === 'corvid_swoop';
 
     let texture = 'fx';
     let frame: number = FX_FRAMES.star_burst[0];
@@ -81,12 +81,20 @@ export class ProjectileEntity {
       frame = 7;
       speed = 280;
       life = 800;
+    } else if (kind === 'corvid_swoop') {
+      texture = 'corvid';
+      frame = 2;
+      speed = 275;
+      life = 920;
+      scaleX = 1.15;
+      scaleY = 1.15;
+      tint = 0xd8b4fe;
     }
 
     this.vx = facing * speed;
     this.lifeMs = life;
 
-    this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 1), 12, 3, 0x05050a, 0.35);
+    this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 1), kind === 'corvid_swoop' ? 18 : 12, 3, 0x05050a, 0.35);
     this.shadow.setDepth(groundY - 1);
 
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY - z), texture, frame);
@@ -94,6 +102,9 @@ export class ProjectileEntity {
     this.sprite.setScale(scaleX, scaleY);
     if (tint !== 0xffffff) {
       this.sprite.setTint(tint);
+    }
+    if (kind === 'corvid_swoop' && scene.anims.exists('corvid:fly')) {
+      this.sprite.play('corvid:fly');
     }
     this.sprite.setDepth(groundY + 4);
   }

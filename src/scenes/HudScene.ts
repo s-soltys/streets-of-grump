@@ -41,6 +41,8 @@ export class HudScene extends Phaser.Scene {
 
   private stageText!: Phaser.GameObjects.BitmapText;
   private timerText!: Phaser.GameObjects.BitmapText;
+  private corvidBadge!: Phaser.GameObjects.BitmapText;
+  private p1Frame!: Phaser.GameObjects.Rectangle;
   private goArrow!: Phaser.GameObjects.Sprite;
   private bossBannerText!: Phaser.GameObjects.BitmapText;
   private comboText!: Phaser.GameObjects.BitmapText;
@@ -71,7 +73,7 @@ export class HudScene extends Phaser.Scene {
     this.add.rectangle(160, 21, 320, 42, 0x05060e, 0.68);
 
     // 1P HUD
-    this.add.rectangle(16, 16, 26, 26, 0x090b16).setStrokeStyle(1, 0xf5b942);
+    this.p1Frame = this.add.rectangle(16, 16, 26, 26, 0x090b16).setStrokeStyle(1, 0xf5b942);
     this.p1Portrait = this.add.image(16, 16, 'hud-danny');
     this.p1Name = this.add.bitmapText(33, 3, 'arcade', 'DANNY', 8).setTint(0xffcf44);
     this.p1Lives = this.add.bitmapText(120, 3, 'arcade', 'x3', 8).setOrigin(1, 0).setTint(0xffffff);
@@ -88,9 +90,10 @@ export class HudScene extends Phaser.Scene {
       this.p1BenchBars.push({ box, bar });
     }
 
-    // Center Stage & Timer
+    // Center Stage, Timer & Corvid Awakening Badge
     this.stageText = this.add.bitmapText(160, 4, 'arcade', 'W1-1', 8).setOrigin(0.5, 0).setTint(0x48e0f0);
-    this.timerText = this.add.bitmapText(160, 25, 'arcade', '99', 16).setOrigin(0.5).setTint(0xffcf44);
+    this.timerText = this.add.bitmapText(160, 23, 'arcade', '99', 16).setOrigin(0.5).setTint(0xffcf44);
+    this.corvidBadge = this.add.bitmapText(160, 38, 'arcade', 'CORVID', 8).setOrigin(0.5).setTint(0xc084fc).setVisible(false);
 
     // 2P HUD
     this.p2Group = this.add.container(0, 0);
@@ -143,6 +146,13 @@ export class HudScene extends Phaser.Scene {
     const p1 = sessionStore.state.players[0];
     const p1Def = FIGHTER_MAP[p1.activeFighter];
     const p1Mem = sessionStore.getMember(0, p1.activeFighter);
+    const corvidActive = sessionStore.hasPhase('corvid_awakening');
+
+    this.p1Frame.setStrokeStyle(corvidActive ? 2 : 1, corvidActive ? 0xc084fc : 0xf5b942);
+    this.corvidBadge.setVisible(corvidActive);
+    if (corvidActive) {
+      this.corvidBadge.setTint(Math.floor(this.time.now / 260) % 2 === 0 ? 0xc084fc : 0xfacc15);
+    }
 
     this.p1Portrait.setTexture(p1Def.hudKey);
     this.p1Name.setText(p1Def.shortName);

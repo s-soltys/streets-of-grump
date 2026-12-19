@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { BIKER_FRAMES, ENEMY_FRAMES, FX_FRAMES, HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { applyRetroCameraFilters } from '../systems/SettingsStore';
+import { sessionStore } from '../systems/SessionStore';
 
 declare global {
   interface Window {
@@ -36,12 +37,15 @@ export class BootScene extends Phaser.Scene {
     this.load.on(Phaser.Loader.Events.PROGRESS, (v: number) => { fill.width = Math.round(156 * v); });
 
     // Key art & endings
-    for (const k of ['title-bg', 'ending-birthday', 'cutscene-intro', 'cutscene-berlin', 'cutscene-fantasy', 'world-map-bg']) {
+    for (const k of [
+      'title-bg', 'ending-birthday', 'bg-corvid-sanctuary',
+      'cutscene-intro', 'cutscene-berlin', 'cutscene-corvid', 'cutscene-baki', 'cutscene-fantasy', 'world-map-bg'
+    ]) {
       this.load.image(k, resolveAsset(`assets/art/${k}.png`));
     }
 
-    // All 6 portraits & HUD icons
-    for (const id of ['danny', 'brian', 'arin', 'jk', 'boss_cone', 'boss_sven']) {
+    // All 9 portraits & HUD icons
+    for (const id of ['danny', 'brian', 'arin', 'jk', 'boss_cone', 'boss_sven', 'boss_baki', 'boss_yujiro', 'corvid_elder']) {
       this.load.image(`portrait-${id}`, resolveAsset(`assets/art/portrait-${id}.png`));
       this.load.image(`hud-${id}`, resolveAsset(`assets/art/hud-${id}.png`));
     }
@@ -49,7 +53,7 @@ export class BootScene extends Phaser.Scene {
     // All 3 World backdrops & skylines
     for (const k of [
       'bg-glasgow-skyline', 'bg-glasgow-street', 'bg-glasgow-subway', 'bg-glasgow-docks',
-      'bg-berlin-skyline', 'bg-berlin-street', 'bg-berlin-ubahn', 'bg-berlin-club',
+      'bg-berlin-skyline', 'bg-berlin-street', 'bg-berlin-ubahn', 'bg-berlin-club', 'bg-baki-arena',
       'bg-fantasy-zelda', 'bg-fantasy-airship', 'bg-fantasy-throne',
       'road-glasgow', 'road-subway', 'road-docks', 'road-berlin', 'road-ubahn', 'road-zelda', 'road-airship', 'road-throne'
     ]) {
@@ -64,7 +68,7 @@ export class BootScene extends Phaser.Scene {
       });
     }
 
-    // All 12 Enemy & Boss Sheets
+    // All 14 Enemy & Boss Sheets (includes Baki & Yujiro!)
     for (const def of Object.values(ENEMY_DEFS)) {
       this.load.spritesheet(def.textureKey, resolveAsset(`assets/sprites/${def.textureKey}.png`), {
         frameWidth: def.frameWidth,
@@ -77,12 +81,14 @@ export class BootScene extends Phaser.Scene {
       this.load.spritesheet(bk, resolveAsset(`assets/sprites/${bk}.png`), { frameWidth: 96, frameHeight: 80 });
     }
 
-    // Props, items, fist-grip held weapons, FX, seagull & GO arrow
+    // Props, items, fist-grip held weapons, FX, seagull, corvid flock & GO arrow
     this.load.spritesheet('props', resolveAsset('assets/sprites/props.png'), { frameWidth: 48, frameHeight: 64 });
     this.load.spritesheet('items', resolveAsset('assets/sprites/items.png'), { frameWidth: 24, frameHeight: 24 });
     this.load.spritesheet('held-weapons', resolveAsset('assets/sprites/held-weapons.png'), { frameWidth: 40, frameHeight: 40 });
     this.load.spritesheet('fx', resolveAsset('assets/sprites/fx.png'), { frameWidth: 48, frameHeight: 48 });
     this.load.spritesheet('seagull', resolveAsset('assets/sprites/seagull.png'), { frameWidth: 32, frameHeight: 24 });
+    this.load.spritesheet('corvid', resolveAsset('assets/sprites/corvid.png'), { frameWidth: 32, frameHeight: 24 });
+    this.load.spritesheet('corvid-fx', resolveAsset('assets/sprites/corvid-fx.png'), { frameWidth: 24, frameHeight: 24 });
     this.load.spritesheet('go-arrow', resolveAsset('assets/sprites/go-arrow.png'), { frameWidth: 64, frameHeight: 32 });
 
     // Offline 8x8 arcade bitmap font
@@ -94,6 +100,34 @@ export class BootScene extends Phaser.Scene {
     this.registerEnemyAnimations();
     this.registerFxAnimations();
     applyRetroCameraFilters(this, this.cameras.main);
+
+    // Optional deep-link routing for Dev Studio quick testing (?stage=w2-3&boss=1&corvid=1, ?scene=CorvidRitualScene, ?cutscene=...)
+    const params = new URLSearchParams(window.location.search);
+    const stageParam = params.get('stage');
+    const sceneParam = params.get('scene');
+    const cutsceneParam = params.get('cutscene');
+    const bossParam = params.get('boss') === '1';
+    const corvidParam = params.get('corvid') === '1';
+
+    if (stageParam || sceneParam || cutsceneParam) {
+      sessionStore.startNewCampaign(false, 'danny', 'brian', stageParam ?? 'w2-2');
+      if (corvidParam) {
+        sessionStore.unlockStoryNode('berlin_corvid_ritual', 'corvid_awakening');
+      }
+      if (sceneParam === 'CorvidRitualScene') {
+        this.scene.start('CorvidRitualScene', { defeatedFighterIds: ['danny'], stageId: 'w2-2' });
+        return;
+      }
+      if (cutsceneParam) {
+        this.scene.start('CutsceneScene', { cutsceneId: cutsceneParam });
+        return;
+      }
+      if (stageParam) {
+        this.scene.start('StageScene', { stageId: stageParam, startAtBoss: bossParam });
+        return;
+      }
+    }
+
     this.scene.start('TitleScene');
   }
 
@@ -145,6 +179,9 @@ export class BootScene extends Phaser.Scene {
     this.makeAnim('fx', 'swap_warp', FX_FRAMES.swap_warp, 16, 0);
     this.makeAnim('go-arrow', 'flash', [0, 1], 4, -1);
     this.makeAnim('seagull', 'flap', [0, 1, 2, 1], 9, -1);
+    this.makeAnim('corvid', 'perch', [0, 0, 0, 1], 2, -1);
+    this.makeAnim('corvid', 'fly', [2, 3], 10, -1);
+    this.makeAnim('corvid-fx', 'burst', [2, 3], 12, 0);
   }
 
   private makeAnim(texture: string, name: string, frames: readonly number[], frameRate: number, repeat: number): void {

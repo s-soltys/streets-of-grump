@@ -1,12 +1,14 @@
 {
   "name": "streets-of-grump",
   "private": true,
-  "version": "1.0.0",
-  "description": "Streets of Grump: Rage of the Realms — World 1 (Glasgow) 16-bit beat 'em up",
+  "version": "1.1.0",
+  "description": "Streets of Grump: Rage of the Realms — 16-bit beat 'em up (Glasgow, Berlin Baki/Corvid Arc, Fantasy Realm)",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
+    "build:prod": "VITE_DISABLE_STUDIO=true vite build",
+    "build:standalone": "VITE_DISABLE_STUDIO=true vite build && python3 tools/build_standalone.py",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit"
   },

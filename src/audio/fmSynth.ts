@@ -32,13 +32,18 @@ export type SfxName =
   | 'sword_slash'
   | 'block_clang'
   | 'combo_cheer'
-  | 'boss_transform';
+  | 'boss_transform'
+  | 'corvid_caw'
+  | 'corvid_awaken';
 
 export type MusicTrackExt =
   | MusicTrack
   | 'select'
   | 'berlin_street'
   | 'berlin_club'
+  | 'corvid_sanctuary'
+  | 'baki_arena'
+  | 'yujiro_ogre'
   | 'fantasy_zelda'
   | 'fantasy_airship'
   | 'final_boss'
@@ -918,8 +923,213 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     ],
     drums: 'S...S...T...K...',
     perc:  '........C.......'
+  },
+
+  // 15. CORVID SANCTUARY — Moonlit mystical twilight & hopeful awakening (64 steps, 104 BPM, A minor)
+  corvid_sanctuary: {
+    bpm: 104,
+    loop: true,
+    bassStyle: 'synth',
+    leadStyle: 'bell',
+    chordStyle: 'pad',
+    bassVol: 0.2,
+    leadVol: 0.145,
+    chordVol: 0.068,
+    arpVol: 0.064,
+    bass: [
+      'A2', '-', '-', '-',  'A2', '-', 'E2', '-',  'F2', '-', '-', '-',  'F2', '-', 'C2', '-',
+      'G2', '-', '-', '-',  'G2', '-', 'D2', '-',  'E2', '-', '-', '-',  'E2', '-', 'G#2', '-',
+      'A2', '-', '-', '-',  'E3', '-', 'C3', '-',  'F2', '-', '-', '-',  'C3', '-', 'A2', '-',
+      'D2', '-', '-', '-',  'D2', '-', 'F2', '-',  'E2', '-', 'G#2', '-', 'B2', '-', 'E2', '-'
+    ],
+    lead: [
+      'E5', '-', 'A5', '-',  'C6', '-', 'B5', 'A5',  'A5', '-', 'F5', '-',  'C5', '-', 'F5', 'G5',
+      'G5', '-', 'D5', '-',  'B4', '-', 'D5', 'G5',  'E5', '-', 'G#5', '-', 'B5', '-', 'E6', _,
+      'C6', '-', 'B5', 'A5', 'E5', '-', 'A5', 'C6',  'D6', '-', 'C6', 'A5', 'F5', '-', 'A5', 'C6',
+      'F5', '-', 'A5', 'D6', 'C6', '-', 'A5', 'F5',  'E5', '-', 'B4', 'E5', 'G#5', '-', 'B5', _
+    ],
+    chord: [
+      ...splitChordBar(CH.Am, [0, 4], CH.F, [8, 12], 3),
+      ...splitChordBar(CH.G, [0, 4], CH.E, [8, 12], 3),
+      ...splitChordBar(CH.Am, [0, 4], CH.F, [8, 12], 3),
+      ...splitChordBar(CH.Dm, [0, 4], CH.E7, [8, 12], 3)
+    ],
+    arp: [
+      ...arpFill(['A4', 'C5', 'E5', 'A5'], 8), ...arpFill(['F4', 'A4', 'C5', 'F5'], 8),
+      ...arpFill(['G4', 'B4', 'D5', 'G5'], 8), ...arpFill(['E4', 'G#4', 'B4', 'E5'], 8),
+      ...arpFill(['A4', 'C5', 'E5', 'B5'], 8), ...arpFill(['F4', 'A4', 'C5', 'E5'], 8),
+      ...arpFill(['D4', 'F4', 'A4', 'D5'], 8), ...arpFill(['E4', 'G#4', 'B4', 'E5'], 8)
+    ],
+    drums:
+      'K...h...S...h...' +
+      'K...h...S..hh.h.' +
+      'K...h...S...h...' +
+      'K...h.K.S...T.T.',
+    perc:
+      'C.......H.......' +
+      '........H.......' +
+      'C.......H.......' +
+      '........H...C...'
+  },
+
+  // 16. BAKI ARENA — Relentless Underground Fight Dome rock (64 steps, 152 BPM, E minor)
+  baki_arena: {
+    bpm: 152,
+    loop: true,
+    bassStyle: 'rock',
+    leadStyle: 'guitar',
+    chordStyle: 'stabs',
+    bassVol: 0.28,
+    leadVol: 0.15,
+    chordVol: 0.068,
+    arpVol: 0.056,
+    bass: [
+      'E2', 'E2', 'E2', 'G2',  'E2', 'E2', 'A2', 'G2',  'E2', 'E2', 'E2', 'B2',  'A2', 'G2', 'F#2', 'G2',
+      'C2', 'C2', 'C2', 'E2',  'D2', 'D2', 'F#2', 'D2', 'E2', 'E2', 'G2', 'B2',  'A2', 'G2', 'F#2', 'D2',
+      'E2', 'E2', 'B2', 'E2',  'G2', 'G2', 'D3', 'G2',  'A2', 'A2', 'E3', 'A2',  'B2', 'B2', 'A2', 'G2',
+      'C2', 'C2', 'G2', 'C3',  'D2', 'D2', 'A2', 'D3',  'B1', 'B1', 'F#2', 'B2', 'D#2', 'E2', 'F#2', 'B2'
+    ],
+    lead: [
+      'E5', '-', 'G5', 'A5',  'B5', '-', 'A5', 'G5',  'E5', 'E5', 'B4', 'E5',  'F#5', 'G5', 'A5', _,
+      'C5', '-', 'E5', 'G5',  'A5', '-', 'F#5', 'D5', 'E5', '-', 'B5', 'A5',  'G5', 'F#5', 'E5', _,
+      'E5', 'G5', 'B5', '-',  'D6', 'B5', 'G5', 'B5', 'C6', '-', 'A5', 'E5',  'F#5', 'G5', 'A5', 'B5',
+      'E5', 'G5', 'C6', '-',  'F#5', 'A5', 'D6', '-', 'B5', 'F#5', 'D#5', 'B4', 'E5', '-', '-', _
+    ],
+    chord: [
+      ...stabBar(CH.Em, [0, 3, 6, 10, 14], 1),
+      ...splitChordBar(CH.C, [0, 3, 6], CH.D, [8, 11, 14], 1),
+      ...splitChordBar(CH.Em, [0, 4], CH.G, [8, 12], 1),
+      ...splitChordBar(CH.C, [0, 4], CH.B, [8, 12], 1)
+    ],
+    arp: [
+      ...arpFill(['E4', 'G4', 'B4', 'E5'], 16),
+      ...arpFill(['C4', 'E4', 'G4', 'C5'], 8), ...arpFill(['D4', 'F#4', 'A4', 'D5'], 8),
+      ...arpFill(['E4', 'B4', 'G4', 'E5'], 8), ...arpFill(['A4', 'C5', 'E5', 'A5'], 8),
+      ...arpFill(['C4', 'G4', 'D4', 'A4'], 8), ...arpFill(['B4', 'D#5', 'F#5', 'B5'], 8)
+    ],
+    drums:
+      'K.hKS.h.K.hKS.h.' +
+      'K.hKS.h.K.KKSTTS' +
+      'K.H.S.h.K.H.S.h.' +
+      'K.K.S.h.K.K.STTS',
+    perc:
+      'C.......H...P...' +
+      '....H...C...P...' +
+      'C...H...P...H...' +
+      'C...H...P...C..C'
+  },
+
+  // 17. YUJIRO THE OGRE — Apocalyptic Demon Back boss theme (64 steps, 164 BPM, D minor)
+  yujiro_ogre: {
+    bpm: 164,
+    loop: true,
+    bassStyle: 'acid',
+    leadStyle: 'brass',
+    chordStyle: 'stabs',
+    bassVol: 0.29,
+    leadVol: 0.16,
+    chordVol: 0.072,
+    arpVol: 0.06,
+    bass: [
+      'D2', 'D2', 'D2', 'D#2', 'D2', 'D2', 'A2', 'D2',  'D2', 'D2', 'F2', 'E2',  'C#2', 'D2', 'G#2', 'A2',
+      'Bb1', 'Bb1', 'Bb1', 'F2', 'A1', 'A1', 'E2', 'A2', 'D2', 'D2', 'A2', 'F2', 'G2', 'G#2', 'A2', 'A1',
+      'D2', 'F2', 'A2', 'D3',  'D2', 'F2', 'G#2', 'A2', 'Bb1', 'D2', 'F2', 'Bb2', 'C2', 'E2', 'G2', 'C3',
+      'G#1', 'G#1', 'D2', 'G#2', 'A1', 'A1', 'E2', 'A2', 'A#1', 'A1', 'G1', 'F1', 'E1', 'F1', 'G#1', 'A1'
+    ],
+    lead: [
+      'D5', '-', 'D#5', '-',  'A4', '-', 'F5', 'E5',  'D5', '-', 'C#5', '-',  'A4', 'D5', 'E5', 'F5',
+      'A#5', '-', 'A5', 'F5', 'E5', '-', 'A4', 'C#5', 'D5', 'F5', 'A5', 'D6', 'C#6', '-', 'A5', _,
+      'F5', 'D5', 'A5', '-',  'G#5', 'F5', 'D5', 'G#5', 'A#5', '-', 'F5', 'D5', 'G5', 'E5', 'C5', 'G5',
+      'G#5', '-', 'D6', 'G#5', 'A5', '-', 'E6', 'A5', 'F5', 'E5', 'D5', 'C#5', 'D5', '-', '-', _
+    ],
+    chord: [
+      ...stabBar(CH.Dm, [0, 3, 6, 9, 12, 14], 1),
+      ...splitChordBar(CH.Bb, [0, 3, 6], CH.A, [8, 11, 14], 1),
+      ...splitChordBar(CH.Dm, [0, 4], CH.Bb, [8, 12], 1),
+      ...splitChordBar(CH.A, [0, 3, 6, 8, 10, 12], CH.Dm, [14], 1)
+    ],
+    arp: [
+      ...arpFill(['D4', 'F4', 'G#4', 'A4'], 16),
+      ...arpFill(['A#4', 'D5', 'F5', 'A#5'], 8), ...arpFill(['A4', 'C#5', 'E5', 'A5'], 8),
+      ...arpFill(['D5', 'F5', 'A5', 'D6'], 8), ...arpFill(['A#4', 'F5', 'C5', 'G5'], 8),
+      ...arpFill(['G#4', 'D5', 'A4', 'E5'], 8), ...arpFill(['A5', 'E5', 'C#5', 'A4'], 8)
+    ],
+    drums:
+      'K.KKShhK.KKS.hKS' +
+      'K.KKShhK.KKS.TTT' +
+      'KKSKS.hKKKSKS.hK' +
+      'K.KKSTTSK.KKSTTC',
+    perc:
+      'C...P...C...P...' +
+      'C...P...C...P..C' +
+      'C.H.P.H.C.H.P.H.' +
+      'C.H.P.H.C.C.C..C'
   }
 };
+
+export interface MusicCatalogItem {
+  id: MusicTrack;
+  title: string;
+  world: string;
+  bpm: number;
+  mood: string;
+}
+
+export interface SfxCatalogItem {
+  id: SfxName;
+  label: string;
+  category: string;
+}
+
+export const MUSIC_TRACK_CATALOG: MusicCatalogItem[] = [
+  { id: 'title', title: 'Neon Rain Title', world: 'Global', bpm: RAW_TRACKS.title.bpm, mood: 'Streets of Rage Intro' },
+  { id: 'select', title: 'Player Select Groove', world: 'Global', bpm: RAW_TRACKS.select.bpm, mood: 'Bouncy FM Funk' },
+  { id: 'glasgow_street', title: 'Sauchiehall Strut', world: 'W1 Glasgow', bpm: RAW_TRACKS.glasgow_street.bpm, mood: 'Slap-Bass House' },
+  { id: 'glasgow_subway', title: 'Clockwork Subcrawl', world: 'W1 Glasgow', bpm: RAW_TRACKS.glasgow_subway.bpm, mood: 'Driving Acid Sprint' },
+  { id: 'berlin_street', title: 'Kotti & Spati Midnight', world: 'W2 Berlin', bpm: RAW_TRACKS.berlin_street.bpm, mood: '90s Kreuzberg Electro' },
+  { id: 'berlin_club', title: 'Concrete Club 140', world: 'W2 Berlin', bpm: RAW_TRACKS.berlin_club.bpm, mood: 'Berlin Techno Stomp' },
+  { id: 'corvid_sanctuary', title: 'Parliament of Ravens', world: 'W2 Berlin', bpm: RAW_TRACKS.corvid_sanctuary.bpm, mood: 'Mystic Twilight Awakening' },
+  { id: 'baki_arena', title: 'Underground Fight Dome', world: 'W2 Berlin', bpm: RAW_TRACKS.baki_arena.bpm, mood: 'Baki Martial Rock' },
+  { id: 'yujiro_ogre', title: 'The Ogre Descends', world: 'W2 Berlin', bpm: RAW_TRACKS.yujiro_ogre.bpm, mood: 'Demon Back Metal' },
+  { id: 'fantasy_zelda', title: 'Emerald Ruins March', world: 'W3 Fantasy', bpm: RAW_TRACKS.fantasy_zelda.bpm, mood: 'Heroic Retro Quest' },
+  { id: 'fantasy_airship', title: 'Crystal Sky Dreadnought', world: 'W3 Fantasy', bpm: RAW_TRACKS.fantasy_airship.bpm, mood: 'JRPG Airship Rush' },
+  { id: 'boss', title: 'Boss Clash', world: 'Combat', bpm: RAW_TRACKS.boss.bpm, mood: 'Intense Arcade Boss' },
+  { id: 'final_boss', title: 'Empress of Retcon', world: 'W3 Fantasy', bpm: RAW_TRACKS.final_boss.bpm, mood: 'Gothic Final Showdown' },
+  { id: 'cutscene', title: 'Story Interlude', world: 'Story', bpm: RAW_TRACKS.cutscene.bpm, mood: 'Dramatic Synth Pulse' },
+  { id: 'stage_clear', title: 'Stage Clear Fanfare', world: 'Jingle', bpm: RAW_TRACKS.stage_clear.bpm, mood: 'Short Victory Cue' },
+  { id: 'victory_ending', title: 'Birthday Credits Jam', world: 'Ending', bpm: RAW_TRACKS.victory_ending.bpm, mood: 'Warm Celebratory Synth' },
+  { id: 'game_over', title: 'Game Over', world: 'Jingle', bpm: RAW_TRACKS.game_over.bpm, mood: 'Arcade Continue Cue' }
+];
+
+export const SFX_CATALOG: SfxCatalogItem[] = [
+  { id: 'punch_light', label: 'Light Punch', category: 'Combat' },
+  { id: 'punch_heavy', label: 'Heavy Punch', category: 'Combat' },
+  { id: 'hit_light', label: 'Light Hit', category: 'Combat' },
+  { id: 'hit_heavy', label: 'Heavy Hit', category: 'Combat' },
+  { id: 'whoosh', label: 'Whoosh', category: 'Combat' },
+  { id: 'sword_slash', label: 'Sword Slash', category: 'Combat' },
+  { id: 'block_clang', label: 'Shield Block', category: 'Combat' },
+  { id: 'jump', label: 'Jump', category: 'Combat' },
+  { id: 'special', label: 'Special Attack', category: 'Combat' },
+  { id: 'swap', label: 'Hero Swap', category: 'Combat' },
+  { id: 'combo_cheer', label: 'Combo Cheer', category: 'Combat' },
+  { id: 'ko_groan', label: 'KO Groan', category: 'Combat' },
+  { id: 'crate_break', label: 'Crate Break', category: 'World' },
+  { id: 'explosion', label: 'Barrel Boom', category: 'World' },
+  { id: 'bike_rev', label: 'Biker Rev', category: 'World' },
+  { id: 'seagull', label: 'Seagull Yoink', category: 'World' },
+  { id: 'pickup_food', label: 'Food Heal', category: 'Pickups' },
+  { id: 'pickup_score', label: 'Score Item', category: 'Pickups' },
+  { id: 'pickup_weapon', label: 'Weapon Equip', category: 'Pickups' },
+  { id: 'go_chime', label: 'GO! Arrow', category: 'UI & Story' },
+  { id: 'menu_move', label: 'Menu Move', category: 'UI & Story' },
+  { id: 'menu_select', label: 'Menu Select', category: 'UI & Story' },
+  { id: 'score_tick', label: 'Typewriter Tick', category: 'UI & Story' },
+  { id: 'boss_alert', label: 'Boss Alert', category: 'Bosses & Story' },
+  { id: 'boss_transform', label: 'Boss Transform', category: 'Bosses & Story' },
+  { id: 'corvid_caw', label: 'Corvid Caw', category: 'Bosses & Story' },
+  { id: 'corvid_awaken', label: 'Corvid Awaken', category: 'Bosses & Story' }
+];
 
 const TRACKS: Record<string, TrackData> = {};
 for (const [key, spec] of Object.entries(RAW_TRACKS)) {
@@ -934,6 +1144,7 @@ class FmSynthEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private masterGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private musicBusFilter: BiquadFilterNode | null = null;
   private musicGain: GainNode | null = null;
@@ -957,7 +1168,13 @@ class FmSynthEngine {
         // Warm master soft-limiter / dynamics compressor so chords, bass, and SFX sit thick without clipping
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = this.muted ? 0 : 1;
-        this.masterGain.connect(this.ctx.destination);
+
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = 64;
+        this.analyser.smoothingTimeConstant = 0.72;
+
+        this.masterGain.connect(this.analyser);
+        this.analyser.connect(this.ctx.destination);
 
         this.compressor = this.ctx.createDynamicsCompressor();
         this.compressor.threshold.value = -14;
@@ -1022,6 +1239,18 @@ class FmSynthEngine {
     if (this.sfxGain && this.ctx) {
       this.sfxGain.gain.setValueAtTime(this.sfxVol, this.ctx.currentTime);
     }
+  }
+
+  public setMusicVolume(v: number): void {
+    this.setVolumes(v, this.sfxVol);
+  }
+
+  public getAnalyser(): AnalyserNode | null {
+    return this.analyser;
+  }
+
+  public isPlaying(): boolean {
+    return this.timer !== null && this.currentTrack !== null;
   }
 
   public getCurrentTrack(): string | null {
@@ -1777,6 +2006,23 @@ class FmSynthEngine {
         });
         this.playNoiseSweep(280, 3200, 0.58, 'bandpass', 0.22, dest, t, 1.8);
         this.playCrash(t + 0.56, 0.3, dest);
+        break;
+      }
+      case 'corvid_caw':
+        // Mystical raven caw (raspy downward FM squawk with dark harmonic ring)
+        this.playFmVoice(880, 0.24, 'sawtooth', 1.72, 420, 0.19, dest, t, 460);
+        this.playNoiseSweep(1650, 720, 0.22, 'bandpass', 0.16, dest, t + 0.02, 3.0);
+        this.playFmVoice(740, 0.18, 'square', 1.5, 290, 0.12, dest, t + 0.22, 410);
+        break;
+      case 'corvid_awaken': {
+        // Shimmering arcane raven ritual ascension chord + gold chime cascade!
+        const ritual = ['A3', 'C4', 'E4', 'A4', 'C5', 'E5', 'A5'];
+        ritual.forEach((n, idx) => {
+          const hz = hzOf(n);
+          this.playFmVoice(hz, 0.55, 'triangle', 2.0, hz * 1.35, 0.14, dest, t + idx * 0.065);
+        });
+        this.playNoiseSweep(320, 4800, 0.72, 'bandpass', 0.18, dest, t, 2.2);
+        this.playCrash(t + 0.42, 0.2, dest);
         break;
       }
     }

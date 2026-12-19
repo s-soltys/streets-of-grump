@@ -49,6 +49,9 @@ export class FighterEntity {
   public readonly sprite: Phaser.GameObjects.Sprite;
   public readonly shadow: Phaser.GameObjects.Ellipse;
   public weaponSprite: Phaser.GameObjects.Sprite | null = null;
+  private readonly corvidRing: Phaser.GameObjects.Ellipse;
+  private readonly corvidFeathers: Phaser.GameObjects.Sprite[] = [];
+  private featherTrailAccum = 0;
 
   public worldX: number;
   public groundY: number;
@@ -90,6 +93,18 @@ export class FighterEntity {
 
     this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 1), 26, 6, 0x05050a, 0.56);
     this.shadow.setDepth(groundY - 1);
+
+    this.corvidRing = scene.add.ellipse(Math.round(x), Math.round(groundY + 1), 36, 10, 0x7e22ce, 0.24);
+    this.corvidRing.setStrokeStyle(1, 0xfacc15, 0.8);
+    this.corvidRing.setDepth(groundY - 0.8);
+    this.corvidRing.setVisible(false);
+
+    for (let i = 0; i < 3; i++) {
+      const f = scene.add.sprite(Math.round(x), Math.round(groundY - 26), 'corvid-fx', i === 2 ? 1 : 0);
+      f.setScale(0.75);
+      f.setVisible(false);
+      this.corvidFeathers.push(f);
+    }
 
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY), this.def.textureKey, 0);
     // 80x80 high-detail AI sprite sheet anchored cleanly at feet (y=76)
@@ -153,7 +168,7 @@ export class FighterEntity {
 
     this.sprite.setTexture(this.def.textureKey, 0);
     this.invulnMs = Math.max(this.invulnMs, 540);
-    this.swapCooldownMs = 1500;
+    this.swapCooldownMs = sessionStore.getTeamModifiers().swapCooldownMs;
     this.z = Math.max(0, this.z);
     this.setState('special_def', 260);
     this.playAnim('special_def', false);
@@ -185,6 +200,7 @@ export class FighterEntity {
   }
 
   public triggerHitbox(reachX: number, depthY: number, damage: number, knockdown: boolean, heavy: boolean): void {
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
     this.attackHitId += 1;
     this.hitTargets.clear();
     this.activeHitbox = {
@@ -194,7 +210,7 @@ export class FighterEntity {
       z: this.z + 26,
       reachX,
       depthY,
-      damage,
+      damage: Math.max(1, Math.round(damage * dmgScale)),
       knockdown,
       heavy,
       facing: this.facing
@@ -377,12 +393,63 @@ export class FighterEntity {
     } else if (this.weaponSprite) {
       this.weaponSprite.setVisible(false);
     }
+
+    // ---- PERSISTENT CORVID SPIRIT AURA (Generic for ALL heroes #1-#6!) ----
+    const auraOn = sessionStore.getTeamModifiers().corvidAura && this.state !== 'ko';
+    this.corvidRing.setVisible(auraOn);
+    if (auraOn) {
+      const t = this.scene.time.now * 0.004;
+      this.corvidRing.setPosition(rx, ry + 1);
+      this.corvidRing.setScale(0.95 + Math.sin(t * 2.2) * 0.08, 0.92 + Math.cos(t * 2.2) * 0.1);
+      this.corvidRing.setAlpha(0.55 + Math.sin(t * 3.0) * 0.2);
+      this.corvidRing.setDepth(this.groundY - 0.8);
+
+      this.corvidFeathers.forEach((f, idx) => {
+        const ang = t + idx * ((Math.PI * 2) / 3);
+        const ox = Math.cos(ang) * 20;
+        const oz = Math.sin(ang) * 5;
+        const oy = 24 + Math.sin(ang * 2 + idx) * 9;
+        f.setVisible(true);
+        f.setPosition(Math.round(rx + ox), Math.round(this.groundY - this.z - oy));
+        f.setAngle(Math.sin(ang) * 26);
+        f.setAlpha(oz >= 0 ? 0.95 : 0.45);
+        f.setDepth(oz >= 0 ? this.groundY + 1.2 : this.groundY - 0.5);
+      });
+
+      this.featherTrailAccum += dtMs;
+      const trailCadence = this.state === 'walk' || this.state === 'blitz' || this.state === 'finisher' ? 140 : 420;
+      if (this.featherTrailAccum >= trailCadence) {
+        this.featherTrailAccum = 0;
+        const drift = this.scene.add.sprite(
+          Math.round(rx + (Math.random() - 0.5) * 18),
+          Math.round(this.groundY - this.z - 12 - Math.random() * 26),
+          'corvid-fx',
+          Math.random() < 0.3 ? 1 : 0
+        );
+        drift.setScale(0.65);
+        drift.setAlpha(0.8);
+        drift.setDepth(this.groundY + 0.6);
+        this.scene.tweens.add({
+          targets: drift,
+          y: drift.y - 16,
+          x: drift.x + (Math.random() - 0.5) * 16,
+          alpha: 0,
+          angle: (Math.random() - 0.5) * 80,
+          duration: 540,
+          onComplete: () => drift.destroy()
+        });
+      }
+    } else {
+      for (const f of this.corvidFeathers) f.setVisible(false);
+    }
   }
 
   public destroy(): void {
     this.releaseGrapple();
     this.sprite.destroy();
     this.shadow.destroy();
+    this.corvidRing.destroy();
+    for (const f of this.corvidFeathers) f.destroy();
     this.weaponSprite?.destroy();
   }
 }

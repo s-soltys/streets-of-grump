@@ -59,7 +59,7 @@ export class TitleScene extends Phaser.Scene {
     const subBanner = this.add.rectangle(160, 56, 204, 16, 0x0c0a18, 0.9).setDepth(10);
     subBanner.setStrokeStyle(1, 0xf5b942);
     this.add.bitmapText(160, 56, 'arcade', 'RAGE OF THE REALMS', 8).setOrigin(0.5).setTint(0x48e0f0).setDepth(11);
-    this.add.bitmapText(160, 74, 'arcade', 'V1.0 - 3 WORLDS - 9 STAGES', 8).setOrigin(0.5).setTint(0xffa4c4).setDepth(11);
+    this.add.bitmapText(160, 74, 'arcade', 'V1.1 - 3 WORLDS - 9 STAGES', 8).setOrigin(0.5).setTint(0xffa4c4).setDepth(11);
 
     this.tweens.add({ targets: titleMain, y: 26, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
