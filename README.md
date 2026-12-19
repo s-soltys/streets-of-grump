@@ -2,6 +2,14 @@
 
 A full 16-bit *Streets of Rage 1 & 2*-style 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 Worlds and 9 playable stages** against **Lord Conehead**, **Baki & Yujiro Hanma**, and satirical final villain **Empress J.K. Scowling**.
 
+## Live Public Links (GitHub Pages)
+
+- **Play Game:** https://s-soltys.github.io/streets-of-grump-play/
+- **Dev Content Studio:** https://s-soltys.github.io/streets-of-grump-play/studio/
+- **Direct Test Shortcuts:** [Corvid Sanctuary Ritual](https://s-soltys.github.io/streets-of-grump-play/?scene=CorvidRitualScene) · [W2-3 Baki + Yujiro Fight Dome](https://s-soltys.github.io/streets-of-grump-play/?stage=w2-3&boss=1&corvid=1) · [Hanma Exit Cutscene](https://s-soltys.github.io/streets-of-grump-play/?cutscene=berlin_hanma_exit)
+
+> Source code stays private in `s-soltys/streets-of-grump`. Publish updates anytime with `bash tools/publish_pages.sh` (or enable `.github/workflows/deploy-pages.yml` if this repo is ever made public).
+
 ## What's New in v1.1
 
 - **Berlin Baki & Corvid Awakening Arc:**
