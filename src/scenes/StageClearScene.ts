@@ -4,7 +4,9 @@ import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } fro
 import { FIGHTER_MAP } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
+import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
+import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
 import {
   applyRetroCameraFilters,
@@ -26,6 +28,7 @@ export class StageClearScene extends Phaser.Scene {
   private inputMgr!: InputManager;
   private stageId = 'w1-1';
   private timeLeft = 0;
+  private stageScore = 0;
   private clearBonus = 3000;
   private timeBonus = 0;
   private hpBonus = 0;
@@ -43,7 +46,8 @@ export class StageClearScene extends Phaser.Scene {
   private tallyPhase: TallyPhase = 'clear';
   private tickSfxAccumMs = 0;
   private guardMs = 260;
-  private gradeLetter: 'S' | 'A' | 'B' | 'C' = 'A';
+  private gradeLetter: ArcadeGrade = 'A';
+  private isNewBest = false;
 
   private clearValText!: Phaser.GameObjects.BitmapText;
   private timeValText!: Phaser.GameObjects.BitmapText;
@@ -51,6 +55,7 @@ export class StageClearScene extends Phaser.Scene {
   private totalText!: Phaser.GameObjects.BitmapText;
   private p2ScoreText: Phaser.GameObjects.BitmapText | null = null;
   private rankBadge!: Phaser.GameObjects.Container;
+  private newBestBadge: Phaser.GameObjects.Container | null = null;
   private readyPrompt!: Phaser.GameObjects.BitmapText;
   private ready = false;
 
@@ -61,6 +66,7 @@ export class StageClearScene extends Phaser.Scene {
   public init(data: ClearData): void {
     this.stageId = data?.stageId ?? 'w1-1';
     this.timeLeft = Math.max(0, data?.timeLeft ?? 0);
+    this.stageScore = Math.max(0, Math.round(data?.stageScore ?? 0));
     this.clearBonus = 3000;
     this.timeBonus = this.timeLeft * 50;
     const p1 = sessionStore.state.players[0];
@@ -80,18 +86,38 @@ export class StageClearScene extends Phaser.Scene {
     this.tallyPhase = 'clear';
     this.tickSfxAccumMs = 0;
     this.guardMs = 260;
+    this.isNewBest = false;
+    this.newBestBadge = null;
     this.ready = false;
+  }
+
+  private getContinuePromptLabel(): string {
+    return `CLICK / ${formatPromptGlyph('attack')} TO CONTINUE`;
   }
 
   public create(): void {
     this.inputMgr = new InputManager(this);
     this.p2ScoreText = null;
-    applyRetroCameraFilters(this, this.cameras.main);
-    playStageWipeIn(this, this.cameras.main, 220);
+    if (this.cameras?.main) {
+      applyRetroCameraFilters(this, this.cameras.main);
+      playStageWipeIn(this, this.cameras.main, 220);
+    }
     fmSynth.playTrack('stage_clear');
 
-    const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
+    const unsub = settingsStore.subscribe(() => {
+      if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
+    });
+    const detachToast = gamepadToast.attachToScene(this);
+    const unsubPad = gamepadToast.subscribe(() => {
+      if (this.readyPrompt?.active) {
+        this.readyPrompt.setText(this.getContinuePromptLabel());
+      }
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unsub();
+      unsubPad();
+      detachToast();
+    });
 
     const stage = getStageDef(this.stageId);
     if (!sessionStore.state.clearedStages.includes(stage.id)) sessionStore.state.clearedStages.push(stage.id);
@@ -146,6 +172,12 @@ export class StageClearScene extends Phaser.Scene {
       this.p2ShownScore = this.p2StartScore;
     }
 
+    // Persist per-stage record (best score & best S/A/B/C grade) to arcade cartridge memory!
+    const worldNumber = Math.max(1, Math.min(3, stage.worldIndex + 1)) as 1 | 2 | 3;
+    const stageTotalScore = this.stageScore + totalAdd;
+    const bestRes = progressStore.recordStageClear(stage.id, worldNumber, stageTotalScore, this.gradeLetter);
+    this.isNewBest = bestRes.isNewBestScore || bestRes.isNewBestGrade;
+
     this.add.bitmapText(162, 118, FONT_MED, 'CLEAR BONUS', 12).setTint(0xdbe2f4);
     this.clearValText = this.add
       .bitmapText(426, 118, FONT_MED, String(this.clearRem).padStart(6, '0'), 12)
@@ -195,9 +227,16 @@ export class StageClearScene extends Phaser.Scene {
     const badgeVal = this.add.bitmapText(0, 6, FONT_SMALL, this.gradeLetter, 24).setOrigin(0.5).setTint(gradeColor);
     this.rankBadge.add([badgeBg, badgeLbl, badgeVal]);
 
+    if (this.isNewBest) {
+      this.newBestBadge = this.add.container(88, 102).setVisible(false);
+      const nbBg = this.add.rectangle(0, 0, 84, 16, 0x221604, 0.96).setStrokeStyle(1, 0xffcf44);
+      const nbTxt = this.add.bitmapText(0, 0, FONT_SMALL, 'NEW BEST!', 8).setOrigin(0.5).setTint(0xffcf44);
+      this.newBestBadge.add([nbBg, nbTxt]);
+    }
+
     this.add.bitmapText(CENTER_X, 276, FONT_MED, heroDef.victoryLine, 12).setOrigin(0.5).setTint(heroDef.accentColor);
     this.readyPrompt = this.add
-      .bitmapText(CENTER_X, 308, FONT_MED, 'CLICK / ATTACK TO CONTINUE', 12)
+      .bitmapText(CENTER_X, 308, FONT_MED, this.getContinuePromptLabel(), 12)
       .setOrigin(0.5)
       .setTint(0xffcf44)
       .setVisible(false);
@@ -245,6 +284,27 @@ export class StageClearScene extends Phaser.Scene {
       duration: 240,
       ease: 'Back.easeOut'
     });
+    if (this.newBestBadge) {
+      this.newBestBadge.setVisible(true).setScale(1.6).setAlpha(0);
+      this.tweens.add({
+        targets: this.newBestBadge,
+        scale: 1,
+        alpha: 1,
+        duration: 260,
+        delay: 110,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          if (!this.newBestBadge?.active) return;
+          this.tweens.add({
+            targets: this.newBestBadge,
+            alpha: 0.65,
+            duration: 380,
+            yoyo: true,
+            repeat: -1
+          });
+        }
+      });
+    }
     this.readyPrompt.setVisible(true);
     this.tweens.add({
       targets: this.readyPrompt,

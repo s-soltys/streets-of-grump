@@ -20,12 +20,12 @@ This document locks the canonical visual briefings, color palettes, unified `480
 |---|---|---|---|---|---|---|
 | **Playable Hero (`standard`)** | `120×120` | `8×4` (32 frames: `960×480`) | `114` | `86–91 px` | `38×10` | `#FF00FF` flat magenta |
 | **Standard Enemy (`standard`)** | `120×120` | `4×2` (8 poses: `480×240`) | `114` | `82–87 px` | `38×10` | `#FF00FF` flat magenta |
-| **Heavy / Mini-Boss (`heavy`)** | `144×144` | `4×2` (8 poses: `576×288`) | `136` | `98–106 px` | `50×13` | `#FF00FF` flat magenta |
-| **Large Boss (`large_boss`)** | `160×160` | `4×2` (8 poses: `640×320`) | `152` | `120–136 px` | `64×16` | `#FF00FF` flat magenta |
-| **Colossus Template (`colossus`)** | `208×208` | `4×2` (8 poses: `832×416`) | `198` | `160–186 px` | `96×22` | `#FF00FF` flat magenta |
+| **Heavy / Mini-Boss (`heavy`)** | `144×144` | `4×2` (8f: `576×288`) or `4×4` (16f Boss: `576×576`) | `136` | `98–106 px` | `50×13` | `#FF00FF` flat magenta |
+| **Large Boss (`large_boss`)** | `160×160` | `4×4` (16f Extended Boss: `640×640`; `4×2` 8f fallback) | `152` | `120–136 px` | `64×16` | `#FF00FF` flat magenta |
+| **Colossus Template (`colossus`)** | `208×208` | `4×2` (8f: `832×416`) or `4×4` (16f Boss: `832×832`) | `198` | `160–186 px` | `96×22` | `#FF00FF` flat magenta |
 | **Biker / Mount (`biker`)** | `144×120` | `4×1` (4 poses: `576×120`) | `114` | `88–92 px` | `48×12` | `#FF00FF` flat magenta |
 | **Portrait (`portrait-*`)** | `96×96` | Single bevel-framed bust (`hud-*` at `36×36`) | — | — | — | Stage/accent backdrop |
-| **Animated Hero Portrait** | `96×96` | `3×1` (`288×96`: `0` neutral, `1` blink/talk, `2` shout/glare) | — | — | — | Stage/accent backdrop |
+| **Animated Portrait (All 9 Speakers)** | `96×96` | `3×1` (`288×96`: `0` neutral, `1` blink/talk, `2` shout/roar/fury) | — | — | — | Stage/accent backdrop |
 
 ### Hero 32-Frame Index Contract (`HERO_SHEET` `8×4` @ `120×120`, `footAnchorY: 114`)
 - **Row 0 (`0..7`) — 8-Frame True Opposite-Stride Walk Cycle** (contact stride `~36–40 px` calibrated 1:1 to `strideCyclePx = 70–84 px`):
@@ -38,8 +38,12 @@ This document locks the canonical visual briefings, color palettes, unified `480
 - **Row 3 (`24..31`) — Specials, Grapple, Knockdown, Victory & Reserve:**
   - `24` `special_def`, `25` `special_off`, `26` `grapple`/`throw`, `27` `knockdown`, `28` `victory`, `29..31` reserved for future expansion
 
-### Enemy / Boss 8-Pose Index Contract (`4×2`)
-`0` idle, `1` walk1, `2` walk2, `3` walk3, `4` attack1, `5` attack2/guard, `6` hurt, `7` knockdown.
+### Enemy 8-Pose Contract (`ENEMY_FRAMES` `4×2`) & Extended Boss 16-Frame Contract (`BOSS_EXTENDED_FRAMES` `4×4`, Wave 3)
+- **8-Pose Standard / Miniboss (`4×2`):** `0` idle, `1` walk1, `2` walk2, `3` walk3, `4` attack1, `5` attack2/guard, `6` hurt, `7` knockdown.
+- **16-Frame Extended Boss (`4×4`, `tools/extract_boss_walks.py`):** Auto-detected by `BootScene` (`frameTotal - 1 >= 16`) and `/studio/` (`naturalHeight >= frameHeight * 4`) for all 5 main bosses (`boss-conehead`, `boss-sven`, `boss-baki`, `boss-yujiro`, `boss-jk`):
+  - **Rows 0–1 (`0..7`):** Preserved verbatim from the 8-pose contract (`0` idle, `4` attack1, `5` attack2, `6` hurt, `7` knockdown).
+  - **Row 2 (`8..13`):** **6-frame true opposite-stride walk cycle** (`walk` @ `10 fps`, dynamically velocity-coupled to `strideCyclePx` in `EnemyEntity` for zero foot-skating).
+  - **Row 3 (`14..15`):** `14` **bespoke Guard stance** (`guardFrame: 14`), `15` **dramatic Battle Roar / Power-Up** (`playRoar()` on boss intro flourish, Poise Counter bursts, J.K. Phase 2, and Yujiro `OGRE UNLEASHED!`).
 
 ---
 
@@ -81,9 +85,9 @@ This document locks the canonical visual briefings, color palettes, unified `480
 
 ## Corvid Sanctuary Council (Berlin Arc Allies)
 
-### Elder Corvid — The Raven Oracle (`portrait-corvid_elder`, `corvid.png`, `corvid-fx.png`)
+### Elder Corvid — The Raven Oracle (`portrait-corvid_elder`, `portrait-corvid-elder-anim`, `corvid.png`, `corvid-fx.png`)
 - **Role:** Spiritual-yet-cheesy guardian of the Berlin Corvid Sanctuary
-- **Assets:** `portrait-corvid_elder.png` (`96×96`), `hud-corvid_elder.png` (`36×36`), `corvid.png` (`48×36` × 4), `corvid-fx.png` (`36×36` × 4)
+- **Assets:** `portrait-corvid_elder.png` (`96×96`), `portrait-corvid-elder-anim.png` (`288×96`, `3×1`: `0` stoic oracle, `1` speaking beak, `2` glowing golden-violet prophecy eyes), `hud-corvid_elder.png` (`36×36`), `corvid.png` (`48×36` × 4), `corvid-fx.png` (`36×36` × 4)
 - **Palette:** Midnight Black `#0E111D`, Iridescent Indigo `#312E81`, Violet Sheen `#A855F7`, Golden Eye/Charm `#FACC15`, Silver Crescent `#CBD5E1`
 - **Canonical Visual Brief:** Majestic oversized European raven with glossy midnight-black plumage shimmering iridescent violet-blue under moonlight, sharp slate-charcoal beak, wise glowing golden eyes, and a delicate silver crescent charm at its breast.
 
@@ -93,37 +97,37 @@ This document locks the canonical visual briefings, color palettes, unified `480
 
 ### Baki Hanma (`boss-baki`)
 - **Role:** World 2 Mid-Arc Rigged Ambush (`w2-2`) & World 2 Primary Boss (`w2-3` Underground Dome)
-- **Size Class & Height:** `heavy` (`144×144`, `footAnchorY: 136`), Target Idle Height **`102 px`** (compact hyper-shredded powerhouse — noticeably broader & denser than heroes while still dwarfed by his father Yujiro!)
+- **Size Class & Sheet:** `heavy` (`144×144`, `4×4` 16-frame `576×576`, `footAnchorY: 136`), Target Idle Height **`102 px`** (compact hyper-shredded powerhouse — noticeably broader & denser than heroes while still dwarfed by his father Yujiro!); `8..13` 6f athletic walk, `14` tight peek-a-boo boxing Guard, `15` Demon-Brain crouching battle flex Roar; `portrait-boss-baki-anim.png` (`288×96`).
 - **Palette:** Sun-tanned Muscle Skin `#D99164` / `#9E5636`, Chestnut Spiky Hair `#5B321C`, Crimson Trunks `#DC2626`, White Wrist/Ankle Tape `#F1F5F9`, Ink Hatch `#180E10`
 - **Canonical Visual Brief (Baki Manga Style!):** Compact, insanely shredded martial-arts prodigy rendered with unmistakable *Baki the Grappler* aesthetic: heavy black ink crosshatching, exaggerated striated muscle bundles and subtle vascular veins across shoulders/abs/quads, spiky chestnut-brown hair swept forward slightly, intense almond eyes and fearless cocky grin, bright crimson fighting trunks, white athletic tape on wrists and ankles, barefoot low-gravity Cockroach Dash stance.
 
 ### Yujiro Hanma — "The Ogre" (`boss-yujiro`)
 - **Role:** Surprise Mid-Boss Jump-In Partner (`w2-3`, enters when Baki hits ~40% HP)
-- **Size Class & Height:** `large_boss` (`160×160`, `footAnchorY: 152`), Target Idle Height **`136 px`** (**1.55× hero height** — visibly towering monster!)
+- **Size Class & Sheet:** `large_boss` (`160×160`, `4×4` 16-frame `640×640`, `footAnchorY: 152`), Target Idle Height **`136 px`** (**1.55× hero height** — visibly towering monster!); `8..13` 6f towering Ogre stride, `14` arrogant hand-in-pocket one-hand palm Deflect, `15` shirtless Demon-Back flex Roar; `portrait-boss-yujiro-anim.png` (`288×96`).
 - **Palette:** Bronze-Red Ogre Skin `#CE7B54` / `#8A3D24`, Wild Crimson Hair `#B91C1C` / `#EF4444`, Black Martial Gi `#14141C`, Gold Belt `#EAB308`, Demon Crimson Aura `#991B1B`
 - **Canonical Visual Brief (Baki Manga Style!):** Monstrously towering pinnacle-of-strength silhouette drawn with raw *Baki the Grappler* intensity: absurdly wide V-tapered torso, bulging crosshatched traps/pecs/forearms covered in vascular ridges, wild flowing crimson-red mane sweeping dramatically backward, open torn black kung-fu shirt revealing his sculpted chest & Demon Back contours, loose black trousers with dark slippers, deeply shadowed sinister brows and mocking aristocratic sneer.
 
 ### Sven Gatekeeper (`boss-sven`)
 - **Role:** World 2 Stage 1 Mini-Boss (`w2-1` Kotti & Späti Night, guarding access to the U8 line)
-- **Size Class & Height:** `large_boss` (`160×160`, `footAnchorY: 152`), Target Idle Height **`120 px`** (imposing wall-of-muscle club bouncer!)
+- **Size Class & Sheet:** `large_boss` (`160×160`, `4×4` 16-frame `640×640`, `footAnchorY: 152`), Target Idle Height **`120 px`** (imposing wall-of-muscle club bouncer!); `8..13` 6f heavy bouncer stomp, `14` crossed tattooed-forearm immovable Block, `15` menacing velvet-rope accusing Point; `portrait-boss-sven-anim.png` (`288×96`).
 - **Canonical Visual Brief:** Stoic heavily tattooed Berlin techno bouncer in black tactical jacket, silver facial piercings, stern beard, deadpan arms-crossed refusal (*"Heute leider nicht."*).
 
 ---
 
 ## World 1 (Glasgow), World 3 (Fantasy Realm) & Future Giant Boss Templates
 
-- **Large Bosses (`large_boss`, `160×160`, `footAnchorY: 152`):**
-  - **Lord Conehead McGrump (`boss-conehead`, `128 px`):** Enchanted Glasgow Duke of Wellington-inspired armored colossus crowned with an iconic orange-and-white traffic cone.
-  - **Empress J.K. Scowling (`boss-jk`, `122 px`):** Final villain of World 3; ornate violet-black robes, dramatic scowl, levitating cursed quill firing Retcon Bolts and summoning Retcon Meteors in Phase 2.
+- **Large Bosses (`large_boss`, `160×160`, `4×4` 16-frame `640×640`, `footAnchorY: 152`):**
+  - **Lord Conehead McGrump (`boss-conehead`, `128 px`):** Enchanted Glasgow Duke of Wellington-inspired armored colossus crowned with an iconic orange-and-white traffic cone (`8..13` 6f lantern-halberd march, `14` braced diagonal halberd shield Guard, `15` rallying Battle Cry hoisting lantern; `portrait-boss-conehead-anim.png`).
+  - **Empress J.K. Scowling (`boss-jk`, `122 px`):** Final villain of World 3; ornate violet-black robes, dramatic scowl, levitating cursed quill firing Retcon Bolts and summoning Retcon Meteors in Phase 2 (`8..13` 6f split-robe heeled-boot walk, `14` golden hexagonal arcane Ward barrier, `15` levitating retcon Fury with golden arcane lightning; `portrait-boss-jk-anim.png`).
 - **Heavy Bruisers & Mini-Bosses (`heavy`, `144×144`, `footAnchorY: 136`):**
-  - **Auld Jock (`miniboss-jock`, `106 px`):** Burly Barras market bruiser in flat cap and heavy vintage jacket.
-  - **Rupee Darknut (`enemy-darknut`, `100 px`):** Armored emerald-and-steel temple guardian with shield block.
-  - **Govan Docker (`enemy-docker`, `98 px`):** Broad-shouldered Clyde shipyard bruiser.
+  - **Auld Jock (`miniboss-jock`, `106 px`, `4×2` 8-pose):** Burly Barras market bruiser in flat cap and heavy vintage jacket.
+  - **Rupee Darknut (`enemy-darknut`, `100 px`, `4×2` 8-pose):** Armored emerald-and-steel temple guardian with shield block.
+  - **Govan Docker (`enemy-docker`, `98 px`, `4×2` 8-pose):** Broad-shouldered Clyde shipyard bruiser.
 - **Standard Grunts (`standard`, `120×120`, `footAnchorY: 114`, 8 poses):**
   - `enemy-corner` (`86 px`), `enemy-subcrawl` (`85 px`), `enemy-artgoth` (`87 px`), `enemy-spati` (`86 px`), `enemy-raver` (`86 px`), `enemy-blackmage` (`82 px`).
 - **Mounted Rushers (`biker`, `144×120`, `footAnchorY: 114`, 4 poses):**
   - `biker-glasgow` (`88 px`, e-bike delivery rider), `biker-berlin` (`88 px`, Vespa scooter rider), `biker-fantasy` (`92 px`, armored war-boar charger).
 - **Future Giant / Colossus Boss Template (`colossus`, `208×208`, `footAnchorY: 198`, `160–186 px`):**
-  - Generate an 8-pose `4×2` `#FF00FF` sheet (`sprite_boss_<id>`) + `portrait_boss_<id>` (`1:1`).
+  - Generate an 8-pose `4×2` `#FF00FF` sheet (`sprite_boss_<id>`) — or extend to `4×4` 16 frames (`832×832`) via `tools/extract_boss_walks.py` — plus `portrait_boss_<id>` (`1:1`) and optional `portrait-boss-<id>-anim.png` (`288×96`).
   - Add 1 entry to `ENEMY_SPECS` in `tools/extract_ai_sprites.py` with `size_class="colossus"` and target height `160–186`.
-  - Add 1 entry to `ENEMY_DEFS` (`src/data/enemies.ts`) with `sizeClass: 'colossus'`. `BootScene`, `EnemyEntity`, `CombatSystem`, shadows, super-armor, hurtboxes, and slam shockwaves automatically scale with zero engine code edits!
+  - Add 1 entry to `ENEMY_DEFS` (`src/data/enemies.ts`) with `sizeClass: 'colossus'` (and `guardFrame: 14` if `4×4`). `BootScene`, `EnemyEntity`, `CombatSystem`, shadows, super-armor, hurtboxes, and slam shockwaves automatically scale with zero engine code edits!

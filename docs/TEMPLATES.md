@@ -76,16 +76,23 @@ python3 tools/extract_ai_sprites.py
 All spritesheet dimensions, ground shadows, hurtbox radii, Z-depth tolerances, knockback resistance, super armor, popup heights, and stride coupling resolve automatically from **`src/data/entitySizes.ts`** via `resolveEntitySize(def)`.
 
 ### Unified Size-Class Table (`480×360`)
-| `sizeClass` | Sheet (`4×2`, 8f) | Cell | `footAnchorY` | Target Height | Hurtbox (`RX × DY × HZ`) | Shadow (`W×H`) | `knockbackResist` | `superArmorHits` | Example Entities |
+| `sizeClass` | Sheet (`4×2` 8f / `4×4` 16f Boss) | Cell | `footAnchorY` | Target Height | Hurtbox (`RX × DY × HZ`) | Shadow (`W×H`) | `knockbackResist` | `superArmorHits` | Example Entities |
 |---|---|---|---|---|---|---|---|---|---|
-| `standard` | `480×240` | `120×120` | `114` | `82–91 px` | `22 × 16 × 78` | `38×10` | `0.00` | `0` | Corner, Subcrawl, Spati, Raver, BlackMage |
-| `heavy` | `576×288` | `144×144` | `136` | `98–106 px` | `30 × 20 × 94` | `50×13` | `0.35` | `1` | Docker, Darknut, Auld Jock, Baki Hanma |
-| `large_boss` | `640×320` | `160×160` | `152` | `120–136 px` | `38 × 26 × 118` | `64×16` | `0.65` | `2` | Conehead, Sven, Yujiro Hanma, J.K. Scowling |
-| `colossus` | `832×416` | `208×208` | `198` | `160–186 px` | `54 × 34 × 156` | `96×22` | `0.90` | `3` | **Future Giant Bosses (Mech / Kaiju / Dragon)** |
+| `standard` | `480×240` (`4×2`) | `120×120` | `114` | `82–91 px` | `22 × 16 × 78` | `38×10` | `0.00` | `0` | Corner, Subcrawl, Spati, Raver, BlackMage |
+| `heavy` | `576×288` (`4×2`) / `576×576` (`4×4` 16f) | `144×144` | `136` | `98–106 px` | `30 × 20 × 94` | `50×13` | `0.35` | `1` | Docker, Darknut, Auld Jock (8f), **Baki Hanma (16f)** |
+| `large_boss` | `640×320` (`4×2`) / `640×640` (`4×4` 16f) | `160×160` | `152` | `120–136 px` | `38 × 26 × 118` | `64×16` | `0.65` | `2` | **Conehead, Sven, Yujiro Hanma, J.K. Scowling (all 16f)** |
+| `colossus` | `832×416` (`4×2`) / `832×832` (`4×4` 16f) | `208×208` | `198` | `160–186 px` | `54 × 34 × 156` | `96×22` | `0.90` | `3` | **Future Giant Bosses (Mech / Kaiju / Dragon)** |
 
-### Drop-In Recipe for a Giant `colossus` Boss
-1. Generate an 8-pose (`4×2`) AI master sheet on `#FF00FF` following `ENEMY_FRAMES` (`0` idle, `1..3` walk, `4` attack1, `5` attack2/guard, `6` hurt, `7` knockdown), plus optional `portrait-boss_<id>.png` (`96×96`) and `hud-boss_<id>.png` (`36×36`).
-2. Add it to `tools/extract_ai_sprites.py` with `size_class="colossus"` (extracts to `832×416`, `208×208` cells, `footAnchorY=198`, target height `~172px`).
+### Extended 16-Frame `4×4` Boss Sheet Contract (`BOSS_EXTENDED_FRAMES` — Wave 3)
+Any boss spritesheet authored as a `4×4` 16-frame grid (`frameTotal - 1 >= 16`) is **auto-detected** by `BootScene` and `/studio/` (while 8-frame grunts and minibosses like `miniboss-jock` stay safely on `ENEMY_FRAMES`):
+- **Rows 0–1 (`0..7`):** Standard 8-pose layout (`0` idle, `1..3` fallback walk, `4` attack1, `5` attack2, `6` hurt, `7` knockdown).
+- **Row 2 (`8..13`):** **6-frame opposite-stride walk cycle** (`walk` @ `10 fps`; `EnemyEntity` dynamically reads the walk animation frame count to lock `timeScale` 1:1 to `strideCyclePx` with zero skating).
+- **Row 3 (`14..15`):** `14` **bespoke Guard stance** (set `guardFrame: 14` in `ENEMY_DEFS`), `15` **dramatic Battle Roar / Phase Transform** (triggered via `enemy.playRoar()` on boss intro flourish, Poise Counter bursts, J.K. Phase 2, and Yujiro `OGRE UNLEASHED!`).
+- **Animated Portrait (`288×96` = `3×1` of `96×96`):** All 9 speakers (`3 Heroes + 5 Bosses + Elder Corvid`) ship `portrait-*-anim.png` strips (`0` neutral, `1` talk/blink, `2` roar/fury), rendered live in `CutsceneScene`, `HudScene` (Boss Warning Strip + Boss HUD), `CorvidRitualScene`, and `/studio/`.
+
+### Drop-In Recipe for a Giant `colossus` Boss (8-Frame or Extended 16-Frame)
+1. Generate an 8-pose (`4×2`) AI master sheet on `#FF00FF` following `ENEMY_FRAMES`, or extend it to `4×4` (16 frames) with `tools/extract_boss_walks.py` (`8..13` 6f opposite walk, `14` Guard, `15` Roar), plus `portrait-boss_<id>.png` (`96×96`), optional `portrait-boss-<id>-anim.png` (`288×96`), and `hud-boss_<id>.png` (`36×36`).
+2. Add it to `tools/extract_ai_sprites.py` with `size_class="colossus"` (extracts to `832×416` 8f or `832×832` 16f, `208×208` cells, `footAnchorY=198`, target height `~172px`).
 3. Add the key to `EnemyType` in `src/types/game.ts`, then register in `src/data/enemies.ts`:
    ```ts
    giant_mech: {
@@ -116,11 +123,11 @@ All spritesheet dimensions, ground shadows, hurtbox radii, Z-depth tolerances, k
      isBoss: true,
      canBeGrappled: false,
      canBlock: true,
-     guardFrame: 0, // optional: override default frame 5 if pose 0 fits guard better
+     guardFrame: 14, // 14 for 4x4 16-frame extended bosses (0 or 5 for 8-frame sheets)
      role: 'boss_yujiro' // reuse existing slam/charge boss AI or add a new role
    }
    ```
-   `BootScene` automatically preloads `boss-giant_mech.png` at `208×208`, `EnemyEntity` spawns its `104×22` feathered `shadow-soft` contact shadow and 3-hit Super Armor, and `CombatSystem` scales hitboxes (`+58px` outer reach) and impact sparks (`1.85×`) with **zero engine edits**.
+   `BootScene` automatically preloads `boss-giant_mech.png` at `208×208` and auto-registers 6f `walk`, `guard`, and `roar` if `4×4`; `EnemyEntity` spawns its `104×22` feathered `shadow-soft` contact shadow and 3-hit Super Armor; and `CombatSystem` scales hitboxes (`+58px` outer reach) and impact sparks (`1.85×`) with **zero engine edits**.
 
 ---
 
@@ -237,3 +244,19 @@ All exploratory visual, combat, stage, audio, and performance toggles live in **
 3. Test instantly without touching saved preferences via URL query param:
    - `/?ff=myNewFlag:1` or `/?ff=+myNewFlag,-foregroundParallax`
    - `/?ff=reset` clears persisted `localStorage` overrides back to v1.2 defaults.
+
+---
+
+## 6. Wave 3 Arcade Systems & Studio 1-Click Live Sandbox
+
+- **Studio 1-Click Live Combat Sandbox (`?stage=&hero=&weapon=`):**
+  - Any stage can be launched directly from `/studio/` Tab 1 (`TEST LIVE ->`) or by URL query / `StageInitData`:
+    - `/?stage=w2-3&hero=brian&weapon=buster_blade&boss=1&corvid=1`
+    - Valid heroes: `danny | brian | arin`. Valid starting weapons: `cone_bat | lead_pipe | kunai | club_mate | ubahn_baton | hero_sword | buster_blade` (armed at full durability on stage start; skipped cleanly when restoring a `PreBossCarryover`).
+- **Dynamic Combat Music Intensity & 45 SFX (`src/audio/fmSynth.ts`, `src/audio/sfx.ts`):**
+  - Call `fmSynth.setCombatIntensity(0 | 1 | 2)` for clickless 0.18s musical intensity ramping (`0`: normal groove, `1`: `comboCount >= 10` or active boss, `2`: `comboCount >= 18`, J.K. Phase 2, or Yujiro `OGRE UNLEASHED!`; auto-resets to `0` on `SHUTDOWN`, `stopMusic()`, and non-combat tracks).
+  - Wave 3 adds `wall_bounce` (paired with `EnemyEntity` corner rebounds when airborne `z > 4`, `|vx| >= 145`, hitting `lockMinX + 16` or `lockMaxX - 16`) and `arcade_countdown` (played each arcade-second when `timeLeft <= 10 && timeLeft > 0`), bringing the catalog to **45 procedural SFX**.
+- **Persistent Arcade Cartridge Memory (`src/systems/ProgressStore.ts`):**
+  - Persists top-5 High Scores (`recordRunScore`) and per-stage best scores & `S/A/B/C` grades (`recordStageClear`) under `streets-of-grump-progress-v1` with defensive sanitization and graceful in-memory fallback when `localStorage` is unavailable.
+- **Plug-and-Play Controller Toast (`src/systems/GamepadToast.ts`):**
+  - Attach once per scene via `const detach = gamepadToast.attachToScene(this);` (and call `detach()` in `SHUTDOWN`) for zero-overhead `gamepadconnected`/`gamepaddisconnected` arcade toasts and automatic keyboard/gamepad `formatPromptGlyph(action)` hints.

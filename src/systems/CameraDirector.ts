@@ -216,9 +216,11 @@ export class CameraDirector {
       const leadX = playerXs.length > 0 ? Math.max(...playerXs) : this.scrollX + this.leadOffsetX;
       // Trigger cleanly when the lead hero steps onto triggerX (smooth +32px glide into lockMinX)
       if (leadX >= nextWave.triggerX || this.scrollX >= nextWave.lockMinX) {
-        if (nextWave.isBossWave && this.hasPreBossCutscene && !this.preBossTriggered) {
-          this.preBossTriggered = true;
-          this.cb.onPreBossCutscene();
+        if (nextWave.isBossWave && this.hasPreBossCutscene) {
+          if (!this.preBossTriggered) {
+            this.preBossTriggered = true;
+            this.cb.onPreBossCutscene();
+          }
           return;
         }
         this.startWave(nextWave);

@@ -12,6 +12,7 @@ export type EnemyState =
   | 'walk'
   | 'windup'
   | 'guard'
+  | 'roar'
   | 'attack1'
   | 'attack2'
   | 'charge'
@@ -74,6 +75,7 @@ export class EnemyEntity {
   public ogreUnleashed = false;
   public flankSign: 1 | -1 = 1;
   public onGroundImpact?: (x: number, groundY: number, heavy: boolean) => void;
+  public onWallBounce?: (x: number, groundY: number, z: number, wallSide: -1 | 1) => void;
 
   private afterimageAccum = 0;
   private plannedMove: PlannedEnemyMove = 'attack1';
@@ -88,6 +90,9 @@ export class EnemyEntity {
   private lastBossHitAt = -9999;
   private bossPoiseBurstMs = 0;
   private knockdownBounces = 0;
+  private wallBouncedThisFall = false;
+  private pendingRoarMs = 0;
+  private introRoarDone = false;
 
   public throwOwner: 0 | 1 = 0;
   public throwHitSet = new Set<EnemyEntity>();
@@ -188,6 +193,10 @@ export class EnemyEntity {
     this.stateTimerMs = 950;
     this.slamFired = false;
     this.superArmor = this.getMaxSuperArmor();
+    if (this.def.isBoss && !this.introRoarDone && this.scene.anims.exists(`${this.def.textureKey}:roar`)) {
+      this.introRoarDone = true;
+      this.pendingRoarMs = 360;
+    }
     this.showSlamWarning(this.def.role === 'boss_yujiro' ? 0xef4444 : 0xf97316);
     this.playAnim('attack2', false);
   }
@@ -209,6 +218,48 @@ export class EnemyEntity {
     const key = `${this.def.textureKey}:${suffix}`;
     if (this.scene.anims.exists(key)) {
       this.sprite.play(key, ignoreIfPlaying);
+    }
+  }
+
+  public playRoar(durationMs = 420): boolean {
+    if (this.dead || this.state === 'dying') return false;
+    const key = `${this.def.textureKey}:roar`;
+    if (!this.scene.anims.exists(key)) return false;
+    if (this.state === 'teleport' || this.z > 0) {
+      this.pendingRoarMs = Math.max(this.pendingRoarMs, durationMs);
+      if (this.state === 'teleport') {
+        this.playAnim('roar', false);
+      }
+      return true;
+    }
+    this.clearSlamWarning();
+    this.clearTelegraphGlint();
+    this.state = 'roar';
+    this.stateTimerMs = durationMs;
+    this.vx = 0;
+    this.vy = 0;
+    this.playAnim('roar', false);
+    return true;
+  }
+
+  private checkWallRebound(lockMinX: number, lockMaxX: number): void {
+    if (this.wallBouncedThisFall || this.z <= 4 || Math.abs(this.vx) < 145) return;
+    const wallMinX = lockMinX + 16;
+    const wallMaxX = lockMaxX - 16;
+    if (this.vx < 0 && this.worldX <= wallMinX) {
+      this.worldX = wallMinX;
+      this.wallBouncedThisFall = true;
+      this.vx = -this.vx * 0.48;
+      this.vz = Math.max(this.vz, 118);
+      this.facing = 1;
+      this.onWallBounce?.(wallMinX, this.groundY, this.z, -1);
+    } else if (this.vx > 0 && this.worldX >= wallMaxX) {
+      this.worldX = wallMaxX;
+      this.wallBouncedThisFall = true;
+      this.vx = -this.vx * 0.48;
+      this.vz = Math.max(this.vz, 118);
+      this.facing = -1;
+      this.onWallBounce?.(wallMaxX, this.groundY, this.z, 1);
     }
   }
 
@@ -305,6 +356,7 @@ export class EnemyEntity {
       this.clearTelegraphGlint();
       this.superArmor = 0;
       this.bossPoiseBurstMs = 0;
+      this.pendingRoarMs = 0;
       this.state = 'dying';
       this.deathTimerMs = this.def.isFinalBoss ? 1900 : this.def.isBoss ? 1400 : 720;
       this.facing = dirFrom === 1 ? -1 : 1;
@@ -314,6 +366,7 @@ export class EnemyEntity {
       this.z = Math.max(this.z, 3);
       this.knockedFlat = false;
       this.knockdownBounces = 0;
+      this.wallBouncedThisFall = false;
       this.hitFlashMs = 100;
       this.sprite.setTint(0xffffff);
       this.sprite.setTintMode(Phaser.TintModes.FILL);
@@ -335,6 +388,7 @@ export class EnemyEntity {
       this.clearSlamWarning();
       this.clearTelegraphGlint();
       this.bossPoiseBurstMs = 0;
+      this.pendingRoarMs = 0;
       this.bossHitStreak = 0;
       this.attackHitDone = true;
       this.hitFlashMs = 110;
@@ -375,11 +429,14 @@ export class EnemyEntity {
           this.state = 'teleport';
           this.stateTimerMs = 260;
           this.vx = 0;
+          this.playRoar(320);
         } else {
-          this.state = 'idle';
-          this.stateTimerMs = 0;
           this.vx = 0;
-          this.playAnim('idle', true);
+          if (!this.playRoar(340)) {
+            this.state = 'idle';
+            this.stateTimerMs = 0;
+            this.playAnim('idle', true);
+          }
         }
         return { killed: false, blocked: false, poiseCounter: true };
       }
@@ -399,11 +456,12 @@ export class EnemyEntity {
       this.state = 'knockdown';
       this.stateTimerMs = 820;
       this.facing = dirFrom === 1 ? -1 : 1;
-      this.vx = dirFrom * Math.round(144 * (1 - resist));
+      this.vx = dirFrom * Math.round(176 * (1 - resist));
       this.vz = Math.round(228 * (1 - resist * 0.4));
       this.z = Math.max(this.z, 3);
       this.knockedFlat = false;
       this.knockdownBounces = 0;
+      this.wallBouncedThisFall = false;
       this.playAnim('knockdown', false);
     } else if (knockdown && (this.def.isBoss || this.sizeProfile.sizeClass === 'colossus')) {
       this.state = 'hurt';
@@ -450,6 +508,7 @@ export class EnemyEntity {
     this.stateTimerMs = 920;
     this.knockedFlat = false;
     this.knockdownBounces = 0;
+    this.wallBouncedThisFall = false;
     this.playAnim('knockdown', false);
   }
 
@@ -465,6 +524,7 @@ export class EnemyEntity {
       if (!inMelee && inSpellRange) {
         return roll < 0.68 ? 'attack2' : 'teleport';
       }
+      if (this.def.canBlock && inMelee && roll < 0.2) return 'guard';
       if (roll < 0.45) return 'attack2';
       if (roll < 0.72) return 'teleport';
       return 'attack1';
@@ -496,7 +556,7 @@ export class EnemyEntity {
         if (phase >= 2 && inSlamRange && roll < 0.38) return 'slam';
         return 'charge';
       }
-      if (this.def.role === 'boss_sven' && this.def.canBlock && inMelee && roll < 0.28) return 'guard';
+      if (this.def.canBlock && inMelee && roll < (this.def.role === 'boss_sven' ? 0.28 : 0.22)) return 'guard';
       if (phase >= 2 && inSlamRange && roll < 0.46) return 'slam';
       if (roll < 0.7 && absX > 66) return 'charge';
       return 'attack1';
@@ -624,6 +684,7 @@ export class EnemyEntity {
       this.worldX += this.vx * dtSec;
       this.z += this.vz * dtSec;
       this.vz -= 930 * dtSec;
+      this.checkWallRebound(lockMinX, lockMaxX);
       if (this.z <= 0) {
         this.z = 0;
         this.vz = 92;
@@ -640,17 +701,18 @@ export class EnemyEntity {
         this.knockedFlat = false;
         this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
       }
-      this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 12, lockMaxX - 12);
+      this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 16, lockMaxX - 16);
       return;
     }
 
     if (this.state === 'knockdown') {
       this.stateTimerMs -= dtMs;
       this.worldX += this.vx * dtSec;
-      this.vx *= Math.pow(0.08, dtSec);
+      this.vx *= Math.pow(this.z > 0 ? 0.55 : 0.08, dtSec);
       if (this.z > 0 || this.vz > 0) {
         this.z += this.vz * dtSec;
         this.vz -= ENEMY_GRAVITY_Z * dtSec;
+        this.checkWallRebound(lockMinX, lockMaxX);
         if (this.z <= 0) {
           this.z = 0;
           if (!this.knockedFlat && this.knockdownBounces === 0) {
@@ -700,6 +762,18 @@ export class EnemyEntity {
       return;
     }
 
+    if (this.state === 'roar') {
+      this.stateTimerMs -= dtMs;
+      this.worldX += this.vx * dtSec;
+      this.vx *= Math.pow(0.08, dtSec);
+      if (this.stateTimerMs <= 0) {
+        this.state = 'idle';
+        this.playAnim('idle', true);
+      }
+      this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 16, lockMaxX - 16);
+      return;
+    }
+
     if (this.state === 'teleport') {
       this.stateTimerMs -= dtMs;
       this.sprite.setAlpha(Math.max(0.1, this.stateTimerMs / 350));
@@ -716,9 +790,16 @@ export class EnemyEntity {
         }
         this.worldX = newX;
         this.groundY = walkMinY + 20 + Math.random() * (walkMaxY - walkMinY - 40);
-        this.state = 'idle';
         this.attackCooldownMs = Math.max(this.attackCooldownMs, this.effectiveCooldown(680));
-        this.playAnim('idle', true);
+        if (this.pendingRoarMs > 0) {
+          const roarMs = this.pendingRoarMs;
+          this.pendingRoarMs = 0;
+          this.state = 'idle';
+          this.playRoar(roarMs);
+        } else {
+          this.state = 'idle';
+          this.playAnim('idle', true);
+        }
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 18, lockMaxX - 18);
       return;
@@ -732,8 +813,12 @@ export class EnemyEntity {
       this.worldX += dir * this.def.walkSpeedX * 1.15 * dtSec;
       this.playAnim('walk', true);
       if (this.stateTimerMs <= 0 && this.worldX >= lockMinX + 28 && this.worldX <= lockMaxX - 28) {
-        this.state = 'idle';
-        this.playAnim('idle', true);
+        if (this.def.isBoss && !this.introRoarDone && this.playRoar(380)) {
+          this.introRoarDone = true;
+        } else {
+          this.state = 'idle';
+          this.playAnim('idle', true);
+        }
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX - 64, lockMaxX + 64);
       return;
@@ -846,7 +931,7 @@ export class EnemyEntity {
           this.clearSlamWarning();
           this.state = 'guard';
           this.stateTimerMs = this.def.isBoss ? 480 : 600;
-          if (this.def.guardFrame !== undefined) {
+          if (this.def.guardFrame !== undefined && this.sprite.texture.frameTotal - 1 > this.def.guardFrame) {
             this.sprite.stop();
             this.sprite.setFrame(this.def.guardFrame);
           } else {
@@ -980,12 +1065,19 @@ export class EnemyEntity {
       }
       if (this.stateTimerMs <= 0 && this.z <= 0) {
         this.clearSlamWarning();
-        this.state = 'idle';
         if (this.bossPoiseBurstMs <= 0) {
           this.superArmor = this.sizeProfile.sizeClass === 'colossus' ? this.sizeProfile.superArmorHits : 0;
         }
         this.attackCooldownMs = this.effectiveCooldown(this.def.role === 'boss_yujiro' ? 920 : 1120);
-        this.playAnim('idle', true);
+        if (this.pendingRoarMs > 0) {
+          const roarMs = this.pendingRoarMs;
+          this.pendingRoarMs = 0;
+          this.state = 'idle';
+          this.playRoar(roarMs);
+        } else {
+          this.state = 'idle';
+          this.playAnim('idle', true);
+        }
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 20, lockMaxX - 20);
       return;
@@ -1077,15 +1169,15 @@ export class EnemyEntity {
     this.worldX = Math.max(minX, Math.min(maxX, this.worldX));
     this.groundY = Math.max(walkMinY, Math.min(walkMaxY, this.groundY));
 
-    // Velocity-coupled stride lock for enemies & bosses (zero moonwalking/skating!)
+    // Velocity-coupled stride lock for enemies & bosses (dynamically syncs 4-frame grunts & 6-frame bosses!)
     if ((this.state === 'walk' || this.state === 'enter') && dtSec > 0.0001) {
       const dx = this.worldX - this.prevWorldX;
       const dy = this.groundY - this.prevGroundY;
       const effSpeed = Math.hypot(dx, dy * 1.35) / dtSec;
       const stridePx = this.sizeProfile.strideCyclePx;
-      const walkFrames = ENEMY_FRAMES.walk.length;
+      const walkAnimFrames = this.scene.anims.get(`${this.def.textureKey}:walk`)?.frames.length ?? 4;
       const baseFps = this.sprite.anims.currentAnim?.frameRate || 8;
-      const targetFps = (effSpeed / Math.max(1, stridePx)) * walkFrames;
+      const targetFps = (effSpeed / Math.max(1, stridePx)) * walkAnimFrames;
       this.sprite.anims.timeScale = Phaser.Math.Clamp(targetFps / baseFps, 0.5, 1.45);
     } else {
       this.sprite.anims.timeScale = 1;

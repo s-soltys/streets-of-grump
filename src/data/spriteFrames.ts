@@ -140,6 +140,18 @@ export const ENEMY_FRAMES = {
   knockdown: [7]
 } as const;
 
+// 16-frame extended 4x4 boss sheets (0..7 preserved from ENEMY_FRAMES; 8..13 opposite-stride walk, 14 guard, 15 roar)
+export const BOSS_EXTENDED_FRAMES = {
+  idle: [0],
+  walk: [8, 9, 10, 11, 12, 13],
+  attack1: [4],
+  attack2: [5],
+  guard: [14],
+  roar: [15],
+  hurt: [6],
+  knockdown: [7]
+} as const;
+
 // 4 mounted biker/scooter/boar poses (144x120)
 export const BIKER_FRAMES = {
   ride: [0, 1],

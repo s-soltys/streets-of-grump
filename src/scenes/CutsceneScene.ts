@@ -11,6 +11,7 @@ import {
 } from '../config/display';
 import { CUTSCENES } from '../data/cutscenes';
 import { featureFlags } from '../systems/FeatureFlags';
+import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
   applyRetroCameraFilters,
@@ -19,7 +20,7 @@ import {
   settingsStore,
   transitionToScene
 } from '../systems/SettingsStore';
-import type { CutsceneDef } from '../types/game';
+import type { CutsceneDef, CutsceneLine } from '../types/game';
 
 interface CutsceneInitData {
   cutsceneId?: string;
@@ -28,6 +29,20 @@ interface CutsceneInitData {
 const PORTRAIT_BASE_Y = 268;
 const PANEL_BASE_X = CENTER_X;
 const PANEL_BASE_Y = 112;
+
+const PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
+  'portrait-danny': 'portrait-danny-anim',
+  'portrait-brian': 'portrait-brian-anim',
+  'portrait-arin': 'portrait-arin-anim',
+  'portrait-boss_cone': 'portrait-boss-conehead-anim',
+  'portrait-boss_sven': 'portrait-boss-sven-anim',
+  'portrait-boss_baki': 'portrait-boss-baki-anim',
+  'portrait-boss_yujiro': 'portrait-boss-yujiro-anim',
+  'portrait-jk': 'portrait-boss-jk-anim',
+  'portrait-corvid_elder': 'portrait-corvid-elder-anim'
+};
+
+const DRAMATIC_CUE_RE = /\b(ENOUGH|NOOO|GET OUT|FINAL DRAFT|DEMON BACK|RAGE|GLORY|RETCON|KUKUKU|SHADOW)\b/;
 
 export class CutsceneScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -47,6 +62,7 @@ export class CutsceneScene extends Phaser.Scene {
   private portrait!: Phaser.GameObjects.Image;
   private frameBorder!: Phaser.GameObjects.Rectangle;
   private nextHint!: Phaser.GameObjects.BitmapText;
+  private skipHint!: Phaser.GameObjects.BitmapText;
 
   constructor() {
     super({ key: 'CutsceneScene' });
@@ -66,12 +82,26 @@ export class CutsceneScene extends Phaser.Scene {
 
   public create(): void {
     this.inputMgr = new InputManager(this);
-    applyRetroCameraFilters(this, this.cameras.main);
-    playStageWipeIn(this, this.cameras.main, 220);
+    if (this.cameras?.main) {
+      applyRetroCameraFilters(this, this.cameras.main);
+      playStageWipeIn(this, this.cameras.main, 220);
+    }
     fmSynth.playTrack(this.def.music ?? 'cutscene');
 
-    const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
+    const unsub = settingsStore.subscribe(() => {
+      if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
+    });
+    const detachToast = gamepadToast.attachToScene(this);
+    const unsubPad = gamepadToast.subscribe(() => {
+      if (this.skipHint?.active) {
+        this.skipHint.setText(this.getSkipHintLabel());
+      }
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unsub();
+      unsubPad();
+      detachToast();
+    });
 
     this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x090a14);
 
@@ -115,35 +145,57 @@ export class CutsceneScene extends Phaser.Scene {
       ease: 'Sine.easeInOut'
     });
 
-    const skip = this.add
-      .bitmapText(CENTER_X, 346, FONT_SMALL, 'CLICK/HIT: NEXT  ENTER: SKIP', 8)
+    this.skipHint = this.add
+      .bitmapText(CENTER_X, 346, FONT_SMALL, this.getSkipHintLabel(), 8)
       .setOrigin(0.5)
       .setTint(0x7c86a8)
       .setInteractive({ useHandCursor: true });
-    skip.on(Phaser.Input.Events.POINTER_DOWN, () => {
+    this.skipHint.on(Phaser.Input.Events.POINTER_DOWN, () => {
       if (this.guardMs <= 0 && !isSceneTransitioning(this)) this.finish();
     });
 
     this.loadLine();
   }
 
+  private getSkipHintLabel(): string {
+    return `CLICK/${formatPromptGlyph('attack')}: NEXT  ${formatPromptGlyph('pause')}: SKIP`;
+  }
+
   private resolvePortraitAnimKey(portraitKey: string): string | null {
     if (!featureFlags.isEnabled('animatedPortraits')) return null;
-    const animKey = `${portraitKey}-anim`;
+    const animKey = PORTRAIT_ANIM_MAP[portraitKey] ?? `${portraitKey}-anim`;
     return this.textures.exists(animKey) ? animKey : null;
+  }
+
+  private isDramaticLine(line: CutsceneLine): boolean {
+    const trimmed = line.text.trimEnd();
+    return (
+      trimmed.endsWith('!') ||
+      line.text.includes('?!') ||
+      line.style === 'baki_narrator' ||
+      line.style === 'corvid_mystic' ||
+      DRAMATIC_CUE_RE.test(line.text)
+    );
   }
 
   private syncPortraitFrame(): void {
     const line = this.def.lines[this.lineIdx];
     if (!line) return;
     const animKey = this.resolvePortraitAnimKey(line.portraitKey);
+    const dramatic = this.isDramaticLine(line);
 
     if (animKey) {
       let frame = 0;
       if (!this.lineDone) {
-        // Expressive talking cadence during typewriter reveal
-        frame = Math.floor(this.charCount / 4) % 2 === 0 ? 1 : line.text.includes('!') ? 2 : 0;
-      } else if (line.text.includes('!') && this.charCount > 0) {
+        // Expressive talking cadence (f1) synced to typewriter, flashing f2 fury/shout on intense cues
+        const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
+        const isPauseChar = ch === ' ' || ch === '.';
+        if (isPauseChar) {
+          frame = dramatic && this.charCount > line.text.length * 0.6 ? 2 : 0;
+        } else {
+          frame = Math.floor(this.charCount / 4) % 2 === 0 ? 1 : dramatic ? 2 : 0;
+        }
+      } else if (dramatic && this.charCount > 0) {
         frame = Math.floor(this.time.now / 260) % 10 === 0 ? 1 : 2;
       } else {
         frame = Math.floor(this.time.now / 180) % 22 === 0 ? 1 : 0;
@@ -189,7 +241,7 @@ export class CutsceneScene extends Phaser.Scene {
       if (line.style === 'baki_narrator') {
         dlgBox.setFillStyle(0x21080c, 0.96);
         dlgBox.setStrokeStyle(2, 0xef4444);
-        this.cameras.main.shake(150, 0.0045);
+        this.cameras?.main?.shake(150, 0.0045);
       } else if (line.style === 'corvid_mystic') {
         dlgBox.setFillStyle(0x160d2a, 0.96);
         dlgBox.setStrokeStyle(2, 0xa855f7);

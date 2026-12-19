@@ -10,6 +10,7 @@ import {
   GAME_WIDTH
 } from '../config/display';
 import { FEATURE_FLAG_CATALOG, featureFlags } from '../systems/FeatureFlags';
+import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { applyRetroCameraFilters, settingsStore } from '../systems/SettingsStore';
 
@@ -77,20 +78,26 @@ export class PauseScene extends Phaser.Scene {
 
   public create(): void {
     this.inputMgr = new InputManager(this);
-    applyRetroCameraFilters(this, { overlay: true });
+    if (this.cameras?.main) applyRetroCameraFilters(this, { overlay: true });
     this.syncPauseAudioMuffle();
     this.playPauseSfx();
 
     const onSync = () => {
-      applyRetroCameraFilters(this, { overlay: true });
+      if (this.cameras?.main) applyRetroCameraFilters(this, { overlay: true });
       if (this.mode !== 'main') this.rebuildPanel();
     };
     const unsubSettings = settingsStore.subscribe(onSync);
     const unsubFlags = featureFlags.subscribe(onSync);
+    const detachToast = gamepadToast.attachToScene(this);
+    const unsubPad = gamepadToast.subscribe(() => {
+      if (this.panelContainer?.active) this.rebuildPanel();
+    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.setAudioMuffle(false);
       unsubSettings();
       unsubFlags();
+      unsubPad();
+      detachToast();
     });
 
     this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x05060e, 0.74);
@@ -200,7 +207,16 @@ export class PauseScene extends Phaser.Scene {
       });
 
       this.panelContainer.add(
-        this.add.bitmapText(CENTER_X, 270, FONT_SMALL, 'ESC: RESUME  HIT/ENTER: SELECT', 8).setOrigin(0.5).setTint(0x8e98b8)
+        this.add
+          .bitmapText(
+            CENTER_X,
+            270,
+            FONT_SMALL,
+            `${formatPromptGlyph('pause')}/${formatPromptGlyph('jump')}: RESUME  ${formatPromptGlyph('attack')}: OK`,
+            8
+          )
+          .setOrigin(0.5)
+          .setTint(0x8e98b8)
       );
       return;
     }
@@ -248,12 +264,21 @@ export class PauseScene extends Phaser.Scene {
       });
 
       this.panelContainer.add(
-        this.add.bitmapText(CENTER_X, 292, FONT_SMALL, 'LEFT/RIGHT: VOL  HIT: TOGGLE  ESC: BACK', 8).setOrigin(0.5).setTint(0x8e98b8)
+        this.add
+          .bitmapText(
+            CENTER_X,
+            292,
+            FONT_SMALL,
+            `LEFT/RIGHT: VOL  ${formatPromptGlyph('attack')}: TOGGLE  ${formatPromptGlyph('jump')}: BACK`,
+            8
+          )
+          .setOrigin(0.5)
+          .setTint(0x8e98b8)
       );
       return;
     }
 
-    // FEATURE FLAGS scrollable panel (all 12 flags + RESET DEFAULTS + BACK)
+    // FEATURE FLAGS scrollable panel (all flags + RESET DEFAULTS + BACK)
     const totalRows = FEATURE_FLAG_CATALOG.length + 2;
     if (this.cursor < this.flagScroll) this.flagScroll = this.cursor;
     if (this.cursor >= this.flagScroll + FLAGS_VISIBLE_ROWS) {
@@ -338,7 +363,13 @@ export class PauseScene extends Phaser.Scene {
       .setMaxWidth(384)
       .setTint(0x9be2ff);
     const footer = this.add
-      .bitmapText(CENTER_X, 308, FONT_SMALL, 'UP/DOWN: BROWSE  HIT/CLICK: TOGGLE  ESC: BACK', 8)
+      .bitmapText(
+        CENTER_X,
+        308,
+        FONT_SMALL,
+        `UP/DOWN: BROWSE  ${formatPromptGlyph('attack')}: TOGGLE  ${formatPromptGlyph('jump')}: BACK`,
+        8
+      )
       .setOrigin(0.5)
       .setTint(0x8e98b8);
     this.panelContainer.add([descBg, this.flagDescText, footer]);

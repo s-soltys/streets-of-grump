@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CENTER_X, FONT_MED, FONT_SMALL, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
 import { featureFlags } from '../systems/FeatureFlags';
+import { gamepadToast } from '../systems/GamepadToast';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, settingsStore } from '../systems/SettingsStore';
 import type { FighterId, HudSnapshot, HudWeaponSnapshot, PlayerSessionState } from '../types/game';
@@ -11,6 +12,14 @@ export type { HudSnapshot, HudWeaponSnapshot };
 // Red -> Yellow -> Green -> Purple (4th bar for Empress J.K. Scowling!)
 const ENEMY_BAR_COLORS = [0xe63946, 0xffd633, 0x3be07e, 0xc084fc] as const;
 const MAX_ARMOR_PIPS = 5;
+
+const BOSS_HUD_TO_ANIM: Readonly<Record<string, string>> = {
+  'hud-boss_cone': 'portrait-boss-conehead-anim',
+  'hud-boss_sven': 'portrait-boss-sven-anim',
+  'hud-boss_baki': 'portrait-boss-baki-anim',
+  'hud-boss_yujiro': 'portrait-boss-yujiro-anim',
+  'hud-jk': 'portrait-boss-jk-anim'
+};
 
 interface WeaponBadgeUi {
   container: Phaser.GameObjects.Container;
@@ -169,10 +178,12 @@ export class HudScene extends Phaser.Scene {
     this.lastEnemyBarTag = '';
 
     // Overlay mode skips redundant Barrel & ColorMatrix WebGL FBO passes
-    applyRetroCameraFilters(this, { overlay: true });
+    if (this.cameras?.main) applyRetroCameraFilters(this, { overlay: true });
 
-    const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, { overlay: true }));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
+    const unsub = settingsStore.subscribe(() => {
+      if (this.cameras?.main) applyRetroCameraFilters(this, { overlay: true });
+    });
+    const detachToast = gamepadToast.attachToScene(this);
 
     // Top HUD strip (480x56, 0.88 opacity + crisp 1px lower border eliminates y=48..55 parallax bleed)
     this.add.rectangle(CENTER_X, HUD_HEIGHT / 2, GAME_WIDTH, HUD_HEIGHT, 0x05060e, 0.88);
@@ -264,10 +275,10 @@ export class HudScene extends Phaser.Scene {
     this.bossBannerTopStripe = this.add.rectangle(0, -21, GAME_WIDTH, 2, 0xef4444, 0.95);
     this.bossBannerBotStripe = this.add.rectangle(0, 21, GAME_WIDTH, 2, 0xffcf44, 0.95);
     this.bossBannerPortBox = this.add
-      .rectangle(-164, 0, 38, 38, 0x0b0816)
+      .rectangle(-164, 0, 40, 40, 0x0b0816)
       .setStrokeStyle(2, 0xffcf44)
       .setVisible(false);
-    this.bossBannerPort = this.add.image(-164, 0, 'hud-boss_cone').setDisplaySize(34, 34).setVisible(false);
+    this.bossBannerPort = this.add.image(-164, 0, 'hud-boss_cone').setDisplaySize(38, 38).setVisible(false);
     this.bossBannerWarn = this.add
       .bitmapText(0, -15, FONT_SMALL, 'WARNING!', 8)
       .setOrigin(0.5)
@@ -344,11 +355,15 @@ export class HudScene extends Phaser.Scene {
 
     const stageScene = this.scene.get('StageScene');
     const onHud = (snap: HudSnapshot) => this.applySnapshot(snap);
-    stageScene.events.on('hud:update', onHud);
+    stageScene?.events?.on('hud:update', onHud);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      stageScene.events.off('hud:update', onHud);
+      unsub();
+      detachToast();
+      stageScene?.events?.off('hud:update', onHud);
       this.bossBannerPopTween?.stop();
+      this.bossBannerPopTween = null;
       this.comboPopTween?.stop();
+      this.comboPopTween = null;
     });
   }
 
@@ -452,6 +467,31 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
+  private updateBossPortrait(
+    img: Phaser.GameObjects.Image,
+    hudKey: string,
+    frame: 0 | 1 | 2,
+    animSize = 38,
+    staticSize = 36
+  ): void {
+    const animKey = BOSS_HUD_TO_ANIM[hudKey];
+    if (featureFlags.isEnabled('animatedPortraits') && animKey && this.textures.exists(animKey)) {
+      if (img.texture.key !== animKey || Number(img.frame.name) !== frame) {
+        img.setTexture(animKey, frame);
+        img.setDisplaySize(animSize, animSize);
+      }
+    } else if (this.textures.exists(hudKey) && img.texture.key !== hudKey) {
+      img.setTexture(hudKey);
+      img.setDisplaySize(staticSize, staticSize);
+    }
+  }
+
+  private hasBossOrEnemyPortrait(hudKey: string | undefined): boolean {
+    if (!hudKey) return false;
+    const animKey = BOSS_HUD_TO_ANIM[hudKey];
+    return this.textures.exists(hudKey) || Boolean(animKey && this.textures.exists(animKey));
+  }
+
   private updateBossBanner(snap: HudSnapshot): void {
     if (!snap.bossBanner) {
       if (this.bossBannerContainer.visible) {
@@ -461,18 +501,14 @@ export class HudScene extends Phaser.Scene {
       return;
     }
 
+    const hasPort = this.hasBossOrEnemyPortrait(snap.bossHudKey);
     const key = `${snap.bossBanner}|${snap.bossTagline ?? ''}|${snap.bossHudKey ?? ''}`;
     if (key !== this.lastBossBannerKey) {
       this.lastBossBannerKey = key;
       this.bossBannerContainer.setVisible(true);
 
-      const hasPort = Boolean(snap.bossHudKey && this.textures.exists(snap.bossHudKey));
       this.bossBannerPortBox.setVisible(hasPort);
       this.bossBannerPort.setVisible(hasPort);
-      if (hasPort && snap.bossHudKey) {
-        this.bossBannerPort.setTexture(snap.bossHudKey);
-        this.bossBannerPort.setDisplaySize(34, 34);
-      }
 
       const textShiftX = hasPort ? 16 : 0;
       const hasSub = Boolean(snap.bossTagline);
@@ -493,6 +529,12 @@ export class HudScene extends Phaser.Scene {
     }
 
     const pulse = Math.floor(this.time.now / 120) % 2 === 0;
+    if (hasPort && snap.bossHudKey) {
+      // Dramatic battle roar (f2) on Boss Warning Strip with subtle beat contrast
+      this.updateBossPortrait(this.bossBannerPort, snap.bossHudKey, 2, 38, 36);
+      this.bossBannerPortBox.setStrokeStyle(2, pulse ? 0xef4444 : 0xffcf44);
+    }
+
     this.bossBannerWarn.setTint(pulse ? 0xff4c4c : 0xffcf44);
     this.bossBannerTopStripe.setFillStyle(pulse ? 0xef4444 : 0xffcf44, 0.95);
     this.bossBannerBotStripe.setFillStyle(pulse ? 0xffcf44 : 0xef4444, 0.95);
@@ -666,7 +708,7 @@ export class HudScene extends Phaser.Scene {
         this.enemyName.setText(trimmedName);
       }
 
-      const hasPortrait = Boolean(snap.lastEnemy.hudKey && this.textures.exists(snap.lastEnemy.hudKey));
+      const hasPortrait = this.hasBossOrEnemyPortrait(snap.lastEnemy.hudKey);
       if (this.lastEnemyHasPortrait !== hasPortrait) {
         this.lastEnemyHasPortrait = hasPortrait;
         this.enemyPortraitBox.setVisible(hasPortrait);
@@ -687,10 +729,13 @@ export class HudScene extends Phaser.Scene {
           this.armorPips[i].x = leftX + 54 + i * 16;
         }
       }
-      if (hasPortrait && snap.lastEnemy.hudKey && this.lastEnemyHudKey !== snap.lastEnemy.hudKey) {
+      if (hasPortrait && snap.lastEnemy.hudKey) {
+        const enemyHpRatio = snap.lastEnemy.hp / Math.max(1, snap.lastEnemy.maxHp);
+        const isBossRoar = enemyHpRatio < 0.4 || Boolean(snap.lastEnemy.armorActive);
+        const portraitFrame: 0 | 2 = isBossRoar ? 2 : 0;
         this.lastEnemyHudKey = snap.lastEnemy.hudKey;
-        this.enemyPortrait.setTexture(snap.lastEnemy.hudKey);
-        this.enemyPortrait.setDisplaySize(36, 36);
+        this.updateBossPortrait(this.enemyPortrait, snap.lastEnemy.hudKey, portraitFrame, 38, 36);
+        this.enemyPortraitBox.setStrokeStyle(1, isBossRoar ? 0xef4444 : 0xf97316);
       }
 
       const barW = hasPortrait ? 212 : 228;

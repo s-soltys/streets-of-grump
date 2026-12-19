@@ -525,3 +525,11 @@ export interface PlayerInputState {
   moveX: number;
   moveY: number;
 }
+
+export interface StageInitData {
+  stageId?: string;
+  startAtBoss?: boolean;
+  hero?: FighterId;
+  weapon?: WeaponType;
+  startWeapon?: WeaponType | string;
+}

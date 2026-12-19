@@ -3,7 +3,9 @@ import { fmSynth } from '../audio/fmSynth';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { WORLDS } from '../data/worlds';
 import { featureFlags } from '../systems/FeatureFlags';
+import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
+import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
 import {
   applyRetroCameraFilters,
@@ -16,6 +18,13 @@ import {
 interface MapInitData {
   nextCutsceneId?: string;
   clearedWorld?: number;
+}
+
+function getGradeColor(grade: ArcadeGrade): number {
+  if (grade === 'S') return 0xffcf44;
+  if (grade === 'A') return 0x3be07e;
+  if (grade === 'B') return 0x48e0f0;
+  return 0xf97316;
 }
 
 export class WorldMapScene extends Phaser.Scene {
@@ -33,6 +42,7 @@ export class WorldMapScene extends Phaser.Scene {
   private toPos = { x: 240, y: 180 };
   private trailAccum = 0;
   private arrivalRing!: Phaser.GameObjects.Arc;
+  private goPrompt!: Phaser.GameObjects.BitmapText;
 
   constructor() {
     super({ key: 'WorldMapScene' });
@@ -47,14 +57,32 @@ export class WorldMapScene extends Phaser.Scene {
     this.trailAccum = 0;
   }
 
+  private getTravelPromptLabel(): string {
+    return `CLICK / ${formatPromptGlyph('attack')} TO TRAVEL!`;
+  }
+
   public create(): void {
     this.inputMgr = new InputManager(this);
-    applyRetroCameraFilters(this, this.cameras.main);
-    playStageWipeIn(this, this.cameras.main, 260);
+    if (this.cameras?.main) {
+      applyRetroCameraFilters(this, this.cameras.main);
+      playStageWipeIn(this, this.cameras.main, 260);
+    }
     fmSynth.playTrack('select');
 
-    const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
+    const unsub = settingsStore.subscribe(() => {
+      if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
+    });
+    const detachToast = gamepadToast.attachToScene(this);
+    const unsubPad = gamepadToast.subscribe(() => {
+      if (this.goPrompt?.active) {
+        this.goPrompt.setText(this.getTravelPromptLabel());
+      }
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unsub();
+      unsubPad();
+      detachToast();
+    });
 
     this.add.image(CENTER_X, CENTER_Y, 'world-map-bg').setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
 
@@ -69,7 +97,7 @@ export class WorldMapScene extends Phaser.Scene {
 
     this.add.bitmapText(CENTER_X, 52, FONT_MED, `NEXT STOP: ${nextW.name}`, 12).setOrigin(0.5).setTint(0x48e0f0);
 
-    // Sleek glowing hub beacons (preserve Brandenburg Gate / Fernsehturm clarity!) + 3 stage pips each
+    // Sleek glowing hub beacons + 3 persisted stage rank chips (S/A/B/C) & best score summary per world
     WORLDS.forEach((w) => {
       const done = sessionStore.state.clearedWorlds.includes(w.index + 1);
       const isNext = w.index === nextIdx;
@@ -87,24 +115,44 @@ export class WorldMapScene extends Phaser.Scene {
 
       // World tag & name neatly positioned below the island silhouette
       this.add
-        .bitmapText(w.mapX, w.mapY + 26, FONT_MED, `W${w.index + 1} ${w.name.split(' ')[0]}`, 12)
+        .bitmapText(w.mapX, w.mapY + 25, FONT_MED, `W${w.index + 1} ${w.name.split(' ')[0]}`, 12)
         .setOrigin(0.5)
         .setTint(done ? 0x3be07e : isNext ? 0xffcf44 : 0xbac4df);
 
-      // 3 stage completion pips beneath world label
+      // 3 stage chips showing persisted S/A/B/C rank for every cleared stage
+      let worldBestScore = 0;
+      let anyPersisted = false;
       w.stages.forEach((st, si) => {
-        const stDone = sessionStore.state.clearedStages.includes(st.id) || done;
-        const px = w.mapX + (si - 1) * 14;
-        const py = w.mapY + 41;
+        const best = progressStore.getStageBest(st.id);
+        if (best) {
+          anyPersisted = true;
+          if (best.bestScore > worldBestScore) worldBestScore = best.bestScore;
+        }
+        const stDone = sessionStore.state.clearedStages.includes(st.id) || done || best !== null;
+        const px = w.mapX + (si - 1) * 22;
+        const py = w.mapY + 42;
+        const chipCol = best ? getGradeColor(best.bestGrade) : stDone ? 0x3be07e : w.themeColor;
         this.add
-          .rectangle(px, py, 9, 5, stDone ? 0x3be07e : isNext ? 0x2a2438 : 0x1a1f36)
-          .setStrokeStyle(1, stDone ? 0xffcf44 : w.themeColor);
+          .rectangle(px, py, 18, 12, stDone ? 0x10172b : isNext ? 0x221c34 : 0x151a2e, 0.94)
+          .setStrokeStyle(1, chipCol);
+        const chipLabel = best ? best.bestGrade : stDone ? '*' : '-';
+        this.add
+          .bitmapText(px, py, FONT_SMALL, chipLabel, 8)
+          .setOrigin(0.5)
+          .setTint(best ? chipCol : stDone ? 0x3be07e : 0x5c6896);
       });
 
+      const statusLabel = anyPersisted
+        ? `BEST ${String(worldBestScore).padStart(5, '0')}`
+        : done
+          ? 'CLEAR'
+          : isNext
+            ? 'NEXT!'
+            : 'LOCKED';
       this.add
-        .bitmapText(w.mapX, w.mapY + 53, FONT_SMALL, done ? 'CLEAR' : isNext ? 'NEXT!' : 'LOCKED', 8)
+        .bitmapText(w.mapX, w.mapY + 56, FONT_SMALL, statusLabel, 8)
         .setOrigin(0.5)
-        .setTint(done ? 0x3be07e : isNext ? 0xffa4c4 : 0x7c86a8);
+        .setTint(anyPersisted ? 0xffcf44 : done ? 0x3be07e : isNext ? 0xffa4c4 : 0x7c86a8);
 
       if (isNext) {
         this.arrivalRing = halo;
@@ -132,32 +180,44 @@ export class WorldMapScene extends Phaser.Scene {
       this.traveler.add([beaconGlow, core]);
     }
 
-    // Bottom info card displaying unused WorldDef subtitle & stage route description!
-    this.add.rectangle(CENTER_X, 304, 434, 78, 0x0b0d18, 0.93).setStrokeStyle(2, nextW.themeColor);
+    // Bottom info card displaying cleared world's persisted stage records (rank + best score) & next world info
+    this.add.rectangle(CENTER_X, 306, 446, 84, 0x0b0d18, 0.93).setStrokeStyle(2, nextW.themeColor);
     this.add
-      .bitmapText(CENTER_X, 278, FONT_SMALL, `${nextW.subtitle}`, 8)
+      .bitmapText(CENTER_X, 274, FONT_SMALL, `${nextW.subtitle}`, 8)
       .setOrigin(0.5)
       .setTint(nextW.themeColor);
+
+    const prevStageSummary = prevW.stages
+      .map((st) => {
+        const rec = progressStore.getStageBest(st.id);
+        return rec ? `${st.stageNumber}:${rec.bestGrade} ${rec.bestScore}` : `${st.stageNumber}:--`;
+      })
+      .join('  ');
     this.add
-      .bitmapText(CENTER_X, 293, FONT_SMALL, nextW.description, 8)
+      .bitmapText(CENTER_X, 287, FONT_SMALL, prevStageSummary.slice(0, 52), 8)
+      .setOrigin(0.5)
+      .setTint(0xffcf44);
+
+    this.add
+      .bitmapText(CENTER_X, 300, FONT_SMALL, nextW.description, 8)
       .setOrigin(0.5)
       .setTint(0xdbe2f4);
     this.add
       .bitmapText(
         CENTER_X,
-        309,
+        316,
         FONT_MED,
-        `SCORE: ${String(sessionStore.state.players[0].score).padStart(6, '0')}`,
+        `SCORE: ${String(sessionStore.state.players[0].score).padStart(6, '0')}  HI: ${String(progressStore.getTopScore()).padStart(6, '0')}`,
         12
       )
       .setOrigin(0.5)
       .setTint(0x48e0f0);
 
-    const go = this.add
-      .bitmapText(CENTER_X, 329, FONT_MED, 'CLICK / ATTACK TO TRAVEL!', 12)
+    this.goPrompt = this.add
+      .bitmapText(CENTER_X, 336, FONT_MED, this.getTravelPromptLabel(), 12)
       .setOrigin(0.5)
       .setTint(0xffcf44);
-    this.tweens.add({ targets: go, alpha: 0.3, duration: 420, yoyo: true, repeat: -1 });
+    this.tweens.add({ targets: this.goPrompt, alpha: 0.3, duration: 420, yoyo: true, repeat: -1 });
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
       if (this.guardMs <= 0) this.proceed();
@@ -199,7 +259,9 @@ export class WorldMapScene extends Phaser.Scene {
             alpha: 0,
             scale: 0.3,
             duration: 420,
-            onComplete: () => spark.destroy()
+            onComplete: () => {
+              if (spark.active) spark.destroy();
+            }
           });
         }
       }
@@ -218,7 +280,9 @@ export class WorldMapScene extends Phaser.Scene {
             alpha: 0,
             duration: 560,
             ease: 'Quad.easeOut',
-            onComplete: () => pulse.destroy()
+            onComplete: () => {
+              if (pulse.active) pulse.destroy();
+            }
           });
         }
       }

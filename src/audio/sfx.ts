@@ -49,7 +49,9 @@ export type SfxName =
   | 'weapon_hit_metal'
   | 'weapon_hit_blade'
   | 'weapon_break'
-  | 'prop_glass_smash';
+  | 'prop_glass_smash'
+  | 'wall_bounce'
+  | 'arcade_countdown';
 
 export interface SfxCatalogItem {
   id: SfxName;
@@ -62,6 +64,7 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'punch_heavy', label: 'Heavy Punch', category: 'Combat' },
   { id: 'hit_light', label: 'Light Hit', category: 'Combat' },
   { id: 'hit_heavy', label: 'Heavy Hit', category: 'Combat' },
+  { id: 'wall_bounce', label: 'Wall Bounce', category: 'Combat' },
   { id: 'whoosh', label: 'Air Whoosh', category: 'Combat' },
   { id: 'sword_slash', label: 'Sword Slash', category: 'Weapons' },
   { id: 'weapon_swing_blunt', label: 'Blunt Swing', category: 'Weapons' },
@@ -91,6 +94,7 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'pickup_weapon', label: 'Weapon Equip', category: 'Pickups' },
   { id: 'oneup_fanfare', label: '1UP Extra Life', category: 'Pickups' },
   { id: 'go_chime', label: 'GO! Arrow', category: 'UI & Story' },
+  { id: 'arcade_countdown', label: 'Countdown Tick', category: 'UI & Story' },
   { id: 'menu_move', label: 'Menu Move', category: 'UI & Story' },
   { id: 'menu_select', label: 'Menu Select', category: 'UI & Story' },
   { id: 'pause_toggle', label: 'Pause Chime', category: 'UI & Story' },
@@ -116,6 +120,7 @@ const COMBAT_PITCH_VARIED = new Set<SfxName>([
   'punch_heavy',
   'hit_light',
   'hit_heavy',
+  'wall_bounce',
   'whoosh',
   'sword_slash',
   'weapon_swing_blunt',
@@ -384,6 +389,26 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
         playSubImpact(sc, 168, 42, 0.13, 0.52, t);
         playNoiseSweep(sc, 1950, 1100, 0.115, 'bandpass', 0.4, t, 0.9);
         playToneSweep(sc, 210, 48, 0.16, 'sawtooth', 0.28, t);
+      }
+      break;
+
+    case 'wall_bounce':
+      if (m) {
+        // Heavy seismic concrete/steel wall-edge rebound: deep thud + hollow steel-wall ring + dual-stage crunch!
+        playSubImpact(sc, 130 * p, 28 * p, 0.22, 0.56, t, 0.16);
+        playFmVoice(sc, 310 * p, 0.18, 'triangle', 2.32, 460, 0.26, t, 145 * p, 0.24, {
+          type: 'lowpass',
+          f0: 2200,
+          f1: 580,
+          q: 1.6
+        });
+        playNoiseSweep(sc, 1500 * p, 280 * p, 0.145, 'bandpass', 0.40, t, 1.15, 0.22);
+        playNoiseSweep(sc, 2900 * p, 640 * p, 0.085, 'bandpass', 0.22, t + 0.036, 1.7, 0.20);
+      } else {
+        playSubImpact(sc, 135, 32, 0.18, 0.50, t);
+        playFmVoice(sc, 320, 0.15, 'triangle', 2.3, 420, 0.24, t, 140);
+        playNoiseSweep(sc, 1600, 340, 0.13, 'bandpass', 0.38, t, 1.1);
+        playNoiseSweep(sc, 2400, 720, 0.065, 'bandpass', 0.20, t + 0.035, 1.5);
       }
       break;
 
@@ -695,6 +720,19 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       } else {
         playToneSweep(sc, 880, 880, 0.07, 'square', 0.18, t);
         playToneSweep(sc, 1174, 1174, 0.14, 'square', 0.18, t + 0.09);
+      }
+      break;
+
+    case 'arcade_countdown':
+      if (m) {
+        // Crisp non-annoying glossy arcade countdown tick: warm A5+E6 dual-harmonic chime + micro clockwork tap!
+        playFmVoice(sc, 880, 0.095, 'sine', 2.0, 160, 0.15, t, undefined, 0.22);
+        playToneSweep(sc, 1318.51, 1318.51, 0.075, 'triangle', 0.085, t + 0.008, 0.26, 4200);
+        playNoiseSweep(sc, 1850, 920, 0.015, 'bandpass', 0.06, t, 2.2, 0.06);
+      } else {
+        // Classic 16-bit arcade square timer pip
+        playToneSweep(sc, 880, 880, 0.055, 'square', 0.14, t);
+        playToneSweep(sc, 1760, 1760, 0.032, 'triangle', 0.055, t + 0.004);
       }
       break;
 

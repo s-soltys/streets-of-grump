@@ -12,6 +12,7 @@ import {
 import { FIGHTER_MAP, PLAYABLE_IDS, ROSTER_SLOTS } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { featureFlags } from '../systems/FeatureFlags';
+import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
 import {
@@ -78,12 +79,24 @@ export class CharacterSelectScene extends Phaser.Scene {
     this.slotPortraits = [];
     this.previewSpriteP2 = null;
 
-    applyRetroCameraFilters(this, this.cameras.main);
-    playStageWipeIn(this, this.cameras.main, 220);
+    if (this.cameras?.main) {
+      applyRetroCameraFilters(this, this.cameras.main);
+      playStageWipeIn(this, this.cameras.main, 220);
+    }
     fmSynth.playTrack('select');
 
-    const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
+    const unsub = settingsStore.subscribe(() => {
+      if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
+    });
+    const detachToast = gamepadToast.attachToScene(this);
+    const unsubPad = gamepadToast.subscribe(() => {
+      if (this.detailContainer?.active) this.refreshView(false, false);
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unsub();
+      unsubPad();
+      detachToast();
+    });
 
     this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x0e1326);
     for (let y = 0; y < GAME_HEIGHT; y += 12) {
@@ -255,7 +268,7 @@ export class CharacterSelectScene extends Phaser.Scene {
     if (this.confirmTimerMs >= 0) return;
     // 520ms heroic victory lock-in celebration so players actually see the victory pose & shout portrait!
     this.confirmTimerMs = 520;
-    this.cameras.main.flash(180, 255, 224, 130);
+    this.cameras?.main?.flash(180, 255, 224, 130);
     fmSynth.sfx('combo_cheer');
   }
 
@@ -369,12 +382,17 @@ export class CharacterSelectScene extends Phaser.Scene {
         .bitmapText(24, 317, FONT_SMALL, `SP: ${def.specialDefName} / ${def.specialOffName}`.slice(0, 52), 8)
         .setTint(0x48e0f0)
     );
+    const padActive = gamepadToast.isConnected();
     const hint =
       this.confirmTimerMs >= 0
         ? 'LETS ROCK! LOADING STAGE...'
         : this.twoPlayer
-          ? 'P1: WASD+F  P2: ARROWS+NUM1'
-          : 'HOVER/CLICK HERO - ENTER: FIGHT';
+          ? padActive
+            ? `PAD: ${formatPromptGlyph('attack')} LOCK  ${formatPromptGlyph('swap')} SWAP  2P READY`
+            : 'P1: WASD+F  P2: ARROWS+NUM1  ESC: BACK'
+          : padActive
+            ? `LEFT/RIGHT: PICK  ${formatPromptGlyph('attack')}: FIGHT  ${formatPromptGlyph('pause')}: BACK`
+            : `CLICK/${formatPromptGlyph('attack')}: FIGHT  ${formatPromptGlyph('pause')}: BACK`;
     this.detailContainer.add(
       this.add
         .bitmapText(CENTER_X, 348, FONT_SMALL, hint, 8)

@@ -148,6 +148,8 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     attackCooldownMs: 1140,
     isBoss: true,
     canBeGrappled: false,
+    canBlock: true,
+    guardFrame: 14,
     role: 'boss_cone'
   },
 
@@ -221,7 +223,7 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     isBoss: true,
     canBeGrappled: false,
     canBlock: true,
-    guardFrame: 0,
+    guardFrame: 14,
     role: 'boss_sven'
   },
   baki: {
@@ -251,7 +253,7 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     isBoss: true,
     canBeGrappled: false,
     canBlock: true,
-    guardFrame: 0,
+    guardFrame: 14,
     role: 'boss_baki'
   },
   yujiro: {
@@ -283,7 +285,7 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     isBoss: true,
     canBeGrappled: false,
     canBlock: true,
-    guardFrame: 0,
+    guardFrame: 14,
     role: 'boss_yujiro'
   },
 
@@ -358,6 +360,8 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     isBoss: true,
     isFinalBoss: true,
     canBeGrappled: false,
+    canBlock: true,
+    guardFrame: 14,
     role: 'boss_jk'
   }
 };

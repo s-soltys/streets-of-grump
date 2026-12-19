@@ -151,6 +151,10 @@
                       <option value="">None (Unarmed)</option>
                     </select>
                   </label>
+                  <label class="ctrl-label" for="hero-sandbox-stage">
+                    STAGE
+                    <select id="hero-sandbox-stage" title="Stage for Hero TEST LIVE -> combat sandbox"></select>
+                  </label>
                   <button type="button" class="studio-btn" id="toggle-corvid-aura" aria-pressed="true">
                     CORVID AURA: ON
                   </button>
@@ -166,7 +170,7 @@
                   </button>
                 </div>
                 <p class="studio-subtitle toolbar-hint">
-                  Hotkeys: <kbd>[</kbd> Prev frame · <kbd>]</kbd> Next frame · <kbd>Space</kbd> Play/Pause · Visual style toggles sync live with Feature Flags
+                  Hotkeys: <kbd>[</kbd> Prev frame · <kbd>]</kbd> Next frame · <kbd>Space</kbd> Play/Pause · Pick Held Weapon + Stage &amp; launch any Hero live
                 </p>
               </div>
 
@@ -335,16 +339,17 @@
             hidden="until-found"
           >
             <div class="panel-inner">
-              <div class="jukebox-deck" id="jukebox-deck" data-mix="modern" data-muffled="false">
+              <div class="jukebox-deck" id="jukebox-deck" data-mix="modern" data-muffled="false" data-intensity="0">
                 <div class="jukebox-meta">
                   <div class="jukebox-kicker-row">
                     <span class="meta-kicker" id="audio-engine-kicker">MODERN-RETRO HYBRID SYNTH</span>
                     <span class="tag tag--bars" id="audio-mix-pill">STEREO FX · LIVE A/B</span>
                     <span class="tag tag--steps" id="audio-progress-pill" data-section="idle">BAR --/-- · IDLE</span>
+                    <span class="tag tag--intensity" id="audio-intensity-pill" data-intensity="0">INTENSITY 0 · NORMAL</span>
                   </div>
                   <h2 id="now-playing-title">Select a track to play</h2>
                   <p id="now-playing-sub">
-                    17 multi-section compositions (up to 8 bars / 128 steps) · dual-mode SFX · zero external audio
+                    17 multi-section compositions (up to 8 bars / 128 steps) · 45 dual-mode SFX · zero external audio
                     files
                   </p>
                 </div>
@@ -372,6 +377,39 @@
                     >
                       CLASSIC 16-BIT FM
                     </button>
+                  </div>
+                  <div class="intensity-control-row">
+                    <span class="ctrl-label" id="combat-intensity-label">COMBAT INTENSITY</span>
+                    <div
+                      class="intensity-toggle-group"
+                      role="group"
+                      aria-labelledby="combat-intensity-label"
+                    >
+                      <button
+                        type="button"
+                        class="studio-btn intensity-btn"
+                        data-intensity="0"
+                        aria-pressed="true"
+                      >
+                        0 (NORMAL)
+                      </button>
+                      <button
+                        type="button"
+                        class="studio-btn intensity-btn"
+                        data-intensity="1"
+                        aria-pressed="false"
+                      >
+                        1 (HYPE)
+                      </button>
+                      <button
+                        type="button"
+                        class="studio-btn intensity-btn"
+                        data-intensity="2"
+                        aria-pressed="false"
+                      >
+                        2 (BOSS FURY)
+                      </button>
+                    </div>
                   </div>
                   <div class="controls-row">
                     <button
@@ -495,6 +533,45 @@
               </div>
 
               <div id="flags-grid" class="flags-grid"></div>
+
+              <section class="arcade-records-card">
+                <div class="arcade-records-head">
+                  <div>
+                    <h2 class="section-heading" style="margin: 0;">ARCADE RECORDS</h2>
+                    <p class="studio-subtitle" id="records-summary">
+                      Saved cartridge high scores &amp; campaign clears
+                    </p>
+                  </div>
+                  <div class="controls-row">
+                    <button
+                      type="button"
+                      class="studio-btn studio-btn--danger"
+                      id="btn-records-reset"
+                      data-confirm="false"
+                    >
+                      RESET HIGH SCORES
+                    </button>
+                  </div>
+                </div>
+                <div class="records-table-wrap">
+                  <table class="records-table">
+                    <caption class="visually-hidden">Top 5 Arcade Cabinet High Scores</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">RANK</th>
+                        <th scope="col">INIT</th>
+                        <th scope="col">HERO</th>
+                        <th scope="col">WORLD</th>
+                        <th scope="col">GRADE</th>
+                        <th scope="col">SCORE</th>
+                        <th scope="col">TYPE</th>
+                      </tr>
+                    </thead>
+                    <tbody id="records-leaderboard-body"></tbody>
+                  </table>
+                </div>
+                <p id="records-status" class="notebook-status" aria-live="polite"></p>
+              </section>
             </div>
           </section>
         </div>

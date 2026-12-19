@@ -12,6 +12,7 @@ import {
 import { FIGHTER_MAP, PLAYABLE_IDS } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { featureFlags } from '../systems/FeatureFlags';
+import { gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
 import {
@@ -36,6 +37,13 @@ interface CouncilLine {
   text: string;
   mystic?: boolean;
 }
+
+const CORVID_PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
+  'portrait-danny': 'portrait-danny-anim',
+  'portrait-brian': 'portrait-brian-anim',
+  'portrait-arin': 'portrait-arin-anim',
+  'portrait-corvid_elder': 'portrait-corvid-elder-anim'
+};
 
 const COUNCIL_LINES: CouncilLine[] = [
   {
@@ -106,6 +114,7 @@ export class CorvidRitualScene extends Phaser.Scene {
   private portrait!: Phaser.GameObjects.Image;
   private portraitFrame!: Phaser.GameObjects.Rectangle;
   private nextHint!: Phaser.GameObjects.BitmapText;
+  private ritualElderShrine: Phaser.GameObjects.Container | null = null;
 
   private sanctuaryHeroes: Phaser.GameObjects.Sprite[] = [];
   private heroShadows: Array<Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse> = [];
@@ -144,18 +153,29 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.mistBands = [];
     this.lanternHalos = [];
     this.councilSkipHint = null;
+    this.ritualElderShrine = null;
     this.rescueTimer = null;
     this.phaseGuardMs = 300;
   }
 
   public create(): void {
     this.inputMgr = new InputManager(this);
-    applyRetroCameraFilters(this, this.cameras.main);
-    playStageWipeIn(this, this.cameras.main, 260);
+    if (this.cameras?.main) {
+      applyRetroCameraFilters(this, this.cameras.main);
+      playStageWipeIn(this, this.cameras.main, 260);
+    }
 
-    const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
+    const unsub = settingsStore.subscribe(() => {
+      if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
+    });
+    const detachToast = gamepadToast.attachToScene(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
+      detachToast();
+      if (this.rescueTimer) {
+        this.rescueTimer.remove(false);
+        this.rescueTimer = null;
+      }
       this.stopPhaseTweens();
     });
 
@@ -309,7 +329,8 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.orbitingBirds = [];
     this.mistBands = [];
     this.lanternHalos = [];
-    this.cameras.main.flash(220, 120, 72, 220);
+    this.ritualElderShrine = null;
+    this.cameras?.main?.flash(220, 120, 72, 220);
     fmSynth.playTrack('corvid_sanctuary');
 
     // Full-screen Berlin Corvid Sanctuary (480x360)
@@ -450,12 +471,27 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.loadCouncilLine();
   }
 
+  private resolveCouncilAnimKey(portraitKey: string): string | null {
+    if (!featureFlags.isEnabled('animatedPortraits')) return null;
+    const animKey = CORVID_PORTRAIT_ANIM_MAP[portraitKey] ?? `${portraitKey}-anim`;
+    return this.textures.exists(animKey) ? animKey : null;
+  }
+
   private syncCouncilPortrait(): void {
     const line = COUNCIL_LINES[this.lineIdx];
     if (!line) return;
-    const animKey = `${line.portraitKey}-anim`;
-    if (featureFlags.isEnabled('animatedPortraits') && this.textures.exists(animKey)) {
-      const frame = !this.lineDone ? (Math.floor(this.charCount / 4) % 2 === 0 ? 1 : 0) : line.text.includes('!') ? 2 : 0;
+    const animKey = this.resolveCouncilAnimKey(line.portraitKey);
+    if (animKey) {
+      const isElderBlessing = line.portraitKey === 'portrait-corvid_elder' && line.text.includes('!');
+      let frame: number;
+      if (!this.lineDone) {
+        // Elder Corvid uses speaking beak (f1) synced to typewriter cadence during council
+        const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
+        const spoken = ch !== ' ' && ch !== '.';
+        frame = spoken && Math.floor(this.charCount / 4) % 2 === 0 ? 1 : isElderBlessing ? 2 : 0;
+      } else {
+        frame = line.text.includes('!') ? 2 : 0;
+      }
       if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== frame) {
         this.portrait.setTexture(animKey, frame);
         this.portrait.setDisplaySize(84, 84);
@@ -484,10 +520,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     if (line.speaker === 'ELDER CORVID') fmSynth.sfx('corvid_caw');
 
     const leftSide = line.side === 'left';
-    const animKey =
-      featureFlags.isEnabled('animatedPortraits') && this.textures.exists(`${line.portraitKey}-anim`)
-        ? `${line.portraitKey}-anim`
-        : null;
+    const animKey = this.resolveCouncilAnimKey(line.portraitKey);
     this.portrait.setTexture(animKey ?? line.portraitKey, animKey ? 0 : undefined);
     this.portrait.setDisplaySize(Math.min(84, PORTRAIT_SIZE), Math.min(84, PORTRAIT_SIZE));
 
@@ -526,6 +559,37 @@ export class CorvidRitualScene extends Phaser.Scene {
 
     fmSynth.sfx('corvid_caw');
     fmSynth.sfx('corvid_awaken');
+
+    // Elder Corvid prophecy apparition with glowing golden-violet eyes (frame 2) during the ritual chant!
+    const elderAnimKey = this.resolveCouncilAnimKey('portrait-corvid_elder');
+    const shrine = this.add.container(CENTER_X, 92).setAlpha(0);
+    const shrineHalo = this.add.ellipse(0, -4, 96, 96, 0x7e22ce, 0.24).setStrokeStyle(2, 0xfacc15, 0.72);
+    const shrineFrame = this.add.rectangle(0, -4, 72, 72, 0x0b0816, 0.94).setStrokeStyle(2, 0xfacc15);
+    const shrineImg = this.add
+      .image(0, -4, elderAnimKey ?? 'portrait-corvid_elder', elderAnimKey ? 2 : undefined)
+      .setDisplaySize(68, 68);
+    const chantBanner = this.add
+      .bitmapText(0, 42, FONT_SMALL, 'CORVID PROPHECY AWAKENS!', 8)
+      .setOrigin(0.5)
+      .setTint(0xfacc15);
+    shrine.add([shrineHalo, shrineFrame, shrineImg, chantBanner]);
+    this.phaseContainer.add(shrine);
+    this.ritualElderShrine = shrine;
+    this.trackTween({
+      targets: shrine,
+      alpha: 1,
+      duration: 360,
+      ease: 'Quad.easeOut'
+    });
+    this.trackTween({
+      targets: shrineHalo,
+      scale: 1.14,
+      alpha: 0.44,
+      duration: 620,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
 
     // Expanding glowing arcane circles centered directly on the painted cobblestone rune circle (y=298)!
     for (let i = 0; i < 3; i++) {
@@ -600,7 +664,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     const featherCount = featureFlags.isEnabled('piPerformanceMode') ? 12 : 24;
     for (let i = 0; i < featherCount; i++) {
       this.time.delayedCall(i * 95, () => {
-        if (!this.scene.isActive()) return;
+        if (!this.scene?.isActive()) return;
         const fx = this.add.sprite(
           84 + Math.random() * 312,
           292 + (Math.random() - 0.5) * 34,
@@ -615,17 +679,22 @@ export class CorvidRitualScene extends Phaser.Scene {
           angle: (Math.random() - 0.5) * 200,
           alpha: 0,
           duration: 1200,
-          onComplete: () => fx.destroy()
+          onComplete: () => {
+            if (fx.active) fx.destroy();
+          }
         });
       });
     }
 
-    this.cameras.main.flash(360, 210, 170, 255);
+    this.cameras?.main?.flash(360, 210, 170, 255);
   }
 
   private showCompleteCard(): void {
     this.phase = 'complete';
     this.phaseGuardMs = 280;
+    if (this.ritualElderShrine) {
+      this.ritualElderShrine.setVisible(false);
+    }
     this.completeCard = this.add.container(0, 0);
     // Position card cleanly at upper-mid (y=124) so heroes standing in the glowing cobblestone rune circle remain 100% visible below!
     const cardY = 122;

@@ -13,24 +13,36 @@ import {
 } from './tracks';
 
 /**
- * Streets of Grump — Modern-Retro Hybrid Web Audio Engine (v1.2 Wave 2, Zero External Audio Files)
+ * Streets of Grump — Modern-Retro Hybrid Web Audio Engine (v1.2 Wave 3, Zero External Audio Files)
  *
  * Dual-mode architecture controlled live via `fmSynth.setMixMode('modern' | 'classic')`:
  * - 'modern' (default): Dedicated music glue saturator pre-musicGain (SFX bypasses for clean
  *   transient punch), velvety procedural 1.15s stereo plate/hall IR reverb, HPF-cleaned tempo-synced
  *   stereo ping-pong delay (zero-Doppler track switch flush), smooth kick-triggered sidechain pump,
  *   expressive analog brass bloom / clean 3-osc supersaw / cabinet-EQ synth-guitar / warm formant
- *   choir / DX7 crystal bell / 303-acid voices, layered 10-piece drums, and 43 combat/UI SFX.
+ *   choir / DX7 crystal bell / 303-acid voices, layered 10-piece drums, and 45 combat/UI SFX.
  * - 'classic': Authentic dry punchy 16-bit Sega Genesis YM2612-style 2-op FM rendition (sine-carrier
  *   high-index FM slap bass, 2-osc FM brass/bell/leads, crisp pulse/FM chords, tight Genesis FM drums,
  *   9.8kHz DAC lowpass) for instant zero-click live A/B comparison.
  *
  * Engineered for Raspberry Pi Zero 2 W & browsers: single shared ConvolverNode + Delay pair,
  * shared L/R chord buses, 1-source multi-spike claps, 34/22 adaptive voice cap, Pause Menu 650Hz
- * lowpass muffling (`setPausedMuffle`), and `piPerformanceMode` low-CPU hook (`setLowCpuMode`).
+ * lowpass muffling (`setPausedMuffle`), dynamic 3-tier combat music intensity (`setCombatIntensity`),
+ * and `piPerformanceMode` low-CPU hook (`setLowCpuMode`).
  */
 
 export type AudioMixMode = 'modern' | 'classic';
+export type CombatIntensityLevel = 0 | 1 | 2;
+
+const NON_COMBAT_TRACKS = new Set<string>([
+  'title',
+  'select',
+  'cutscene',
+  'stage_clear',
+  'game_over',
+  'victory_ending',
+  'corvid_sanctuary'
+]);
 
 export interface PlaybackPosition {
   bar: number;
@@ -57,9 +69,11 @@ class FmSynthEngine {
   private musicFadeGain: GainNode | null = null;
   private musicPauseGain: GainNode | null = null;
   private musicMixFilter: BiquadFilterNode | null = null;
+  private musicSparkleFilter: BiquadFilterNode | null = null;
   private musicSaturator: WaveShaperNode | null = null;
   private musicLowShelf: BiquadFilterNode | null = null;
   private musicDryGain: GainNode | null = null;
+  private musicDrumBus: GainNode | null = null;
   private sidechainGain: GainNode | null = null;
 
   private musicReverbBus: GainNode | null = null;
@@ -89,6 +103,7 @@ class FmSynthEngine {
   private trackStartMs = 0;
   private muted = false;
   private pausedMuffle = false;
+  private combatIntensity: CombatIntensityLevel = 0;
   private musicVol = 0.36;
   private sfxVol = 0.65;
   private mixMode: AudioMixMode = 'modern';
@@ -160,7 +175,7 @@ class FmSynthEngine {
     this.compressor.connect(this.masterGain);
 
     // 2. Music Bus Chain:
-    //    Sidechain -> DryGain -> LowShelf -> MusicSaturator -> MixFilter -> PauseGain -> FadeGain -> MusicGain -> Compressor
+    //    Sidechain / DrumBus -> DryGain -> LowShelf -> MusicSaturator -> SparkleFilter -> MixFilter -> PauseGain -> FadeGain -> MusicGain -> Compressor
     //    (Saturator sits pre-musicGain so Music Vol never changes distortion & SFX never intermodulate with music!)
     this.musicGain = ctx.createGain();
     this.musicGain.gain.value = this.musicVol;
@@ -176,18 +191,20 @@ class FmSynthEngine {
 
     this.musicMixFilter = ctx.createBiquadFilter();
     this.musicMixFilter.type = 'lowpass';
-    this.musicMixFilter.frequency.value = this.pausedMuffle
-      ? 650
-      : this.mixMode === 'modern'
-        ? 18500
-        : 9800;
+    this.musicMixFilter.frequency.value = this.getTargetMixFilterFreq();
     this.musicMixFilter.Q.value = this.pausedMuffle ? 0.9 : 0.55;
     this.musicMixFilter.connect(this.musicPauseGain);
+
+    this.musicSparkleFilter = ctx.createBiquadFilter();
+    this.musicSparkleFilter.type = 'highshelf';
+    this.musicSparkleFilter.frequency.value = 3800;
+    this.musicSparkleFilter.gain.value = this.getIntensitySparkleDb();
+    this.musicSparkleFilter.connect(this.musicMixFilter);
 
     this.musicSaturator = ctx.createWaveShaper();
     this.musicSaturator.oversample = 'none';
     this.musicSaturator.curve = this.mixMode === 'modern' ? this.softClipCurve : null;
-    this.musicSaturator.connect(this.musicMixFilter);
+    this.musicSaturator.connect(this.musicSparkleFilter);
 
     this.musicLowShelf = ctx.createBiquadFilter();
     this.musicLowShelf.type = 'lowshelf';
@@ -198,6 +215,10 @@ class FmSynthEngine {
     this.musicDryGain = ctx.createGain();
     this.musicDryGain.gain.value = 1;
     this.musicDryGain.connect(this.musicLowShelf);
+
+    this.musicDrumBus = ctx.createGain();
+    this.musicDrumBus.gain.value = this.getIntensityDrumGain();
+    this.musicDrumBus.connect(this.musicDryGain);
 
     this.sidechainGain = ctx.createGain();
     this.sidechainGain.gain.value = 1;
@@ -425,6 +446,51 @@ class FmSynthEngine {
   }
 
   /**
+   * Dynamic combat music intensity tier for real-time arcade momentum:
+   * - `0`: Normal groove (1.00x cutoff, normal drive & drum bus)
+   * - `1`: High combo (>=10 hits) or Boss wave (1.08x brightness / sparkle + +4% drum punch)
+   * - `2`: Boss Phase 2 / OGRE UNLEASHED / GRUMP GOD! (>=18 hits) (1.16x brightness + +8% drums + reverb air lift)
+   * Smoothly ramped via 0.18s `setTargetAtTime` (zero clicks); interacts cleanly with pause muffle
+   * and Modern/Classic mix modes, and auto-resets to `0` on `stopMusic()` or non-combat tracks.
+   */
+  public setCombatIntensity(level: CombatIntensityLevel): void {
+    const next: CombatIntensityLevel = level >= 2 ? 2 : level <= 0 ? 0 : 1;
+    if (this.combatIntensity === next) return;
+    this.combatIntensity = next;
+    this.applyMixModeParams(true, 0.18);
+  }
+
+  public getCombatIntensity(): CombatIntensityLevel {
+    return this.combatIntensity;
+  }
+
+  private getIntensityCutoffMultiplier(): number {
+    return this.combatIntensity === 2 ? 1.16 : this.combatIntensity === 1 ? 1.08 : 1.0;
+  }
+
+  private getIntensityDrumGain(): number {
+    if (this.pausedMuffle) return 1.0;
+    return this.combatIntensity === 2 ? 1.08 : this.combatIntensity === 1 ? 1.04 : 1.0;
+  }
+
+  private getIntensitySparkleDb(): number {
+    if (this.pausedMuffle || this.mixMode !== 'modern') return 0;
+    return this.combatIntensity === 2 ? 2.6 : this.combatIntensity === 1 ? 1.4 : 0;
+  }
+
+  private getIntensityReverbLift(): number {
+    if (this.pausedMuffle || this.mixMode !== 'modern') return 1.0;
+    return this.combatIntensity === 2 ? 1.14 : 1.0;
+  }
+
+  private getTargetMixFilterFreq(): number {
+    if (this.pausedMuffle) return 650;
+    if (this.mixMode !== 'modern') return 9800;
+    const nyquistCap = this.ctx ? Math.min(21500, this.ctx.sampleRate * 0.49) : 21500;
+    return Math.min(nyquistCap, 18500 * this.getIntensityCutoffMultiplier());
+  }
+
+  /**
    * Wires `piPerformanceMode` (Raspberry Pi Zero 2 W) directly into the audio engine
    * to trim optional 3rd-unison/metallic-hat voices and tighten polyphony cap to 22.
    */
@@ -480,10 +546,16 @@ class FmSynthEngine {
       this.musicSaturator.curve = modern ? this.softClipCurve : null;
     }
     if (this.musicMixFilter) {
-      const targetFreq = this.pausedMuffle ? 650 : modern ? 18500 : 9800;
+      const targetFreq = this.getTargetMixFilterFreq();
       const targetQ = this.pausedMuffle ? 0.9 : 0.55;
       this.musicMixFilter.frequency.setTargetAtTime(targetFreq, now, tc);
       this.musicMixFilter.Q.setTargetAtTime(targetQ, now, tc);
+    }
+    if (this.musicSparkleFilter) {
+      this.musicSparkleFilter.gain.setTargetAtTime(this.getIntensitySparkleDb(), now, tc);
+    }
+    if (this.musicDrumBus) {
+      this.musicDrumBus.gain.setTargetAtTime(this.getIntensityDrumGain(), now, tc);
     }
     if (this.musicPauseGain) {
       this.musicPauseGain.gain.setTargetAtTime(this.pausedMuffle ? 0.63 : 1.0, now, tc);
@@ -494,7 +566,7 @@ class FmSynthEngine {
     if (this.musicReverbSend) {
       const val =
         modern && !this.pausedByVisibility && this.currentTrack
-          ? reverbMix * this.musicVol * 0.54 * pauseWetScale
+          ? reverbMix * this.musicVol * 0.54 * pauseWetScale * this.getIntensityReverbLift()
           : 0;
       this.musicReverbSend.gain.setTargetAtTime(val, now, tc);
     }
@@ -600,6 +672,9 @@ class FmSynthEngine {
 
     this.stopMusic(true);
     this.currentTrack = track;
+    if (NON_COMBAT_TRACKS.has(track)) {
+      this.combatIntensity = 0;
+    }
     this.trackStartMs = performance.now();
     this.step = 0;
     this.lastRenderedStep = 0;
@@ -631,11 +706,25 @@ class FmSynthEngine {
     this.nextNoteTime = 0;
     this.lastRenderedStep = 0;
     this.sidechainEndTime = 0;
+    if (!switching) {
+      this.combatIntensity = 0;
+    }
 
     if (this.ctx) {
       const now = this.ctx.currentTime;
-      if (!switching && this.musicFadeGain) {
-        this.musicFadeGain.gain.setTargetAtTime(0.0001, now, 0.02);
+      if (!switching) {
+        if (this.musicFadeGain) {
+          this.musicFadeGain.gain.setTargetAtTime(0.0001, now, 0.02);
+        }
+        if (this.musicMixFilter) {
+          this.musicMixFilter.frequency.setTargetAtTime(this.getTargetMixFilterFreq(), now, 0.18);
+        }
+        if (this.musicSparkleFilter) {
+          this.musicSparkleFilter.gain.setTargetAtTime(this.getIntensitySparkleDb(), now, 0.18);
+        }
+        if (this.musicDrumBus) {
+          this.musicDrumBus.gain.setTargetAtTime(this.getIntensityDrumGain(), now, 0.18);
+        }
       }
       if (this.musicReverbSend) {
         this.musicReverbSend.gain.setTargetAtTime(0, now, 0.018);
@@ -733,8 +822,12 @@ class FmSynthEngine {
     const maxOscs = this.getMaxMusicOscs();
     const barIndex = Math.floor(i / 16);
     const inSectionB = data.bars >= 4 && barIndex >= Math.floor(data.bars / 2);
-    const barFilter =
+    const baseBarFilter =
       data.sectionFilter[barIndex % data.sectionFilter.length] ?? 1.0;
+    const barFilter =
+      this.mixMode === 'modern' && !this.pausedMuffle
+        ? baseBarFilter * this.getIntensityCutoffMultiplier()
+        : baseBarFilter;
 
     // 1. Drums first so Kick sidechain envelope anchors cleanly at `time`
     const d = data.drums[i % data.drums.length];
@@ -851,11 +944,17 @@ class FmSynthEngine {
     pan: number,
     useSidechain: boolean,
     reverbAmt: number,
-    delayAmt: number
+    delayAmt: number,
+    isDrum = false
   ): AudioNode[] {
     if (!this.ctx || !this.musicDryGain || !this.sidechainGain) return [node];
     const modern = this.mixMode === 'modern';
-    const dryTarget = useSidechain && modern ? this.sidechainGain : this.musicDryGain;
+    const dryTarget =
+      isDrum && this.musicDrumBus
+        ? this.musicDrumBus
+        : useSidechain && modern
+          ? this.sidechainGain
+          : this.musicDryGain;
     const cleanup: AudioNode[] = [node];
 
     let out: AudioNode = node;
@@ -1871,8 +1970,9 @@ class FmSynthEngine {
     env.gain.linearRampToValueAtTime(effPeak, time + 0.002);
     env.gain.exponentialRampToValueAtTime(0.0001, time + tailSec);
 
+    const drumOut = this.musicDrumBus ?? this.musicDryGain;
     osc.connect(env);
-    env.connect(this.musicDryGain);
+    env.connect(drumOut);
     this.trackSource(osc, [env]);
     osc.start(time);
     osc.stop(time + tailSec + 0.02);
@@ -1887,7 +1987,7 @@ class FmSynthEngine {
     cEnv.gain.linearRampToValueAtTime(effPeak * (style === 'soft' ? 0.18 : modern ? 0.36 : 0.42), time + 0.0015);
     cEnv.gain.exponentialRampToValueAtTime(0.0001, time + 0.026);
     click.connect(cEnv);
-    cEnv.connect(this.musicDryGain);
+    cEnv.connect(drumOut);
     this.trackSource(click, [cEnv]);
     click.start(time);
     click.stop(time + 0.032);
@@ -1915,7 +2015,7 @@ class FmSynthEngine {
 
     src.connect(filter);
     filter.connect(env);
-    const cleanup = this.routeMusicVoice(env, 0, false, ghost ? 0.12 : 0.40, 0);
+    const cleanup = this.routeMusicVoice(env, 0, false, ghost ? 0.12 : 0.40, 0, true);
     this.trackSource(src, cleanup);
     src.start(time);
     src.stop(time + noiseDur + 0.02);
@@ -1930,7 +2030,7 @@ class FmSynthEngine {
     bEnv.gain.linearRampToValueAtTime(peak * (modern ? 0.62 : 0.72), time + 0.002);
     bEnv.gain.exponentialRampToValueAtTime(0.0001, time + (ghost ? 0.048 : 0.078));
     body.connect(bEnv);
-    const bCleanup = this.routeMusicVoice(bEnv, 0, false, ghost ? 0.05 : 0.16, 0);
+    const bCleanup = this.routeMusicVoice(bEnv, 0, false, ghost ? 0.05 : 0.16, 0, true);
     this.trackSource(body, bCleanup);
     body.start(time);
     body.stop(time + 0.09);
@@ -1971,7 +2071,7 @@ class FmSynthEngine {
 
     src.connect(filter);
     filter.connect(env);
-    const cleanup = this.routeMusicVoice(env, modern ? 0.14 : 0, false, 0.34, 0);
+    const cleanup = this.routeMusicVoice(env, modern ? 0.14 : 0, false, 0.34, 0, true);
     this.trackSource(src, cleanup);
     src.start(time);
     src.stop(time + totalDur + 0.015);
@@ -2000,7 +2100,7 @@ class FmSynthEngine {
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
     src.connect(filter);
     filter.connect(env);
-    const cleanup = this.routeMusicVoice(env, pan, false, open ? 0.18 : 0.05, 0);
+    const cleanup = this.routeMusicVoice(env, pan, false, open ? 0.18 : 0.05, 0, true);
     this.trackSource(src, cleanup);
     src.start(time);
     src.stop(time + dur + 0.015);
@@ -2027,7 +2127,7 @@ class FmSynthEngine {
       fmGain.connect(m1.frequency);
       m1.connect(hpf);
       hpf.connect(mEnv);
-      const mCleanup = this.routeMusicVoice(mEnv, pan, false, 0.14, 0);
+      const mCleanup = this.routeMusicVoice(mEnv, pan, false, 0.14, 0, true);
       this.trackSource(m1, mCleanup);
       this.trackSource(m2);
       m1.start(time);
@@ -2049,7 +2149,7 @@ class FmSynthEngine {
     env.gain.linearRampToValueAtTime(peak, time + 0.0025);
     env.gain.exponentialRampToValueAtTime(0.0001, time + 0.165);
     osc.connect(env);
-    const cleanup = this.routeMusicVoice(env, pan, false, 0.26, 0);
+    const cleanup = this.routeMusicVoice(env, pan, false, 0.26, 0, true);
     this.trackSource(osc, cleanup);
     osc.start(time);
     osc.stop(time + 0.185);
@@ -2071,7 +2171,7 @@ class FmSynthEngine {
     env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
     src.connect(filter);
     filter.connect(env);
-    const cleanup = this.routeMusicVoice(env, 0.34, false, 0.36, 0.10);
+    const cleanup = this.routeMusicVoice(env, 0.34, false, 0.36, 0.10, true);
     this.trackSource(src, cleanup);
     src.start(time);
     src.stop(time + dur + 0.03);

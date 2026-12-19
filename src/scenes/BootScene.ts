@@ -6,6 +6,7 @@ import { resolveEntitySize } from '../data/entitySizes';
 import {
   BIKER_FRAMES,
   BIKER_SHEET,
+  BOSS_EXTENDED_FRAMES,
   CORVID_FX_SHEET,
   CORVID_SHEET,
   ENEMY_FRAMES,
@@ -22,6 +23,7 @@ import {
 } from '../data/spriteFrames';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters } from '../systems/SettingsStore';
+import type { FighterId } from '../types/game';
 
 declare global {
   interface Window {
@@ -64,6 +66,15 @@ const PORTRAIT_IDS = [
   'boss_baki',
   'boss_yujiro',
   'corvid_elder'
+] as const;
+
+const BOSS_ELDER_ANIM_PORTRAIT_KEYS = [
+  'portrait-boss-conehead-anim',
+  'portrait-boss-sven-anim',
+  'portrait-boss-baki-anim',
+  'portrait-boss-yujiro-anim',
+  'portrait-boss-jk-anim',
+  'portrait-corvid-elder-anim'
 ] as const;
 
 const KEY_ART_KEYS = [
@@ -150,6 +161,14 @@ export class BootScene extends Phaser.Scene {
     for (const id of PORTRAIT_IDS) {
       this.load.image(`portrait-${id}`, resolveAsset(`assets/art/portrait-${id}.png`));
       this.load.image(`hud-${id}`, resolveAsset(`assets/art/hud-${id}.png`));
+    }
+
+    // 6 new 3-frame animated Boss & Elder Corvid portraits (288x96 = 3x 96x96)
+    for (const animKey of BOSS_ELDER_ANIM_PORTRAIT_KEYS) {
+      this.load.spritesheet(animKey, resolveAsset(`assets/art/${animKey}.png`), {
+        frameWidth: HERO_PORTRAIT_ANIM_SHEET.frameWidth,
+        frameHeight: HERO_PORTRAIT_ANIM_SHEET.frameHeight
+      });
     }
 
     // Multi-layer 5-band stage parallax textures (excludes unused legacy bg-berlin-club)
@@ -241,26 +260,31 @@ export class BootScene extends Phaser.Scene {
     this.registerHeroAnimations();
     this.registerEnemyAnimations();
     this.registerFxAnimations();
-    applyRetroCameraFilters(this);
+    if (this.cameras?.main) applyRetroCameraFilters(this);
 
     // Free ~18-20MB of standalone inline base64 strings & Blob URLs now that all textures are uploaded
     releaseInlineAssets();
 
-    // Optional deep-link routing for Dev Studio quick testing (?stage=w2-3&boss=1&corvid=1, ?scene=CorvidRitualScene, ?cutscene=...)
+    // Optional deep-link routing for Dev Studio quick testing (?stage=w2-3&boss=1&corvid=1&hero=brian, ?scene=CorvidRitualScene, ?cutscene=...)
     const params = new URLSearchParams(window.location.search);
     const stageParam = params.get('stage');
     const sceneParam = params.get('scene');
     const cutsceneParam = params.get('cutscene');
     const bossParam = params.get('boss') === '1';
     const corvidParam = params.get('corvid') === '1';
+    const rawHero = params.get('hero');
+    const heroLead: FighterId =
+      rawHero === 'danny' || rawHero === 'brian' || rawHero === 'arin' ? rawHero : 'danny';
+    const p2Lead: FighterId = heroLead === 'brian' ? 'danny' : 'brian';
+    const weaponParam = params.get('weapon') ?? undefined;
 
     if (stageParam || sceneParam || cutsceneParam) {
-      sessionStore.startNewCampaign(false, 'danny', 'brian', stageParam ?? 'w2-2');
+      sessionStore.startNewCampaign(false, heroLead, p2Lead, stageParam ?? 'w2-2');
       if (corvidParam) {
         sessionStore.unlockStoryNode('berlin_corvid_ritual', 'corvid_awakening');
       }
       if (sceneParam === 'CorvidRitualScene') {
-        this.scene.start('CorvidRitualScene', { defeatedFighterIds: ['danny'], stageId: 'w2-2' });
+        this.scene.start('CorvidRitualScene', { defeatedFighterIds: [heroLead], stageId: 'w2-2' });
         return;
       }
       if (cutsceneParam) {
@@ -268,7 +292,11 @@ export class BootScene extends Phaser.Scene {
         return;
       }
       if (stageParam) {
-        this.scene.start('StageScene', { stageId: stageParam, startAtBoss: bossParam });
+        this.scene.start('StageScene', {
+          stageId: stageParam,
+          startAtBoss: bossParam,
+          startWeapon: weaponParam
+        });
         return;
       }
     }
@@ -337,13 +365,26 @@ export class BootScene extends Phaser.Scene {
     for (const def of Object.values(ENEMY_DEFS)) {
       const k = def.textureKey;
       if (!this.textures.exists(k)) continue;
-      this.makeAnim(k, 'idle', ENEMY_FRAMES.idle, 4, -1);
-      this.makeAnim(k, 'walk', ENEMY_FRAMES.walk, 8, -1);
-      this.makeAnim(k, 'attack1', ENEMY_FRAMES.attack1, 8, 0);
-      this.makeAnim(k, 'attack2', ENEMY_FRAMES.attack2, 8, 0);
-      this.makeAnim(k, 'guard', ENEMY_FRAMES.guard, 6, 0);
-      this.makeAnim(k, 'hurt', ENEMY_FRAMES.hurt, 8, 0);
-      this.makeAnim(k, 'knockdown', ENEMY_FRAMES.knockdown, 5, 0);
+      const tex = this.textures.get(k);
+      const isExtendedBoss = tex.frameTotal - 1 >= 16;
+      if (isExtendedBoss) {
+        this.makeAnim(k, 'idle', BOSS_EXTENDED_FRAMES.idle, 4, -1);
+        this.makeAnim(k, 'walk', BOSS_EXTENDED_FRAMES.walk, 10, -1);
+        this.makeAnim(k, 'attack1', BOSS_EXTENDED_FRAMES.attack1, 8, 0);
+        this.makeAnim(k, 'attack2', BOSS_EXTENDED_FRAMES.attack2, 8, 0);
+        this.makeAnim(k, 'guard', BOSS_EXTENDED_FRAMES.guard, 6, 0);
+        this.makeAnim(k, 'roar', BOSS_EXTENDED_FRAMES.roar, 6, 0);
+        this.makeAnim(k, 'hurt', BOSS_EXTENDED_FRAMES.hurt, 8, 0);
+        this.makeAnim(k, 'knockdown', BOSS_EXTENDED_FRAMES.knockdown, 5, 0);
+      } else {
+        this.makeAnim(k, 'idle', ENEMY_FRAMES.idle, 4, -1);
+        this.makeAnim(k, 'walk', ENEMY_FRAMES.walk, 8, -1);
+        this.makeAnim(k, 'attack1', ENEMY_FRAMES.attack1, 8, 0);
+        this.makeAnim(k, 'attack2', ENEMY_FRAMES.attack2, 8, 0);
+        this.makeAnim(k, 'guard', ENEMY_FRAMES.guard, 6, 0);
+        this.makeAnim(k, 'hurt', ENEMY_FRAMES.hurt, 8, 0);
+        this.makeAnim(k, 'knockdown', ENEMY_FRAMES.knockdown, 5, 0);
+      }
     }
     for (const bk of ['biker-glasgow', 'biker-berlin', 'biker-fantasy']) {
       if (!this.textures.exists(bk)) continue;

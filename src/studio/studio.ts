@@ -1,4 +1,9 @@
-import { fmSynth, MUSIC_TRACK_CATALOG, SFX_CATALOG } from '../audio/fmSynth';
+import {
+  fmSynth,
+  MUSIC_TRACK_CATALOG,
+  SFX_CATALOG,
+  type CombatIntensityLevel
+} from '../audio/fmSynth';
 import { GAME_HEIGHT, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
 import { ENEMY_DEFS } from '../data/enemies';
@@ -34,6 +39,7 @@ import {
   type FeatureFlagKey,
   type FeatureFlagMeta
 } from '../systems/FeatureFlags';
+import { progressStore } from '../systems/ProgressStore';
 import type {
   EnemyType,
   EntitySizeClass,
@@ -57,6 +63,42 @@ const tabChangeListeners = new Set<(tabId: StudioTabId) => void>();
 const visibilityListeners = new Set<() => void>();
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reducedMotionListeners = new Set<(reduced: boolean) => void>();
+
+let selectedSandboxStageId: string = WORLDS[0]?.stages[0]?.id ?? 'w1-1';
+const sandboxStageListeners = new Set<(stageId: string) => void>();
+
+function getSelectedSandboxStageId(): string {
+  return selectedSandboxStageId;
+}
+
+function setSelectedSandboxStageId(stageId: string): void {
+  if (!stageId || stageId === selectedSandboxStageId) return;
+  selectedSandboxStageId = stageId;
+  for (const fn of sandboxStageListeners) fn(stageId);
+}
+
+function subscribeSandboxStage(listener: (stageId: string) => void): void {
+  sandboxStageListeners.add(listener);
+}
+
+function populateStageSelect(selectEl: HTMLSelectElement): Map<string, StageDef> {
+  const stageById = new Map<string, StageDef>();
+  selectEl.innerHTML = '';
+  for (const world of WORLDS) {
+    const group = document.createElement('optgroup');
+    group.label = `WORLD ${world.index + 1}: ${world.name}`;
+    for (const st of world.stages) {
+      stageById.set(st.id, st);
+      const opt = document.createElement('option');
+      opt.value = st.id;
+      opt.textContent = `${st.stageNumber} · ${st.title}`;
+      group.appendChild(opt);
+    }
+    selectEl.appendChild(group);
+  }
+  selectEl.value = selectedSandboxStageId;
+  return stageById;
+}
 
 function isReducedMotion(): boolean {
   return reducedMotionQuery.matches;
@@ -155,8 +197,8 @@ interface ArtGroupMeta {
 const ART_GROUPS: readonly ArtGroupMeta[] = [
   {
     id: 'portraits',
-    title: 'PORTRAITS, ANIMATED HERO STRIPS & HUD ICONS',
-    subtitle: '96×96 portraits · 288×96 3-frame hero strips (neutral / blink-talk / battle-shout) · 36×36 HUD icons'
+    title: 'PORTRAITS, 9 ANIMATED STRIPS & HUD ICONS',
+    subtitle: '96×96 portraits · 9× 288×96 3-frame strips (3 Heroes, 5 Bosses & Elder Corvid) · 36×36 HUD icons'
   },
   {
     id: 'key',
@@ -181,7 +223,7 @@ const ART_GROUPS: readonly ArtGroupMeta[] = [
 ];
 
 const ART_CATALOG: ArtItem[] = [
-  // ---- PORTRAITS & ANIMATED HERO STRIPS ----
+  // ---- PORTRAITS & ALL 9 ANIMATED STRIPS (3 HEROES + 5 BOSSES + ELDER CORVID) ----
   {
     title: 'Danny Animated Strip (3f)',
     path: '../assets/art/portrait-danny-anim.png',
@@ -203,6 +245,54 @@ const ART_CATALOG: ArtItem[] = [
     path: '../assets/art/portrait-arin-anim.png',
     group: 'portraits',
     note: '288×96 · 3×1 neutral / talk / rage',
+    alphaBackdrop: true,
+    badge: '3-FRAME'
+  },
+  {
+    title: 'Lord Conehead Animated Strip (3f)',
+    path: '../assets/art/portrait-boss-conehead-anim.png',
+    group: 'portraits',
+    note: '288×96 · 3×1 stoic glare / smug talk / cone lightning roar',
+    alphaBackdrop: true,
+    badge: '3-FRAME'
+  },
+  {
+    title: 'Sven Gatekeeper Animated Strip (3f)',
+    path: '../assets/art/portrait-boss-sven-anim.png',
+    group: 'portraits',
+    note: '288×96 · 3×1 deadpan stare / stern talk / club strobe roar',
+    alphaBackdrop: true,
+    badge: '3-FRAME'
+  },
+  {
+    title: 'Baki Hanma Animated Strip (3f)',
+    path: '../assets/art/portrait-boss-baki-anim.png',
+    group: 'portraits',
+    note: '288×96 · 3×1 fierce stare / martial smirk / Demon-Brain roar',
+    alphaBackdrop: true,
+    badge: '3-FRAME'
+  },
+  {
+    title: 'Yujiro Hanma Animated Strip (3f)',
+    path: '../assets/art/portrait-boss-yujiro-anim.png',
+    group: 'portraits',
+    note: '288×96 · 3×1 Ogre grin / mocking talk / crimson lightning roar',
+    alphaBackdrop: true,
+    badge: '3-FRAME'
+  },
+  {
+    title: 'J.K. Scowling Animated Strip (3f)',
+    path: '../assets/art/portrait-boss-jk-anim.png',
+    group: 'portraits',
+    note: '288×96 · 3×1 haughty scowl / sneer talk / arcane violet roar',
+    alphaBackdrop: true,
+    badge: '3-FRAME'
+  },
+  {
+    title: 'Elder Corvid Animated Strip (3f)',
+    path: '../assets/art/portrait-corvid-elder-anim.png',
+    group: 'portraits',
+    note: '288×96 · 3×1 serene gaze / speaking beak / starlight prophecy',
     alphaBackdrop: true,
     badge: '3-FRAME'
   },
@@ -438,6 +528,29 @@ const HERO_STUDIO_LABELS: Record<string, string> = {
   blitz: 'blitz 2f',
   jump: 'jump 2f',
   victory: 'victory'
+};
+
+// Extended 16-frame 4x4 Boss layout (0..7 preserved, 8..13 smooth 6-frame walk, 14 guard, 15 battle roar)
+const BOSS_EXTENDED_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  walk: [8, 9, 10, 11, 12, 13],
+  idle: [0],
+  attack1: [4],
+  attack2: [5],
+  guard: [14],
+  roar: [15],
+  hurt: [6],
+  knockdown: [7]
+};
+
+const BOSS_EXTENDED_STUDIO_LABELS: Record<string, string> = {
+  walk: 'walk 6f',
+  idle: 'idle',
+  attack1: 'attack1',
+  attack2: 'attack2',
+  guard: 'guard',
+  roar: 'roar',
+  hurt: 'hurt',
+  knockdown: 'knockdown'
 };
 
 function formatSizeClassLabel(sizeClass: EntitySizeClass, heightPx: number): string {
@@ -966,8 +1079,19 @@ interface AnimatedCard {
   animAccumMs: number;
   animStep: number;
   flipX: boolean;
+  userPickedAnim: boolean;
+  extendedBossDetected: boolean;
   frameReadout: HTMLElement;
+  metaEl: HTMLElement;
+  pillsWrap: HTMLElement;
   el: HTMLElement;
+}
+
+interface HeroSandboxLinkRef {
+  heroId: string;
+  heroName: string;
+  link: HTMLAnchorElement;
+  meta: HTMLElement;
 }
 
 function initCharactersTab(): void {
@@ -979,6 +1103,7 @@ function initCharactersTab(): void {
   const speedSel = document.getElementById('anim-speed') as HTMLSelectElement;
   const zoomSel = document.getElementById('anim-zoom') as HTMLSelectElement;
   const heldWeaponSel = document.getElementById('hero-held-weapon') as HTMLSelectElement;
+  const sandboxStageSel = document.getElementById('hero-sandbox-stage') as HTMLSelectElement;
   const auraBtn = document.getElementById('toggle-corvid-aura') as HTMLButtonElement;
   const socketBtn = document.getElementById('toggle-sockets') as HTMLButtonElement;
   const gridBtn = document.getElementById('toggle-grid') as HTMLButtonElement;
@@ -996,6 +1121,9 @@ function initCharactersTab(): void {
     opt.textContent = `${def.label} (${weaponKey})`;
     heldWeaponSel.appendChild(opt);
   }
+
+  // Populate Sandbox Stage selector from WORLDS (shared with Tab 2 parallax previewer)
+  const sandboxStageMap = populateStageSelect(sandboxStageSel);
 
   let playing = !isReducedMotion();
   let speed = 1;
@@ -1022,6 +1150,29 @@ function initCharactersTab(): void {
 
   const cards: AnimatedCard[] = [];
   const cardById = new Map<string, AnimatedCard>();
+  const heroLiveLinks: HeroSandboxLinkRef[] = [];
+
+  const syncHeroLiveLinks = () => {
+    const stageId = getSelectedSandboxStageId();
+    const stageObj = sandboxStageMap.get(stageId);
+    const stageShort = stageObj ? stageObj.stageNumber : stageId.toUpperCase();
+    const weaponLabel = selectedWeapon ? ITEM_DEFS[selectedWeapon].label : 'Unarmed';
+
+    for (const ref of heroLiveLinks) {
+      const parts = [
+        `stage=${encodeURIComponent(stageId)}`,
+        `hero=${encodeURIComponent(ref.heroId)}`
+      ];
+      if (selectedWeapon) {
+        parts.push(`weapon=${encodeURIComponent(selectedWeapon)}`);
+      }
+      const query = `?${parts.join('&')}`;
+      ref.link.dataset.gameLink = query;
+      ref.link.href = buildGameHref(query, false);
+      ref.link.title = `Launch ${ref.heroName} in ${stageShort} (${weaponLabel}) with active Feature Flags`;
+      ref.meta.textContent = `${stageShort} · ${weaponLabel}`;
+    }
+  };
 
   let charRafId: number | null = null;
   let charDirty = true;
@@ -1074,6 +1225,32 @@ function initCharactersTab(): void {
     card.canvas.style.height = `${Math.round(frameHeight * effectiveZoom)}px`;
   };
 
+  const rebuildAnimPills = (card: AnimatedCard) => {
+    const { spec, pillsWrap } = card;
+    pillsWrap.innerHTML = '';
+    for (const animName of Object.keys(spec.animations)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isCurrent = animName === card.activeAnim;
+      btn.className = `anim-pill${isCurrent ? ' is-active' : ''}`;
+      btn.setAttribute('aria-pressed', String(isCurrent));
+      btn.textContent = spec.animLabels?.[animName] ?? animName;
+      btn.addEventListener('click', () => {
+        card.activeAnim = animName;
+        card.userPickedAnim = true;
+        card.animStep = 0;
+        card.animAccumMs = 0;
+        pillsWrap.querySelectorAll<HTMLButtonElement>('.anim-pill').forEach((p) => {
+          const active = p === btn;
+          p.classList.toggle('is-active', active);
+          p.setAttribute('aria-pressed', String(active));
+        });
+        markCharDirty();
+      });
+      pillsWrap.appendChild(btn);
+    }
+  };
+
   for (const spec of allSpecs) {
     const el = document.createElement('article');
     el.className = 'char-card';
@@ -1087,8 +1264,6 @@ function initCharactersTab(): void {
     ctx.imageSmoothingEnabled = false;
 
     const img = new Image();
-    img.addEventListener('load', markCharDirty);
-    img.src = `../assets/sprites/${spec.textureKey}.png`;
 
     el.innerHTML = `
       <div class="char-head">
@@ -1103,6 +1278,21 @@ function initCharactersTab(): void {
       </div>
       <div class="char-stage"></div>
       <div class="anim-pills"></div>
+      ${
+        spec.category === 'hero'
+          ? `<div class="hero-sandbox-bar">
+               <span class="hero-sandbox-meta">W1-1 · Unarmed</span>
+               <a
+                 class="studio-btn studio-btn--primary hero-test-live-btn"
+                 data-game-link="?stage=w1-1&amp;hero=${spec.id}"
+                 href="../?stage=w1-1&amp;hero=${spec.id}"
+                 target="_blank"
+                 rel="noopener"
+                 aria-label="TEST LIVE -> with ${spec.name}"
+               >TEST LIVE -&gt;</a>
+             </div>`
+          : ''
+      }
       <div class="char-foot">
         <span class="frame-readout">${spec.frameWidth}×${spec.frameHeight} · ${spec.defaultAnim}</span>
         <span class="char-foot-right">
@@ -1122,8 +1312,17 @@ function initCharactersTab(): void {
 
     el.querySelector('.char-stage')!.appendChild(canvas);
     const frameReadout = el.querySelector<HTMLElement>('.frame-readout')!;
+    const metaEl = el.querySelector<HTMLElement>('.char-meta')!;
     const pillsWrap = el.querySelector<HTMLElement>('.anim-pills')!;
     const flipBtn = el.querySelector<HTMLButtonElement>('.card-flip-btn')!;
+
+    if (spec.category === 'hero') {
+      const link = el.querySelector<HTMLAnchorElement>('.hero-test-live-btn');
+      const meta = el.querySelector<HTMLElement>('.hero-sandbox-meta');
+      if (link && meta) {
+        heroLiveLinks.push({ heroId: spec.id, heroName: spec.name, link, meta });
+      }
+    }
 
     const card: AnimatedCard = {
       spec,
@@ -1134,10 +1333,48 @@ function initCharactersTab(): void {
       animAccumMs: 0,
       animStep: 0,
       flipX: false,
+      userPickedAnim: false,
+      extendedBossDetected: false,
       frameReadout,
+      metaEl,
+      pillsWrap,
       el
     };
     syncCanvasSize(card);
+    rebuildAnimPills(card);
+
+    // Auto-detect 16-frame 4x4 Boss sheets (naturalHeight >= frameHeight * 4) -> walk 6f + guard + roar
+    const detectExtendedBossSheet = () => {
+      if (
+        card.extendedBossDetected ||
+        spec.category !== 'boss' ||
+        !img.complete ||
+        img.naturalHeight < spec.frameHeight * 4
+      ) {
+        return;
+      }
+      card.extendedBossDetected = true;
+      spec.rows = 4;
+      spec.animations = BOSS_EXTENDED_STUDIO_ANIMS;
+      spec.animLabels = BOSS_EXTENDED_STUDIO_LABELS;
+      spec.defaultAnim = 'walk';
+      card.metaEl.textContent = `${spec.roleLabel} · ${spec.worldTag} · 16f Sheet`;
+      if (!card.userPickedAnim || !(card.activeAnim in spec.animations)) {
+        card.activeAnim = 'walk';
+        card.animStep = 0;
+        card.animAccumMs = 0;
+      }
+      rebuildAnimPills(card);
+    };
+
+    img.addEventListener('load', () => {
+      detectExtendedBossSheet();
+      markCharDirty();
+    });
+    img.src = `../assets/sprites/${spec.textureKey}.png`;
+    if (img.complete && img.naturalWidth > 0) {
+      detectExtendedBossSheet();
+    }
 
     flipBtn.addEventListener('click', () => {
       card.flipX = !card.flipX;
@@ -1146,31 +1383,12 @@ function initCharactersTab(): void {
       markCharDirty();
     });
 
-    for (const animName of Object.keys(spec.animations)) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      const isDefault = animName === spec.defaultAnim;
-      btn.className = `anim-pill${isDefault ? ' is-active' : ''}`;
-      btn.setAttribute('aria-pressed', String(isDefault));
-      btn.textContent = spec.animLabels?.[animName] ?? animName;
-      btn.addEventListener('click', () => {
-        card.activeAnim = animName;
-        card.animStep = 0;
-        card.animAccumMs = 0;
-        pillsWrap.querySelectorAll<HTMLButtonElement>('.anim-pill').forEach((p) => {
-          const active = p === btn;
-          p.classList.toggle('is-active', active);
-          p.setAttribute('aria-pressed', String(active));
-        });
-        markCharDirty();
-      });
-      pillsWrap.appendChild(btn);
-    }
-
     grid.appendChild(el);
     cards.push(card);
     cardById.set(spec.id, card);
   }
+
+  syncHeroLiveLinks();
 
   const stepAll = (delta: number) => {
     playing = false;
@@ -1217,7 +1435,20 @@ function initCharactersTab(): void {
   });
   heldWeaponSel.addEventListener('change', () => {
     selectedWeapon = (heldWeaponSel.value as WeaponType | '') || '';
+    syncHeroLiveLinks();
     markCharDirty();
+  });
+  sandboxStageSel.addEventListener('change', () => {
+    if (sandboxStageSel.value) {
+      setSelectedSandboxStageId(sandboxStageSel.value);
+    }
+    syncHeroLiveLinks();
+  });
+  subscribeSandboxStage((stageId) => {
+    if (sandboxStageSel.value !== stageId) {
+      sandboxStageSel.value = stageId;
+    }
+    syncHeroLiveLinks();
   });
   scaleZoomBtn.addEventListener('click', () => {
     scaleStripZoom = scaleStripZoom === 2 ? 1 : 2;
@@ -1581,22 +1812,10 @@ function initParallaxPreviewer(): void {
   const chkLaneGuides = document.getElementById('parallax-lane-guides') as HTMLInputElement;
   const midDynPill = chkMidDyn.closest<HTMLElement>('.check-pill');
 
-  // Build stage map dynamically from WORLDS (scales automatically to Worlds 4+)
-  const stageById = new Map<string, StageDef>();
-  for (const world of WORLDS) {
-    const group = document.createElement('optgroup');
-    group.label = `WORLD ${world.index + 1}: ${world.name}`;
-    for (const st of world.stages) {
-      stageById.set(st.id, st);
-      const opt = document.createElement('option');
-      opt.value = st.id;
-      opt.textContent = `${st.stageNumber} · ${st.title}`;
-      group.appendChild(opt);
-    }
-    stageSel.appendChild(group);
-  }
+  // Build stage map dynamically from WORLDS (shared with Tab 1 Hero sandbox launcher)
+  const stageById = populateStageSelect(stageSel);
 
-  let currentStage: StageDef = WORLDS[0]?.stages[0]!;
+  let currentStage: StageDef = stageById.get(getSelectedSandboxStageId()) ?? WORLDS[0]?.stages[0]!;
   let currentVisuals = resolveStageVisuals(currentStage);
   let scrollX = 0;
   let speedMult = 1;
@@ -1787,14 +2006,24 @@ function initParallaxPreviewer(): void {
     markDirty();
   };
 
-  stageSel.addEventListener('change', () => {
-    const next = stageById.get(stageSel.value);
-    if (!next) return;
+  const applyStageById = (stageId: string) => {
+    const next = stageById.get(stageId);
+    if (!next || next.id === currentStage.id) return;
     currentStage = next;
+    stageSel.value = next.id;
     scrollX = 0;
     skyDriftAccum = 0;
     farDriftAccum = 0;
     syncStageMetadata();
+  };
+
+  stageSel.addEventListener('change', () => {
+    applyStageById(stageSel.value);
+    setSelectedSandboxStageId(currentStage.id);
+  });
+
+  subscribeSandboxStage((stageId) => {
+    applyStageById(stageId);
   });
 
   playBtn.addEventListener('click', () => {
@@ -2197,33 +2426,148 @@ function initArtTab(): void {
     }
   });
 
-  // Live 3-frame animated hero portrait preview strip inside the Portraits group
-  const heroAnimPreviews: Array<{
+  // Live 3-frame animated portrait showcase bar (3 Heroes + 5 Bosses + Elder Corvid)
+  type PortraitMoodFrame = 0 | 1 | 2;
+  type PortraitGlobalMood = 'auto' | PortraitMoodFrame;
+
+  interface PortraitShowcaseDef {
+    id: string;
+    name: string;
+    role: 'hero' | 'boss' | 'npc';
+    roleBadge: string;
+    animPath: string;
+    fallbackPath: string;
+    moodLabels: readonly [string, string, string];
+  }
+
+  const PORTRAIT_SHOWCASE_DEFS: readonly PortraitShowcaseDef[] = [
+    {
+      id: 'danny',
+      name: 'DANNY SEXBANG',
+      role: 'hero',
+      roleBadge: 'HERO',
+      animPath: '../assets/art/portrait-danny-anim.png',
+      fallbackPath: '../assets/art/portrait-danny.png',
+      moodLabels: ['NEUTRAL', 'BLINK / TALK', 'BATTLE SHOUT']
+    },
+    {
+      id: 'brian',
+      name: 'NINJA BRIAN',
+      role: 'hero',
+      roleBadge: 'HERO',
+      animPath: '../assets/art/portrait-brian-anim.png',
+      fallbackPath: '../assets/art/portrait-brian.png',
+      moodLabels: ['NEUTRAL', 'GLARE / TALK', 'BATTLE SHOUT']
+    },
+    {
+      id: 'arin',
+      name: 'ARIN HANSON',
+      role: 'hero',
+      roleBadge: 'HERO',
+      animPath: '../assets/art/portrait-arin-anim.png',
+      fallbackPath: '../assets/art/portrait-arin.png',
+      moodLabels: ['NEUTRAL', 'TALK', 'GRUMP RAGE']
+    },
+    {
+      id: 'boss-conehead',
+      name: 'LORD CONEHEAD',
+      role: 'boss',
+      roleBadge: 'W1 BOSS',
+      animPath: '../assets/art/portrait-boss-conehead-anim.png',
+      fallbackPath: '../assets/art/portrait-boss_cone.png',
+      moodLabels: ['STOIC GLARE', 'SMUG TALK', 'CONE LIGHTNING ROAR']
+    },
+    {
+      id: 'boss-sven',
+      name: 'SVEN GATEKEEPER',
+      role: 'boss',
+      roleBadge: 'W2-1 BOSS',
+      animPath: '../assets/art/portrait-boss-sven-anim.png',
+      fallbackPath: '../assets/art/portrait-boss_sven.png',
+      moodLabels: ['DEADPAN STARE', 'STERN TALK', 'CLUB STROBE ROAR']
+    },
+    {
+      id: 'boss-baki',
+      name: 'BAKI HANMA',
+      role: 'boss',
+      roleBadge: 'W2 BOSS',
+      animPath: '../assets/art/portrait-boss-baki-anim.png',
+      fallbackPath: '../assets/art/portrait-boss_baki.png',
+      moodLabels: ['FIERCE STARE', 'MARTIAL SMIRK', 'DEMON-BRAIN ROAR']
+    },
+    {
+      id: 'boss-yujiro',
+      name: 'YUJIRO HANMA',
+      role: 'boss',
+      roleBadge: 'W2-3 BOSS',
+      animPath: '../assets/art/portrait-boss-yujiro-anim.png',
+      fallbackPath: '../assets/art/portrait-boss_yujiro.png',
+      moodLabels: ['OGRE GRIN', 'MOCKING TALK', 'CRIMSON OGRE ROAR']
+    },
+    {
+      id: 'boss-jk',
+      name: 'J.K. SCOWLING',
+      role: 'boss',
+      roleBadge: 'FINAL BOSS',
+      animPath: '../assets/art/portrait-boss-jk-anim.png',
+      fallbackPath: '../assets/art/portrait-jk.png',
+      moodLabels: ['HAUGHTY SCOWL', 'SNEER TALK', 'ARCANE VIOLET ROAR']
+    },
+    {
+      id: 'corvid-elder',
+      name: 'ELDER CORVID',
+      role: 'npc',
+      roleBadge: 'SANCTUARY',
+      animPath: '../assets/art/portrait-corvid-elder-anim.png',
+      fallbackPath: '../assets/art/portrait-corvid_elder.png',
+      moodLabels: ['SERENE GAZE', 'SPEAKING BEAK', 'STARLIGHT PROPHECY']
+    }
+  ];
+
+  interface PortraitPreviewCard {
+    def: PortraitShowcaseDef;
     canvas: HTMLCanvasElement;
     ctx: CanvasRenderingContext2D;
     animImg: HTMLImageElement;
     fallbackImg: HTMLImageElement;
     labelEl: HTMLElement;
-  }> = [];
+    moodBtns: HTMLButtonElement[];
+    pinnedMood: PortraitMoodFrame | null;
+  }
 
+  const portraitPreviews: PortraitPreviewCard[] = [];
   const groupEls: Array<{ id: ArtGroupId; el: HTMLElement }> = [];
 
-  const PORTRAIT_STATES = ['FRAME 0: NEUTRAL', 'FRAME 1: BLINK / TALK', 'FRAME 2: BATTLE SHOUT'];
-  const PORTRAIT_CYCLE = [0, 0, 1, 0, 2];
+  const PORTRAIT_CYCLE: readonly PortraitMoodFrame[] = [0, 0, 1, 0, 2];
+  let globalPortraitMood: PortraitGlobalMood = 'auto';
   let portraitTick = 0;
   let portraitTimer: number | null = null;
 
+  const resolveCardFrame = (card: PortraitPreviewCard): PortraitMoodFrame => {
+    if (card.pinnedMood !== null) return card.pinnedMood;
+    if (globalPortraitMood !== 'auto') return globalPortraitMood;
+    return isReducedMotion() ? 0 : PORTRAIT_CYCLE[portraitTick];
+  };
+
+  const syncPortraitCardButtons = (card: PortraitPreviewCard, activeFrame: PortraitMoodFrame) => {
+    for (const btn of card.moodBtns) {
+      const m = Number(btn.dataset.mood) as PortraitMoodFrame;
+      btn.setAttribute('aria-pressed', String(m === activeFrame));
+    }
+  };
+
   const drawPortraitStripsOnce = () => {
-    const frameIdx = isReducedMotion() ? 0 : PORTRAIT_CYCLE[portraitTick];
-    for (const p of heroAnimPreviews) {
-      const { ctx, canvas, animImg, fallbackImg, labelEl } = p;
+    for (const p of portraitPreviews) {
+      const { def, ctx, canvas, animImg, fallbackImg, labelEl } = p;
+      const frameIdx = resolveCardFrame(p);
+      syncPortraitCardButtons(p, frameIdx);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
       if (animImg.complete && animImg.naturalWidth > 0) {
         const cellW = animImg.naturalWidth / HERO_PORTRAIT_ANIM_SHEET.cols;
         const cellH = animImg.naturalHeight;
         ctx.drawImage(animImg, frameIdx * cellW, 0, cellW, cellH, 0, 0, canvas.width, canvas.height);
-        labelEl.textContent = `${Math.round(cellW)}×${cellH} · ${PORTRAIT_STATES[frameIdx]}`;
+        labelEl.textContent = `${Math.round(cellW)}×${cellH} · F${frameIdx}: ${def.moodLabels[frameIdx]}`;
       } else if (fallbackImg.complete && fallbackImg.naturalWidth > 0) {
         ctx.drawImage(fallbackImg, 0, 0, canvas.width, canvas.height);
         labelEl.textContent = `${fallbackImg.naturalWidth}×${fallbackImg.naturalHeight} · Static (strip pending)`;
@@ -2233,10 +2577,13 @@ function initArtTab(): void {
 
   const syncPortraitTimer = () => {
     const portraitsVisible = activeArtFilter === 'all' || activeArtFilter === 'portraits';
+    const anyFollowingAuto =
+      globalPortraitMood === 'auto' && portraitPreviews.some((p) => p.pinnedMood === null);
     const shouldAnimate =
       activeTabId === 'tab-screens' &&
       isDocumentVisible() &&
       portraitsVisible &&
+      anyFollowingAuto &&
       !isReducedMotion();
 
     if (activeTabId === 'tab-screens' && portraitsVisible) {
@@ -2245,7 +2592,12 @@ function initArtTab(): void {
 
     if (shouldAnimate && portraitTimer === null) {
       portraitTimer = window.setInterval(() => {
-        if (activeTabId !== 'tab-screens' || !isDocumentVisible() || isReducedMotion()) {
+        if (
+          activeTabId !== 'tab-screens' ||
+          !isDocumentVisible() ||
+          isReducedMotion() ||
+          globalPortraitMood !== 'auto'
+        ) {
           syncPortraitTimer();
           return;
         }
@@ -2272,47 +2624,94 @@ function initArtTab(): void {
     `;
 
     if (groupMeta.id === 'portraits') {
+      const moodToolbar = document.createElement('div');
+      moodToolbar.className = 'portrait-mood-toolbar';
+      moodToolbar.innerHTML = `
+        <span class="ctrl-label" id="portrait-mood-label">LIVE PORTRAIT SHOWCASE (9 STRIPS · 3 HEROES + 5 BOSSES + ELDER CORVID)</span>
+        <div class="chip-row" id="portrait-global-moods" role="group" aria-labelledby="portrait-mood-label">
+          <button type="button" class="chip is-active" data-mood="auto" aria-pressed="true">AUTO CYCLE</button>
+          <button type="button" class="chip" data-mood="0" aria-pressed="false">NEUTRAL</button>
+          <button type="button" class="chip" data-mood="1" aria-pressed="false">TALK</button>
+          <button type="button" class="chip" data-mood="2" aria-pressed="false">ROAR</button>
+        </div>
+      `;
+      const globalMoodWrap = moodToolbar.querySelector<HTMLElement>('#portrait-global-moods')!;
+      globalMoodWrap.addEventListener('click', (e) => {
+        const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
+        if (!chip) return;
+        const raw = chip.dataset.mood ?? 'auto';
+        globalPortraitMood = raw === 'auto' ? 'auto' : (Number(raw) as PortraitMoodFrame);
+        setChipGroupActive(globalMoodWrap, chip);
+        for (const p of portraitPreviews) {
+          p.pinnedMood = null;
+        }
+        syncPortraitTimer();
+      });
+      section.appendChild(moodToolbar);
+
       const animBar = document.createElement('div');
       animBar.className = 'portrait-anim-bar';
-      const heroes: Array<{ id: string; name: string }> = [
-        { id: 'danny', name: 'DANNY SEXBANG' },
-        { id: 'brian', name: 'NINJA BRIAN' },
-        { id: 'arin', name: 'ARIN HANSON' }
-      ];
-      for (const h of heroes) {
+
+      for (const def of PORTRAIT_SHOWCASE_DEFS) {
         const card = document.createElement('div');
         card.className = 'portrait-anim-card';
+        card.dataset.role = def.role;
+
         const canvas = document.createElement('canvas');
         canvas.width = HERO_PORTRAIT_ANIM_SHEET.frameWidth;
         canvas.height = HERO_PORTRAIT_ANIM_SHEET.frameHeight;
+        canvas.setAttribute('aria-label', `${def.name} live animated portrait preview`);
         const ctx = canvas.getContext('2d')!;
         ctx.imageSmoothingEnabled = false;
 
         const animImg = new Image();
         animImg.addEventListener('load', drawPortraitStripsOnce);
-        animImg.src = `../assets/art/portrait-${h.id}-anim.png`;
+        animImg.src = def.animPath;
         const fallbackImg = new Image();
         fallbackImg.addEventListener('load', drawPortraitStripsOnce);
-        fallbackImg.src = `../assets/art/portrait-${h.id}.png`;
+        fallbackImg.src = def.fallbackPath;
 
+        const roleTagClass = def.role === 'hero' ? 'tag--hero' : def.role === 'boss' ? 'tag--boss' : 'tag--npc';
         const info = document.createElement('div');
         info.className = 'portrait-anim-info';
         info.innerHTML = `
-          <h3>${h.name}</h3>
+          <div class="portrait-anim-head">
+            <h3>${def.name}</h3>
+            <span class="tag ${roleTagClass}">${def.roleBadge}</span>
+          </div>
           <p class="portrait-frame-label">96×96 · 3-Frame Animated Portrait</p>
-          <p>Neutral -> Blink/Talk -> Battle Shout</p>
+          <div class="portrait-card-moods" role="group" aria-label="${def.name} mood preview">
+            <button type="button" class="portrait-mood-btn" data-mood="0" aria-pressed="true" aria-label="NEUTRAL — ${def.name}">NEUTRAL</button>
+            <button type="button" class="portrait-mood-btn" data-mood="1" aria-pressed="false" aria-label="TALK — ${def.name}">TALK</button>
+            <button type="button" class="portrait-mood-btn" data-mood="2" aria-pressed="false" aria-label="ROAR — ${def.name}">ROAR</button>
+          </div>
         `;
         card.appendChild(canvas);
         card.appendChild(info);
         animBar.appendChild(card);
 
-        heroAnimPreviews.push({
+        const moodBtns = Array.from(info.querySelectorAll<HTMLButtonElement>('.portrait-mood-btn'));
+        const previewEntry: PortraitPreviewCard = {
+          def,
           canvas,
           ctx,
           animImg,
           fallbackImg,
-          labelEl: info.querySelector<HTMLElement>('.portrait-frame-label')!
-        });
+          labelEl: info.querySelector<HTMLElement>('.portrait-frame-label')!,
+          moodBtns,
+          pinnedMood: null
+        };
+
+        for (const btn of moodBtns) {
+          btn.addEventListener('click', () => {
+            const mood = Number(btn.dataset.mood) as PortraitMoodFrame;
+            // Clicking the already-pinned mood returns this card to global mode; otherwise pin chosen mood
+            previewEntry.pinnedMood = previewEntry.pinnedMood === mood ? null : mood;
+            syncPortraitTimer();
+          });
+        }
+
+        portraitPreviews.push(previewEntry);
       }
       section.appendChild(animBar);
     }
@@ -2413,7 +2812,7 @@ function initArtTab(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 3: Music & SFX Jukebox (Pause Muffle, Live Bar/Sec Pill, Idle-Gated Spectrum)
+// Tab 3: Music & SFX Jukebox (Combat Intensity 0/1/2, Pause Muffle, 45 SFX)
 // ---------------------------------------------------------------------------
 
 const NEW_V12_SFX = new Set<string>([
@@ -2432,7 +2831,9 @@ const NEW_V12_SFX = new Set<string>([
   'grapple_grab',
   'oneup_fanfare',
   'boss_slam',
-  'pause_toggle'
+  'pause_toggle',
+  'arcade_countdown',
+  'wall_bounce'
 ]);
 
 const WAVE2B_SFX = new Set<string>([
@@ -2448,13 +2849,23 @@ const WAVE2B_SFX = new Set<string>([
   'pause_toggle'
 ]);
 
+const WAVE3_SFX = new Set<string>(['arcade_countdown', 'wall_bounce']);
+
+const INTENSITY_PILL_LABELS: Readonly<Record<CombatIntensityLevel, string>> = {
+  0: 'INTENSITY 0 · NORMAL',
+  1: 'INTENSITY 1 · HYPE',
+  2: 'INTENSITY 2 · BOSS FURY'
+};
+
 function initAudioTab(): void {
   const deck = document.getElementById('jukebox-deck')!;
   const kickerEl = document.getElementById('audio-engine-kicker')!;
   const mixPillEl = document.getElementById('audio-mix-pill')!;
   const progressPillEl = document.getElementById('audio-progress-pill')!;
+  const intensityPillEl = document.getElementById('audio-intensity-pill')!;
   const btnMixModern = document.getElementById('btn-mix-modern') as HTMLButtonElement;
   const btnMixClassic = document.getElementById('btn-mix-classic') as HTMLButtonElement;
+  const intensityBtns = Array.from(deck.querySelectorAll<HTMLButtonElement>('.intensity-btn'));
   const btnPauseMuffle = document.getElementById('btn-pause-muffle') as HTMLButtonElement;
   const trackList = document.getElementById('track-list')!;
   const trackHeading = document.getElementById('track-list-heading')!;
@@ -2474,6 +2885,7 @@ function initAudioTab(): void {
 
   let currentMixModern = featureFlags.isEnabled('modernAudioMix');
   let pauseMuffled = false;
+  let combatIntensity: CombatIntensityLevel = fmSynth.getCombatIntensity();
   let audioRafId: number | null = null;
   let sfxTailUntilMs = 0;
   let lastReducedDrawMs = 0;
@@ -2491,6 +2903,22 @@ function initAudioTab(): void {
     btnMixClassic.setAttribute('aria-pressed', String(!modern));
   };
 
+  const syncCombatIntensityUi = (level: CombatIntensityLevel) => {
+    combatIntensity = level;
+    deck.dataset.intensity = String(level);
+    intensityPillEl.dataset.intensity = String(level);
+    intensityPillEl.textContent = INTENSITY_PILL_LABELS[level];
+    for (const btn of intensityBtns) {
+      const btnLevel = Number(btn.dataset.intensity) as CombatIntensityLevel;
+      btn.setAttribute('aria-pressed', String(btnLevel === level));
+    }
+  };
+
+  const setCombatIntensity = (level: CombatIntensityLevel) => {
+    fmSynth.setCombatIntensity(level);
+    syncCombatIntensityUi(fmSynth.getCombatIntensity());
+  };
+
   const setPauseMuffle = (enabled: boolean) => {
     pauseMuffled = enabled;
     fmSynth.setPausedMuffle(enabled);
@@ -2502,6 +2930,7 @@ function initAudioTab(): void {
 
   fmSynth.setModernMix(currentMixModern);
   syncMixUi(currentMixModern);
+  syncCombatIntensityUi(combatIntensity);
 
   const setAudioMix = (modern: boolean) => {
     fmSynth.unlock();
@@ -2512,6 +2941,14 @@ function initAudioTab(): void {
 
   btnMixModern.addEventListener('click', () => setAudioMix(true));
   btnMixClassic.addEventListener('click', () => setAudioMix(false));
+  for (const btn of intensityBtns) {
+    btn.addEventListener('click', () => {
+      fmSynth.unlock();
+      const raw = Number(btn.dataset.intensity);
+      const level: CombatIntensityLevel = raw >= 2 ? 2 : raw <= 0 ? 0 : 1;
+      setCombatIntensity(level);
+    });
+  }
   btnPauseMuffle.addEventListener('click', () => {
     fmSynth.unlock();
     setPauseMuffle(!pauseMuffled);
@@ -2570,6 +3007,7 @@ function initAudioTab(): void {
     const active = maxBin > 1 || fmSynth.isPlaying();
     let anyPeakAboveFloor = false;
     const barW = Math.floor(w / 32) - 2;
+    const intensityLightLift = pauseMuffled ? 0 : combatIntensity === 2 ? 7 : combatIntensity === 1 ? 4 : 0;
     for (let i = 0; i < 32; i++) {
       const val = bins[i] / 255;
       const bh = Math.max(2, Math.round(val * (h - 8)));
@@ -2582,11 +3020,14 @@ function initAudioTab(): void {
 
       if (active && bins[i] > 1) {
         if (currentMixModern) {
-          const hue = 190 + Math.round((i / 31) * 115);
-          sctx.fillStyle = `hsl(${hue}, 88%, ${pauseMuffled ? 48 : 62}%)`;
+          const hue =
+            combatIntensity === 2 && !pauseMuffled
+              ? 352 - Math.round((i / 31) * 58)
+              : 190 + Math.round((i / 31) * 115);
+          sctx.fillStyle = `hsl(${hue}, 88%, ${(pauseMuffled ? 48 : 60) + intensityLightLift}%)`;
         } else {
           const hue = 46 - Math.round((i / 31) * 34);
-          sctx.fillStyle = `hsl(${hue}, 92%, ${pauseMuffled ? 44 : 56}%)`;
+          sctx.fillStyle = `hsl(${hue}, 92%, ${(pauseMuffled ? 44 : 54) + intensityLightLift}%)`;
         }
       } else {
         sctx.fillStyle = '#252b45';
@@ -2595,7 +3036,12 @@ function initAudioTab(): void {
       sctx.fillRect(x, h - bh - 2, barW, bh);
 
       if (peaks[i] > 3) {
-        sctx.fillStyle = currentMixModern ? '#f4f1e6' : '#f5b942';
+        sctx.fillStyle =
+          combatIntensity === 2 && !pauseMuffled
+            ? '#fca5a5'
+            : currentMixModern
+              ? '#f4f1e6'
+              : '#f5b942';
         sctx.fillRect(x, h - Math.round(peaks[i]) - 4, barW, 2);
       }
     }
@@ -2656,6 +3102,7 @@ function initAudioTab(): void {
       fmSynth.setMusicVolume(Number(volSlider.value));
       fmSynth.setPausedMuffle(pauseMuffled);
       fmSynth.playTrack(t.id);
+      syncCombatIntensityUi(fmSynth.getCombatIntensity());
       nowTitle.textContent = `PLAYING: ${t.title}`;
       nowSub.textContent = `${t.world} · ${t.bpm} BPM · ${bars} BARS / ${steps} STEPS · ${t.mood} (${t.id})`;
       syncActiveRow();
@@ -2665,7 +3112,7 @@ function initAudioTab(): void {
     rows.set(t.id, btn);
   }
 
-  // SFX category filter chips + all SFX buttons automatically derived from SFX_CATALOG
+  // SFX category filter chips + all 45 SFX buttons automatically derived from SFX_CATALOG
   const sfxCategories = Array.from(new Set(SFX_CATALOG.map((s) => s.category)));
   const sfxCounts = new Map<string, number>();
   for (const s of SFX_CATALOG) {
@@ -2688,13 +3135,16 @@ function initAudioTab(): void {
   }
 
   for (const sfx of SFX_CATALOG) {
+    const isWave3 = WAVE3_SFX.has(sfx.id);
     const isWave2B = WAVE2B_SFX.has(sfx.id);
     const isNew = NEW_V12_SFX.has(sfx.id);
-    const badgeHtml = isWave2B
-      ? ' <span class="tag tag--new">NEW</span>'
-      : isNew
-        ? ' <span class="tag tag--new">V1.2</span>'
-        : '';
+    const badgeHtml = isWave3
+      ? ' <span class="tag tag--w3">W3 NEW</span>'
+      : isWave2B
+        ? ' <span class="tag tag--new">NEW</span>'
+        : isNew
+          ? ' <span class="tag tag--new">V1.2</span>'
+          : '';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `sfx-btn${isNew ? ' sfx-btn--new' : ''}`;
@@ -2725,6 +3175,7 @@ function initAudioTab(): void {
 
   stopBtn.addEventListener('click', () => {
     fmSynth.stopMusic();
+    setCombatIntensity(0);
     if (pauseMuffled) setPauseMuffle(false);
     nowTitle.textContent = 'Stopped';
     nowSub.textContent = `Select any of ${MUSIC_TRACK_CATALOG.length} tracks or ${SFX_CATALOG.length} SFX buttons to audition`;
@@ -2739,6 +3190,9 @@ function initAudioTab(): void {
 
   subscribeTabChange((tabId) => {
     if (tabId !== 'tab-audio') {
+      if (combatIntensity !== 0 || fmSynth.getCombatIntensity() !== 0) {
+        setCombatIntensity(0);
+      }
       if (pauseMuffled) setPauseMuffle(false);
       if (audioRafId !== null) {
         cancelAnimationFrame(audioRafId);
@@ -2987,6 +3441,122 @@ function initFlagsTab(): void {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Tab 5B: Arcade Records Summary & Safe Double-Click Confirm Reset Utility
+// ---------------------------------------------------------------------------
+
+function initArcadeRecordsCard(): void {
+  const summaryEl = document.getElementById('records-summary');
+  const tbody = document.getElementById('records-leaderboard-body');
+  const resetBtn = document.getElementById('btn-records-reset') as HTMLButtonElement | null;
+  const statusEl = document.getElementById('records-status');
+  if (!summaryEl || !tbody || !resetBtn || !statusEl) return;
+
+  const totalStages = WORLDS.reduce((acc, w) => acc + w.stages.length, 0);
+  let confirmArmed = false;
+  let disarmTimer: number | null = null;
+
+  const disarmReset = (silent = true) => {
+    if (disarmTimer !== null) {
+      window.clearTimeout(disarmTimer);
+      disarmTimer = null;
+    }
+    confirmArmed = false;
+    resetBtn.dataset.confirm = 'false';
+    resetBtn.textContent = 'RESET HIGH SCORES';
+    if (!silent) {
+      statusEl.textContent = 'Reset canceled.';
+    }
+  };
+
+  const renderRecords = () => {
+    const leaderboard = progressStore.getLeaderboard();
+    const totalClears = progressStore.getTotalClears();
+    const highestWorld = progressStore.getHighestWorld();
+    const topScore = progressStore.getTopScore();
+    const stageBestCount = Object.keys(progressStore.getState().stageBests).length;
+
+    summaryEl.textContent =
+      `Total Clears: ${totalClears} · Stages Cleared: ${stageBestCount}/${totalStages}` +
+      ` · Highest World: W${highestWorld} · Top Score: ${topScore.toLocaleString('en-US')}`;
+
+    tbody.innerHTML = '';
+    leaderboard.forEach((entry, idx) => {
+      const tr = document.createElement('tr');
+
+      const tdRank = document.createElement('td');
+      tdRank.className = 'record-rank';
+      tdRank.textContent = `#${idx + 1}`;
+
+      const tdInit = document.createElement('td');
+      tdInit.textContent = entry.initials;
+
+      const tdHero = document.createElement('td');
+      tdHero.textContent = entry.heroId.toUpperCase();
+
+      const tdWorld = document.createElement('td');
+      tdWorld.textContent = `W${entry.worldReached} · ${entry.difficulty.toUpperCase()}`;
+
+      const tdGrade = document.createElement('td');
+      const gradeBadge = document.createElement('span');
+      gradeBadge.className = `record-grade record-grade--${entry.grade}`;
+      gradeBadge.textContent = entry.grade;
+      tdGrade.appendChild(gradeBadge);
+
+      const tdScore = document.createElement('td');
+      tdScore.className = 'record-score';
+      tdScore.textContent = entry.score.toLocaleString('en-US');
+
+      const tdType = document.createElement('td');
+      const typeTag = document.createElement('span');
+      typeTag.className = `tag ${entry.isDefault ? 'tag--engine' : 'tag--new'}`;
+      typeTag.textContent = entry.isDefault ? 'DEFAULT' : 'SAVED';
+      tdType.appendChild(typeTag);
+
+      tr.append(tdRank, tdInit, tdHero, tdWorld, tdGrade, tdScore, tdType);
+      tbody.appendChild(tr);
+    });
+  };
+
+  resetBtn.addEventListener('click', () => {
+    if (!confirmArmed) {
+      confirmArmed = true;
+      resetBtn.dataset.confirm = 'true';
+      resetBtn.textContent = 'CONFIRM RESET? (CLICK AGAIN)';
+      statusEl.textContent =
+        'Click RESET HIGH SCORES again within 4s to clear saved high scores & stage records.';
+      disarmTimer = window.setTimeout(() => {
+        disarmReset(true);
+        statusEl.textContent = '';
+      }, 4000);
+      return;
+    }
+
+    disarmReset(true);
+    progressStore.resetProgress();
+    renderRecords();
+    statusEl.textContent = 'Saved arcade records & high scores reset to factory defaults.';
+  });
+
+  resetBtn.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && confirmArmed) {
+      e.preventDefault();
+      disarmReset(false);
+    }
+  });
+
+  subscribeTabChange((tabId) => {
+    if (tabId !== 'tab-flags' && confirmArmed) {
+      disarmReset(true);
+    } else if (tabId === 'tab-flags') {
+      renderRecords();
+    }
+  });
+
+  progressStore.subscribe(renderRecords);
+  renderRecords();
+}
+
 initTabs();
 syncVisualStylePreview();
 initCharactersTab();
@@ -2995,4 +3565,5 @@ initArtTab();
 initAudioTab();
 initStoryTab();
 initFlagsTab();
+initArcadeRecordsCard();
 syncAllGameLinks();
