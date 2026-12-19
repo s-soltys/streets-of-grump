@@ -2,9 +2,16 @@ import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { WORLDS } from '../data/worlds';
+import { featureFlags } from '../systems/FeatureFlags';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
-import { applyRetroCameraFilters, playStageWipeIn, settingsStore } from '../systems/SettingsStore';
+import {
+  applyRetroCameraFilters,
+  isSceneTransitioning,
+  playStageWipeIn,
+  settingsStore,
+  transitionToScene
+} from '../systems/SettingsStore';
 
 interface MapInitData {
   nextCutsceneId?: string;
@@ -15,6 +22,17 @@ export class WorldMapScene extends Phaser.Scene {
   private inputMgr!: InputManager;
   private nextCutsceneId?: string;
   private clearedWorld = 1;
+  private guardMs = 300;
+
+  private traveler!: Phaser.GameObjects.Container;
+  private travelT = 0;
+  private travelDurationSec = 1.25;
+  private travelDone = false;
+  private fromPos = { x: 106, y: 180 };
+  private ctrlPos = { x: 173, y: 132 };
+  private toPos = { x: 240, y: 180 };
+  private trailAccum = 0;
+  private arrivalRing!: Phaser.GameObjects.Arc;
 
   constructor() {
     super({ key: 'WorldMapScene' });
@@ -23,66 +41,191 @@ export class WorldMapScene extends Phaser.Scene {
   public init(data: MapInitData): void {
     this.nextCutsceneId = data?.nextCutsceneId;
     this.clearedWorld = data?.clearedWorld ?? 1;
+    this.guardMs = 300;
+    this.travelT = 0;
+    this.travelDone = false;
+    this.trailAccum = 0;
   }
 
   public create(): void {
     this.inputMgr = new InputManager(this);
     applyRetroCameraFilters(this, this.cameras.main);
-    playStageWipeIn(this, this.cameras.main, 300);
+    playStageWipeIn(this, this.cameras.main, 260);
     fmSynth.playTrack('select');
 
     const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
 
     this.add.image(CENTER_X, CENTER_Y, 'world-map-bg').setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
-    this.add.bitmapText(CENTER_X, 26, FONT_SMALL, `WORLD ${this.clearedWorld} CLEARED!`, 24).setOrigin(0.5).setTint(0xffcf44);
 
-    const nextW = WORLDS[Math.min(WORLDS.length - 1, this.clearedWorld)];
-    this.add.bitmapText(CENTER_X, 56, FONT_MED, `NEXT STOP: ${nextW.name}`, 12).setOrigin(0.5).setTint(0x48e0f0);
+    // Top header banner
+    this.add.rectangle(CENTER_X, 38, 430, 56, 0x070914, 0.78).setStrokeStyle(1, 0xf5b942);
+    this.add.bitmapText(CENTER_X, 24, FONT_SMALL, `WORLD ${this.clearedWorld} CLEARED!`, 24).setOrigin(0.5).setTint(0xffcf44);
 
+    const prevIdx = Math.max(0, Math.min(WORLDS.length - 1, this.clearedWorld - 1));
+    const nextIdx = Math.max(0, Math.min(WORLDS.length - 1, this.clearedWorld));
+    const prevW = WORLDS[prevIdx];
+    const nextW = WORLDS[nextIdx];
+
+    this.add.bitmapText(CENTER_X, 52, FONT_MED, `NEXT STOP: ${nextW.name}`, 12).setOrigin(0.5).setTint(0x48e0f0);
+
+    // Sleek glowing hub beacons (preserve Brandenburg Gate / Fernsehturm clarity!) + 3 stage pips each
     WORLDS.forEach((w) => {
       const done = sessionStore.state.clearedWorlds.includes(w.index + 1);
-      const isNext = w.index === this.clearedWorld;
-      const ring = this.add.circle(w.mapX, w.mapY, isNext ? 21 : 16, done ? 0x3be07e : isNext ? 0xffcf44 : 0x2f3554);
-      ring.setStrokeStyle(2, done ? 0xffcf44 : w.themeColor);
-      this.add.bitmapText(w.mapX, w.mapY, FONT_MED, `W${w.index + 1}`, 12).setOrigin(0.5).setTint(0x0b0d18);
+      const isNext = w.index === nextIdx;
+      const col = done ? 0x3be07e : isNext ? 0xffcf44 : 0x5c6896;
+
+      // Outer subtle halo ring
+      const halo = this.add.circle(w.mapX, w.mapY, isNext ? 15 : 11, col, isNext ? 0.22 : 0.14);
+      halo.setStrokeStyle(2, col, 0.95);
+
+      // Compact inner diamond marker (cleanly lets landmark art peek around it)
+      const gem = this.add
+        .rectangle(w.mapX, w.mapY, isNext ? 11 : 8, isNext ? 11 : 8, col, 0.95)
+        .setAngle(45)
+        .setStrokeStyle(1, 0x0b0d18);
+
+      // World tag & name neatly positioned below the island silhouette
       this.add
-        .bitmapText(w.mapX, w.mapY + 30, FONT_MED, w.name.split(' ')[0], 12)
+        .bitmapText(w.mapX, w.mapY + 26, FONT_MED, `W${w.index + 1} ${w.name.split(' ')[0]}`, 12)
         .setOrigin(0.5)
         .setTint(done ? 0x3be07e : isNext ? 0xffcf44 : 0xbac4df);
+
+      // 3 stage completion pips beneath world label
+      w.stages.forEach((st, si) => {
+        const stDone = sessionStore.state.clearedStages.includes(st.id) || done;
+        const px = w.mapX + (si - 1) * 14;
+        const py = w.mapY + 41;
+        this.add
+          .rectangle(px, py, 9, 5, stDone ? 0x3be07e : isNext ? 0x2a2438 : 0x1a1f36)
+          .setStrokeStyle(1, stDone ? 0xffcf44 : w.themeColor);
+      });
+
       this.add
-        .bitmapText(w.mapX, w.mapY + 46, FONT_SMALL, done ? 'CLEAR' : isNext ? 'NEXT!' : 'LOCKED', 8)
+        .bitmapText(w.mapX, w.mapY + 53, FONT_SMALL, done ? 'CLEAR' : isNext ? 'NEXT!' : 'LOCKED', 8)
         .setOrigin(0.5)
         .setTint(done ? 0x3be07e : isNext ? 0xffa4c4 : 0x7c86a8);
+
       if (isNext) {
-        this.tweens.add({ targets: ring, scale: 1.24, duration: 480, yoyo: true, repeat: -1 });
+        this.arrivalRing = halo;
+        this.tweens.add({ targets: halo, scale: 1.32, alpha: 0.42, duration: 520, yoyo: true, repeat: -1 });
+        this.tweens.add({ targets: gem, scale: 1.16, duration: 520, yoyo: true, repeat: -1 });
       }
     });
 
-    this.add.rectangle(CENTER_X, 298, 390, 68, 0x0b0d18, 0.92).setStrokeStyle(2, 0xf5b942);
+    // Animated quadratic Bezier travel beacon gliding from cleared world -> next world
+    this.fromPos = { x: prevW.mapX, y: prevW.mapY };
+    this.toPos = { x: nextW.mapX, y: nextW.mapY };
+    this.ctrlPos = {
+      x: Math.round((prevW.mapX + nextW.mapX) / 2),
+      y: Math.min(prevW.mapY, nextW.mapY) - 44
+    };
+
+    this.traveler = this.add.container(this.fromPos.x, this.fromPos.y).setDepth(20);
+    const beaconGlow = this.add.circle(0, 0, 10, 0xffcf44, 0.28);
+    if (this.textures.exists('corvid')) {
+      const bird = this.add.sprite(0, -2, 'corvid', 2).setScale(0.62);
+      if (this.anims.exists('corvid:fly')) bird.play('corvid:fly');
+      this.traveler.add([beaconGlow, bird]);
+    } else {
+      const core = this.add.rectangle(0, 0, 8, 8, 0xffcf44).setAngle(45).setStrokeStyle(1, 0xffffff);
+      this.traveler.add([beaconGlow, core]);
+    }
+
+    // Bottom info card displaying unused WorldDef subtitle & stage route description!
+    this.add.rectangle(CENTER_X, 304, 434, 78, 0x0b0d18, 0.93).setStrokeStyle(2, nextW.themeColor);
     this.add
-      .bitmapText(CENTER_X, 280, FONT_MED, `SCORE: ${String(sessionStore.state.players[0].score).padStart(6, '0')}`, 12)
+      .bitmapText(CENTER_X, 278, FONT_SMALL, `${nextW.subtitle}`, 8)
+      .setOrigin(0.5)
+      .setTint(nextW.themeColor);
+    this.add
+      .bitmapText(CENTER_X, 293, FONT_SMALL, nextW.description, 8)
+      .setOrigin(0.5)
+      .setTint(0xdbe2f4);
+    this.add
+      .bitmapText(
+        CENTER_X,
+        309,
+        FONT_MED,
+        `SCORE: ${String(sessionStore.state.players[0].score).padStart(6, '0')}`,
+        12
+      )
       .setOrigin(0.5)
       .setTint(0x48e0f0);
+
     const go = this.add
-      .bitmapText(CENTER_X, 310, FONT_MED, 'CLICK / ATTACK TO TRAVEL!', 12)
+      .bitmapText(CENTER_X, 329, FONT_MED, 'CLICK / ATTACK TO TRAVEL!', 12)
       .setOrigin(0.5)
       .setTint(0xffcf44);
     this.tweens.add({ targets: go, alpha: 0.3, duration: 420, yoyo: true, repeat: -1 });
 
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, () => this.proceed());
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
+      if (this.guardMs <= 0) this.proceed();
+    });
   }
 
   private proceed(): void {
+    if (isSceneTransitioning(this)) return;
     fmSynth.sfx('menu_select');
     if (this.nextCutsceneId) {
-      this.scene.start('CutsceneScene', { cutsceneId: this.nextCutsceneId });
+      transitionToScene(this, 'CutsceneScene', { cutsceneId: this.nextCutsceneId }, 200);
     } else {
-      this.scene.start('EndingScene');
+      transitionToScene(this, 'EndingScene', undefined, 220);
     }
   }
 
-  public update(): void {
+  public update(_time: number, delta: number): void {
+    const dtMs = Math.min(delta, 50);
+    const dtSec = dtMs / 1000;
+
+    if (this.guardMs > 0) this.guardMs = Math.max(0, this.guardMs - dtMs);
+
+    // Animate Bezier traveler gliding along the golden map arc
+    if (!this.travelDone) {
+      this.travelT = Math.min(1, this.travelT + dtSec / this.travelDurationSec);
+      const u = 1 - Math.pow(1 - this.travelT, 2); // quad ease-out
+      const inv = 1 - u;
+      const bx = inv * inv * this.fromPos.x + 2 * inv * u * this.ctrlPos.x + u * u * this.toPos.x;
+      const by = inv * inv * this.fromPos.y + 2 * inv * u * this.ctrlPos.y + u * u * this.toPos.y;
+      this.traveler.setPosition(Math.round(bx), Math.round(by));
+
+      if (!featureFlags.isEnabled('piPerformanceMode')) {
+        this.trailAccum += dtMs;
+        if (this.trailAccum >= 75) {
+          this.trailAccum = 0;
+          const spark = this.add.rectangle(Math.round(bx), Math.round(by), 3, 3, 0xffcf44, 0.85).setDepth(15);
+          this.tweens.add({
+            targets: spark,
+            alpha: 0,
+            scale: 0.3,
+            duration: 420,
+            onComplete: () => spark.destroy()
+          });
+        }
+      }
+
+      if (this.travelT >= 1) {
+        this.travelDone = true;
+        fmSynth.sfx('go_chime');
+        if (this.arrivalRing) {
+          const pulse = this.add
+            .circle(this.toPos.x, this.toPos.y, 12, 0xffcf44, 0)
+            .setStrokeStyle(2, 0xffcf44, 0.95)
+            .setDepth(18);
+          this.tweens.add({
+            targets: pulse,
+            scale: 2.6,
+            alpha: 0,
+            duration: 560,
+            ease: 'Quad.easeOut',
+            onComplete: () => pulse.destroy()
+          });
+        }
+      }
+    }
+
+    if (this.guardMs > 0 || isSceneTransitioning(this)) return;
+
     const inp = this.inputMgr.poll(0, false, this.time.now);
     if (inp.justAttack || inp.justStart) this.proceed();
   }

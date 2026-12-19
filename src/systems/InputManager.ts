@@ -15,10 +15,81 @@ interface PrevButtons {
   lastRightTapAt: number;
   lastAttackAt: number;
   lastJumpAt: number;
+  blitzDir: 1 | -1 | 0;
+  blitzWindowUntilMs: number;
 }
 
-const DOUBLE_TAP_MS = 250;
+interface GamepadScratch {
+  left: boolean;
+  right: boolean;
+  up: boolean;
+  down: boolean;
+  attack: boolean;
+  jump: boolean;
+  special: boolean;
+  swap: boolean;
+  throwBtn: boolean;
+  rb: boolean;
+  start: boolean;
+}
+
+interface HitstopLatch {
+  justAttack: boolean;
+  justJump: boolean;
+  justSpecial: boolean;
+  justSwap: boolean;
+  justThrow: boolean;
+  justStart: boolean;
+  justBlitzLeft: boolean;
+  justBlitzRight: boolean;
+  chordReady: boolean;
+  justRb: boolean;
+}
+
+const DOUBLE_TAP_MS = 260;
+const BLITZ_WINDOW_MS = 220;
 const CHORD_WINDOW_MS = 60;
+
+const PREVENT_SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', ' ']);
+
+function makeEmptyInputState(): PlayerInputState {
+  return {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    attack: false,
+    justAttack: false,
+    jump: false,
+    justJump: false,
+    special: false,
+    justSpecial: false,
+    swap: false,
+    justSwap: false,
+    throwBtn: false,
+    justThrow: false,
+    justStart: false,
+    justBlitzLeft: false,
+    justBlitzRight: false,
+    moveX: 0,
+    moveY: 0
+  };
+}
+
+function makeEmptyLatch(): HitstopLatch {
+  return {
+    justAttack: false,
+    justJump: false,
+    justSpecial: false,
+    justSwap: false,
+    justThrow: false,
+    justStart: false,
+    justBlitzLeft: false,
+    justBlitzRight: false,
+    chordReady: false,
+    justRb: false
+  };
+}
 
 export class InputManager {
   private scene: Phaser.Scene;
@@ -26,9 +97,29 @@ export class InputManager {
   private prev: [PrevButtons, PrevButtons];
   private chordReady: [boolean, boolean] = [false, false];
   private justRbPressed: [boolean, boolean] = [false, false];
+  private controlsDialog: HTMLDialogElement | null = null;
+
+  private readonly gpScratch: GamepadScratch = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    attack: false,
+    jump: false,
+    special: false,
+    swap: false,
+    throwBtn: false,
+    rb: false,
+    start: false
+  };
+  private readonly pollScratch: [PlayerInputState, PlayerInputState] = [makeEmptyInputState(), makeEmptyInputState()];
+  private readonly hitstopLatch: [HitstopLatch, HitstopLatch] = [makeEmptyLatch(), makeEmptyLatch()];
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
+    this.controlsDialog =
+      typeof document !== 'undefined' ? (document.getElementById('controls-dialog') as HTMLDialogElement | null) : null;
+
     const kb = scene.input.keyboard;
     const names = [
       'W', 'A', 'S', 'D',
@@ -44,21 +135,33 @@ export class InputManager {
       for (const n of names) {
         const code = Phaser.Input.Keyboard.KeyCodes[n as keyof typeof Phaser.Input.Keyboard.KeyCodes];
         if (code !== undefined) {
-          // Do not preventDefault on ESC so native <dialog> Escape dismissal always works
-          const enableCapture = n !== 'ESC';
-          this.keys[n] = kb.addKey(code, enableCapture, false);
+          // Pass enableCapture=false so Phaser never globally hijacks TAB/ENTER/SPACE inside DOM dialogs/header buttons
+          this.keys[n] = kb.addKey(code, false, false);
         }
       }
-      // Prevent browser scrolling / focus jump on arcade movement keys only when game is active
-      kb.addCapture([
-        Phaser.Input.Keyboard.KeyCodes.UP,
-        Phaser.Input.Keyboard.KeyCodes.DOWN,
-        Phaser.Input.Keyboard.KeyCodes.LEFT,
-        Phaser.Input.Keyboard.KeyCodes.RIGHT,
-        Phaser.Input.Keyboard.KeyCodes.SPACE,
-        Phaser.Input.Keyboard.KeyCodes.TAB
-      ]);
     }
+
+    // Scoped scroll-prevention ONLY when focus is outside interactive DOM controls & controls-dialog is closed
+    if (typeof window !== 'undefined') {
+      const onWindowKeyDown = (e: KeyboardEvent) => {
+        if (!PREVENT_SCROLL_KEYS.has(e.key) && !PREVENT_SCROLL_KEYS.has(e.code)) return;
+        if (this.controlsDialog?.open) return;
+        const active = document.activeElement;
+        if (active) {
+          const tag = active.tagName;
+          if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+            return;
+          }
+          if (active.closest('dialog')) return;
+        }
+        e.preventDefault();
+      };
+      window.addEventListener('keydown', onWindowKeyDown);
+      scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        window.removeEventListener('keydown', onWindowKeyDown);
+      });
+    }
+
     this.prev = [this.emptyPrev(), this.emptyPrev()];
   }
 
@@ -76,7 +179,9 @@ export class InputManager {
       lastLeftTapAt: -9999,
       lastRightTapAt: -9999,
       lastAttackAt: -9999,
-      lastJumpAt: -9999
+      lastJumpAt: -9999,
+      blitzDir: 0,
+      blitzWindowUntilMs: -9999
     };
   }
 
@@ -84,51 +189,83 @@ export class InputManager {
     return Boolean(this.keys[name]?.isDown);
   }
 
-  private readGamepad(index: 0 | 1): {
-    left: boolean; right: boolean; up: boolean; down: boolean;
-    attack: boolean; jump: boolean; special: boolean; swap: boolean; throwBtn: boolean; rb: boolean; start: boolean;
-  } {
+  private readGamepad(index: 0 | 1): GamepadScratch {
+    const out = this.gpScratch;
     const pads = this.scene.input.gamepad?.gamepads;
     const pad = pads?.[index];
     if (!pad || !pad.connected) {
-      return {
-        left: false, right: false, up: false, down: false,
-        attack: false, jump: false, special: false, swap: false, throwBtn: false, rb: false, start: false
-      };
+      out.left = false;
+      out.right = false;
+      out.up = false;
+      out.down = false;
+      out.attack = false;
+      out.jump = false;
+      out.special = false;
+      out.swap = false;
+      out.throwBtn = false;
+      out.rb = false;
+      out.start = false;
+      return out;
     }
     const axisX = pad.axes[0]?.getValue() ?? 0;
     const axisY = pad.axes[1]?.getValue() ?? 0;
     const btn = (i: number) => Boolean(pad.buttons[i]?.pressed);
     const rb = btn(5);
-    return {
-      left: pad.left || btn(14) || axisX < -0.45,
-      right: pad.right || btn(15) || axisX > 0.45,
-      up: pad.up || btn(12) || axisY < -0.45,
-      down: pad.down || btn(13) || axisY > 0.45,
-      attack: btn(2) || btn(1), // X or B (SNES/GamePi/Xbox comfortable)
-      jump: btn(0),             // A / South
-      special: btn(3),          // Y / North
-      swap: btn(4),             // LB shoulder always swaps
-      throwBtn: rb,             // RB shoulder throws/grabs weapon (StageScene falls back to swap if unarmed)
-      rb,
-      start: btn(9)             // Start
-    };
+    out.left = pad.left || btn(14) || axisX < -0.45;
+    out.right = pad.right || btn(15) || axisX > 0.45;
+    out.up = pad.up || btn(12) || axisY < -0.45;
+    out.down = pad.down || btn(13) || axisY > 0.45;
+    out.attack = btn(2) || btn(1); // X or B (SNES/GamePi/Xbox comfortable)
+    out.jump = btn(0);              // A / South
+    out.special = btn(3);           // Y / North
+    out.swap = btn(4);              // LB shoulder always swaps
+    out.throwBtn = rb;              // RB shoulder throws/grabs weapon
+    out.rb = rb;
+    out.start = btn(9);             // Start
+    return out;
   }
 
-  public poll(playerIndex: 0 | 1, twoPlayerMode: boolean, nowMs: number): PlayerInputState {
-    const dlg = document.getElementById('controls-dialog') as HTMLDialogElement | null;
-    if (dlg?.open) {
+  private clearLatch(playerIndex: 0 | 1): void {
+    const l = this.hitstopLatch[playerIndex];
+    l.justAttack = false;
+    l.justJump = false;
+    l.justSpecial = false;
+    l.justSwap = false;
+    l.justThrow = false;
+    l.justStart = false;
+    l.justBlitzLeft = false;
+    l.justBlitzRight = false;
+    l.chordReady = false;
+    l.justRb = false;
+  }
+
+  private sampleInto(playerIndex: 0 | 1, twoPlayerMode: boolean, nowMs: number, out: PlayerInputState): void {
+    if (this.controlsDialog?.open) {
       this.chordReady[playerIndex] = false;
       this.justRbPressed[playerIndex] = false;
-      return {
-        left: false, right: false, up: false, down: false,
-        attack: false, justAttack: false, jump: false, justJump: false,
-        special: false, justSpecial: false, swap: false, justSwap: false,
-        throwBtn: false, justThrow: false,
-        justStart: false, justBlitzLeft: false, justBlitzRight: false,
-        moveX: 0, moveY: 0
-      };
+      this.clearLatch(playerIndex);
+      out.left = false;
+      out.right = false;
+      out.up = false;
+      out.down = false;
+      out.attack = false;
+      out.justAttack = false;
+      out.jump = false;
+      out.justJump = false;
+      out.special = false;
+      out.justSpecial = false;
+      out.swap = false;
+      out.justSwap = false;
+      out.throwBtn = false;
+      out.justThrow = false;
+      out.justStart = false;
+      out.justBlitzLeft = false;
+      out.justBlitzRight = false;
+      out.moveX = 0;
+      out.moveY = 0;
+      return;
     }
+
     const gp = this.readGamepad(playerIndex);
     let left = gp.left;
     let right = gp.right;
@@ -187,6 +324,7 @@ export class InputManager {
     const justSwap = swap && !p.swap;
     const justThrow = throwBtn && !p.throwBtn;
     const justRb = gp.rb && !p.rb;
+    const justStart = start && !p.start;
 
     let justBlitzLeft = false;
     let justBlitzRight = false;
@@ -194,17 +332,34 @@ export class InputManager {
       if (nowMs - p.lastLeftTapAt <= DOUBLE_TAP_MS) {
         justBlitzLeft = true;
         p.lastLeftTapAt = -9999;
+        p.blitzDir = -1;
+        p.blitzWindowUntilMs = nowMs + BLITZ_WINDOW_MS;
       } else {
         p.lastLeftTapAt = nowMs;
+        if (p.blitzDir === 1) {
+          p.blitzDir = 0;
+          p.blitzWindowUntilMs = -9999;
+        }
       }
     }
     if (justRight) {
       if (nowMs - p.lastRightTapAt <= DOUBLE_TAP_MS) {
         justBlitzRight = true;
         p.lastRightTapAt = -9999;
+        p.blitzDir = 1;
+        p.blitzWindowUntilMs = nowMs + BLITZ_WINDOW_MS;
       } else {
         p.lastRightTapAt = nowMs;
+        if (p.blitzDir === -1) {
+          p.blitzDir = 0;
+          p.blitzWindowUntilMs = -9999;
+        }
       }
+    }
+
+    // Expire blitz window if time elapsed
+    if (p.blitzDir !== 0 && nowMs > p.blitzWindowUntilMs) {
+      p.blitzDir = 0;
     }
 
     if (justAttack) p.lastAttackAt = nowMs;
@@ -218,27 +373,25 @@ export class InputManager {
     this.chordReady[playerIndex] = attackJumpChord;
     this.justRbPressed[playerIndex] = justRb;
 
-    const state: PlayerInputState = {
-      left,
-      right,
-      up,
-      down,
-      attack,
-      justAttack,
-      jump,
-      justJump,
-      special,
-      justSpecial,
-      swap,
-      justSwap,
-      throwBtn,
-      justThrow,
-      justStart: start && !p.start,
-      justBlitzLeft,
-      justBlitzRight,
-      moveX: (right ? 1 : 0) - (left ? 1 : 0),
-      moveY: (down ? 1 : 0) - (up ? 1 : 0)
-    };
+    out.left = left;
+    out.right = right;
+    out.up = up;
+    out.down = down;
+    out.attack = attack;
+    out.justAttack = justAttack;
+    out.jump = jump;
+    out.justJump = justJump;
+    out.special = special;
+    out.justSpecial = justSpecial;
+    out.swap = swap;
+    out.justSwap = justSwap;
+    out.throwBtn = throwBtn;
+    out.justThrow = justThrow;
+    out.justStart = justStart;
+    out.justBlitzLeft = justBlitzLeft;
+    out.justBlitzRight = justBlitzRight;
+    out.moveX = (right ? 1 : 0) - (left ? 1 : 0);
+    out.moveY = (down ? 1 : 0) - (up ? 1 : 0);
 
     p.left = left;
     p.right = right;
@@ -249,8 +402,63 @@ export class InputManager {
     p.throwBtn = throwBtn;
     p.rb = gp.rb;
     p.start = start;
+  }
 
-    return state;
+  /**
+   * Keeps button edge detection, double-tap blitz timers, and 60ms chord timestamps alive
+   * while combat hitstop freezes gameplay, latching action presses until hitstop finishes!
+   */
+  public pollDuringHitstop(playerIndex: 0 | 1, twoPlayerMode: boolean, nowMs: number): void {
+    const out = this.pollScratch[playerIndex];
+    this.sampleInto(playerIndex, twoPlayerMode, nowMs, out);
+    const l = this.hitstopLatch[playerIndex];
+    if (out.justAttack) l.justAttack = true;
+    if (out.justJump) l.justJump = true;
+    if (out.justSpecial) l.justSpecial = true;
+    if (out.justSwap) l.justSwap = true;
+    if (out.justThrow) l.justThrow = true;
+    if (out.justStart) l.justStart = true;
+    if (out.justBlitzLeft) l.justBlitzLeft = true;
+    if (out.justBlitzRight) l.justBlitzRight = true;
+    if (this.chordReady[playerIndex]) l.chordReady = true;
+    if (this.justRbPressed[playerIndex]) l.justRb = true;
+  }
+
+  public poll(playerIndex: 0 | 1, twoPlayerMode: boolean, nowMs: number): PlayerInputState {
+    const out = this.pollScratch[playerIndex];
+    this.sampleInto(playerIndex, twoPlayerMode, nowMs, out);
+
+    // Merge any action presses latched during preceding hitstop frames so zero taps are lost
+    const l = this.hitstopLatch[playerIndex];
+    if (l.justAttack) out.justAttack = true;
+    if (l.justJump) out.justJump = true;
+    if (l.justSpecial) out.justSpecial = true;
+    if (l.justSwap) out.justSwap = true;
+    if (l.justThrow) out.justThrow = true;
+    if (l.justStart) out.justStart = true;
+    if (l.justBlitzLeft) out.justBlitzLeft = true;
+    if (l.justBlitzRight) out.justBlitzRight = true;
+    if (l.chordReady) this.chordReady[playerIndex] = true;
+    if (l.justRb) this.justRbPressed[playerIndex] = true;
+    this.clearLatch(playerIndex);
+
+    return out;
+  }
+
+  /** Returns active double-tap blitz direction (1 or -1) within the 220ms post-double-tap window, else 0. */
+  public hasBlitzWindow(playerIndex: 0 | 1, nowMs: number): 1 | -1 | 0 {
+    const p = this.prev[playerIndex];
+    if (p.blitzDir !== 0 && nowMs <= p.blitzWindowUntilMs) {
+      return p.blitzDir;
+    }
+    return 0;
+  }
+
+  /** Consumes the active double-tap blitz window once Blitz / Weapon Blitz fires. */
+  public consumeBlitzWindow(playerIndex: 0 | 1): void {
+    const p = this.prev[playerIndex];
+    p.blitzDir = 0;
+    p.blitzWindowUntilMs = -9999;
   }
 
   /** True on the tick a grounded player presses Attack + Jump within 60ms (4-button gamepad throw chord). */

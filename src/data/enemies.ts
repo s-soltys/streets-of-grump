@@ -103,6 +103,9 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     portraitKey: 'portrait-boss_cone',
     hudKey: 'hud-boss_cone',
     sizeClass: 'heavy',
+    sizeOverride: {
+      superArmorHits: 2
+    },
     frameWidth: 144,
     frameHeight: 144,
     footAnchorY: 136,
@@ -117,6 +120,8 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     isBoss: true,
     isMidBoss: true,
     canBeGrappled: false,
+    canBlock: true,
+    guardFrame: 0,
     role: 'midboss'
   },
   conehead: {
@@ -127,6 +132,9 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     portraitKey: 'portrait-boss_cone',
     hudKey: 'hud-boss_cone',
     sizeClass: 'large_boss',
+    sizeOverride: {
+      superArmorHits: 3
+    },
     frameWidth: 160,
     frameHeight: 160,
     footAnchorY: 152,
@@ -196,6 +204,9 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     portraitKey: 'portrait-boss_sven',
     hudKey: 'hud-boss_sven',
     sizeClass: 'large_boss',
+    sizeOverride: {
+      superArmorHits: 3
+    },
     frameWidth: 160,
     frameHeight: 160,
     footAnchorY: 152,
@@ -210,6 +221,7 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     isBoss: true,
     canBeGrappled: false,
     canBlock: true,
+    guardFrame: 0,
     role: 'boss_sven'
   },
   baki: {
@@ -222,7 +234,7 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     sizeClass: 'heavy',
     sizeOverride: {
       knockbackResist: 0.55,
-      superArmorHits: 1,
+      superArmorHits: 2,
       targetHeightPx: 102
     },
     frameWidth: 144,
@@ -239,6 +251,7 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     isBoss: true,
     canBeGrappled: false,
     canBlock: true,
+    guardFrame: 0,
     role: 'boss_baki'
   },
   yujiro: {
@@ -253,7 +266,7 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
       hurtboxRadiusX: 40,
       shadowWidth: 68,
       knockbackResist: 0.72,
-      superArmorHits: 2,
+      superArmorHits: 3,
       targetHeightPx: 136
     },
     frameWidth: 160,
@@ -270,6 +283,7 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     isBoss: true,
     canBeGrappled: false,
     canBlock: true,
+    guardFrame: 0,
     role: 'boss_yujiro'
   },
 
@@ -327,6 +341,9 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     portraitKey: 'portrait-jk',
     hudKey: 'hud-jk',
     sizeClass: 'large_boss',
+    sizeOverride: {
+      superArmorHits: 3
+    },
     frameWidth: 160,
     frameHeight: 160,
     footAnchorY: 152,

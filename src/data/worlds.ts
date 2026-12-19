@@ -27,12 +27,12 @@ const W1_1: StageDef = {
   timeLimit: 99,
   playable: true,
   props: [
-    { type: 'phone_booth', x: 310, groundY: 226, drop: 'irnbru' },
+    { type: 'phone_booth', x: 244, groundY: 226, drop: 'irnbru' },
     { type: 'trash_bin', x: 1080, groundY: 228, drop: 'cassette' },
     { type: 'crate', x: 1660, groundY: 232, drop: 'cone_bat' },
     { type: 'hazard_drum', x: 2480, groundY: 282 },
     { type: 'phone_booth', x: 2940, groundY: 226, drop: 'vinyl' },
-    { type: 'barrel', x: 3040, groundY: 234, drop: 'lead_pipe' },
+    { type: 'barrel', x: 3180, groundY: 234, drop: 'lead_pipe' },
     { type: 'crate', x: 3520, groundY: 228, drop: 'haggis' }
   ],
   pickups: [
@@ -120,7 +120,7 @@ const W1_2: StageDef = {
   playable: true,
   hasSeagull: true,
   props: [
-    { type: 'trash_bin', x: 300, groundY: 228, drop: 'irnbru' },
+    { type: 'trash_bin', x: 244, groundY: 228, drop: 'irnbru' },
     { type: 'barrel', x: 1120, groundY: 230, drop: 'kunai' },
     { type: 'hazard_drum', x: 1620, groundY: 290 },
     { type: 'crate', x: 2040, groundY: 228, drop: 'haggis' },
@@ -210,7 +210,7 @@ const W1_3: StageDef = {
   preBossCutsceneId: 'glasgow_boss_intro',
   worldClearAfter: 1,
   props: [
-    { type: 'crate', x: 310, groundY: 230, drop: 'cone_bat' },
+    { type: 'crate', x: 244, groundY: 230, drop: 'cone_bat' },
     { type: 'hazard_drum', x: 1580, groundY: 288 },
     { type: 'crate', x: 2280, groundY: 228, drop: 'haggis' },
     { type: 'barrel', x: 2680, groundY: 232, drop: 'irnbru' }
@@ -282,11 +282,12 @@ const W2_1: StageDef = {
   weather: 'berlin_night',
   timeLimit: 99,
   playable: true,
+  preBossCutsceneId: 'berlin_boss_intro',
   props: [
-    { type: 'sterni_crate', x: 310, groundY: 228, drop: 'club_mate' },
+    { type: 'sterni_crate', x: 244, groundY: 228, drop: 'club_mate' },
     { type: 'trash_bin', x: 1120, groundY: 228, drop: 'cassette' },
     { type: 'hazard_drum', x: 1600, groundY: 288 },
-    { type: 'sterni_crate', x: 2120, groundY: 228, drop: 'doner' },
+    { type: 'sterni_crate', x: 2240, groundY: 228, drop: 'doner' },
     { type: 'barrel', x: 2940, groundY: 234, drop: 'ubahn_baton' },
     { type: 'sterni_crate', x: 3520, groundY: 228, drop: 'irnbru' }
   ],
@@ -373,7 +374,7 @@ const W2_2: StageDef = {
   playable: true,
   preBossCutsceneId: 'berlin_baki_ambush',
   props: [
-    { type: 'sterni_crate', x: 300, groundY: 228, drop: 'ubahn_baton' },
+    { type: 'sterni_crate', x: 244, groundY: 228, drop: 'ubahn_baton' },
     { type: 'hazard_drum', x: 1560, groundY: 286 },
     { type: 'barrel', x: 2040, groundY: 232, drop: 'doner' },
     { type: 'hazard_drum', x: 2520, groundY: 282 },
@@ -461,7 +462,7 @@ const W2_3: StageDef = {
   preBossCutsceneId: 'berlin_baki_rematch',
   worldClearAfter: 2,
   props: [
-    { type: 'sterni_crate', x: 310, groundY: 226, drop: 'ubahn_baton' },
+    { type: 'sterni_crate', x: 244, groundY: 226, drop: 'ubahn_baton' },
     { type: 'hazard_drum', x: 1560, groundY: 286 },
     { type: 'sterni_crate', x: 2280, groundY: 226, drop: 'doner' },
     { type: 'barrel', x: 2660, groundY: 232, drop: 'club_mate' }
@@ -529,7 +530,7 @@ const W3_1: StageDef = {
   timeLimit: 99,
   playable: true,
   props: [
-    { type: 'clay_pot', x: 300, groundY: 230, drop: 'hero_sword' },
+    { type: 'clay_pot', x: 244, groundY: 230, drop: 'hero_sword' },
     { type: 'clay_pot', x: 1080, groundY: 228, drop: 'cassette' },
     { type: 'clay_pot', x: 1660, groundY: 232, drop: 'haggis' },
     { type: 'crystal_pedestal', x: 2260, groundY: 232, drop: 'kunai' },
@@ -612,7 +613,7 @@ const W3_2: StageDef = {
   timeLimit: 99,
   playable: true,
   props: [
-    { type: 'crystal_pedestal', x: 310, groundY: 230, drop: 'buster_blade' },
+    { type: 'crystal_pedestal', x: 244, groundY: 230, drop: 'buster_blade' },
     { type: 'hazard_drum', x: 1580, groundY: 284 },
     { type: 'crate', x: 2080, groundY: 232, drop: 'haggis' },
     { type: 'crystal_pedestal', x: 2920, groundY: 230, drop: 'buster_blade' },
@@ -664,6 +665,8 @@ const W3_2: StageDef = {
       triggerX: 3240,
       lockMinX: 3100,
       lockMaxX: 3740,
+      isBossWave: true,
+      bossBanner: 'WARNING! AIR CAPTAIN',
       spawns: [
         { type: 'jock', side: 'right', groundY: 282, delayMs: 300, nameOverride: 'AIR CAPTAIN' },
         { type: 'blackmage', side: 'left', groundY: 254, delayMs: 1400 }
@@ -694,13 +697,13 @@ const W3_3: StageDef = {
   preBossCutsceneId: 'final_boss_intro',
   worldClearAfter: 3,
   props: [
-    { type: 'crystal_pedestal', x: 300, groundY: 228, drop: 'hero_sword' },
+    { type: 'crystal_pedestal', x: 244, groundY: 228, drop: 'hero_sword' },
     { type: 'clay_pot', x: 1120, groundY: 226, drop: 'haggis' },
     { type: 'crystal_pedestal', x: 1820, groundY: 228, drop: 'buster_blade' }
   ],
   pickups: [
     // On Hard difficulty, StageScene swaps this floor heal to 'irnbru' per Combat Spec #9
-    { type: 'doner', x: 1220, groundY: 314 }
+    { type: 'doner', x: 1360, groundY: 314 }
   ],
   waves: [
     {
@@ -739,8 +742,8 @@ export const WORLDS: WorldDef[] = [
     name: 'GLASGOW',
     subtitle: 'WORLD 1 - RAIN & CONES',
     playable: true,
-    mapX: 110,
-    mapY: 176,
+    mapX: 106,
+    mapY: 180,
     themeColor: 0x3fa9f5,
     description: 'SAUCHIEHALL - SUBCRAWL - DOCKS',
     stages: [W1_1, W1_2, W1_3]
@@ -751,8 +754,8 @@ export const WORLDS: WorldDef[] = [
     name: 'BERLIN',
     subtitle: 'WORLD 2 - NEON & BASS',
     playable: true,
-    mapX: 252,
-    mapY: 182,
+    mapX: 240,
+    mapY: 180,
     themeColor: 0xf59e0b,
     description: 'KOTTI - U8 EXPRESS - CONCRETE CLUB',
     stages: [W2_1, W2_2, W2_3]
@@ -763,8 +766,8 @@ export const WORLDS: WorldDef[] = [
     name: 'FANTASY REALM',
     subtitle: 'WORLD 3 - FINAL ACT',
     playable: true,
-    mapX: 398,
-    mapY: 176,
+    mapX: 386,
+    mapY: 178,
     themeColor: 0xc084fc,
     description: 'RUINS - AIRSHIP - RETCON SPIRE',
     stages: [W3_1, W3_2, W3_3]

@@ -24,11 +24,11 @@ Required files:
 - `public/assets/art/portrait-<id>-anim.png` — `288×96` RGBA (`3×1` of `96×96`: `0` neutral, `1` blink/talk, `2` battle shout)
 - `public/assets/art/hud-<id>.png` — `36×36` RGB/RGBA (classic HUD icon)
 
-Generate 4 source sheets on solid `#FF00FF` magenta (`sprite_<id>_a`, `sprite_<id>_b`, `sprite_<id>_walk`, `sprite_<id>_actions`) plus `portrait_<id>` and `portrait_<id>_anim`, register `<id>` in `tools/extract_ai_sprites.py`, and run:
+Generate source sheets on solid `#FF00FF` magenta (`sprite_<id>_a`, `sprite_<id>_b`, `sprite_<id>_walk_a`, `sprite_<id>_walk_b`, `sprite_<id>_actions`) plus `portrait_<id>` and `portrait_<id>_anim`, register `<id>` in `tools/extract_ai_sprites.py`, and run:
 ```bash
 python3 tools/extract_ai_sprites.py
 ```
-`extract_ai_sprites.py` automatically handles CC segmentation (zero bleed), 3-ring magenta despill, selective hue-tinted sel-out contours, and auto-measures multi-frame fist sockets (`walkFrames[8]`, `idle`, `jab`, `cross`, `weaponWindup`, `weaponCleave`, `blitz`, `jump`) into `src/data/weaponSockets.ts`.
+`extract_ai_sprites.py` automatically handles CC segmentation (zero bleed), 3-ring magenta despill, upper-torso centroid X-locking (zero walk wobble), selective hue-tinted sel-out contours + dark-fighter rim lift, and auto-measures multi-frame fist sockets (`walkFrames[8]`, `idle`, `jab`, `cross`, `weaponWindup`, `weaponCleave`, `blitz`, `jump`) into `src/data/weaponSockets.ts`.
 
 ### Step 2 — Register Hero Data
 1. Add the new ID to `FighterId` in `src/types/game.ts`:
@@ -116,10 +116,11 @@ All spritesheet dimensions, ground shadows, hurtbox radii, Z-depth tolerances, k
      isBoss: true,
      canBeGrappled: false,
      canBlock: true,
+     guardFrame: 0, // optional: override default frame 5 if pose 0 fits guard better
      role: 'boss_yujiro' // reuse existing slam/charge boss AI or add a new role
    }
    ```
-   `BootScene` automatically preloads `boss-giant_mech.png` at `208×208`, `EnemyEntity` spawns its `104×22` shadow and 3-hit Super Armor, and `CombatSystem` scales hitboxes (`+58px` outer reach) and impact sparks (`1.85×`) with **zero engine edits**.
+   `BootScene` automatically preloads `boss-giant_mech.png` at `208×208`, `EnemyEntity` spawns its `104×22` feathered `shadow-soft` contact shadow and 3-hit Super Armor, and `CombatSystem` scales hitboxes (`+58px` outer reach) and impact sparks (`1.85×`) with **zero engine edits**.
 
 ---
 

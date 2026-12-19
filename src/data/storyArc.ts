@@ -240,7 +240,7 @@ export const STORY_NODES: StoryNodeDef[] = [
     subtitle: 'Baki Rematch & Yujiro Jumps In!',
     antagonist: 'Baki Hanma & Yujiro Hanma',
     summary:
-      'Empowered by the crows, the heroes rematch Baki inside the brutalist Fight Dome. At 38% HP, Yujiro Hanma ("The Ogre") crashes down for a dual boss battle. Afterward, both laugh it off as "just training / pretending"!',
+      'Empowered by the crows, the heroes rematch Baki inside the brutalist Fight Dome. At 40% HP, Yujiro Hanma ("The Ogre") crashes down for a dual boss battle. Afterward, both laugh it off as "just training / pretending"!',
     unlocksPhase: 'hanma_respect',
     gameplayImpact: 'Dual boss climax with Yujiro sky-drop, Demon Back slam, and cheesy Hanma exit cutscene.',
     accentColor: '#ef4444',

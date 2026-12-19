@@ -72,7 +72,7 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     kind: 'weapon',
     value: 16,
     durability: 7,
-    rangeBonus: 30,
+    rangeBonus: 34,
     slashColor: 0xf97316,
     weaponClass: 'medium',
     weaponProfile: {
@@ -135,7 +135,7 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     kind: 'weapon',
     value: 15,
     durability: 6,
-    rangeBonus: 22,
+    rangeBonus: 28,
     slashColor: 0xfacc15,
     weaponClass: 'light',
     weaponProfile: {
@@ -156,7 +156,7 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     kind: 'weapon',
     value: 20,
     durability: 8,
-    rangeBonus: 34,
+    rangeBonus: 32,
     slashColor: 0x38bdf8,
     weaponClass: 'medium',
     weaponProfile: {
@@ -176,7 +176,7 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
     kind: 'weapon',
     value: 24,
     durability: 10,
-    rangeBonus: 40,
+    rangeBonus: 44,
     slashColor: 0x4ade80,
     weaponClass: 'medium',
     weaponProfile: {
@@ -212,8 +212,36 @@ export const ITEM_DEFS: Record<ItemType, ItemDef> = {
   }
 };
 
+const WEAPON_TIMING_CACHE: Partial<Record<WeaponType, WeaponClassFrameData>> = {};
+
+function scaleDuration(ms: number, effMult: number): number {
+  return Math.max(135, Math.round(ms / effMult / 5) * 5);
+}
+
 export function getWeaponTiming(weaponType: WeaponType): WeaponClassFrameData {
+  const cached = WEAPON_TIMING_CACHE[weaponType];
+  if (cached) return cached;
+
   const def = ITEM_DEFS[weaponType];
   const cls: WeaponClass = def.weaponProfile?.weaponClass ?? def.weaponClass ?? 'medium';
-  return WEAPON_CLASS_TIMING[cls];
+  const base = WEAPON_CLASS_TIMING[cls];
+  const rawMult = def.weaponProfile?.speedMult ?? 1.0;
+  // Gentle 65% speed curve keeps kunai razor-fast and buster_blade weighty without sluggishness
+  const effMult = Math.max(0.84, Math.min(1.22, 1 + (rawMult - 1) * 0.65));
+  const hitstopScale = 1 / Math.sqrt(effMult);
+
+  const computed: WeaponClassFrameData = {
+    swing1Ms: scaleDuration(base.swing1Ms, effMult),
+    swing2Ms: scaleDuration(base.swing2Ms, effMult),
+    swing3Ms: scaleDuration(base.swing3Ms, effMult),
+    blitzMs: scaleDuration(base.blitzMs, effMult),
+    jumpMs: scaleDuration(base.jumpMs, effMult),
+    throwMs: scaleDuration(base.throwMs, effMult),
+    hitstop1Ms: Math.round(base.hitstop1Ms * hitstopScale),
+    hitstop2Ms: Math.round(base.hitstop2Ms * hitstopScale),
+    hitstop3Ms: Math.round(base.hitstop3Ms * hitstopScale),
+    throwSpeedPx: Math.round(base.throwSpeedPx * (0.85 + 0.15 * effMult))
+  };
+  WEAPON_TIMING_CACHE[weaponType] = computed;
+  return computed;
 }

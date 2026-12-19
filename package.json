@@ -1,8 +1,8 @@
 {
   "name": "streets-of-grump",
   "private": true,
-  "version": "1.1.0",
-  "description": "Streets of Grump: Rage of the Realms — 16-bit beat 'em up (Glasgow, Berlin Baki/Corvid Arc, Fantasy Realm)",
+  "version": "1.2.0",
+  "description": "Streets of Grump: Rage of the Realms — v1.2 modern-retro 480x360 beat 'em up (Glasgow, Berlin Baki/Corvid Arc, Fantasy Realm)",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",

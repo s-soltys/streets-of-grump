@@ -8,7 +8,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GAME_DIR="${GAME_DIR:-$SCRIPT_DIR/dist}"
 PORT="${PORT:-18080}"
-URL="http://127.0.0.1:${PORT}/index.html"
+PI_PERF_FLAGS="${PI_PERF_FLAGS:-piPerformanceMode:1}"
+if [ -n "$PI_PERF_FLAGS" ]; then
+  URL="http://127.0.0.1:${PORT}/index.html?ff=${PI_PERF_FLAGS}"
+else
+  URL="http://127.0.0.1:${PORT}/index.html"
+fi
 
 if [ ! -d "$GAME_DIR" ]; then
   echo "ERROR: Built game folder not found at $GAME_DIR"

@@ -13,11 +13,22 @@ import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { WORLDS } from '../data/worlds';
 import { FEATURE_FLAG_CATALOG, featureFlags } from '../systems/FeatureFlags';
 import { InputManager } from '../systems/InputManager';
-import { applyRetroCameraFilters, playStageWipeIn, settingsStore } from '../systems/SettingsStore';
+import {
+  applyRetroCameraFilters,
+  isSceneTransitioning,
+  playStageWipeIn,
+  settingsStore,
+  transitionToScene
+} from '../systems/SettingsStore';
 
 type SubMode = 'main' | 'stage' | 'options' | 'flags';
 
 const FLAGS_VISIBLE_ROWS = 6;
+
+interface RainDropNode {
+  rect: Phaser.GameObjects.Rectangle;
+  isPrimary: boolean;
+}
 
 export class TitleScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -29,7 +40,8 @@ export class TitleScene extends Phaser.Scene {
   private mainTexts: Phaser.GameObjects.BitmapText[] = [];
   private panelContainer!: Phaser.GameObjects.Container;
   private promptText!: Phaser.GameObjects.BitmapText;
-  private rainDrops: Phaser.GameObjects.Rectangle[] = [];
+  private rainDrops: RainDropNode[] = [];
+  private heroSprites: Array<{ key: string; sprite: Phaser.GameObjects.Sprite }> = [];
   private cursorSprite!: Phaser.GameObjects.BitmapText;
   private upHeld = false;
   private downHeld = false;
@@ -48,13 +60,15 @@ export class TitleScene extends Phaser.Scene {
     this.stageWorldIdx = 0;
     this.mainTexts = [];
     this.rainDrops = [];
+    this.heroSprites = [];
 
     applyRetroCameraFilters(this, this.cameras.main);
-    playStageWipeIn(this, this.cameras.main, 280);
+    playStageWipeIn(this, this.cameras.main, 240);
     fmSynth.playTrack('title');
 
     const onSync = () => {
       applyRetroCameraFilters(this, this.cameras.main);
+      this.syncRainVisibility();
       if (this.subMode === 'options' || this.subMode === 'flags') this.rebuildSubPanel();
     };
     const unsubSettings = settingsStore.subscribe(onSync);
@@ -66,8 +80,8 @@ export class TitleScene extends Phaser.Scene {
 
     this.add.image(CENTER_X, CENTER_Y, 'title-bg').setDisplaySize(GAME_WIDTH, GAME_HEIGHT).setDepth(0);
 
-    const dropCount = featureFlags.isEnabled('piPerformanceMode') ? 16 : 34;
-    for (let i = 0; i < dropCount; i++) {
+    // Pooled rain streaks dynamically gated by enhancedAtmosphere + piPerformanceMode
+    for (let i = 0; i < 34; i++) {
       const r = this.add
         .rectangle(
           Math.random() * GAME_WIDTH,
@@ -78,8 +92,9 @@ export class TitleScene extends Phaser.Scene {
           0.26
         )
         .setDepth(2);
-      this.rainDrops.push(r);
+      this.rainDrops.push({ rect: r, isPrimary: i % 2 === 0 });
     }
+    this.syncRainVisibility();
 
     // Heroic arcade title lockup (arcade 24px integer 3x)
     this.add.bitmapText(CENTER_X + 3, 41, FONT_SMALL, 'STREETS OF GRUMP', 24).setOrigin(0.5).setTint(0x280614).setDepth(10);
@@ -103,26 +118,38 @@ export class TitleScene extends Phaser.Scene {
       const t = this.add.bitmapText(CENTER_X, y, FONT_MED, this.mainItems[i], 12).setOrigin(0.5).setDepth(12);
       const hitZone = this.add.rectangle(CENTER_X, y, 224, 22, 0x000000, 0).setDepth(13).setInteractive({ useHandCursor: true });
       hitZone.on(Phaser.Input.Events.POINTER_OVER, () => {
-        if (this.subMode === 'main' && this.cursor !== i) {
+        if (this.subMode === 'main' && !isSceneTransitioning(this) && this.cursor !== i) {
           this.cursor = i;
           fmSynth.sfx('menu_move');
           this.refreshMainMenu();
         }
       });
       hitZone.on(Phaser.Input.Events.POINTER_DOWN, () => {
-        if (this.subMode !== 'main') return;
+        if (this.subMode !== 'main' || isSceneTransitioning(this)) return;
         this.cursor = i;
         this.activateMainItem();
       });
       this.mainTexts.push(t);
     }
 
-    // Flanked by the higher-res Danny & Ninja Brian sprites (breathing 4-frame idle!)
+    // All 3 heroes framing the cabinet menu with soft grounded shadows!
     const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
-    const danny = this.add.sprite(64, 302, 'hero-danny', HERO_FRAMES.idle[0]).setOrigin(0.5, footOriginY).setDepth(9);
-    const brian = this.add.sprite(GAME_WIDTH - 64, 302, 'hero-brian', HERO_FRAMES.idle[0]).setOrigin(0.5, footOriginY).setFlipX(true).setDepth(9);
-    if (this.anims.exists('hero-danny:idle')) danny.play('hero-danny:idle');
-    if (this.anims.exists('hero-brian:idle')) brian.play('hero-brian:idle');
+    const trio: Array<{ key: string; x: number; y: number; flipX: boolean; depth: number; scale: number }> = [
+      { key: 'hero-danny', x: 52, y: 298, flipX: false, depth: 8, scale: 1 },
+      { key: 'hero-brian', x: 96, y: 316, flipX: false, depth: 9, scale: 0.94 },
+      { key: 'hero-arin', x: GAME_WIDTH - 56, y: 304, flipX: true, depth: 9, scale: 1 }
+    ];
+    for (const h of trio) {
+      this.addGroundedShadow(h.x, h.y + 1, 52 * h.scale, 14 * h.scale, h.depth - 1);
+      const sp = this.add
+        .sprite(h.x, h.y, h.key, HERO_FRAMES.idle[0])
+        .setOrigin(0.5, footOriginY)
+        .setFlipX(h.flipX)
+        .setScale(h.scale)
+        .setDepth(h.depth);
+      if (this.anims.exists(`${h.key}:idle`)) sp.play(`${h.key}:idle`);
+      this.heroSprites.push({ key: h.key, sprite: sp });
+    }
 
     this.panelContainer = this.add.container(0, 0).setDepth(20);
     this.promptText = this.add.bitmapText(CENTER_X, 314, FONT_MED, 'CLICK OR PRESS ENTER', 12).setOrigin(0.5).setTint(0xffdd66).setDepth(12);
@@ -132,12 +159,40 @@ export class TitleScene extends Phaser.Scene {
     this.refreshMainMenu();
   }
 
+  private addGroundedShadow(x: number, y: number, w: number, h: number, depth: number): void {
+    if (this.textures.exists('shadow-soft')) {
+      this.add.image(x, y, 'shadow-soft').setDisplaySize(w, h).setAlpha(0.68).setDepth(depth);
+    } else {
+      this.add.ellipse(x, y, w * 0.85, h * 0.85, 0x05060e, 0.56).setDepth(depth);
+    }
+  }
+
+  private syncRainVisibility(): void {
+    const showAtmo = featureFlags.isEnabled('enhancedAtmosphere');
+    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    for (const drop of this.rainDrops) {
+      drop.rect.setVisible(showAtmo && (!piPerf || drop.isPrimary));
+    }
+  }
+
+  private flexHeroesOnLaunch(): void {
+    for (const h of this.heroSprites) {
+      const anim = this.anims.exists(`${h.key}:victory`) ? `${h.key}:victory` : `${h.key}:jab1`;
+      if (this.anims.exists(anim)) h.sprite.play(anim, true);
+    }
+  }
+
   private activateMainItem(): void {
+    if (isSceneTransitioning(this)) return;
     fmSynth.unlock();
     fmSynth.sfx('menu_select');
-    if (this.cursor === 0) this.scene.start('CharacterSelectScene', { twoPlayer: false, startStageId: 'w1-1' });
-    else if (this.cursor === 1) this.scene.start('CharacterSelectScene', { twoPlayer: true, startStageId: 'w1-1' });
-    else if (this.cursor === 2) {
+    if (this.cursor === 0) {
+      this.flexHeroesOnLaunch();
+      transitionToScene(this, 'CharacterSelectScene', { twoPlayer: false, startStageId: 'w1-1' }, 200);
+    } else if (this.cursor === 1) {
+      this.flexHeroesOnLaunch();
+      transitionToScene(this, 'CharacterSelectScene', { twoPlayer: true, startStageId: 'w1-1' }, 200);
+    } else if (this.cursor === 2) {
       this.subMode = 'stage';
       this.cursor = 0;
       this.stageWorldIdx = 0;
@@ -169,7 +224,7 @@ export class TitleScene extends Phaser.Scene {
     const activeMeta = cursorIdx < FEATURE_FLAG_CATALOG.length ? FEATURE_FLAG_CATALOG[cursorIdx] : null;
     if (activeMeta) return activeMeta.description.toUpperCase();
     return cursorIdx === FEATURE_FLAG_CATALOG.length
-      ? 'RESET ALL 12 FLAGS TO V1.2 MODERN-RETRO DEFAULTS.'
+      ? `RESET ALL ${FEATURE_FLAG_CATALOG.length} FLAGS TO V1.2 MODERN-RETRO DEFAULTS.`
       : 'RETURN TO ARCADE OPTIONS.';
   }
 
@@ -233,7 +288,10 @@ export class TitleScene extends Phaser.Scene {
         const sel = i === this.cursor;
         const rowY = 194 + i * 27;
         const baseLabel = `${st.stageNumber} ${st.title.slice(0, 22)}`;
-        const t = this.add.bitmapText(CENTER_X, rowY, FONT_MED, `${sel ? '>' : ' '} ${baseLabel}`, 12).setOrigin(0.5).setTint(sel ? 0xffcf44 : 0xdbe2f4);
+        const t = this.add
+          .bitmapText(CENTER_X, rowY, FONT_MED, `${sel ? '>' : ' '} ${baseLabel}`, 12)
+          .setOrigin(0.5)
+          .setTint(sel ? 0xffcf44 : 0xdbe2f4);
         this.subRows.push({ index: i, text: t, baseLabel, normalColor: 0xdbe2f4, selectedColor: 0xffcf44 });
         const zone = this.add.rectangle(CENTER_X, rowY, 376, 22, 0x000000, 0).setInteractive({ useHandCursor: true });
         zone.on(Phaser.Input.Events.POINTER_OVER, () => {
@@ -244,8 +302,9 @@ export class TitleScene extends Phaser.Scene {
           }
         });
         zone.on(Phaser.Input.Events.POINTER_DOWN, () => {
+          if (isSceneTransitioning(this)) return;
           fmSynth.sfx('menu_select');
-          this.scene.start('CharacterSelectScene', { twoPlayer: false, startStageId: st.id });
+          transitionToScene(this, 'CharacterSelectScene', { twoPlayer: false, startStageId: st.id }, 190);
         });
         this.panelContainer.add([t, zone]);
       });
@@ -276,7 +335,10 @@ export class TitleScene extends Phaser.Scene {
         const sel = i === this.cursor;
         const rowY = 162 + i * 21;
         const normalColor = i === 5 ? 0xc084fc : 0xdbe2f4;
-        const text = this.add.bitmapText(CENTER_X, rowY, FONT_MED, `${sel ? '>' : ' '} ${baseLabel}`, 12).setOrigin(0.5).setTint(sel ? 0xffcf44 : normalColor);
+        const text = this.add
+          .bitmapText(CENTER_X, rowY, FONT_MED, `${sel ? '>' : ' '} ${baseLabel}`, 12)
+          .setOrigin(0.5)
+          .setTint(sel ? 0xffcf44 : normalColor);
         this.subRows.push({ index: i, text, baseLabel, normalColor, selectedColor: 0xffcf44 });
         const zone = this.add.rectangle(CENTER_X, rowY, 360, 18, 0x000000, 0).setInteractive({ useHandCursor: true });
         zone.on(Phaser.Input.Events.POINTER_OVER, () => {
@@ -417,14 +479,22 @@ export class TitleScene extends Phaser.Scene {
 
   public update(_time: number, delta: number): void {
     const dt = Math.min(delta, 50) / 1000;
-    for (const r of this.rainDrops) {
-      r.y += 310 * dt;
-      r.x -= 42 * dt;
-      if (r.y > GAME_HEIGHT + 12) {
-        r.y = -14;
-        r.x = Math.random() * (GAME_WIDTH + 30);
+    const showAtmo = featureFlags.isEnabled('enhancedAtmosphere');
+    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    if (showAtmo) {
+      for (const drop of this.rainDrops) {
+        if (piPerf && !drop.isPrimary) continue;
+        const r = drop.rect;
+        r.y += 310 * dt;
+        r.x -= 42 * dt;
+        if (r.y > GAME_HEIGHT + 12) {
+          r.y = -14;
+          r.x = Math.random() * (GAME_WIDTH + 30);
+        }
       }
     }
+
+    if (isSceneTransitioning(this)) return;
 
     const inp = this.inputMgr.poll(0, false, this.time.now);
     const up = inp.moveY < 0 && !this.upHeld;
@@ -462,11 +532,11 @@ export class TitleScene extends Phaser.Scene {
       } else if (up) {
         this.cursor = (this.cursor + world.stages.length - 1) % world.stages.length;
         fmSynth.sfx('menu_move');
-        this.rebuildSubPanel();
+        this.refreshSubHighlight();
       } else if (down) {
         this.cursor = (this.cursor + 1) % world.stages.length;
         fmSynth.sfx('menu_move');
-        this.rebuildSubPanel();
+        this.refreshSubHighlight();
       }
       if (inp.justJump || this.inputMgr.isEscJustDown()) {
         this.subMode = 'main';
@@ -474,18 +544,23 @@ export class TitleScene extends Phaser.Scene {
         this.rebuildSubPanel();
       } else if (inp.justAttack || inp.justStart) {
         fmSynth.sfx('menu_select');
-        this.scene.start('CharacterSelectScene', { twoPlayer: false, startStageId: world.stages[this.cursor].id });
+        transitionToScene(
+          this,
+          'CharacterSelectScene',
+          { twoPlayer: false, startStageId: world.stages[this.cursor].id },
+          190
+        );
       }
     } else if (this.subMode === 'options') {
       const count = 7;
       if (up) {
         this.cursor = (this.cursor + count - 1) % count;
         fmSynth.sfx('menu_move');
-        this.rebuildSubPanel();
+        this.refreshSubHighlight();
       } else if (down) {
         this.cursor = (this.cursor + 1) % count;
         fmSynth.sfx('menu_move');
-        this.rebuildSubPanel();
+        this.refreshSubHighlight();
       }
       if (inp.justJump || this.inputMgr.isEscJustDown()) {
         this.subMode = 'main';
@@ -499,11 +574,19 @@ export class TitleScene extends Phaser.Scene {
       if (up) {
         this.cursor = (this.cursor + total - 1) % total;
         fmSynth.sfx('menu_move');
-        this.rebuildSubPanel();
+        if (this.cursor < this.flagScroll || this.cursor >= this.flagScroll + FLAGS_VISIBLE_ROWS) {
+          this.rebuildSubPanel();
+        } else {
+          this.refreshSubHighlight();
+        }
       } else if (down) {
         this.cursor = (this.cursor + 1) % total;
         fmSynth.sfx('menu_move');
-        this.rebuildSubPanel();
+        if (this.cursor < this.flagScroll || this.cursor >= this.flagScroll + FLAGS_VISIBLE_ROWS) {
+          this.rebuildSubPanel();
+        } else {
+          this.refreshSubHighlight();
+        }
       } else if ((left || right) && this.cursor < FEATURE_FLAG_CATALOG.length) {
         this.activateFlagItem();
       }

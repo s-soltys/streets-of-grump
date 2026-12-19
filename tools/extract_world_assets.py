@@ -643,6 +643,222 @@ def remove_final_green_fringe(img: Image.Image) -> Image.Image:
     return out
 
 
+def remove_small_islands_rgba(img: Image.Image, min_pixels: int = 8) -> Image.Image:
+    """Remove tiny disconnected 8-connected alpha speckles while preserving real detail/shards."""
+    if min_pixels <= 1:
+        return img
+    w, h = img.size
+    out = img.copy()
+    px = out.load()
+    visited = bytearray(w * h)
+    for y in range(h):
+        for x in range(w):
+            idx = y * w + x
+            if visited[idx] or px[x, y][3] == 0:
+                continue
+            q: deque[tuple[int, int]] = deque([(x, y)])
+            visited[idx] = 1
+            comp: list[tuple[int, int]] = []
+            while q:
+                cx, cy = q.popleft()
+                comp.append((cx, cy))
+                for dy in (-1, 0, 1):
+                    ny = cy + dy
+                    if not (0 <= ny < h):
+                        continue
+                    for dx in (-1, 0, 1):
+                        if dx == 0 and dy == 0:
+                            continue
+                        nx = cx + dx
+                        if 0 <= nx < w:
+                            nidx = ny * w + nx
+                            if not visited[nidx] and px[nx, ny][3] > 0:
+                                visited[nidx] = 1
+                                q.append((nx, ny))
+            if len(comp) < min_pixels:
+                for cx, cy in comp:
+                    px[cx, cy] = (0, 0, 0, 0)
+    return out
+
+
+def add_outer_tinted_contour(
+    img: Image.Image,
+    lum_trigger: int = 128,
+    fixed_rgb: tuple[int, int, int] | None = None,
+    pad_expand: bool = True,
+) -> Image.Image:
+    """
+    Wrap bright un-outlined silhouette edges (e.g., white seagull wings, silver blades,
+    gold cassette/1UP/vinyl) in a crisp 1px dark hue-tinted outer contour so sprites
+    read cleanly on both dark Berlin streets and sunlit Fantasy meadows/clouds.
+    """
+    if pad_expand:
+        padded = Image.new("RGBA", (img.width + 2, img.height + 2), (0, 0, 0, 0))
+        padded.paste(img, (1, 1), img)
+        src = padded
+    else:
+        src = img.copy()
+
+    w, h = src.size
+    spx = src.load()
+    out = src.copy()
+    opx = out.load()
+
+    for y in range(h):
+        for x in range(w):
+            if spx[x, y][3] > 0:
+                continue
+            # Check 4-connected opaque neighbors; trigger if any bright un-outlined edge touches here
+            sr = sg = sb = cnt = 0
+            bright_touch = False
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h:
+                    nr, ng, nb, na = spx[nx, ny]
+                    if na > 128:
+                        nlum = 0.299 * nr + 0.587 * ng + 0.114 * nb
+                        if nlum >= lum_trigger:
+                            bright_touch = True
+                        sr += nr
+                        sg += ng
+                        sb += nb
+                        cnt += 1
+            if bright_touch and cnt > 0:
+                if fixed_rgb is not None:
+                    opx[x, y] = (fixed_rgb[0], fixed_rgb[1], fixed_rgb[2], 255)
+                else:
+                    ir = sr / cnt
+                    ig = sg / cnt
+                    ib = sb / cnt
+                    tr = max(24, min(74, int(round(ir * 0.28 + 12))))
+                    tg = max(22, min(68, int(round(ig * 0.26 + 10))))
+                    tb = max(32, min(88, int(round(ib * 0.34 + 18))))
+                    opx[x, y] = (tr, tg, tb, 255)
+
+    bbox = out.getbbox()
+    return out.crop(bbox) if bbox else out
+
+
+def apply_dark_rim_lift(img: Image.Image, rim_rgb: tuple[int, int, int] = (112, 98, 178), blend: float = 0.50) -> Image.Image:
+    """Add subtle 1px directional top/front iridescent rim-light on dark silhouettes (e.g., corvid)."""
+    w, h = img.size
+    out = img.copy()
+    spx = img.load()
+    opx = out.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = spx[x, y]
+            if a == 0:
+                continue
+            top_empty = (y == 0 or spx[x, y - 1][3] == 0)
+            left_empty = (x == 0 or spx[x - 1, y][3] == 0)
+            if not (top_empty or left_empty):
+                continue
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 75:
+                opx[x, y] = (
+                    min(255, int(round(r * (1.0 - blend) + rim_rgb[0] * blend))),
+                    min(255, int(round(g * (1.0 - blend) + rim_rgb[1] * blend))),
+                    min(255, int(round(b * (1.0 - blend) + rim_rgb[2] * blend))),
+                    a,
+                )
+    return out
+
+
+def gold_plate_vinyl(img: Image.Image) -> Image.Image:
+    """Transform dark charcoal vinyl disc grooves into rich metallic GOLD VINYL matching ITEM_DEFS label!"""
+    w, h = img.size
+    out = img.copy()
+    px = out.load()
+    cx, cy = w * 0.5, h * 0.5
+    max_r = max(1.0, min(w, h) * 0.5)
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            dist = math.hypot(x - cx, y - cy) / max_r
+            # Preserve the iconic red/yellow center star label (inner 34% radius)
+            if dist < 0.34 and (r > g + 22 or (r > 170 and g > 130 and b < 95)):
+                continue
+            # Convert dark/silver vinyl grooves into gleaming metallic gold grooves
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            # Specular diagonal sheen across the gold record surface
+            diag = abs((x - cx) + (y - cy)) / max_r
+            sheen = max(0.0, 1.0 - diag * 1.35) * 44.0
+            # Keep crisp dark outer rim border at dist > 0.90
+            if dist > 0.90 and lum < 55:
+                px[x, y] = (62, 42, 16, a)
+            else:
+                gl = min(255.0, lum * 1.48 + 78.0 + sheen)
+                nr = min(255, int(round(gl * 1.02)))
+                ng = min(255, int(round(gl * 0.78)))
+                nb = min(255, int(round(gl * 0.24 + (sheen * 0.4))))
+                px[x, y] = (nr, ng, nb, a)
+    return out
+
+
+def trim_baton_lanyard(crop: Image.Image) -> Image.Image:
+    """
+    Trim the thin dangling bottom-left lanyard cord loop below ubahn_baton's ribbed handle
+    so grip anchoring at (12, 48) lets the strobe baton scale to full ~52px length!
+    """
+    w, h = crop.size
+    out = crop.copy()
+    px = out.load()
+    # Find handle pommel end along diagonal s = x + (h - 1 - y)
+    pts = [(x + (h - 1 - y), x, y) for y in range(h) for x in range(w) if px[x, y][3] > 0]
+    if not pts:
+        return out
+    s_min = min(p[0] for p in pts)
+    s_max = max(p[0] for p in pts)
+    span = max(1, s_max - s_min)
+    # The thin lanyard hangs below the solid handle cap in the lowest 16% of diagonal span
+    # and strictly below the baton shaft axis (y > h * 0.78 and x < w * 0.28)
+    s_cut = s_min + span * 0.145
+    for s, x, y in pts:
+        if y > h * 0.80 and x < w * 0.34 and s < s_cut + span * 0.08:
+            # Erase thin lanyard pixels (low local vertical/diagonal density or far below pommel)
+            r, g, b, _ = px[x, y]
+            # Keep solid bright metal pommel highlights, drop thin dark cord loop hanging underneath
+            if y > h * 0.855 or (s < s_cut and (r + g + b) < 260):
+                px[x, y] = (0, 0, 0, 0)
+    out = remove_small_islands_rgba(out, min_pixels=40)
+    bbox = out.getbbox()
+    return out.crop(bbox) if bbox else out
+
+
+def feather_edge_alpha(img: Image.Image, horiz_px: int = 0, vert_px: int = 0) -> Image.Image:
+    """Softly fade alpha along left/right or top/bottom borders to kill rectangular box cutoffs on FX beams."""
+    w, h = img.size
+    out = img.copy()
+    px = out.load()
+    for y in range(h):
+        vy = 1.0
+        if vert_px > 0:
+            if y < vert_px:
+                t = y / float(vert_px)
+                vy = t * t * (3.0 - 2.0 * t)
+            elif y >= h - vert_px:
+                t = (h - 1 - y) / float(vert_px)
+                vy = t * t * (3.0 - 2.0 * t)
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            vx = 1.0
+            if horiz_px > 0:
+                if x < horiz_px:
+                    t = x / float(horiz_px)
+                    vx = t * t * (3.0 - 2.0 * t)
+                elif x >= w - horiz_px:
+                    t = (w - 1 - x) / float(horiz_px)
+                    vx = t * t * (3.0 - 2.0 * t)
+            na = int(round(a * vx * vy))
+            px[x, y] = (r, g, b, na) if na > 2 else (0, 0, 0, 0)
+    return out
+
+
 def fit_opaque_sprite(
     crop: Image.Image,
     max_w: int,
@@ -651,24 +867,35 @@ def fit_opaque_sprite(
     alpha_cutoff: int = 148,
     sel_out: bool = True,
     clean_mode: str = "magenta",
+    min_island_px: int = 0,
+    outer_contour_lum: int | None = None,
+    outer_contour_rgb: tuple[int, int, int] | None = None,
 ) -> Image.Image:
     if crop.width <= 1 and crop.height <= 1:
         return Image.new("RGBA", (1, 1), (0, 0, 0, 0))
-    scale = scale_override if scale_override is not None else min(max_w / crop.width, max_h / crop.height)
+    # Reserve 2px if adding a 1px outer contour ring so final size stays inside (max_w, max_h)
+    pad_res = 2 if outer_contour_lum is not None else 0
+    eff_w = max(4, max_w - pad_res)
+    eff_h = max(4, max_h - pad_res)
+    scale = scale_override if scale_override is not None else min(eff_w / crop.width, eff_h / crop.height)
     nw = max(1, int(round(crop.width * scale)))
     nh = max(1, int(round(crop.height * scale)))
-    if nw > max_w or nh > max_h:
-        s2 = min(max_w / nw, max_h / nh)
+    if nw > eff_w or nh > eff_h:
+        s2 = min(eff_w / nw, eff_h / nh)
         nw = max(1, int(round(nw * s2)))
         nh = max(1, int(round(nh * s2)))
     resized = crop.resize((nw, nh), Image.Resampling.LANCZOS)
     crisp = threshold_alpha_crisp(resized, cutoff=alpha_cutoff)
+    if min_island_px > 1:
+        crisp = remove_small_islands_rgba(crisp, min_pixels=min_island_px)
     if clean_mode == "magenta":
         crisp = remove_final_magenta_fringe(crisp)
     elif clean_mode == "green":
         crisp = remove_final_green_fringe(crisp)
     if sel_out:
         crisp = apply_sel_out(crisp)
+    if outer_contour_lum is not None:
+        crisp = add_outer_tinted_contour(crisp, lum_trigger=outer_contour_lum, fixed_rgb=outer_contour_rgb, pad_expand=True)
     bbox = crisp.getbbox()
     return crisp.crop(bbox) if bbox else crisp
 
@@ -712,7 +939,9 @@ def build_props(src_dirs: Sequence[Path]) -> Path:
     cw, ch, foot_y = 72, 96, 88
     sheet = Image.new("RGBA", (17 * cw, ch), (0, 0, 0, 0))
     for i, ((_name, mw, mh), crop) in enumerate(zip(prop_specs, all_crops)):
-        spr = fit_opaque_sprite(crop, mw, mh, alpha_cutoff=145, sel_out=True, clean_mode="magenta")
+        spr = fit_opaque_sprite(
+            crop, mw, mh, alpha_cutoff=145, sel_out=True, clean_mode="magenta", min_island_px=9
+        )
         dx = (cw - spr.width) // 2
         dy = foot_y - spr.height
         dy = max(1, min(ch - spr.height - 1, dy))
@@ -762,7 +991,7 @@ def build_items(src_dirs: Sequence[Path]) -> Path:
         trim_faint_top_steam(p_cells[0]),  # 0 haggis
         p_cells[1],                        # 1 irnbru
         p_cells[2],                        # 2 cassette
-        p_cells[3],                        # 3 vinyl
+        gold_plate_vinyl(p_cells[3]),      # 3 vinyl (metallic GOLD VINYL!)
         p_cells[4],                        # 4 oneup
         w_cells[0],                        # 5 cone_bat
         w_cells[1],                        # 6 lead_pipe
@@ -776,11 +1005,33 @@ def build_items(src_dirs: Sequence[Path]) -> Path:
 
     cw, ch = 36, 36
     sheet = Image.new("RGBA", (13 * cw, ch), (0, 0, 0, 0))
+    # Bright-edged items get a crisp 1px outer tinted contour so they pop on bright & dark roads!
+    contour_cfg: dict[int, tuple[int, tuple[int, int, int] | None]] = {
+        2: (140, (66, 46, 20)),   # cassette (gold shell)
+        3: (110, (58, 38, 16)),   # gold vinyl
+        4: (130, (66, 42, 16)),   # oneup (clean gold outline, zero stray sparkles)
+        7: (135, (42, 48, 66)),   # kunai (silver blade)
+        11: (135, (42, 52, 74)),  # hero_sword (silver blade)
+        12: (135, (40, 46, 62)),  # buster_blade (steel blade)
+    }
     for i, crop in enumerate(ordered_crops):
         if i == 10:
             crop = despill_cyan_halo(crop)
-        pad = 33 if i in (0, 5, 6, 7, 10, 11, 12) else 32
-        spr = fit_opaque_sprite(crop, pad, pad, alpha_cutoff=135, sel_out=True, clean_mode="magenta")
+        pad = 34 if i in (0, 5, 6, 7, 10, 11, 12) else 33
+        c_lum, c_rgb = contour_cfg.get(i, (None, None))
+        # Use min_island_px=14 on oneup to wipe the 4 floating un-outlined sparkle specks!
+        min_isl = 14 if i == 4 else 8
+        spr = fit_opaque_sprite(
+            crop,
+            pad,
+            pad,
+            alpha_cutoff=135,
+            sel_out=True,
+            clean_mode="magenta",
+            min_island_px=min_isl,
+            outer_contour_lum=c_lum,
+            outer_contour_rgb=c_rgb,
+        )
         if i == 10:
             spr = despill_cyan_halo(spr)
         dx = (cw - spr.width) // 2
@@ -852,15 +1103,15 @@ def build_held_weapons(src_dirs: Sequence[Path]) -> tuple[Path, list[tuple[int, 
     keyed = key_chroma_sheet(src, mode="magenta")
     cells = extract_cc_grid(keyed, cols=4, rows=2, min_island=12)
 
-    # (name, cell_idx, desired_box, t_grip along bottom-left->top-right shaft)
+    # (name, cell_idx, desired_box, t_grip along bottom-left->top-right shaft, contour_lum, contour_rgb)
     weapon_specs = [
-        ("cone_bat", 0, 52, 0.18),
-        ("lead_pipe", 1, 54, 0.17),
-        ("kunai", 2, 42, 0.27),       # grips crimson wrap squarely above iron pommel ring!
-        ("club_mate", 3, 46, 0.18),   # grips bottle neck cleanly above cap!
-        ("ubahn_baton", 4, 54, 0.25), # grips dark ribbed tactical handle above lanyard loop!
-        ("hero_sword", 5, 55, 0.17),  # grips royal-blue leather hilt below golden crossguard!
-        ("buster_blade", 6, 56, 0.17),# grips crimson wrap squarely below bronze guard!
+        ("cone_bat",     0, 52, 0.17, 150, (68, 36, 22)),
+        ("lead_pipe",    1, 54, 0.16, 145, (42, 48, 64)),
+        ("kunai",        2, 42, 0.25, 138, (42, 48, 66)),  # grips crimson wrap above iron pommel ring!
+        ("club_mate",    3, 46, 0.17, None, None),         # grips bottle neck cleanly above cap!
+        ("ubahn_baton",  4, 56, 0.14, 165, (24, 54, 82)),  # lanyard trimmed -> full ~52px neon baton!
+        ("hero_sword",   5, 54, 0.17, 136, (40, 52, 78)),  # crisp blue-steel blade contour
+        ("buster_blade", 6, 60, 0.12, 138, (38, 44, 62)),  # full ~62-63px greatsword diagonal!
     ]
 
     cw, ch = 60, 60
@@ -868,35 +1119,48 @@ def build_held_weapons(src_dirs: Sequence[Path]) -> tuple[Path, list[tuple[int, 
     sheet = Image.new("RGBA", (7 * cw, ch), (0, 0, 0, 0))
     verified_grips: list[tuple[int, int]] = []
 
-    for idx, (wname, cell_i, target_box, t_grip) in enumerate(weapon_specs):
+    for idx, (wname, cell_i, target_box, t_grip, c_lum, c_rgb) in enumerate(weapon_specs):
         crop = cells[cell_i]
         if wname == "ubahn_baton":
-            crop = despill_cyan_halo(crop)
+            crop = trim_baton_lanyard(despill_cyan_halo(crop))
         # Measure grip ratio on full-res source first for exact scale safety calculation
         gx_src, gy_src = measure_diagonal_grip(crop, t_grip)
 
         # Compute max safe scale so placing (gx_src * s, gy_src * s) at (12, 48) NEVER clips!
-        base_scale = min(target_box / crop.width, target_box / crop.height)
+        # Reserve 1px border if adding outer contour
+        margin = 1 if c_lum is not None else 0
+        base_scale = min((target_box - margin * 2) / crop.width, (target_box - margin * 2) / crop.height)
         safe_limits = [base_scale]
         if gx_src > 1:
-            safe_limits.append((grip_x - 1) / gx_src)
+            safe_limits.append((grip_x - margin - 0.5) / gx_src)
         if crop.width - gx_src > 1:
-            safe_limits.append((cw - 2 - grip_x) / (crop.width - gx_src))
+            safe_limits.append((cw - margin - 1 - grip_x) / (crop.width - gx_src))
         if gy_src > 1:
-            safe_limits.append((grip_y - 1) / gy_src)
+            safe_limits.append((grip_y - margin - 0.5) / gy_src)
         if crop.height - gy_src > 1:
-            safe_limits.append((ch - 2 - grip_y) / (crop.height - gy_src))
+            safe_limits.append((ch - margin - 1 - grip_y) / (crop.height - gy_src))
         scale = min(safe_limits)
 
-        spr = fit_opaque_sprite(crop, cw - 2, ch - 2, scale_override=scale, alpha_cutoff=140, sel_out=True, clean_mode="magenta")
+        spr = fit_opaque_sprite(
+            crop,
+            cw - 1,
+            ch - 1,
+            scale_override=scale,
+            alpha_cutoff=140,
+            sel_out=True,
+            clean_mode="magenta",
+            min_island_px=9,
+            outer_contour_lum=c_lum,
+            outer_contour_rgb=c_rgb,
+        )
         if wname == "ubahn_baton":
             spr = despill_cyan_halo(spr)
         # Re-measure exact grip pixel on final downscaled sprite!
         gx, gy = measure_diagonal_grip(spr, t_grip)
         dx = int(round(grip_x - gx))
         dy = int(round(grip_y - gy))
-        dx = max(1, min(cw - spr.width - 1, dx))
-        dy = max(1, min(ch - spr.height - 1, dy))
+        dx = max(0, min(cw - spr.width, dx))
+        dy = max(0, min(ch - spr.height, dy))
 
         cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
         cell.paste(spr, (dx, dy), spr)
@@ -972,7 +1236,9 @@ def build_fx(src_dirs: Sequence[Path]) -> Path:
     # 7..10: smoke (opaque billowing ninja smoke on magenta)
     s_smoke = unified_scale(smoke_cells[0:4], 68)
     for i in range(4):
-        spr = fit_opaque_sprite(smoke_cells[i], 68, 68, scale_override=s_smoke, alpha_cutoff=135, sel_out=True, clean_mode="magenta")
+        spr = fit_opaque_sprite(
+            smoke_cells[i], 68, 68, scale_override=s_smoke, alpha_cutoff=135, sel_out=True, clean_mode="magenta", min_island_px=6
+        )
         cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
         cell.paste(spr, ((cw - spr.width) // 2, (ch - spr.height) // 2), spr)
         frames[7 + i] = cell
@@ -987,7 +1253,7 @@ def build_fx(src_dirs: Sequence[Path]) -> Path:
     for i in range(4):
         frames[15 + i] = place_centered_glow(specials_cells[4 + i], cw, ch, s_rage)
 
-    # 19..20: death_glare (full-width horizontal crimson laser segments!)
+    # 19..20: death_glare (horizontal crimson laser segments with soft 10px L/R edge alpha feather!)
     for idx_in_pair, src_idx in enumerate((0, 1)):
         crop = beams_cells[src_idx]
         target_h = 30 if idx_in_pair == 0 else 48
@@ -996,9 +1262,9 @@ def build_fx(src_dirs: Sequence[Path]) -> Path:
         spr = resize_premultiplied_glow(crop, cw, nh)
         cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
         cell.paste(spr, (0, (ch - nh) // 2), spr)
-        frames[19 + idx_in_pair] = cell
+        frames[19 + idx_in_pair] = feather_edge_alpha(cell, horiz_px=10, vert_px=0)
 
-    # 21..23: swap_warp (full-height vertical electric-cyan warp columns!)
+    # 21..23: swap_warp (vertical electric-cyan warp columns with soft 12px T/B edge alpha feather!)
     warp_crops = [beams_cells[2], beams_cells[3], beams_cells[4]]
     s_warp_w = min(40 / max(1, warp_crops[0].width), 1.0)
     for i, crop in enumerate(warp_crops):
@@ -1006,7 +1272,7 @@ def build_fx(src_dirs: Sequence[Path]) -> Path:
         spr = resize_premultiplied_glow(crop, nw, ch)
         cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
         cell.paste(spr, ((cw - nw) // 2, 0), spr)
-        frames[21 + i] = cell
+        frames[21 + i] = feather_edge_alpha(cell, horiz_px=0, vert_px=12)
 
     # 24: slash_arc (crisp sweeping bright white-silver crescent from sheet_fx_beams[5]!)
     slash_crop = neutralize_white_slash(beams_cells[5])
@@ -1015,13 +1281,17 @@ def build_fx(src_dirs: Sequence[Path]) -> Path:
 
     # 25..27: wood, glass, crystal shatter bursts (from sheet_fx_smoke_debris row 1)
     for offset, src_i in enumerate((4, 5, 6)):
-        spr = fit_opaque_sprite(smoke_cells[src_i], 68, 68, alpha_cutoff=130, sel_out=True, clean_mode="magenta")
+        spr = fit_opaque_sprite(
+            smoke_cells[src_i], 68, 68, alpha_cutoff=130, sel_out=True, clean_mode="magenta", min_island_px=6
+        )
         cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
         cell.paste(spr, ((cw - spr.width) // 2, (ch - spr.height) // 2), spr)
         frames[25 + offset] = cell
 
     # 28: dust_puff (ground stomp landing dust plume)
-    dust_spr = fit_opaque_sprite(smoke_cells[7], 68, 52, alpha_cutoff=135, sel_out=True, clean_mode="magenta")
+    dust_spr = fit_opaque_sprite(
+        smoke_cells[7], 68, 52, alpha_cutoff=135, sel_out=True, clean_mode="magenta", min_island_px=6
+    )
     dust_cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
     dust_cell.paste(dust_spr, ((cw - dust_spr.width) // 2, min(ch - dust_spr.height - 2, 58 - dust_spr.height)), dust_spr)
     frames[28] = dust_cell
@@ -1065,14 +1335,26 @@ def build_birds(src_dirs: Sequence[Path]) -> tuple[Path, Path]:
     cw, ch = 48, 36
 
     # --- Seagull (3x1 = 144x36): row 0 cells 0, 1, 2 (wings up, mid, down) ---
+    # Add crisp cool-slate 1px outer contour so bright white wings pop on bright skies & roads!
     gull_crops = cells[0:3]
-    gull_scale = min(43 / max(c.width for c in gull_crops), 30 / max(c.height for c in gull_crops))
+    gull_scale = min(41 / max(c.width for c in gull_crops), 29 / max(c.height for c in gull_crops))
     gull_sheet = Image.new("RGBA", (3 * cw, ch), (0, 0, 0, 0))
     for i, crop in enumerate(gull_crops):
-        spr = fit_opaque_sprite(crop, 45, 32, scale_override=gull_scale, alpha_cutoff=140, sel_out=True, clean_mode="magenta")
+        spr = fit_opaque_sprite(
+            crop,
+            45,
+            34,
+            scale_override=gull_scale,
+            alpha_cutoff=140,
+            sel_out=True,
+            clean_mode="magenta",
+            min_island_px=8,
+            outer_contour_lum=125,
+            outer_contour_rgb=(50, 62, 86),
+        )
         head_y = measure_head_y(spr)
         dx = (cw - spr.width) // 2
-        dy = int(round(18.0 - head_y))
+        dy = int(round(19.0 - head_y))
         dy = max(1, min(ch - spr.height - 1, dy))
         gull_sheet.paste(spr, (i * cw + dx, dy), spr)
     gull_path = SPR_DIR / "seagull.png"
@@ -1086,12 +1368,18 @@ def build_birds(src_dirs: Sequence[Path]) -> tuple[Path, Path]:
 
     corvid_sheet = Image.new("RGBA", (4 * cw, ch), (0, 0, 0, 0))
     for i, crop in enumerate(perch_crops):
-        spr = fit_opaque_sprite(crop, 44, 34, scale_override=perch_scale, alpha_cutoff=140, sel_out=True, clean_mode="magenta")
+        spr = fit_opaque_sprite(
+            crop, 44, 34, scale_override=perch_scale, alpha_cutoff=140, sel_out=True, clean_mode="magenta", min_island_px=8
+        )
+        spr = apply_dark_rim_lift(spr, rim_rgb=(116, 102, 186), blend=0.52)
         dx = (cw - spr.width) // 2
         dy = max(1, 34 - spr.height)
         corvid_sheet.paste(spr, (i * cw + dx, dy), spr)
     for i, crop in enumerate(fly_crops):
-        spr = fit_opaque_sprite(crop, 45, 32, scale_override=fly_scale, alpha_cutoff=140, sel_out=True, clean_mode="magenta")
+        spr = fit_opaque_sprite(
+            crop, 45, 32, scale_override=fly_scale, alpha_cutoff=140, sel_out=True, clean_mode="magenta", min_island_px=8
+        )
+        spr = apply_dark_rim_lift(spr, rim_rgb=(116, 102, 186), blend=0.52)
         head_y = measure_head_y(spr)
         dx = (cw - spr.width) // 2
         dy = int(round(18.0 - head_y))

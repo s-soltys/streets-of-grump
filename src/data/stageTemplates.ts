@@ -150,6 +150,8 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
   berlin_ubahn_express: {
     sky: skyLayer('sky-berlin-underground', 0, { scrollFactorX: 0.15 }),
     farLandmark: farLayer('sky-berlin-underground', {
+      y: PARALLAX_BANDS.SKY.y,
+      height: PARALLAX_BANDS.SKY.height,
       scrollFactorX: 0.3,
       alpha: 0.55,
       tint: 0x7694a8

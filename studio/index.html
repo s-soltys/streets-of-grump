@@ -12,6 +12,19 @@
     <link rel="stylesheet" href="/src/studio/studio.css" />
   </head>
   <body>
+    <!-- Hidden SVG filter definitions for live 9-bit Sega Genesis VDP quantization preview -->
+    <svg class="studio-svg-defs" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="sog-vdp-9bit" color-interpolation-filters="sRGB">
+          <feComponentTransfer>
+            <feFuncR type="discrete" tableValues="0 0.143 0.286 0.429 0.571 0.714 0.857 1" />
+            <feFuncG type="discrete" tableValues="0 0.143 0.286 0.429 0.571 0.714 0.857 1" />
+            <feFuncB type="discrete" tableValues="0 0.143 0.286 0.429 0.571 0.714 0.857 1" />
+          </feComponentTransfer>
+        </filter>
+      </defs>
+    </svg>
+
     <header class="studio-header">
       <div class="studio-brand">
         <span class="studio-badge">DEV STUDIO V1.2</span>
@@ -37,7 +50,7 @@
       </div>
     </header>
 
-    <main class="studio-main">
+    <main class="studio-main" id="studio-main" data-soft-contours="true" data-modern-color="true">
       <div class="tabs-shell">
         <div
           class="tablist scroller-x"
@@ -49,21 +62,46 @@
             type="button"
             role="tab"
             id="tab-characters"
+            aria-controls="panel-characters"
             aria-selected="true"
             focusgroupstart
           >
             CHARACTERS &amp; SPRITES
           </button>
-          <button type="button" role="tab" id="tab-screens" aria-selected="false">
+          <button
+            type="button"
+            role="tab"
+            id="tab-screens"
+            aria-controls="panel-screens"
+            aria-selected="false"
+          >
             ART &amp; SCREENS
           </button>
-          <button type="button" role="tab" id="tab-audio" aria-selected="false">
+          <button
+            type="button"
+            role="tab"
+            id="tab-audio"
+            aria-controls="panel-audio"
+            aria-selected="false"
+          >
             MUSIC &amp; SFX JUKEBOX
           </button>
-          <button type="button" role="tab" id="tab-story" aria-selected="false">
+          <button
+            type="button"
+            role="tab"
+            id="tab-story"
+            aria-controls="panel-story"
+            aria-selected="false"
+          >
             STORY ARC &amp; PHASES
           </button>
-          <button type="button" role="tab" id="tab-flags" aria-selected="false">
+          <button
+            type="button"
+            role="tab"
+            id="tab-flags"
+            aria-controls="panel-flags"
+            aria-selected="false"
+          >
             FEATURE FLAGS <span id="tab-flags-badge" class="tab-pill" hidden>0</span>
           </button>
         </div>
@@ -79,17 +117,18 @@
             <div class="panel-inner">
               <div class="toolbar">
                 <div class="chip-row" id="char-filters" role="group" aria-label="Filter sprites">
-                  <button type="button" class="chip is-active" data-filter="all">All (28)</button>
-                  <button type="button" class="chip" data-filter="hero">Heroes (32f)</button>
-                  <button type="button" class="chip" data-filter="boss">Bosses</button>
-                  <button type="button" class="chip" data-filter="enemy">Enemies</button>
-                  <button type="button" class="chip" data-filter="biker">Bikers &amp; Corvids</button>
-                  <button type="button" class="chip" data-filter="world">World Props, Items &amp; FX</button>
+                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (28)</button>
+                  <button type="button" class="chip" data-filter="hero" aria-pressed="false">Heroes (32f)</button>
+                  <button type="button" class="chip" data-filter="boss" aria-pressed="false">Bosses</button>
+                  <button type="button" class="chip" data-filter="enemy" aria-pressed="false">Enemies</button>
+                  <button type="button" class="chip" data-filter="biker" aria-pressed="false">Bikers &amp; Corvids</button>
+                  <button type="button" class="chip" data-filter="world" aria-pressed="false">World Props, Items &amp; FX</button>
                 </div>
                 <div class="controls-row">
                   <button type="button" class="studio-btn" id="anim-play-toggle" aria-pressed="true">PLAYING</button>
-                  <button type="button" class="studio-btn" id="anim-step">STEP +1</button>
-                  <label class="ctrl-label">
+                  <button type="button" class="studio-btn" id="anim-prev" title="Previous frame ([)">PREV -1</button>
+                  <button type="button" class="studio-btn" id="anim-step" title="Next frame (])">STEP +1</button>
+                  <label class="ctrl-label" for="anim-speed">
                     SPEED
                     <select id="anim-speed">
                       <option value="0.5">0.5x</option>
@@ -97,13 +136,19 @@
                       <option value="1.5">1.5x</option>
                     </select>
                   </label>
-                  <label class="ctrl-label">
+                  <label class="ctrl-label" for="anim-zoom">
                     ZOOM
                     <select id="anim-zoom">
                       <option value="1">1x</option>
                       <option value="1.5">1.5x</option>
                       <option value="2" selected>2x</option>
                       <option value="3">3x</option>
+                    </select>
+                  </label>
+                  <label class="ctrl-label" for="hero-held-weapon">
+                    HELD WEAPON
+                    <select id="hero-held-weapon">
+                      <option value="">None (Unarmed)</option>
                     </select>
                   </label>
                   <button type="button" class="studio-btn" id="toggle-corvid-aura" aria-pressed="true">
@@ -113,7 +158,16 @@
                     SOCKETS &amp; BOXES
                   </button>
                   <button type="button" class="studio-btn" id="toggle-grid" aria-pressed="true">GRID</button>
+                  <button type="button" class="studio-btn" id="toggle-soft-contours" aria-pressed="true" title="Toggles softTintedOutlines visual style preview">
+                    SOFT CONTOURS: ON
+                  </button>
+                  <button type="button" class="studio-btn" id="toggle-modern-color" aria-pressed="true" title="Toggles modernColorDepth vs 9-bit VDP preview">
+                    MODERN COLOR: ON
+                  </button>
                 </div>
+                <p class="studio-subtitle toolbar-hint">
+                  Hotkeys: <kbd>[</kbd> Prev frame · <kbd>]</kbd> Next frame · <kbd>Space</kbd> Play/Pause · Visual style toggles sync live with Feature Flags
+                </p>
               </div>
 
               <!-- 1:1 Pixel Scale Comparison Strip -->
@@ -160,14 +214,108 @@
             hidden="until-found"
           >
             <div class="panel-inner">
+              <!-- Live 480x360 5-Layer Parallax Stage Composite Previewer -->
+              <section class="parallax-preview-card" aria-label="Live 5-layer parallax stage composite previewer">
+                <div class="parallax-head">
+                  <div>
+                    <h2 class="section-heading" style="margin: 0;">
+                      LIVE 5-LAYER PARALLAX STAGE COMPOSITE PREVIEWER (480×360 NATIVE)
+                    </h2>
+                    <p class="studio-subtitle">
+                      Driven directly by WORLDS + resolveStageVisuals() · Test seams, lock-dim readability, walkable lanes, and zero-skate hero stride
+                    </p>
+                  </div>
+                  <div class="controls-row">
+                    <button type="button" class="studio-btn" id="parallax-zoom-toggle" aria-pressed="true">
+                      SCALE: 2x
+                    </button>
+                    <a
+                      class="studio-btn studio-btn--primary"
+                      id="parallax-launch-stage"
+                      data-game-link="?stage=w1-1"
+                      href="../?stage=w1-1"
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      LAUNCH STAGE
+                    </a>
+                  </div>
+                </div>
+
+                <div class="parallax-controls">
+                  <div class="controls-row">
+                    <label class="ctrl-label" for="parallax-stage-select">
+                      STAGE
+                      <select id="parallax-stage-select"></select>
+                    </label>
+                    <button type="button" class="studio-btn" id="parallax-play-toggle" aria-pressed="true">
+                      PLAYING
+                    </button>
+                    <label class="ctrl-label" for="parallax-speed">
+                      SPEED
+                      <select id="parallax-speed">
+                        <option value="0.5">0.5x</option>
+                        <option value="1" selected>1x</option>
+                        <option value="1.5">1.5x</option>
+                        <option value="2">2x</option>
+                      </select>
+                    </label>
+                    <button type="button" class="studio-btn" id="parallax-hero-toggle" aria-pressed="false">
+                      HERO STRIDE: OFF
+                    </button>
+                    <label class="ctrl-label" for="parallax-hero-select">
+                      HERO
+                      <select id="parallax-hero-select">
+                        <option value="danny" selected>Danny (142px/s · 76px)</option>
+                        <option value="brian">Ninja Brian (166px/s · 84px)</option>
+                        <option value="arin">Arin (128px/s · 70px)</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div class="parallax-checks-row" role="group" aria-label="Parallax layers and debug overlays">
+                    <label class="check-pill"><input type="checkbox" id="layer-sky" checked /> L0 Sky</label>
+                    <label class="check-pill"><input type="checkbox" id="layer-far" checked /> L1 Far</label>
+                    <label class="check-pill"><input type="checkbox" id="layer-mid-dyn" checked /> L1.5 Dynamic (U8 Train)</label>
+                    <label class="check-pill"><input type="checkbox" id="layer-mid" checked /> L2 Mid</label>
+                    <label class="check-pill"><input type="checkbox" id="layer-road" checked /> L3 Road</label>
+                    <label class="check-pill"><input type="checkbox" id="layer-fg" checked /> L4 Foreground</label>
+                    <label class="check-pill check-pill--accent">
+                      <input type="checkbox" id="parallax-lock-dim" /> Lock Dim (0.14α)
+                    </label>
+                    <label class="check-pill check-pill--accent">
+                      <input type="checkbox" id="parallax-lane-guides" /> Walkable Lane Guides
+                    </label>
+                  </div>
+
+                  <div class="parallax-scrub-row">
+                    <label class="ctrl-label parallax-scrub-label" for="parallax-scroll-x">
+                      SCROLL X
+                      <input type="range" id="parallax-scroll-x" min="0" max="3340" step="1" value="0" />
+                    </label>
+                    <span class="parallax-scroll-readout" id="parallax-scroll-readout">0 / 3340px</span>
+                  </div>
+                </div>
+
+                <div class="parallax-stage-frame">
+                  <canvas
+                    id="parallax-preview-canvas"
+                    width="480"
+                    height="360"
+                    aria-label="Live 480 by 360 5-layer parallax stage composite canvas"
+                  ></canvas>
+                </div>
+                <p class="parallax-telemetry" id="parallax-telemetry"></p>
+              </section>
+
               <div class="toolbar">
                 <div class="chip-row" id="art-filters" role="group" aria-label="Filter art assets">
-                  <button type="button" class="chip is-active" data-filter="all">All Art</button>
-                  <button type="button" class="chip" data-filter="portraits">Portraits &amp; Strips</button>
-                  <button type="button" class="chip" data-filter="key">Key Art &amp; Cutscenes</button>
-                  <button type="button" class="chip" data-filter="parallax">Stage Parallax Layers</button>
-                  <button type="button" class="chip" data-filter="roads">Cohesive AI Roads</button>
-                  <button type="button" class="chip" data-filter="sheets">World Sheets &amp; Fonts</button>
+                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All Art</button>
+                  <button type="button" class="chip" data-filter="portraits" aria-pressed="false">Portraits &amp; Strips</button>
+                  <button type="button" class="chip" data-filter="key" aria-pressed="false">Key Art &amp; Cutscenes</button>
+                  <button type="button" class="chip" data-filter="parallax" aria-pressed="false">Stage Parallax Layers</button>
+                  <button type="button" class="chip" data-filter="roads" aria-pressed="false">Cohesive AI Roads</button>
+                  <button type="button" class="chip" data-filter="sheets" aria-pressed="false">World Sheets &amp; Fonts</button>
                 </div>
                 <div class="controls-row">
                   <span class="studio-subtitle" id="art-summary-readout">
@@ -187,15 +335,16 @@
             hidden="until-found"
           >
             <div class="panel-inner">
-              <div class="jukebox-deck" id="jukebox-deck" data-mix="modern">
+              <div class="jukebox-deck" id="jukebox-deck" data-mix="modern" data-muffled="false">
                 <div class="jukebox-meta">
                   <div class="jukebox-kicker-row">
                     <span class="meta-kicker" id="audio-engine-kicker">MODERN-RETRO HYBRID SYNTH</span>
                     <span class="tag tag--bars" id="audio-mix-pill">STEREO FX · LIVE A/B</span>
+                    <span class="tag tag--steps" id="audio-progress-pill" data-section="idle">BAR --/-- · IDLE</span>
                   </div>
                   <h2 id="now-playing-title">Select a track to play</h2>
                   <p id="now-playing-sub">
-                    17 multi-section compositions (up to 8 bars / 128 steps) · 33 dual-mode SFX · zero external audio
+                    17 multi-section compositions (up to 8 bars / 128 steps) · dual-mode SFX · zero external audio
                     files
                   </p>
                 </div>
@@ -225,8 +374,17 @@
                     </button>
                   </div>
                   <div class="controls-row">
+                    <button
+                      type="button"
+                      class="studio-btn"
+                      id="btn-pause-muffle"
+                      aria-pressed="false"
+                      title="Preview 650Hz arcade pause-menu lowpass muffle"
+                    >
+                      PAUSE MUFFLE: OFF
+                    </button>
                     <button type="button" class="studio-btn studio-btn--primary" id="btn-audio-stop">STOP</button>
-                    <label class="ctrl-label">
+                    <label class="ctrl-label" for="audio-volume">
                       VOL
                       <input type="range" id="audio-volume" min="0" max="1" step="0.05" value="0.38" />
                     </label>
@@ -241,7 +399,7 @@
                 </div>
                 <div>
                   <div class="sfx-head-row">
-                    <h3 class="section-heading" id="sfx-board-heading" style="margin: 0;">SFX SOUNDBOARD (33)</h3>
+                    <h3 class="section-heading" id="sfx-board-heading" style="margin: 0;">SFX SOUNDBOARD</h3>
                     <div class="chip-row" id="sfx-filters" role="group" aria-label="Filter SFX category"></div>
                   </div>
                   <div id="sfx-board" class="sfx-board"></div>
@@ -282,6 +440,7 @@
                 <textarea
                   id="story-notebook"
                   rows="8"
+                  aria-label="Story and character idea notebook"
                   placeholder="### Future Character / Story Node&#10;- Name:&#10;- Appearance Brief (palette, outfit, iconic silhouette):&#10;- World / Stage / Antagonist:&#10;- Gameplay Phase Mutation:"
                 ></textarea>
                 <p id="notebook-status" class="notebook-status" aria-live="polite"></p>
@@ -299,14 +458,23 @@
             <div class="panel-inner">
               <div class="toolbar">
                 <div class="chip-row" id="flags-filters" role="group" aria-label="Filter feature flags by category">
-                  <button type="button" class="chip is-active" data-filter="all">All (12)</button>
-                  <button type="button" class="chip" data-filter="visual">Visual</button>
-                  <button type="button" class="chip" data-filter="stage">Stage</button>
-                  <button type="button" class="chip" data-filter="combat">Combat</button>
-                  <button type="button" class="chip" data-filter="audio">Audio</button>
-                  <button type="button" class="chip" data-filter="engine">Engine</button>
+                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (12)</button>
+                  <button type="button" class="chip" data-filter="visual" aria-pressed="false">Visual</button>
+                  <button type="button" class="chip" data-filter="stage" aria-pressed="false">Stage</button>
+                  <button type="button" class="chip" data-filter="combat" aria-pressed="false">Combat</button>
+                  <button type="button" class="chip" data-filter="audio" aria-pressed="false">Audio</button>
+                  <button type="button" class="chip" data-filter="engine" aria-pressed="false">Engine</button>
                 </div>
                 <div class="controls-row flags-actions-row">
+                  <button
+                    type="button"
+                    class="studio-btn"
+                    id="btn-flags-pi-preset"
+                    aria-pressed="false"
+                    title="Sets piPerformanceMode: ON, dynamicHitZoom: OFF, foregroundParallax: OFF"
+                  >
+                    PI ZERO 2 W PRESET
+                  </button>
                   <button type="button" class="studio-btn" id="btn-flags-reset">RESET DEFAULTS</button>
                   <button type="button" class="studio-btn" id="btn-flags-copy">COPY ?ff= URL</button>
                   <a
@@ -336,16 +504,33 @@
     <dialog id="art-lightbox" closedby="any" aria-labelledby="lightbox-title">
       <div class="lightbox-frame">
         <header class="lightbox-header">
-          <div>
+          <div class="lightbox-heading">
             <h2 id="lightbox-title">Asset Preview</h2>
             <p id="lightbox-meta"></p>
           </div>
-          <form method="dialog">
-            <button type="submit" class="studio-btn" autofocus>CLOSE</button>
-          </form>
+          <div class="lightbox-actions">
+            <div class="lightbox-btn-group" role="group" aria-label="Lightbox zoom scale">
+              <button type="button" class="studio-btn lightbox-scale-btn" data-scale="1x" aria-pressed="false">
+                1×
+              </button>
+              <button type="button" class="studio-btn lightbox-scale-btn" data-scale="2x" aria-pressed="false">
+                2×
+              </button>
+              <button type="button" class="studio-btn lightbox-scale-btn" data-scale="fit" aria-pressed="true">
+                FIT
+              </button>
+            </div>
+            <div class="lightbox-btn-group" role="group" aria-label="Lightbox gallery navigation">
+              <button type="button" class="studio-btn" id="lightbox-prev" aria-label="Previous asset">← PREV</button>
+              <button type="button" class="studio-btn" id="lightbox-next" aria-label="Next asset">NEXT →</button>
+            </div>
+            <form method="dialog">
+              <button type="submit" class="studio-btn studio-btn--primary" autofocus>CLOSE</button>
+            </form>
+          </div>
         </header>
         <div class="lightbox-body">
-          <img id="lightbox-img" alt="" />
+          <img id="lightbox-img" alt="" data-scale="fit" />
         </div>
       </div>
     </dialog>

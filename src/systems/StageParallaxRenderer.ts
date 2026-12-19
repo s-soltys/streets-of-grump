@@ -15,21 +15,31 @@ interface WeatherParticle {
   minY: number;
   maxY: number;
   isPrimary: boolean; // Kept active even in piPerformanceMode
+  twinkleFreq?: number;
+  spinRate?: number;
 }
 
 interface WorldAccentNode {
   obj: Phaser.GameObjects.Rectangle | Phaser.GameObjects.Ellipse;
   periodX: number;
   offsetX: number;
+  baseY: number;
   scrollFactorX: number;
+  shakeFactorY: number;
   baseAlpha: number;
   pulseFreq: number;
   phase: number;
   flicker?: boolean;
+  rippleAmp?: number;
+  rippleFreq?: number;
+  lightningBoost?: number;
+  wrapMargin: number;
 }
 
 interface SweepBeamNode {
   obj: Phaser.GameObjects.Rectangle;
+  floorPool?: Phaser.GameObjects.Ellipse;
+  floorPoolBaseY: number;
   baseX: number;
   swayX: number;
   baseAngle: number;
@@ -37,6 +47,19 @@ interface SweepBeamNode {
   freq: number;
   phase: number;
   baseAlpha: number;
+  poolBaseAlpha: number;
+}
+
+interface CrowdFlashbulb {
+  obj: Phaser.GameObjects.Rectangle;
+  cooldownSec: number;
+  alpha: number;
+}
+
+interface SubwayCarPart {
+  obj: Phaser.GameObjects.Rectangle;
+  offsetX: number;
+  baseY: number;
 }
 
 export interface StageFallbackKeys {
@@ -48,17 +71,19 @@ export interface StageFallbackKeys {
 /**
  * Multi-Layer Parallax & Atmospheric Stage Renderer (v1.2, 480x360).
  *
- * Renders up to 5 true depth-separated parallax layers:
+ * Renders up to 5 true depth-separated parallax layers + grounded road-surface FX:
  *   Layer 0: Sky / Far Horizon (0.12x + continuous ambient drift)
- *   Layer 1: Mid-Far Silhouette Landmarks (0.32x, RGBA transparent upper sky)
- *   Layer 1.5: Dynamic between-layer set-pieces (passing yellow BVG U8 train, cloud streaks)
+ *   Layer 1: Mid-Far Silhouette Landmarks (0.32x, RGBA transparent upper sky + window glints / flashbulbs)
+ *   Layer 1.5: Dynamic between-layer set-pieces (full-width yellow BVG U8 train, Clockwork Orange streak, cloud wisps)
  *   Layer 2: Midground Street Facades / Architecture (0.62x, RGBA with sky/arch cutouts)
- *   Layer 2.5: Curb contact shadow & animated neon/torch/subway accents
+ *   Layer 2.5: Animated midground neon/lamp/brazier accents (tile-period aligned, zero onscreen wrap pop)
  *   Layer 3: Playable Ground / Wide Road (1.00x, y=210..360)
+ *   Layer 3.5: ROAD_FX (depth -5): Curb contact shadows, wet-street neon shimmer ripples, rift pools,
+ *              spotlight floor washes, stained-glass shafts, and U8 train amber headlight sweep!
  *   Layer 4: Foreground Parallax Silhouettes (1.22x, gated by `foregroundParallax`,
  *            auto-dims smoothly during locked combat arenas to preserve 100% fight readability!)
  *
- * Lightweight WebGL footprint: 5 TileSprite quads + <=24 pooled ambient rectangles (<=10 in Pi mode).
+ * Lightweight WebGL/Canvas footprint: 5 TileSprite quads + <=32 pooled primitives (trimmed in Pi mode).
  */
 export class StageParallaxRenderer {
   private readonly scene: Phaser.Scene;
@@ -67,17 +92,18 @@ export class StageParallaxRenderer {
 
   private skyTile: Phaser.GameObjects.TileSprite | null = null;
   private farTile: Phaser.GameObjects.TileSprite | null = null;
-  private midDynamicTile: Phaser.GameObjects.TileSprite | null = null;
+  private midDynamicTrain: Phaser.GameObjects.Image | null = null;
   private midTile: Phaser.GameObjects.TileSprite | null = null;
   private roadTile: Phaser.GameObjects.TileSprite | null = null;
   private fgTile: Phaser.GameObjects.TileSprite | null = null;
 
-  private curbShadows: Phaser.GameObjects.Rectangle[] = [];
+  private curbShadows: Array<{ obj: Phaser.GameObjects.Rectangle; baseY: number }> = [];
   private skyFlashOverlay: Phaser.GameObjects.Rectangle | null = null;
-  private subwaySweepBar: Phaser.GameObjects.Rectangle | null = null;
+  private subwaySweepParts: SubwayCarPart[] = [];
   private weatherParticles: WeatherParticle[] = [];
   private worldAccents: WorldAccentNode[] = [];
   private sweepBeams: SweepBeamNode[] = [];
+  private crowdFlashbulbs: CrowdFlashbulb[] = [];
   private managedObjects: Phaser.GameObjects.GameObject[] = [];
 
   private elapsedSec = 0;
@@ -86,19 +112,26 @@ export class StageParallaxRenderer {
   private fgCurrentAlpha: number;
   private readonly fgBaseAlpha: number;
   private readonly fgLockDimAlpha: number;
-  private farBaseY: number;
+
+  private readonly skyBaseY: number;
+  private readonly farBaseY: number;
+  private readonly midBaseY: number;
+  private readonly roadBaseY: number;
+  private readonly fgBaseY: number;
 
   // Dynamic BVG U8 express train pass-by state (W2-2)
   private trainCycleTimer = 1.6;
   private trainActive = false;
-  private trainX = GAME_WIDTH + 40;
+  private trainX = GAME_WIDTH + 60;
+  private trainWidth = 768;
   private trainHeadlight: Phaser.GameObjects.Rectangle | null = null;
+  private trainFloorWash: Phaser.GameObjects.Ellipse | null = null;
 
   // Periodic storm lightning / subway sweep timers
   private lightningCooldownSec = 3.2;
   private lightningFlashAlpha = 0;
   private subwaySweepTimer = 2.0;
-  private subwaySweepX = -120;
+  private subwaySweepX = -150;
 
   // Reactive flag state + cleanup
   private fgEnabled: boolean;
@@ -119,7 +152,12 @@ export class StageParallaxRenderer {
     this.fgBaseAlpha = visuals.foreground?.alpha ?? PARALLAX_BANDS.FOREGROUND.alpha;
     this.fgLockDimAlpha = visuals.foreground?.lockDimAlpha ?? PARALLAX_BANDS.FOREGROUND.lockDimAlpha;
     this.fgCurrentAlpha = this.fgBaseAlpha;
+
+    this.skyBaseY = visuals.sky.y;
     this.farBaseY = visuals.farLandmark.y;
+    this.midBaseY = visuals.midground.y;
+    this.roadBaseY = visuals.road.y;
+    this.fgBaseY = visuals.foreground?.y ?? PARALLAX_BANDS.FOREGROUND.y;
 
     this.fgEnabled = featureFlags.isEnabled('foregroundParallax');
     this.atmoEnabled = featureFlags.isEnabled('enhancedAtmosphere');
@@ -137,6 +175,7 @@ export class StageParallaxRenderer {
       }),
       featureFlags.subscribeKey('enhancedAtmosphere', (enabled) => {
         this.atmoEnabled = enabled;
+        this.resetDynamicAtmosphereState();
         this.applyFlagVisibility();
       }),
       featureFlags.subscribeKey('piPerformanceMode', (enabled) => {
@@ -178,24 +217,36 @@ export class StageParallaxRenderer {
     // Layer 1: Mid-Far Silhouette Landmarks (0.32x, RGBA)
     this.farTile = this.createTileLayer(this.visuals.farLandmark);
 
-    // Layer 1.5: Dynamic between-layer set-piece (e.g. yellow BVG U8 express train)
+    // Layer 1.5: Dynamic between-layer set-piece (full unclipped 768x120 yellow BVG U8 express train)
     if (this.visuals.midDynamicKey && this.scene.textures.exists(this.visuals.midDynamicKey)) {
       const band = PARALLAX_BANDS.MID_DYNAMIC;
-      this.midDynamicTile = this.scene.add
-        .tileSprite(0, band.y, GAME_WIDTH, band.height, this.visuals.midDynamicKey)
+      const tex = this.scene.textures.get(this.visuals.midDynamicKey);
+      this.trainWidth = tex?.getSourceImage()?.width || 768;
+
+      this.midDynamicTrain = this.scene.add
+        .image(GAME_WIDTH + 60, band.y, this.visuals.midDynamicKey)
         .setOrigin(0, 0)
         .setScrollFactor(0)
         .setDepth(band.depth)
         .setVisible(false);
-      this.managedObjects.push(this.midDynamicTile);
+      this.managedObjects.push(this.midDynamicTrain);
 
+      // Upper warm amber headlight cone ahead of the U8 nose
       this.trainHeadlight = this.scene.add
-        .rectangle(GAME_WIDTH, band.y + 62, 160, 74, 0xfff0a8, 0.24)
+        .rectangle(GAME_WIDTH, band.y + 62, 180, 76, 0xffea94, 0.22)
         .setOrigin(0, 0.5)
         .setScrollFactor(0)
         .setDepth(STAGE_DEPTHS.MID_DYNAMIC + 1)
         .setVisible(false);
       this.managedObjects.push(this.trainHeadlight);
+
+      // Sweeping warm headlight wash cast onto the playable platform floor (ROAD_FX)
+      this.trainFloorWash = this.scene.add
+        .ellipse(GAME_WIDTH, 246, 230, 56, 0xffe484, 0.14)
+        .setScrollFactor(0)
+        .setDepth(STAGE_DEPTHS.ROAD_FX)
+        .setVisible(false);
+      this.managedObjects.push(this.trainFloorWash);
     }
 
     // Layer 2: Midground Street Facades / Architecture (0.62x, RGBA with sky/arch cutouts)
@@ -217,18 +268,19 @@ export class StageParallaxRenderer {
     const baseAlpha = this.visuals.curbShadowAlpha ?? 0.3;
     if (baseAlpha <= 0) return;
 
+    // Grounded ON TOP of Road (ROAD_FX = -5) so contact shadow actually falls onto street edge!
     const upper = this.scene.add
-      .rectangle(0, 208, GAME_WIDTH, 6, 0x05060e, baseAlpha)
+      .rectangle(0, 209, GAME_WIDTH, 5, 0x05060e, baseAlpha)
       .setOrigin(0, 0)
       .setScrollFactor(0)
-      .setDepth(STAGE_DEPTHS.MID_ACCENTS);
+      .setDepth(STAGE_DEPTHS.ROAD_FX);
     const lower = this.scene.add
-      .rectangle(0, 214, GAME_WIDTH, 5, 0x05060e, baseAlpha * 0.45)
+      .rectangle(0, 214, GAME_WIDTH, 6, 0x05060e, baseAlpha * 0.45)
       .setOrigin(0, 0)
       .setScrollFactor(0)
-      .setDepth(STAGE_DEPTHS.MID_ACCENTS);
+      .setDepth(STAGE_DEPTHS.ROAD_FX);
 
-    this.curbShadows.push(upper, lower);
+    this.curbShadows.push({ obj: upper, baseY: 209 }, { obj: lower, baseY: 214 });
     this.managedObjects.push(upper, lower);
   }
 
@@ -243,7 +295,15 @@ export class StageParallaxRenderer {
     vx: number,
     vy: number,
     index: number,
-    opts?: { swayAmp?: number; swayFreq?: number; minY?: number; maxY?: number }
+    opts?: {
+      swayAmp?: number;
+      swayFreq?: number;
+      minY?: number;
+      maxY?: number;
+      twinkleFreq?: number;
+      spinRate?: number;
+      isPrimary?: boolean;
+    }
   ): void {
     const obj = this.scene.add
       .rectangle(x, y, w, h, color, alpha)
@@ -260,7 +320,9 @@ export class StageParallaxRenderer {
       swayFreq: opts?.swayFreq ?? 0,
       minY: opts?.minY ?? -14,
       maxY: opts?.maxY ?? GAME_HEIGHT + 12,
-      isPrimary: index % 2 === 0
+      isPrimary: opts?.isPrimary ?? index % 2 === 0,
+      twinkleFreq: opts?.twinkleFreq,
+      spinRate: opts?.spinRate
     });
   }
 
@@ -272,20 +334,77 @@ export class StageParallaxRenderer {
     baseAlpha: number,
     pulseFreq: number,
     phase: number,
-    flicker = false
+    opts?: {
+      flicker?: boolean;
+      rippleAmp?: number;
+      rippleFreq?: number;
+      lightningBoost?: number;
+      shakeFactorY?: number;
+      wrapMargin?: number;
+    }
   ): void {
+    const wrapMargin = opts?.wrapMargin ?? 64;
+    // Guarantee periodX >= GAME_WIDTH + wrapMargin * 2 so accents wrap strictly offscreen
+    const safePeriodX = Math.max(periodX, GAME_WIDTH + wrapMargin * 2);
     obj.setScrollFactor(0);
     this.managedObjects.push(obj);
     this.worldAccents.push({
       obj,
-      periodX,
+      periodX: safePeriodX,
       offsetX,
+      baseY: obj.y,
       scrollFactorX,
+      shakeFactorY: opts?.shakeFactorY ?? scrollFactorX,
       baseAlpha,
       pulseFreq,
       phase,
-      flicker
+      flicker: opts?.flicker,
+      rippleAmp: opts?.rippleAmp,
+      rippleFreq: opts?.rippleFreq,
+      lightningBoost: opts?.lightningBoost,
+      wrapMargin
     });
+  }
+
+  private addWetNeonPuddle(offsetX: number, y: number, color: number, phase: number): void {
+    // 3 staggered horizontal neon shimmer strips on ROAD_FX (-5) with subtle wet-pavement ripple
+    const strips: Array<[number, number, number, number]> = [
+      [0, 56, 3, 0.14],
+      [4, 38, 2, 0.18],
+      [8, 22, 2, 0.12]
+    ];
+    for (let s = 0; s < strips.length; s++) {
+      const [dy, w, h, alpha] = strips[s];
+      const bar = this.scene.add
+        .rectangle(0, y + dy, w, h, color, alpha)
+        .setDepth(STAGE_DEPTHS.ROAD_FX);
+      this.addWorldAccent(bar, 640, offsetX + (s - 1) * 4, 1.0, alpha, 2.2 + s * 0.7, phase + s * 1.1, {
+        rippleAmp: 2.5 + s * 1.2,
+        rippleFreq: 3.1 + s * 0.9,
+        shakeFactorY: 1.0
+      });
+    }
+  }
+
+  private addCityWindowGlints(colors: number[]): void {
+    // Distant twinkling skyline windows anchored to 768px farLandmark period (zero pop-in!)
+    const positions: Array<[number, number]> = [
+      [78, 128],
+      [212, 146],
+      [356, 134],
+      [518, 142],
+      [668, 126]
+    ];
+    for (let i = 0; i < positions.length; i++) {
+      const [ox, gy] = positions[i];
+      const glint = this.scene.add
+        .rectangle(0, gy, 2, 2, colors[i % colors.length], 0.72)
+        .setDepth(STAGE_DEPTHS.FAR_LANDMARK + 1);
+      this.addWorldAccent(glint, 768, ox, 0.32, 0.72, 1.1 + (i % 3) * 0.45, i * 1.9, {
+        flicker: i % 2 === 0,
+        shakeFactorY: 0.5
+      });
+    }
   }
 
   private addSweepBeam(
@@ -300,7 +419,8 @@ export class StageParallaxRenderer {
     baseAngle: number,
     swayAngle: number,
     freq: number,
-    phase: number
+    phase: number,
+    floorPool?: { y: number; w: number; h: number; alpha: number }
   ): void {
     const obj = this.scene.add
       .rectangle(baseX, y, w, h, color, alpha)
@@ -309,41 +429,77 @@ export class StageParallaxRenderer {
       .setDepth(depth)
       .setAngle(baseAngle);
     this.managedObjects.push(obj);
+
+    let poolObj: Phaser.GameObjects.Ellipse | undefined;
+    if (floorPool) {
+      poolObj = this.scene.add
+        .ellipse(baseX, floorPool.y, floorPool.w, floorPool.h, color, floorPool.alpha)
+        .setScrollFactor(0)
+        .setDepth(STAGE_DEPTHS.ROAD_FX);
+      this.managedObjects.push(poolObj);
+    }
+
     this.sweepBeams.push({
       obj,
+      floorPool: poolObj,
+      floorPoolBaseY: floorPool?.y ?? 268,
       baseX,
       swayX,
       baseAngle,
       swayAngle,
       freq,
       phase,
-      baseAlpha: alpha
+      baseAlpha: alpha,
+      poolBaseAlpha: floorPool?.alpha ?? 0
     });
+  }
+
+  private buildSubwayStreak(y: number, height: number, color: number, depth: number, carCount: number): void {
+    this.subwaySweepParts = [];
+    for (let i = 0; i < carCount; i++) {
+      const carW = i === 0 ? 44 : 38;
+      const alpha = i === 0 ? 0.28 : 0.22;
+      const rect = this.scene.add
+        .rectangle(-160, y, carW, height, color, alpha)
+        .setScrollFactor(0)
+        .setDepth(depth)
+        .setVisible(false);
+      this.managedObjects.push(rect);
+      this.subwaySweepParts.push({ obj: rect, offsetX: -i * 48, baseY: y });
+    }
   }
 
   private buildAtmosphere(preset: AmbientPresetId): void {
     switch (preset) {
       case 'glasgow_neon_rain': {
-        // Distant crane red beacons on skyline
+        // Distant crane red beacons + twinkling city windows on 768px far skyline
         for (let i = 0; i < 2; i++) {
           const beacon = this.scene.add
-            .rectangle(0, 78 + i * 12, 4, 4, 0xff3b52, 0.72)
-            .setDepth(STAGE_DEPTHS.SKY_FX);
-          this.addWorldAccent(beacon, 384, 92 + i * 188, 0.32, 0.72, 2.2, i * 2.4, true);
+            .rectangle(0, 84 + i * 12, 4, 4, 0xff3b52, 0.78)
+            .setDepth(STAGE_DEPTHS.FAR_LANDMARK + 1);
+          this.addWorldAccent(beacon, 768, 168 + i * 384, 0.32, 0.78, 2.2, i * 2.4, {
+            flicker: true,
+            shakeFactorY: 0.5
+          });
         }
-        // Flickering pub/chippy neon glows + wet street neon reflections
-        const neonColors = [0x48e0f0, 0xffb84d, 0xff5a99];
-        for (let i = 0; i < 3; i++) {
-          const glow = this.scene.add
-            .ellipse(0, 142 + (i % 2) * 14, 54, 22, neonColors[i], 0.14)
-            .setDepth(STAGE_DEPTHS.MID_ACCENTS);
-          this.addWorldAccent(glow, 480, 74 + i * 162, 0.62, 0.14, 3.6 + i * 0.9, i * 1.9, i === 0);
+        this.addCityWindowGlints([0xffcf66, 0x7ae8ff, 0xffe8a3]);
 
-          const puddle = this.scene.add
-            .ellipse(0, 246 + i * 32, 64, 10, neonColors[i], 0.11)
-            .setDepth(STAGE_DEPTHS.MID_ACCENTS + 1);
-          this.addWorldAccent(puddle, 512, 110 + i * 168, 1.0, 0.11, 2.4, i * 1.4, false);
+        // Flickering pub/chippy neon glows on 960px midground + glistening wet-street puddles on ROAD_FX
+        const neonColors = [0x48e0f0, 0xffb84d, 0xff5a99];
+        for (let i = 0; i < 4; i++) {
+          const col = neonColors[i % neonColors.length];
+          const glow = this.scene.add
+            .ellipse(0, 144 + (i % 2) * 14, 54, 22, col, 0.14)
+            .setDepth(STAGE_DEPTHS.MID_ACCENTS);
+          this.addWorldAccent(glow, 960, 110 + i * 240, 0.62, 0.14, 3.6 + i * 0.7, i * 1.9, {
+            flicker: i === 0 || i === 2,
+            shakeFactorY: 1.0
+          });
         }
+        for (let i = 0; i < 3; i++) {
+          this.addWetNeonPuddle(96 + i * 214, 242 + i * 32, neonColors[i], i * 1.5);
+        }
+
         // Slanted Scottish rain streaks (24 total -> 12 in Pi mode)
         for (let i = 0; i < 24; i++) {
           this.addWeatherRect(
@@ -363,19 +519,22 @@ export class StageParallaxRenderer {
       }
 
       case 'glasgow_subway_plaza': {
-        // Warm station lamp halos + Clockwork Orange passing train light sweep
-        for (let i = 0; i < 3; i++) {
+        // Warm station lamp halos (960px midground) + warm platform floor pools (ROAD_FX)
+        for (let i = 0; i < 4; i++) {
           const halo = this.scene.add
-            .ellipse(0, 118 + (i % 2) * 18, 52, 26, 0xffa63d, 0.14)
+            .ellipse(0, 118 + (i % 2) * 16, 52, 26, 0xffa63d, 0.14)
             .setDepth(STAGE_DEPTHS.MID_ACCENTS);
-          this.addWorldAccent(halo, 480, 84 + i * 160, 0.62, 0.14, 1.9, i * 1.7, false);
+          this.addWorldAccent(halo, 960, 120 + i * 240, 0.62, 0.14, 1.9, i * 1.6, { shakeFactorY: 1.0 });
         }
-        this.subwaySweepBar = this.scene.add
-          .rectangle(-120, 168, 110, 44, 0xff8c2b, 0.22)
-          .setScrollFactor(0)
-          .setDepth(STAGE_DEPTHS.MID_DYNAMIC)
-          .setVisible(false);
-        this.managedObjects.push(this.subwaySweepBar);
+        for (let i = 0; i < 3; i++) {
+          const pool = this.scene.add
+            .ellipse(0, 232 + (i % 2) * 26, 76, 16, 0xffa63d, 0.1)
+            .setDepth(STAGE_DEPTHS.ROAD_FX);
+          this.addWorldAccent(pool, 640, 108 + i * 216, 1.0, 0.1, 1.8, i * 1.4, { shakeFactorY: 1.0 });
+        }
+
+        // 3-car Clockwork Orange subway light streak rushing behind station arches
+        this.buildSubwayStreak(172, 34, 0xff8c2b, STAGE_DEPTHS.MID_DYNAMIC, 3);
 
         // Light Scottish plaza drizzle (14 -> 7 in Pi mode)
         for (let i = 0; i < 14; i++) {
@@ -404,19 +563,28 @@ export class StageParallaxRenderer {
           .setDepth(STAGE_DEPTHS.SKY_FX);
         this.managedObjects.push(this.skyFlashOverlay);
 
-        // Harbor crane warning strobes + purple water shimmer
-        for (let i = 0; i < 2; i++) {
+        // Harbor crane warning strobes (960px period) + purple water rift shimmer on ROAD_FX (lightning-synced!)
+        for (let i = 0; i < 3; i++) {
           const strobe = this.scene.add
-            .rectangle(0, 92 + i * 16, 4, 4, 0xff4c5b, 0.78)
+            .rectangle(0, 92 + (i % 2) * 14, 4, 4, 0xff4c5b, 0.78)
             .setDepth(STAGE_DEPTHS.MID_ACCENTS);
-          this.addWorldAccent(strobe, 480, 128 + i * 240, 0.62, 0.78, 3.2, i * 2.1, true);
+          this.addWorldAccent(strobe, 960, 148 + i * 320, 0.62, 0.78, 3.2, i * 2.1, {
+            flicker: true,
+            shakeFactorY: 1.0
+          });
         }
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0; i < 3; i++) {
           const riftPool = this.scene.add
-            .ellipse(0, 264 + i * 38, 76, 12, 0xb85cff, 0.11)
-            .setDepth(STAGE_DEPTHS.MID_ACCENTS);
-          this.addWorldAccent(riftPool, 512, 160 + i * 244, 1.0, 0.11, 2.8, i * 1.5, false);
+            .ellipse(0, 254 + i * 30, 82, 13, 0xb85cff, 0.13)
+            .setDepth(STAGE_DEPTHS.ROAD_FX);
+          this.addWorldAccent(riftPool, 640, 118 + i * 214, 1.0, 0.13, 2.6, i * 1.5, {
+            rippleAmp: 3,
+            rippleFreq: 2.5,
+            lightningBoost: 0.22,
+            shakeFactorY: 1.0
+          });
         }
+
         // Rising violet/magenta rift sparks (18 -> 9 in Pi mode)
         for (let i = 0; i < 18; i++) {
           this.addWeatherRect(
@@ -430,31 +598,35 @@ export class StageParallaxRenderer {
             0,
             -(22 + (i % 4) * 6),
             i,
-            { swayAmp: 16, swayFreq: 2.4, minY: 16, maxY: 244 }
+            { swayAmp: 16, swayFreq: 2.4, minY: 16, maxY: 244, twinkleFreq: 5.5 }
           );
         }
         break;
       }
 
       case 'berlin_kotti_night': {
-        // Distant club sky searchlights behind Berlin Fernsehturm
-        this.addSweepBeam(118, 0, 26, 190, 0x38bdf8, 0.08, STAGE_DEPTHS.SKY_FX, 18, -16, 14, 0.65, 0);
-        this.addSweepBeam(356, 0, 24, 190, 0xff3b70, 0.075, STAGE_DEPTHS.SKY_FX, 16, 14, 16, 0.55, 2.1);
+        // Distant club sky searchlights behind Berlin Fernsehturm + twinkling city windows
+        this.addSweepBeam(118, 0, 26, 196, 0x38bdf8, 0.08, STAGE_DEPTHS.SKY_FX, 18, -16, 14, 0.65, 0);
+        this.addSweepBeam(356, 0, 24, 196, 0xff3b70, 0.075, STAGE_DEPTHS.SKY_FX, 16, 14, 16, 0.55, 2.1);
+        this.addCityWindowGlints([0x38bdf8, 0xffcf44, 0xff5a99]);
 
-        // Warm Spati storefront neon flicker + elevated U-Bahn viaduct headlight glide
+        // Warm Spati storefront neon flicker (960px period) + wet Kreuzberg neon road shimmer (ROAD_FX)
         const kottiColors = [0xffcf44, 0x38bdf8, 0xff4c7c];
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 4; i++) {
           const glow = this.scene.add
-            .ellipse(0, 154, 58, 20, kottiColors[i], 0.15)
+            .ellipse(0, 154, 58, 20, kottiColors[i % 3], 0.15)
             .setDepth(STAGE_DEPTHS.MID_ACCENTS);
-          this.addWorldAccent(glow, 480, 96 + i * 164, 0.62, 0.15, 4.1 + i, i * 1.8, i === 1);
+          this.addWorldAccent(glow, 960, 128 + i * 240, 0.62, 0.15, 4.1 + i * 0.6, i * 1.8, {
+            flicker: i === 1,
+            shakeFactorY: 1.0
+          });
         }
-        this.subwaySweepBar = this.scene.add
-          .rectangle(-120, 74, 92, 12, 0xffe478, 0.28)
-          .setScrollFactor(0)
-          .setDepth(STAGE_DEPTHS.MID_ACCENTS)
-          .setVisible(false);
-        this.managedObjects.push(this.subwaySweepBar);
+        for (let i = 0; i < 3; i++) {
+          this.addWetNeonPuddle(116 + i * 214, 248 + i * 28, kottiColors[i], i * 1.9);
+        }
+
+        // Elevated U-Bahn viaduct warm headlight glide (2-car train streak)
+        this.buildSubwayStreak(80, 11, 0xffe478, STAGE_DEPTHS.MID_ACCENTS, 2);
 
         // Electric-cyan mist/drizzle (14 -> 7 in Pi mode)
         for (let i = 0; i < 14; i++) {
@@ -475,12 +647,25 @@ export class StageParallaxRenderer {
       }
 
       case 'berlin_ubahn_express': {
-        // Overhead fluorescent tunnel strip flicker
-        for (let i = 0; i < 4; i++) {
+        // Overhead fluorescent tunnel strip flicker (960px period)
+        for (let i = 0; i < 5; i++) {
           const tube = this.scene.add
-            .rectangle(0, 62 + (i % 2) * 8, 56, 3, 0xbef8ff, 0.34)
+            .rectangle(0, 62 + (i % 2) * 6, 56, 3, 0xbef8ff, 0.34)
             .setDepth(STAGE_DEPTHS.MID_ACCENTS);
-          this.addWorldAccent(tube, 480, 48 + i * 120, 0.62, 0.34, 7.5 + i * 1.7, i * 1.3, i === 2);
+          this.addWorldAccent(tube, 960, 72 + i * 192, 0.62, 0.34, 7.5 + i * 1.4, i * 1.3, {
+            flicker: i === 2 || i === 4,
+            shakeFactorY: 1.0
+          });
+        }
+        // Subtle cool platform fluorescent reflections on ROAD_FX
+        for (let i = 0; i < 3; i++) {
+          const sheen = this.scene.add
+            .rectangle(0, 224 + i * 28, 74, 4, 0x8ef5ff, 0.08)
+            .setDepth(STAGE_DEPTHS.ROAD_FX);
+          this.addWorldAccent(sheen, 640, 96 + i * 214, 1.0, 0.08, 4.2, i * 1.7, {
+            flicker: i === 1,
+            shakeFactorY: 1.0
+          });
         }
         // High-speed wind / fluorescent light streaks rushing across the tunnel (10 -> 5 in Pi mode)
         for (let i = 0; i < 10; i++) {
@@ -502,10 +687,25 @@ export class StageParallaxRenderer {
       }
 
       case 'berlin_fight_dome': {
-        // Dramatic overhead Fight Dome floodlight cones + subtle crimson bass glow
-        this.addSweepBeam(110, 40, 36, 198, 0xfff0c2, 0.075, STAGE_DEPTHS.MID_DYNAMIC, 10, -10, 8, 0.7, 0);
-        this.addSweepBeam(240, 40, 44, 206, 0xfff5d6, 0.085, STAGE_DEPTHS.MID_DYNAMIC, 8, 0, 6, 0.5, 1.5);
-        this.addSweepBeam(370, 40, 36, 198, 0xff5a5a, 0.07, STAGE_DEPTHS.MID_DYNAMIC, 10, 10, 8, 0.85, 3.0);
+        // Dramatic overhead Fight Dome floodlight cones + synced mat spotlight pools on ROAD_FX!
+        this.addSweepBeam(110, 44, 36, 198, 0xfff0c2, 0.075, STAGE_DEPTHS.MID_DYNAMIC, 14, -10, 8, 0.7, 0, {
+          y: 266,
+          w: 94,
+          h: 26,
+          alpha: 0.1
+        });
+        this.addSweepBeam(240, 44, 44, 206, 0xfff5d6, 0.085, STAGE_DEPTHS.MID_DYNAMIC, 12, 0, 6, 0.5, 1.5, {
+          y: 274,
+          w: 112,
+          h: 30,
+          alpha: 0.12
+        });
+        this.addSweepBeam(370, 44, 36, 198, 0xff5a5a, 0.07, STAGE_DEPTHS.MID_DYNAMIC, 14, 10, 8, 0.85, 3.0, {
+          y: 266,
+          w: 94,
+          h: 26,
+          alpha: 0.095
+        });
 
         this.skyFlashOverlay = this.scene.add
           .rectangle(0, 48, GAME_WIDTH, 168, 0xef4444, 0)
@@ -513,6 +713,20 @@ export class StageParallaxRenderer {
           .setScrollFactor(0)
           .setDepth(STAGE_DEPTHS.SKY_FX);
         this.managedObjects.push(this.skyFlashOverlay);
+
+        // Rhythmic arena crowd camera flashbulbs across far-baki-crowd stands
+        for (let i = 0; i < 5; i++) {
+          const bulb = this.scene.add
+            .rectangle(40 + i * 96, 94 + (i % 3) * 20, 3, 3, 0xfffbeb, 0)
+            .setScrollFactor(0)
+            .setDepth(STAGE_DEPTHS.FAR_LANDMARK + 1);
+          this.managedObjects.push(bulb);
+          this.crowdFlashbulbs.push({
+            obj: bulb,
+            cooldownSec: 0.35 + i * 0.42,
+            alpha: 0
+          });
+        }
 
         // Rising crimson & amber fight-pit dust motes (16 -> 8 in Pi mode)
         for (let i = 0; i < 16; i++) {
@@ -534,31 +748,65 @@ export class StageParallaxRenderer {
       }
 
       case 'fantasy_emerald_meadow': {
-        // Sunlit golden god-rays slanting over distant Hyrule spire
-        this.addSweepBeam(150, 0, 34, 210, 0xfef3b0, 0.07, STAGE_DEPTHS.SKY_FX, 6, -18, 3, 0.35, 0);
-        this.addSweepBeam(340, 0, 28, 210, 0xfde68a, 0.06, STAGE_DEPTHS.SKY_FX, 6, -18, 3, 0.3, 1.8);
+        // Sunlit golden god-rays slanting over distant Hyrule spire + dappled floor sun-pools
+        this.addSweepBeam(150, 0, 34, 210, 0xfef3b0, 0.07, STAGE_DEPTHS.SKY_FX, 6, -18, 3, 0.35, 0, {
+          y: 256,
+          w: 98,
+          h: 22,
+          alpha: 0.085
+        });
+        this.addSweepBeam(340, 0, 28, 210, 0xfde68a, 0.06, STAGE_DEPTHS.SKY_FX, 6, -18, 3, 0.3, 1.8, {
+          y: 278,
+          w: 88,
+          h: 20,
+          alpha: 0.075
+        });
 
-        // Hanging warm iron lantern glows along mossy stone arches
-        for (let i = 0; i < 3; i++) {
+        // Hanging warm iron lantern glows along mossy stone arches (960px period)
+        for (let i = 0; i < 4; i++) {
           const lantern = this.scene.add
             .ellipse(0, 146 + (i % 2) * 16, 30, 30, 0xffcf5c, 0.16)
             .setDepth(STAGE_DEPTHS.MID_ACCENTS);
-          this.addWorldAccent(lantern, 480, 114 + i * 162, 0.62, 0.16, 3.1, i * 1.6, false);
+          this.addWorldAccent(lantern, 960, 114 + i * 240, 0.62, 0.16, 3.1, i * 1.6, { shakeFactorY: 1.0 });
         }
-        // Floating golden fireflies & emerald meadow motes (18 -> 9 in Pi mode)
-        for (let i = 0; i < 18; i++) {
+
+        // Floating golden fireflies (12 -> 6 in Pi mode)
+        for (let i = 0; i < 12; i++) {
           this.addWeatherRect(
             Math.random() * GAME_WIDTH,
             68 + Math.random() * 210,
             2,
             2,
             i % 3 === 0 ? 0xbbf7d0 : 0xfef08a,
-            0.72,
+            0.74,
             STAGE_DEPTHS.WEATHER,
             -6,
             -(12 + (i % 3) * 4),
             i,
-            { swayAmp: 18, swayFreq: 1.9, minY: 54, maxY: 288 }
+            { swayAmp: 18, swayFreq: 1.9, minY: 54, maxY: 288, twinkleFreq: 4.2 }
+          );
+        }
+        // Drifting sunlit meadow leaves & golden pollen (8 -> 4 in Pi mode)
+        for (let i = 0; i < 8; i++) {
+          const isLeaf = i % 2 === 0;
+          this.addWeatherRect(
+            Math.random() * GAME_WIDTH,
+            64 + Math.random() * 220,
+            isLeaf ? 4 : 2,
+            2,
+            isLeaf ? 0x6ee7b7 : 0xfde047,
+            isLeaf ? 0.68 : 0.56,
+            STAGE_DEPTHS.WEATHER,
+            -(26 + (i % 3) * 10),
+            16 + (i % 3) * 6,
+            i + 12,
+            {
+              swayAmp: 22,
+              swayFreq: 2.6,
+              minY: 52,
+              maxY: 326,
+              spinRate: isLeaf ? 115 : 0
+            }
           );
         }
         break;
@@ -595,7 +843,23 @@ export class StageParallaxRenderer {
             isSpark ? -95 : -260,
             isSpark ? -14 : 6,
             i + 8,
-            { swayAmp: isSpark ? 10 : 0, swayFreq: 3.0, minY: 52, maxY: 332 }
+            { swayAmp: isSpark ? 10 : 0, swayFreq: 3.0, minY: 52, maxY: 332, twinkleFreq: isSpark ? 6.0 : 0 }
+          );
+        }
+        // Lower sky cloud wisps skimming beneath the bottom deck railing (subtle altitude depth)
+        for (let i = 0; i < 4; i++) {
+          this.addWeatherRect(
+            Math.random() * GAME_WIDTH,
+            340 + (i % 2) * 12,
+            72 + (i % 3) * 26,
+            10,
+            0xe0f2fe,
+            0.13,
+            STAGE_DEPTHS.FOREGROUND - 2,
+            -(190 + i * 28),
+            0,
+            i + 18,
+            { minY: 336, maxY: 358, isPrimary: false }
           );
         }
         break;
@@ -610,31 +874,71 @@ export class StageParallaxRenderer {
           .setDepth(STAGE_DEPTHS.SKY_FX);
         this.managedObjects.push(this.skyFlashOverlay);
 
-        // Flickering purple gothic wall braziers
-        for (let i = 0; i < 3; i++) {
+        // Flickering purple gothic wall braziers properly anchored on 960px midground period!
+        const sconceXs = [115, 288, 480, 624];
+        for (let i = 0; i < sconceXs.length; i++) {
           const torch = this.scene.add
-            .ellipse(0, 148, 34, 40, 0xc084fc, 0.18)
+            .ellipse(0, 146, 36, 42, 0xc084fc, 0.18)
             .setDepth(STAGE_DEPTHS.MID_ACCENTS);
-          this.addWorldAccent(torch, 320, 64 + i * 108, 0.62, 0.18, 5.4 + i * 0.8, i * 2.1, true);
+          this.addWorldAccent(torch, 960, sconceXs[i], 0.62, 0.18, 5.4 + i * 0.7, i * 2.1, {
+            flicker: true,
+            shakeFactorY: 1.0
+          });
         }
-        // Rising arcane violet embers & golden sparks (18 -> 9 in Pi mode)
+
+        // Stained-glass violet moonlight floor shafts on ROAD_FX (flare during arcane lightning!)
+        for (let i = 0; i < 3; i++) {
+          const shaft = this.scene.add
+            .ellipse(0, 266 + (i % 2) * 22, 86, 24, 0xc084fc, 0.11)
+            .setDepth(STAGE_DEPTHS.ROAD_FX);
+          this.addWorldAccent(shaft, 640, 112 + i * 214, 1.0, 0.11, 1.8, i * 1.7, {
+            lightningBoost: 0.24,
+            shakeFactorY: 1.0
+          });
+        }
+
+        // Swirling spiral arcane embers & golden sparks (18 -> 9 in Pi mode)
         for (let i = 0; i < 18; i++) {
           this.addWeatherRect(
             Math.random() * GAME_WIDTH,
             56 + Math.random() * 230,
             2,
-            2,
+            i % 4 === 0 ? 3 : 2,
             i % 3 === 0 ? 0xfacc15 : i % 2 === 0 ? 0xc084fc : 0xff77dd,
-            0.68,
+            0.72,
             STAGE_DEPTHS.WEATHER,
             0,
-            -(20 + (i % 4) * 5),
+            -(22 + (i % 4) * 6),
             i,
-            { swayAmp: 15, swayFreq: 2.3, minY: 42, maxY: 310 }
+            { swayAmp: 26, swayFreq: 3.1, minY: 42, maxY: 314, twinkleFreq: 6.4 }
           );
         }
         break;
       }
+    }
+  }
+
+  private resetDynamicAtmosphereState(): void {
+    this.trainActive = false;
+    this.trainCycleTimer = 1.6;
+    this.trainX = GAME_WIDTH + 60;
+    this.subwaySweepTimer = 2.0;
+    this.subwaySweepX = -150;
+    this.lightningFlashAlpha = 0;
+    this.lightningCooldownSec = 3.2;
+
+    if (this.skyFlashOverlay) this.skyFlashOverlay.setAlpha(0);
+    if (this.farTile) this.farTile.y = this.farBaseY;
+    if (this.skyTile) this.skyTile.y = this.skyBaseY;
+    if (this.midDynamicTrain) this.midDynamicTrain.setVisible(false);
+    if (this.trainHeadlight) this.trainHeadlight.setVisible(false);
+    if (this.trainFloorWash) this.trainFloorWash.setVisible(false);
+    for (const part of this.subwaySweepParts) {
+      part.obj.setVisible(false);
+    }
+    for (const bulb of this.crowdFlashbulbs) {
+      bulb.alpha = 0;
+      bulb.obj.setAlpha(0);
     }
   }
 
@@ -654,30 +958,46 @@ export class StageParallaxRenderer {
     }
     for (const b of this.sweepBeams) {
       b.obj.setVisible(showSecondary);
+      if (b.floorPool) b.floorPool.setVisible(showSecondary);
+    }
+    for (const bulb of this.crowdFlashbulbs) {
+      bulb.obj.setVisible(showSecondary);
     }
     if (this.skyFlashOverlay) {
       this.skyFlashOverlay.setVisible(showAtmo);
     }
-    if (this.subwaySweepBar && !showAtmo) {
-      this.subwaySweepBar.setVisible(false);
-    }
     if (!showAtmo) {
-      if (this.midDynamicTile) this.midDynamicTile.setVisible(false);
+      for (const part of this.subwaySweepParts) part.obj.setVisible(false);
+      if (this.midDynamicTrain) this.midDynamicTrain.setVisible(false);
       if (this.trainHeadlight) this.trainHeadlight.setVisible(false);
+      if (this.trainFloorWash) this.trainFloorWash.setVisible(false);
     }
   }
 
-  public update(dtMs: number, scrollX: number, isLocked: boolean): void {
+  public update(dtMs: number, scrollX: number, isLocked: boolean, shakeOy = 0): void {
     const dtSec = dtMs / 1000;
     this.elapsedSec += dtSec;
 
-    // 1. Update 5-Layer Parallax Tile Positions
+    // 1. Update 5-Layer Parallax Tile Positions (vertical shake synced cleanly to world entities!)
+    let trainRumbleOy = 0;
+    if (this.trainActive && this.atmoEnabled && !this.piPerfMode) {
+      if (this.trainX < GAME_WIDTH + 40 && this.trainX > -this.trainWidth + 40) {
+        trainRumbleOy = Math.sin(this.elapsedSec * 52) > 0.3 ? 1 : 0;
+      }
+    }
+
     const skyDrift = this.visuals.sky.driftSpeedX ?? 0;
     if (skyDrift !== 0) {
       this.skyDriftAccum += skyDrift * dtSec;
     }
+    const airshipBob =
+      this.visuals.ambientPreset === 'fantasy_sky_airship' && this.atmoEnabled
+        ? Math.round(Math.sin(this.elapsedSec * 1.15))
+        : 0;
+
     if (this.skyTile) {
       this.skyTile.tilePositionX = Math.round(scrollX * this.visuals.sky.scrollFactorX + this.skyDriftAccum);
+      this.skyTile.y = this.skyBaseY - Math.round(shakeOy * 0.25) + airshipBob;
     }
 
     const farDrift = this.visuals.farLandmark.driftSpeedX ?? 0;
@@ -688,24 +1008,34 @@ export class StageParallaxRenderer {
       this.farTile.tilePositionX = Math.round(
         scrollX * this.visuals.farLandmark.scrollFactorX + this.farDriftAccum
       );
+      let farExtraY = airshipBob;
       // Subtle rhythmic cheering crowd bob inside the Underground Fight Dome (W2-3)
       if (this.visuals.ambientPreset === 'berlin_fight_dome' && this.atmoEnabled) {
-        const bob = Math.sin(this.elapsedSec * 5.2) > 0.35 ? -1 : 0;
-        this.farTile.y = this.farBaseY + bob;
+        farExtraY = Math.sin(this.elapsedSec * 5.2) > 0.35 ? -1 : 0;
       }
+      this.farTile.y = this.farBaseY - Math.round(shakeOy * 0.5) + farExtraY;
     }
+
+    const worldShakeY = Math.round(shakeOy) + trainRumbleOy;
 
     if (this.midTile) {
       this.midTile.tilePositionX = Math.round(scrollX * this.visuals.midground.scrollFactorX);
+      this.midTile.y = this.midBaseY - worldShakeY;
     }
 
     if (this.roadTile) {
       this.roadTile.tilePositionX = Math.round(scrollX * this.visuals.road.scrollFactorX);
+      this.roadTile.y = this.roadBaseY - worldShakeY;
+    }
+
+    for (const shadow of this.curbShadows) {
+      shadow.obj.y = shadow.baseY - worldShakeY;
     }
 
     // Layer 4: Foreground Parallax Framing + smooth combat-lock readability auto-dim
     if (this.fgTile && this.fgEnabled) {
       this.fgTile.tilePositionX = Math.round(scrollX * (this.visuals.foreground?.scrollFactorX ?? 1.22));
+      this.fgTile.y = this.fgBaseY - worldShakeY;
       const targetAlpha = isLocked ? this.fgLockDimAlpha : this.fgBaseAlpha;
       const ease = 1 - Math.exp(-9 * dtSec);
       this.fgCurrentAlpha += (targetAlpha - this.fgCurrentAlpha) * ease;
@@ -714,47 +1044,59 @@ export class StageParallaxRenderer {
 
     if (!this.atmoEnabled) return;
 
-    // 2. Dynamic Layer 1.5 BVG U8 Express Train Pass-By (W2-2)
-    if (this.midDynamicTile) {
+    // 2. Dynamic Layer 1.5 Full-Width BVG U8 Express Train Pass-By (W2-2)
+    if (this.midDynamicTrain) {
       if (!this.trainActive) {
         this.trainCycleTimer -= dtSec;
         if (this.trainCycleTimer <= 0) {
           this.trainActive = true;
-          this.trainX = GAME_WIDTH + 60;
-          this.midDynamicTile.setVisible(true);
+          this.trainX = GAME_WIDTH + 90;
+          this.midDynamicTrain.setVisible(true);
           if (this.trainHeadlight) this.trainHeadlight.setVisible(true);
+          if (this.trainFloorWash) this.trainFloorWash.setVisible(!this.piPerfMode);
         }
       } else {
-        this.trainX -= 380 * dtSec;
-        this.midDynamicTile.x = Math.round(this.trainX);
-        this.midDynamicTile.tilePositionX = Math.round(scrollX * 0.38);
+        this.trainX -= 410 * dtSec;
+        this.midDynamicTrain.x = Math.round(this.trainX);
+        this.midDynamicTrain.y = PARALLAX_BANDS.MID_DYNAMIC.y - Math.round(shakeOy * 0.75);
+        const headlightFlicker = 0.17 + 0.08 * Math.sin(this.elapsedSec * 24);
         if (this.trainHeadlight) {
-          this.trainHeadlight.x = Math.round(this.trainX - 150);
-          this.trainHeadlight.setAlpha(0.18 + 0.1 * Math.sin(this.elapsedSec * 22));
+          this.trainHeadlight.x = Math.round(this.trainX - 164);
+          this.trainHeadlight.y = PARALLAX_BANDS.MID_DYNAMIC.y + 62 - Math.round(shakeOy * 0.75);
+          this.trainHeadlight.setAlpha(headlightFlicker);
         }
-        if (this.trainX < -GAME_WIDTH - 240) {
+        if (this.trainFloorWash && !this.piPerfMode) {
+          this.trainFloorWash.x = Math.round(this.trainX - 108);
+          this.trainFloorWash.y = 246 - worldShakeY;
+          this.trainFloorWash.setAlpha(headlightFlicker * 0.72);
+        }
+        if (this.trainX < -(this.trainWidth + 140)) {
           this.trainActive = false;
           this.trainCycleTimer = 3.8 + Math.random() * 2.4;
-          this.midDynamicTile.setVisible(false);
+          this.midDynamicTrain.setVisible(false);
           if (this.trainHeadlight) this.trainHeadlight.setVisible(false);
+          if (this.trainFloorWash) this.trainFloorWash.setVisible(false);
         }
       }
     }
 
-    // 3. Periodic Subway / Elevated Viaduct Light Sweep (W1-2 & W2-1)
-    if (this.subwaySweepBar) {
+    // 3. Periodic Multi-Car Clockwork Orange / Elevated Viaduct Light Sweep (W1-2 & W2-1)
+    if (this.subwaySweepParts.length > 0) {
       if (this.subwaySweepTimer > 0) {
         this.subwaySweepTimer -= dtSec;
         if (this.subwaySweepTimer <= 0) {
-          this.subwaySweepX = -120;
-          this.subwaySweepBar.setVisible(true);
+          this.subwaySweepX = -60;
+          for (const part of this.subwaySweepParts) part.obj.setVisible(true);
         }
       } else {
-        this.subwaySweepX += 290 * dtSec;
-        this.subwaySweepBar.x = Math.round(this.subwaySweepX);
-        if (this.subwaySweepX > GAME_WIDTH + 140) {
-          this.subwaySweepBar.setVisible(false);
-          this.subwaySweepTimer = 4.2 + Math.random() * 2.5;
+        this.subwaySweepX += 310 * dtSec;
+        for (const part of this.subwaySweepParts) {
+          part.obj.x = Math.round(this.subwaySweepX + part.offsetX);
+          part.obj.y = part.baseY - worldShakeY;
+        }
+        if (this.subwaySweepX > GAME_WIDTH + 220) {
+          for (const part of this.subwaySweepParts) part.obj.setVisible(false);
+          this.subwaySweepTimer = 4.0 + Math.random() * 2.4;
         }
       }
     }
@@ -778,28 +1120,60 @@ export class StageParallaxRenderer {
       }
     }
 
-    // 5. World-Anchored Animated Midground Accents (neon flicker, beacons, torches, puddles)
+    // 5. World-Anchored Animated Accents, Crowd Flashbulbs & Sweeping Beams (trimmed in Pi mode)
     if (!this.piPerfMode) {
+      const lightningNorm = Math.min(1, this.lightningFlashAlpha / 0.28);
+
       for (const a of this.worldAccents) {
         const wrappedX =
-          (((a.offsetX - scrollX * a.scrollFactorX) % a.periodX) + a.periodX) % a.periodX - 40;
-        a.obj.x = Math.round(wrappedX);
+          (((a.offsetX - scrollX * a.scrollFactorX) % a.periodX) + a.periodX) % a.periodX - a.wrapMargin;
+        const rippleX = a.rippleAmp ? Math.sin(this.elapsedSec * (a.rippleFreq ?? 3.0) + a.phase) * a.rippleAmp : 0;
+        a.obj.x = Math.round(wrappedX + rippleX);
+        a.obj.y = a.baseY - Math.round(worldShakeY * a.shakeFactorY);
+
         const wave = 0.65 + 0.35 * Math.sin(this.elapsedSec * a.pulseFreq + a.phase);
         const flick =
           a.flicker && Math.sin(this.elapsedSec * 29 + a.phase * 3.1) > 0.88 ? 0.25 : 1.0;
-        a.obj.setAlpha(a.baseAlpha * wave * flick);
+        const boost = a.lightningBoost ? lightningNorm * a.lightningBoost : 0;
+        a.obj.setAlpha(Math.min(0.95, a.baseAlpha * wave * flick + boost));
       }
 
-      // 6. Sweeping Searchlights / Floodlights / Sun Shafts
+      // 6. Sweeping Searchlights / Floodlights / Sun Shafts + Synced Floor Pools
       for (const b of this.sweepBeams) {
         const s = Math.sin(this.elapsedSec * b.freq + b.phase);
-        b.obj.x = Math.round(b.baseX + s * b.swayX);
+        const bx = Math.round(b.baseX + s * b.swayX);
+        const alphaScale = 0.78 + 0.22 * Math.abs(Math.cos(this.elapsedSec * b.freq + b.phase));
+        b.obj.x = bx;
         b.obj.setAngle(b.baseAngle + s * b.swayAngle);
-        b.obj.setAlpha(b.baseAlpha * (0.78 + 0.22 * Math.abs(Math.cos(this.elapsedSec * b.freq + b.phase))));
+        b.obj.setAlpha(b.baseAlpha * alphaScale);
+        if (b.floorPool) {
+          b.floorPool.x = Math.round(bx - Math.sin(((b.baseAngle + s * b.swayAngle) * Math.PI) / 180) * 95);
+          b.floorPool.y = b.floorPoolBaseY - worldShakeY;
+          b.floorPool.setAlpha(b.poolBaseAlpha * alphaScale);
+        }
+      }
+
+      // 7. Rhythmic Arena Crowd Camera Flashbulbs (W2-3 Fight Dome)
+      for (const bulb of this.crowdFlashbulbs) {
+        if (bulb.alpha > 0) {
+          bulb.alpha = Math.max(0, bulb.alpha - dtSec * 9.5);
+          bulb.obj.setAlpha(bulb.alpha);
+        } else {
+          bulb.cooldownSec -= dtSec;
+          if (bulb.cooldownSec <= 0) {
+            bulb.alpha = 0.92;
+            bulb.obj.setPosition(
+              Math.round(18 + Math.random() * (GAME_WIDTH - 36)),
+              Math.round(78 + Math.random() * 82)
+            );
+            bulb.obj.setAlpha(bulb.alpha);
+            bulb.cooldownSec = 0.45 + Math.random() * 1.45;
+          }
+        }
       }
     }
 
-    // 7. Pooled Weather / Atmospheric Particles
+    // 8. Pooled Weather / Atmospheric Particles
     for (const p of this.weatherParticles) {
       if (this.piPerfMode && !p.isPrimary) continue;
       const obj = p.obj;
@@ -807,6 +1181,12 @@ export class StageParallaxRenderer {
       obj.y += p.vy * dtSec;
       if (p.swayAmp !== 0) {
         obj.x += Math.sin(this.elapsedSec * p.swayFreq + p.phase) * p.swayAmp * dtSec;
+      }
+      if (p.twinkleFreq) {
+        obj.setAlpha(p.baseAlpha * (0.55 + 0.45 * Math.sin(this.elapsedSec * p.twinkleFreq + p.phase)));
+      }
+      if (p.spinRate) {
+        obj.angle += p.spinRate * dtSec;
       }
 
       // Wrap vertically & horizontally across 480x360 viewport
@@ -817,10 +1197,10 @@ export class StageParallaxRenderer {
         obj.y = p.maxY;
         obj.x = Math.random() * GAME_WIDTH;
       }
-      if (p.vx < 0 && obj.x < -48) {
-        obj.x = GAME_WIDTH + 24 + Math.random() * 40;
-      } else if (p.vx > 0 && obj.x > GAME_WIDTH + 48) {
-        obj.x = -24;
+      if (p.vx < 0 && obj.x < -72) {
+        obj.x = GAME_WIDTH + 32 + Math.random() * 52;
+      } else if (p.vx > 0 && obj.x > GAME_WIDTH + 72) {
+        obj.x = -32;
       }
     }
   }
@@ -860,14 +1240,16 @@ export class StageParallaxRenderer {
     this.weatherParticles = [];
     this.worldAccents = [];
     this.sweepBeams = [];
+    this.crowdFlashbulbs = [];
+    this.subwaySweepParts = [];
     this.skyTile = null;
     this.farTile = null;
-    this.midDynamicTile = null;
+    this.midDynamicTrain = null;
     this.midTile = null;
     this.roadTile = null;
     this.fgTile = null;
     this.skyFlashOverlay = null;
-    this.subwaySweepBar = null;
     this.trainHeadlight = null;
+    this.trainFloorWash = null;
   }
 }

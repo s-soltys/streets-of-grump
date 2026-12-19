@@ -244,6 +244,7 @@ export interface EnemyDef {
   isFinalBoss?: boolean;
   canBeGrappled: boolean;
   canBlock?: boolean;
+  guardFrame?: number;
   tintVariants?: number[];
   role:
     | 'brawler'
@@ -449,6 +450,9 @@ export interface HudEnemySnapshot {
   bars: number;
   isBoss: boolean;
   hudKey?: string;
+  superArmor?: number;
+  maxSuperArmor?: number;
+  armorActive?: boolean;
 }
 
 export interface HudSnapshot {
@@ -456,6 +460,8 @@ export interface HudSnapshot {
   timeLeft: number;
   showGo: boolean;
   bossBanner: string | null;
+  bossTagline?: string;
+  bossHudKey?: string;
   p1SwapReady: number;
   p2SwapReady: number;
   p1Weapon?: HudWeaponSnapshot | null;
@@ -464,6 +470,8 @@ export interface HudSnapshot {
   p2PortraitMood?: 0 | 1 | 2;
   comboCount: number;
   comboTimerMs: number;
+  comboRankLabel?: string;
+  comboTimerRatio?: number;
   lastEnemy: HudEnemySnapshot | null;
 }
 

@@ -1,5 +1,9 @@
 import { fmSynth, MUSIC_TRACK_CATALOG, SFX_CATALOG } from '../audio/fmSynth';
-import { ENTITY_SIZE_PROFILES } from '../data/entitySizes';
+import { GAME_HEIGHT, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
+import { FIGHTER_MAP } from '../data/characters';
+import { ENEMY_DEFS } from '../data/enemies';
+import { ENTITY_SIZE_PROFILES, resolveEntitySize } from '../data/entitySizes';
+import { ITEM_DEFS } from '../data/items';
 import {
   BIKER_FRAMES,
   BIKER_SHEET,
@@ -20,17 +24,67 @@ import {
   PROPS_SHEET,
   SEAGULL_SHEET
 } from '../data/spriteFrames';
+import { PARALLAX_BANDS, resolveStageVisuals } from '../data/stageTemplates';
 import { CHARACTER_BRIEFS, STORY_NODES, STORY_PHASES, type CharacterBrief } from '../data/storyArc';
-import { WEAPON_SOCKETS, type FistSocket } from '../data/weaponSockets';
-import { FEATURE_FLAG_CATALOG, featureFlags, type FeatureFlagKey, type FeatureFlagMeta } from '../systems/FeatureFlags';
-import type { EntitySizeClass, FighterId } from '../types/game';
+import { WEAPON_SOCKETS, type FistSocket, type HeroWeaponSockets } from '../data/weaponSockets';
+import { WORLDS } from '../data/worlds';
+import {
+  FEATURE_FLAG_CATALOG,
+  featureFlags,
+  type FeatureFlagKey,
+  type FeatureFlagMeta
+} from '../systems/FeatureFlags';
+import type {
+  EnemyType,
+  EntitySizeClass,
+  FighterId,
+  ParallaxLayerSpec,
+  StageDef,
+  WeaponType
+} from '../types/game';
 
 // Apply any session `?ff=...` overrides passed directly to /studio/
 featureFlags.applyUrlOverrides();
 
 // ---------------------------------------------------------------------------
-// Shared Game Launch URL Helper (merges active ?ff= overrides cleanly)
+// Shared Studio Activity, Reduced-Motion & Game Launch URL Helpers
 // ---------------------------------------------------------------------------
+
+type StudioTabId = 'tab-characters' | 'tab-screens' | 'tab-audio' | 'tab-story' | 'tab-flags';
+
+let activeTabId: StudioTabId = 'tab-characters';
+const tabChangeListeners = new Set<(tabId: StudioTabId) => void>();
+const visibilityListeners = new Set<() => void>();
+const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotionListeners = new Set<(reduced: boolean) => void>();
+
+function isReducedMotion(): boolean {
+  return reducedMotionQuery.matches;
+}
+
+function isDocumentVisible(): boolean {
+  return !document.hidden;
+}
+
+function subscribeTabChange(listener: (tabId: StudioTabId) => void): void {
+  tabChangeListeners.add(listener);
+}
+
+function subscribeVisibility(listener: () => void): void {
+  visibilityListeners.add(listener);
+}
+
+function subscribeReducedMotion(listener: (reduced: boolean) => void): void {
+  reducedMotionListeners.add(listener);
+}
+
+document.addEventListener('visibilitychange', () => {
+  for (const fn of visibilityListeners) fn();
+});
+
+reducedMotionQuery.addEventListener('change', (e) => {
+  for (const fn of reducedMotionListeners) fn(e.matches);
+});
 
 function buildGameHref(baseQuery: string, forceIncludeAllIfDefault = false): string {
   const cleanBase = baseQuery.replace(/^\?/, '');
@@ -49,20 +103,32 @@ function syncAllGameLinks(): void {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Extended Weapon Socket Type (supports both v1.1 and expanded v1.2 sockets)
-// ---------------------------------------------------------------------------
+function setChipGroupActive(container: HTMLElement, activeBtn: HTMLButtonElement): void {
+  container.querySelectorAll<HTMLButtonElement>('.chip').forEach((chip) => {
+    const isActive = chip === activeBtn;
+    chip.classList.toggle('is-active', isActive);
+    chip.setAttribute('aria-pressed', String(isActive));
+  });
+}
 
-interface ExtendedHeroSockets {
-  idle: FistSocket;
-  walk: FistSocket;
-  jab: FistSocket;
-  cross: FistSocket;
-  walkFrames?: readonly FistSocket[];
-  weaponWindup?: FistSocket;
-  weaponCleave?: FistSocket;
-  blitz?: FistSocket;
-  jump?: FistSocket;
+function syncVisualStylePreview(): void {
+  const studioMain = document.getElementById('studio-main');
+  const softContours = featureFlags.isEnabled('softTintedOutlines');
+  const modernColor = featureFlags.isEnabled('modernColorDepth');
+  if (studioMain) {
+    studioMain.dataset.softContours = String(softContours);
+    studioMain.dataset.modernColor = String(modernColor);
+  }
+  const softBtn = document.getElementById('toggle-soft-contours') as HTMLButtonElement | null;
+  if (softBtn) {
+    softBtn.setAttribute('aria-pressed', String(softContours));
+    softBtn.textContent = softContours ? 'SOFT CONTOURS: ON' : 'SOFT CONTOURS: CLASSIC';
+  }
+  const colorBtn = document.getElementById('toggle-modern-color') as HTMLButtonElement | null;
+  if (colorBtn) {
+    colorBtn.setAttribute('aria-pressed', String(modernColor));
+    colorBtn.textContent = modernColor ? 'MODERN COLOR: ON' : 'MODERN COLOR: 9-BIT';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -260,8 +326,10 @@ function initTabs(): void {
         panel.removeAttribute('tabindex');
       }
     }
+    activeTabId = target.id as StudioTabId;
     target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (moveFocus) target.focus();
+    for (const fn of tabChangeListeners) fn(activeTabId);
   };
 
   tabs.forEach((tab, idx) => {
@@ -298,7 +366,7 @@ function initTabs(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 1: Characters, V1.2 32-Frame Sprites, Size-Class Comparison & World FX
+// Tab 1: Characters, V1.2 32-Frame Sprites, Held Weapons & Size Comparison
 // ---------------------------------------------------------------------------
 
 type StudioCardCategory = CharacterBrief['category'] | 'world';
@@ -333,26 +401,6 @@ interface ResolvedSpriteSpec {
   animLabels?: Record<string, string>;
 }
 
-const ENTITY_V12_SIZE_MAP: Record<string, { sizeClass: EntitySizeClass; targetHeightPx: number }> = {
-  danny: { sizeClass: 'standard', targetHeightPx: 88 },
-  brian: { sizeClass: 'standard', targetHeightPx: 86 },
-  arin: { sizeClass: 'standard', targetHeightPx: 91 },
-  corner: { sizeClass: 'standard', targetHeightPx: 86 },
-  subcrawl: { sizeClass: 'standard', targetHeightPx: 85 },
-  artgoth: { sizeClass: 'standard', targetHeightPx: 87 },
-  spati: { sizeClass: 'standard', targetHeightPx: 86 },
-  raver: { sizeClass: 'standard', targetHeightPx: 86 },
-  blackmage: { sizeClass: 'standard', targetHeightPx: 82 },
-  docker: { sizeClass: 'heavy', targetHeightPx: 98 },
-  darknut: { sizeClass: 'heavy', targetHeightPx: 100 },
-  baki: { sizeClass: 'heavy', targetHeightPx: 102 },
-  jock: { sizeClass: 'heavy', targetHeightPx: 106 },
-  sven: { sizeClass: 'large_boss', targetHeightPx: 120 },
-  jk: { sizeClass: 'large_boss', targetHeightPx: 122 },
-  conehead: { sizeClass: 'large_boss', targetHeightPx: 128 },
-  yujiro: { sizeClass: 'large_boss', targetHeightPx: 136 }
-};
-
 const HERO_STUDIO_ANIMS: Record<string, readonly number[]> = {
   walk: HERO_FRAMES.walk,
   idle: HERO_FRAMES.idle,
@@ -371,6 +419,7 @@ const HERO_STUDIO_ANIMS: Record<string, readonly number[]> = {
   pickup: HERO_FRAMES.pickup,
   special_def: HERO_FRAMES.special_def,
   special_off: HERO_FRAMES.special_off,
+  grapple: HERO_FRAMES.grapple,
   throw: HERO_FRAMES.throw,
   hurt: HERO_FRAMES.hurt,
   knockdown: HERO_FRAMES.knockdown,
@@ -405,23 +454,24 @@ function formatSizeClassLabel(sizeClass: EntitySizeClass, heightPx: number): str
 
 function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
   if (brief.category === 'hero') {
-    const mapped = ENTITY_V12_SIZE_MAP[brief.id] ?? { sizeClass: 'standard' as EntitySizeClass, targetHeightPx: 88 };
-    const prof = ENTITY_SIZE_PROFILES[mapped.sizeClass];
+    const fighterDef = FIGHTER_MAP[brief.id as FighterId];
+    const prof = resolveEntitySize(fighterDef ?? brief);
+    const targetHeightPx = brief.targetHeightPx || prof.targetHeightPx;
     return {
       id: brief.id,
       name: brief.name,
       category: 'hero',
       roleLabel: brief.roleLabel,
       worldTag: `${brief.worldTag} · 32f Sheet`,
-      textureKey: brief.textureKey,
+      textureKey: fighterDef?.textureKey ?? brief.textureKey,
       frameWidth: HERO_SHEET.frameWidth,
       frameHeight: HERO_SHEET.frameHeight,
       footAnchorY: HERO_SHEET.footAnchorY,
       cols: HERO_SHEET.cols,
       rows: HERO_SHEET.rows,
-      targetHeightPx: mapped.targetHeightPx,
-      sizeBadgeKind: mapped.sizeClass,
-      sizeBadgeLabel: formatSizeClassLabel(mapped.sizeClass, mapped.targetHeightPx),
+      targetHeightPx,
+      sizeBadgeKind: prof.sizeClass,
+      sizeBadgeLabel: formatSizeClassLabel(prof.sizeClass, targetHeightPx),
       shadowWidth: prof.shadowWidth,
       shadowHeight: prof.shadowHeight,
       hurtboxRadiusX: prof.hurtboxRadiusX,
@@ -437,7 +487,7 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
   }
 
   if (brief.category === 'biker') {
-    const heightPx = brief.id === 'biker-fantasy' ? 92 : 88;
+    const heightPx = brief.targetHeightPx || 88;
     return {
       id: brief.id,
       name: brief.name,
@@ -493,27 +543,31 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
     };
   }
 
-  const mapped =
-    ENTITY_V12_SIZE_MAP[brief.id] ?? {
-      sizeClass: (brief.category === 'boss' ? 'large_boss' : 'standard') as EntitySizeClass,
-      targetHeightPx: brief.category === 'boss' ? 124 : 86
-    };
-  const prof = ENTITY_SIZE_PROFILES[mapped.sizeClass];
+  // Derive enemies & bosses directly from ENEMY_DEFS + ENTITY_SIZE_PROFILES (single source of truth)
+  const enemyKey = (brief.enemyType ?? brief.id) as EnemyType;
+  const enemyDef = ENEMY_DEFS[enemyKey];
+  const prof = resolveEntitySize(
+    enemyDef ?? {
+      sizeClass: brief.sizeClass,
+      isBoss: brief.category === 'boss'
+    }
+  );
+  const targetHeightPx = enemyDef?.sizeOverride?.targetHeightPx ?? brief.targetHeightPx ?? prof.targetHeightPx;
   return {
     id: brief.id,
     name: brief.name,
     category: brief.category,
     roleLabel: brief.roleLabel,
     worldTag: brief.worldTag,
-    textureKey: brief.textureKey,
+    textureKey: enemyDef?.textureKey ?? brief.textureKey,
     frameWidth: prof.frameWidth,
     frameHeight: prof.frameHeight,
     footAnchorY: prof.footAnchorY,
     cols: 4,
     rows: 2,
-    targetHeightPx: mapped.targetHeightPx,
-    sizeBadgeKind: mapped.sizeClass,
-    sizeBadgeLabel: formatSizeClassLabel(mapped.sizeClass, mapped.targetHeightPx),
+    targetHeightPx,
+    sizeBadgeKind: prof.sizeClass,
+    sizeBadgeLabel: formatSizeClassLabel(prof.sizeClass, targetHeightPx),
     shadowWidth: prof.shadowWidth,
     shadowHeight: prof.shadowHeight,
     hurtboxRadiusX: prof.hurtboxRadiusX,
@@ -761,6 +815,148 @@ function getAnimIntervalMs(animName: string, frameCount: number): number {
   return 170;
 }
 
+interface HeroWeaponPose {
+  socket: FistSocket;
+  angleDeg: number;
+  showWeapon: boolean;
+}
+
+/**
+ * Resolves exact Hero fist socket & weapon rotation strictly by 32-frame sheet index
+ * (correctly handles weapon_swing_2 [23, 17, 22], weapon_throw [22, 17], and all 8 walk frames!).
+ */
+function resolveHeroWeaponPose(
+  heroId: FighterId,
+  activeAnim: string,
+  frameIdx: number,
+  stepInAnim: number
+): HeroWeaponPose | null {
+  const socks = WEAPON_SOCKETS[heroId] as HeroWeaponSockets | undefined;
+  if (!socks) return null;
+
+  const windup = socks.weaponWindup ?? { x: socks.idle.x - 10, y: socks.idle.y + 8 };
+  const cleave = socks.weaponCleave ?? { x: socks.cross.x + 8, y: socks.cross.y - 2 };
+
+  // Hide held weapon on knockdown, throw, and specials (matching Fighter.ts)
+  if (frameIdx === 24 || frameIdx === 25 || frameIdx === 26 || frameIdx === 27) {
+    return { socket: socks.idle, angleDeg: -26, showWeapon: false };
+  }
+
+  // Row 0 (0..7): 8-frame opposite-leg walk cycle
+  if (frameIdx >= 0 && frameIdx <= 7) {
+    const walkSock = socks.walkFrames?.[frameIdx] ?? socks.walk;
+    const angleDeg =
+      frameIdx === 2 || frameIdx === 6
+        ? -14
+        : -24 + Math.sin((frameIdx / 8) * Math.PI * 2) * 6;
+    return { socket: walkSock, angleDeg, showWeapon: true };
+  }
+
+  // Row 1 (8..15): idle, jump, jump_kick, pickup, hurt
+  if (frameIdx >= 8 && frameIdx <= 10) {
+    return { socket: socks.idle, angleDeg: -26, showWeapon: true };
+  }
+  if (frameIdx === 11 || frameIdx === 12 || frameIdx === 13) {
+    const angleDeg = activeAnim === 'weapon_jump' ? -95 : -48;
+    const sock = activeAnim === 'weapon_jump' ? windup : socks.jump;
+    return { socket: sock, angleDeg, showWeapon: true };
+  }
+  if (frameIdx === 14) {
+    return { socket: { x: socks.walk.x + 2, y: Math.max(24, socks.walk.y - 14) }, angleDeg: 24, showWeapon: true };
+  }
+  if (frameIdx === 15) {
+    return { socket: socks.idle, angleDeg: -42, showWeapon: true };
+  }
+
+  // Row 2 (16..23): windups, jabs, finisher, blitz, weapon_windup, weapon_cleave
+  if (frameIdx === 16) {
+    if (activeAnim === 'weapon_blitz' || activeAnim === 'blitz') {
+      return { socket: socks.jab, angleDeg: -38, showWeapon: true };
+    }
+    return { socket: socks.idle, angleDeg: -36, showWeapon: true };
+  }
+  if (frameIdx === 17) {
+    if (activeAnim === 'weapon_throw') {
+      return { socket: socks.jab, angleDeg: 32, showWeapon: true };
+    }
+    if (activeAnim === 'weapon_swing_2') {
+      return { socket: socks.jab, angleDeg: 4, showWeapon: true };
+    }
+    return { socket: socks.jab, angleDeg: 42, showWeapon: true };
+  }
+  if (frameIdx === 18) {
+    if (activeAnim === 'weapon_swing_2') {
+      return { socket: socks.cross, angleDeg: 4, showWeapon: true };
+    }
+    return { socket: socks.cross, angleDeg: 46, showWeapon: true };
+  }
+  if (frameIdx === 19) {
+    return { socket: windup, angleDeg: activeAnim === 'weapon_swing_3' ? -110 : -92, showWeapon: true };
+  }
+  if (frameIdx === 20) {
+    return { socket: socks.cross, angleDeg: 72, showWeapon: true };
+  }
+  if (frameIdx === 21) {
+    return { socket: socks.blitz, angleDeg: 46, showWeapon: true };
+  }
+  if (frameIdx === 22) {
+    if (activeAnim === 'weapon_throw') {
+      return { socket: windup, angleDeg: -115, showWeapon: true };
+    }
+    if (activeAnim === 'weapon_swing_2') {
+      return { socket: windup, angleDeg: -74, showWeapon: true };
+    }
+    if (activeAnim === 'weapon_swing_3') {
+      return { socket: windup, angleDeg: -130, showWeapon: true };
+    }
+    return { socket: windup, angleDeg: -82, showWeapon: true };
+  }
+  if (frameIdx === 23) {
+    if (activeAnim === 'weapon_swing_2') {
+      return { socket: cleave, angleDeg: 78, showWeapon: true };
+    }
+    if (activeAnim === 'weapon_swing_3') {
+      return { socket: cleave, angleDeg: stepInAnim >= 3 ? 88 : 102, showWeapon: true };
+    }
+    if (activeAnim === 'weapon_jump') {
+      return { socket: cleave, angleDeg: 80, showWeapon: true };
+    }
+    return { socket: cleave, angleDeg: 76, showWeapon: true };
+  }
+
+  // Row 3 (28): victory
+  return { socket: socks.idle, angleDeg: -58, showWeapon: true };
+}
+
+function drawHeldWeaponAtSocket(
+  ctx: CanvasRenderingContext2D,
+  heldWeaponsImg: HTMLImageElement,
+  weapon: WeaponType,
+  sx: number,
+  sy: number,
+  angleDeg: number
+): void {
+  if (!heldWeaponsImg.complete || heldWeaponsImg.naturalWidth <= 0) return;
+  const col = HELD_WEAPON_FRAMES[weapon];
+  const cellW = heldWeaponsImg.naturalWidth / HELD_WEAPONS_SHEET.cols;
+  const cellH = heldWeaponsImg.naturalHeight;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate((angleDeg * Math.PI) / 180);
+  ctx.drawImage(
+    heldWeaponsImg,
+    col * cellW,
+    0,
+    cellW,
+    cellH,
+    -HELD_WEAPONS_SHEET.gripX,
+    -HELD_WEAPONS_SHEET.gripY,
+    HELD_WEAPONS_SHEET.frameWidth,
+    HELD_WEAPONS_SHEET.frameHeight
+  );
+  ctx.restore();
+}
+
 interface AnimatedCard {
   spec: ResolvedSpriteSpec;
   canvas: HTMLCanvasElement;
@@ -769,6 +965,7 @@ interface AnimatedCard {
   activeAnim: string;
   animAccumMs: number;
   animStep: number;
+  flipX: boolean;
   frameReadout: HTMLElement;
   el: HTMLElement;
 }
@@ -777,37 +974,88 @@ function initCharactersTab(): void {
   const grid = document.getElementById('char-grid')!;
   const filterWrap = document.getElementById('char-filters')!;
   const playBtn = document.getElementById('anim-play-toggle') as HTMLButtonElement;
+  const prevBtn = document.getElementById('anim-prev') as HTMLButtonElement;
   const stepBtn = document.getElementById('anim-step') as HTMLButtonElement;
   const speedSel = document.getElementById('anim-speed') as HTMLSelectElement;
   const zoomSel = document.getElementById('anim-zoom') as HTMLSelectElement;
+  const heldWeaponSel = document.getElementById('hero-held-weapon') as HTMLSelectElement;
   const auraBtn = document.getElementById('toggle-corvid-aura') as HTMLButtonElement;
   const socketBtn = document.getElementById('toggle-sockets') as HTMLButtonElement;
   const gridBtn = document.getElementById('toggle-grid') as HTMLButtonElement;
+  const softContoursBtn = document.getElementById('toggle-soft-contours') as HTMLButtonElement;
+  const modernColorBtn = document.getElementById('toggle-modern-color') as HTMLButtonElement;
   const scaleCanvas = document.getElementById('scale-comparison-canvas') as HTMLCanvasElement;
   const scaleCtx = scaleCanvas.getContext('2d')!;
   const scaleZoomBtn = document.getElementById('scale-strip-zoom') as HTMLButtonElement;
 
-  let playing = true;
+  // Populate Held Weapon live selector from HELD_WEAPON_FRAMES + ITEM_DEFS
+  for (const weaponKey of Object.keys(HELD_WEAPON_FRAMES) as WeaponType[]) {
+    const def = ITEM_DEFS[weaponKey];
+    const opt = document.createElement('option');
+    opt.value = weaponKey;
+    opt.textContent = `${def.label} (${weaponKey})`;
+    heldWeaponSel.appendChild(opt);
+  }
+
+  let playing = !isReducedMotion();
   let speed = 1;
   let zoom = 2;
   let scaleStripZoom = 2;
+  let selectedWeapon: WeaponType | '' = '';
   let showAura = true;
   let showSockets = false;
   let showGrid = true;
+
+  const syncPlayBtn = () => {
+    playBtn.setAttribute('aria-pressed', String(playing));
+    playBtn.textContent = playing ? 'PLAYING' : 'PAUSED';
+  };
+  syncPlayBtn();
 
   const allSpecs: ResolvedSpriteSpec[] = [
     ...CHARACTER_BRIEFS.map(resolveBriefToV12),
     ...WORLD_SHOWCASE_SPECS
   ];
 
-  // Update "All (N)" filter label dynamically
   const allChip = filterWrap.querySelector<HTMLButtonElement>('[data-filter="all"]');
   if (allChip) allChip.textContent = `All (${allSpecs.length})`;
 
   const cards: AnimatedCard[] = [];
   const cardById = new Map<string, AnimatedCard>();
+
+  let charRafId: number | null = null;
+  let charDirty = true;
+  let lastTs = performance.now();
+
+  const shouldTickContinuous = (): boolean =>
+    activeTabId === 'tab-characters' && isDocumentVisible() && playing;
+
+  const scheduleCharRender = () => {
+    if (activeTabId !== 'tab-characters' || !isDocumentVisible()) {
+      if (charRafId !== null) {
+        cancelAnimationFrame(charRafId);
+        charRafId = null;
+      }
+      return;
+    }
+    if (charRafId === null && (charDirty || playing)) {
+      lastTs = performance.now();
+      charRafId = requestAnimationFrame(render);
+    }
+  };
+
+  const markCharDirty = () => {
+    charDirty = true;
+    scheduleCharRender();
+  };
+
   const corvidFxImg = new Image();
+  corvidFxImg.addEventListener('load', markCharDirty);
   corvidFxImg.src = '../assets/sprites/corvid-fx.png';
+
+  const heldWeaponsImg = new Image();
+  heldWeaponsImg.addEventListener('load', markCharDirty);
+  heldWeaponsImg.src = '../assets/sprites/held-weapons.png';
 
   const syncScaleCanvasSize = () => {
     scaleCanvas.style.width = `${scaleCanvas.width * scaleStripZoom}px`;
@@ -819,7 +1067,6 @@ function initCharactersTab(): void {
 
   const syncCanvasSize = (card: AnimatedCard) => {
     const { frameWidth, frameHeight } = card.spec;
-    // Cap large 160px boss display neatly at 3x so card stays comfortably scrollable
     const effectiveZoom = frameWidth <= 48 ? Math.max(zoom, 2) : zoom;
     card.canvas.width = frameWidth;
     card.canvas.height = frameHeight;
@@ -840,6 +1087,7 @@ function initCharactersTab(): void {
     ctx.imageSmoothingEnabled = false;
 
     const img = new Image();
+    img.addEventListener('load', markCharDirty);
     img.src = `../assets/sprites/${spec.textureKey}.png`;
 
     el.innerHTML = `
@@ -857,9 +1105,12 @@ function initCharactersTab(): void {
       <div class="anim-pills"></div>
       <div class="char-foot">
         <span class="frame-readout">${spec.frameWidth}×${spec.frameHeight} · ${spec.defaultAnim}</span>
-        <span class="palette-dots">${spec.paletteHex
-          .map((h) => `<span class="palette-dot" style="background:${h}" title="${h}"></span>`)
-          .join('')}</span>
+        <span class="char-foot-right">
+          <button type="button" class="anim-pill card-flip-btn" aria-pressed="false" title="Mirror ${spec.name} horizontally">FLIP X</button>
+          <span class="palette-dots">${spec.paletteHex
+            .map((h) => `<span class="palette-dot" style="background:${h}" title="${h}"></span>`)
+            .join('')}</span>
+        </span>
       </div>
       <details class="brief-details">
         <summary>Appearance Brief &amp; Prompt Anchor</summary>
@@ -872,6 +1123,7 @@ function initCharactersTab(): void {
     el.querySelector('.char-stage')!.appendChild(canvas);
     const frameReadout = el.querySelector<HTMLElement>('.frame-readout')!;
     const pillsWrap = el.querySelector<HTMLElement>('.anim-pills')!;
+    const flipBtn = el.querySelector<HTMLButtonElement>('.card-flip-btn')!;
 
     const card: AnimatedCard = {
       spec,
@@ -881,22 +1133,36 @@ function initCharactersTab(): void {
       activeAnim: spec.defaultAnim,
       animAccumMs: 0,
       animStep: 0,
+      flipX: false,
       frameReadout,
       el
     };
     syncCanvasSize(card);
 
+    flipBtn.addEventListener('click', () => {
+      card.flipX = !card.flipX;
+      flipBtn.setAttribute('aria-pressed', String(card.flipX));
+      flipBtn.textContent = card.flipX ? 'FLIPPED' : 'FLIP X';
+      markCharDirty();
+    });
+
     for (const animName of Object.keys(spec.animations)) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `anim-pill${animName === spec.defaultAnim ? ' is-active' : ''}`;
+      const isDefault = animName === spec.defaultAnim;
+      btn.className = `anim-pill${isDefault ? ' is-active' : ''}`;
+      btn.setAttribute('aria-pressed', String(isDefault));
       btn.textContent = spec.animLabels?.[animName] ?? animName;
       btn.addEventListener('click', () => {
         card.activeAnim = animName;
         card.animStep = 0;
         card.animAccumMs = 0;
-        pillsWrap.querySelectorAll('.anim-pill').forEach((p) => p.classList.remove('is-active'));
-        btn.classList.add('is-active');
+        pillsWrap.querySelectorAll<HTMLButtonElement>('.anim-pill').forEach((p) => {
+          const active = p === btn;
+          p.classList.toggle('is-active', active);
+          p.setAttribute('aria-pressed', String(active));
+        });
+        markCharDirty();
       });
       pillsWrap.appendChild(btn);
     }
@@ -906,12 +1172,26 @@ function initCharactersTab(): void {
     cardById.set(spec.id, card);
   }
 
+  const stepAll = (delta: number) => {
+    playing = false;
+    syncPlayBtn();
+    for (const c of cards) {
+      c.animStep += delta;
+    }
+    markCharDirty();
+  };
+
+  const togglePlaying = () => {
+    playing = !playing;
+    syncPlayBtn();
+    markCharDirty();
+  };
+
   filterWrap.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
     if (!btn) return;
     const f = btn.dataset.filter ?? 'all';
-    filterWrap.querySelectorAll('.chip').forEach((c) => c.classList.remove('is-active'));
-    btn.classList.add('is-active');
+    setChipGroupActive(filterWrap, btn);
     for (const c of cards) {
       const show =
         f === 'all' ||
@@ -919,27 +1199,25 @@ function initCharactersTab(): void {
         (f === 'biker' && (c.spec.category === 'biker' || c.spec.category === 'npc'));
       c.el.style.display = show ? '' : 'none';
     }
+    markCharDirty();
   });
 
-  playBtn.addEventListener('click', () => {
-    playing = !playing;
-    playBtn.setAttribute('aria-pressed', String(playing));
-    playBtn.textContent = playing ? 'PLAYING' : 'PAUSED';
-  });
-  stepBtn.addEventListener('click', () => {
-    playing = false;
-    playBtn.setAttribute('aria-pressed', 'false');
-    playBtn.textContent = 'PAUSED';
-    for (const c of cards) {
-      c.animStep += 1;
-    }
-  });
+  playBtn.addEventListener('click', togglePlaying);
+  prevBtn.addEventListener('click', () => stepAll(-1));
+  stepBtn.addEventListener('click', () => stepAll(1));
+
   speedSel.addEventListener('change', () => {
     speed = Number(speedSel.value) || 1;
+    markCharDirty();
   });
   zoomSel.addEventListener('change', () => {
     zoom = Number(zoomSel.value) || 2;
     cards.forEach(syncCanvasSize);
+    markCharDirty();
+  });
+  heldWeaponSel.addEventListener('change', () => {
+    selectedWeapon = (heldWeaponSel.value as WeaponType | '') || '';
+    markCharDirty();
   });
   scaleZoomBtn.addEventListener('click', () => {
     scaleStripZoom = scaleStripZoom === 2 ? 1 : 2;
@@ -949,14 +1227,44 @@ function initCharactersTab(): void {
     showAura = !showAura;
     auraBtn.setAttribute('aria-pressed', String(showAura));
     auraBtn.textContent = showAura ? 'CORVID AURA: ON' : 'CORVID AURA: OFF';
+    markCharDirty();
   });
   socketBtn.addEventListener('click', () => {
     showSockets = !showSockets;
     socketBtn.setAttribute('aria-pressed', String(showSockets));
+    markCharDirty();
   });
   gridBtn.addEventListener('click', () => {
     showGrid = !showGrid;
     gridBtn.setAttribute('aria-pressed', String(showGrid));
+    markCharDirty();
+  });
+  softContoursBtn.addEventListener('click', () => {
+    featureFlags.toggle('softTintedOutlines');
+  });
+  modernColorBtn.addEventListener('click', () => {
+    featureFlags.toggle('modernColorDepth');
+  });
+
+  // Keyboard shortcuts for Tab 1: `[` Prev, `]` Next, `Space` Play/Pause
+  window.addEventListener('keydown', (e) => {
+    if (activeTabId !== 'tab-characters') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector('dialog[open]')) return;
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName ?? '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    if (e.key === '[') {
+      e.preventDefault();
+      stepAll(-1);
+    } else if (e.key === ']') {
+      e.preventDefault();
+      stepAll(1);
+    } else if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'A' && tag !== 'SUMMARY') {
+      e.preventDefault();
+      togglePlaying();
+    }
   });
 
   // 1:1 Scale Comparison Renderer (Danny vs Baki vs Conehead vs Yujiro vs Colossus)
@@ -967,7 +1275,6 @@ function initCharactersTab(): void {
     scaleCtx.clearRect(0, 0, cw, ch);
     scaleCtx.imageSmoothingEnabled = false;
 
-    // Horizontal pixel-height ruler guidelines
     const rulers = [
       { px: 0, label: '0px GROUND', color: 'rgba(245, 185, 66, 0.72)' },
       { px: 88, label: '88px STD', color: 'rgba(72, 201, 214, 0.48)' },
@@ -1003,9 +1310,9 @@ function initCharactersTab(): void {
       if (!card) continue;
       const { spec, img } = card;
       const frames = spec.animations[card.activeAnim] ?? [0];
-      const frameIdx = frames[card.animStep % frames.length];
+      const stepInAnim = ((card.animStep % frames.length) + frames.length) % frames.length;
+      const frameIdx = frames[stepInAnim];
 
-      // Ground shadow at exact ENTITY_SIZE_PROFILES scale
       if (spec.shadowWidth && spec.shadowHeight) {
         scaleCtx.fillStyle = 'rgba(0, 0, 0, 0.48)';
         scaleCtx.beginPath();
@@ -1013,9 +1320,13 @@ function initCharactersTab(): void {
         scaleCtx.fill();
       }
 
-      // Draw sprite 1:1 anchored at footAnchorY onto baselineY
       const dx = Math.round(entry.cx - spec.frameWidth / 2);
       const dy = Math.round(baselineY - spec.footAnchorY);
+      scaleCtx.save();
+      if (card.flipX) {
+        scaleCtx.translate(entry.cx * 2, 0);
+        scaleCtx.scale(-1, 1);
+      }
       drawSheetFrameSafe(
         scaleCtx,
         img,
@@ -1028,8 +1339,21 @@ function initCharactersTab(): void {
         spec.frameWidth,
         spec.frameHeight
       );
+      if (spec.category === 'hero' && selectedWeapon) {
+        const pose = resolveHeroWeaponPose(spec.id as FighterId, card.activeAnim, frameIdx, stepInAnim);
+        if (pose && pose.showWeapon) {
+          drawHeldWeaponAtSocket(
+            scaleCtx,
+            heldWeaponsImg,
+            selectedWeapon,
+            Math.round(entry.cx + pose.socket.x),
+            Math.round(baselineY - pose.socket.y),
+            pose.angleDeg
+          );
+        }
+      }
+      scaleCtx.restore();
 
-      // Optional hurtbox overlay when SOCKETS & BOXES is active
       if (showSockets && spec.hurtboxRadiusX && spec.hurtboxHeightZ) {
         scaleCtx.strokeStyle = 'rgba(59, 224, 126, 0.8)';
         scaleCtx.strokeRect(
@@ -1045,7 +1369,6 @@ function initCharactersTab(): void {
       scaleCtx.fillText(entry.label, entry.cx, ch - 6);
     }
 
-    // Colossus 208x208 / 172px future boss headroom silhouette slot
     const colProf = ENTITY_SIZE_PROFILES.colossus;
     const colCx = 598;
     const colW = 68;
@@ -1066,12 +1389,17 @@ function initCharactersTab(): void {
     scaleCtx.textAlign = 'left';
   };
 
-  let lastTs = performance.now();
+  let auraPhase = 0;
 
   const render = (now: number) => {
-    const dt = Math.min(80, now - lastTs);
+    charRafId = null;
+    if (activeTabId !== 'tab-characters' || !isDocumentVisible()) return;
+
+    const dt = Math.min(80, Math.max(0, now - lastTs));
     lastTs = now;
-    const t = now * 0.004;
+    if (playing) {
+      auraPhase += dt * 0.004;
+    }
 
     for (const card of cards) {
       const { ctx, spec, img } = card;
@@ -1114,15 +1442,60 @@ function initCharactersTab(): void {
         ctx.restore();
       }
 
-      const stepInAnim = card.animStep % frames.length;
+      const stepInAnim = ((card.animStep % frames.length) + frames.length) % frames.length;
       const frameIdx = frames[stepInAnim];
+
+      const heroPose =
+        spec.category === 'hero'
+          ? resolveHeroWeaponPose(spec.id as FighterId, card.activeAnim, frameIdx, stepInAnim)
+          : null;
+
+      ctx.save();
+      if (card.flipX) {
+        ctx.translate(cw, 0);
+        ctx.scale(-1, 1);
+      }
+
       const drawn = drawSheetFrameSafe(ctx, img, spec.cols, cw, ch, frameIdx, 0, 0, cw, ch);
+
+      // Live Held Weapon anchored at (12, 48) onto the Hero's fist socket
+      if (spec.category === 'hero' && selectedWeapon && heroPose && heroPose.showWeapon) {
+        const sx = Math.round(cw / 2 + heroPose.socket.x);
+        const sy = Math.round(spec.footAnchorY - heroPose.socket.y);
+        drawHeldWeaponAtSocket(ctx, heldWeaponsImg, selectedWeapon, sx, sy, heroPose.angleDeg);
+      }
+
+      if (showSockets) {
+        if (spec.category === 'hero' && heroPose) {
+          const sx = Math.round(cw / 2 + heroPose.socket.x);
+          const sy = Math.round(spec.footAnchorY - heroPose.socket.y);
+          ctx.strokeStyle = '#3be07e';
+          ctx.beginPath();
+          ctx.moveTo(sx - 5, sy);
+          ctx.lineTo(sx + 5, sy);
+          ctx.moveTo(sx, sy - 5);
+          ctx.lineTo(sx, sy + 5);
+          ctx.stroke();
+        }
+        if (spec.gripPoint) {
+          const { x: gx, y: gy } = spec.gripPoint;
+          ctx.strokeStyle = '#3be07e';
+          ctx.beginPath();
+          ctx.moveTo(gx - 6, gy);
+          ctx.lineTo(gx + 6, gy);
+          ctx.moveTo(gx, gy - 6);
+          ctx.lineTo(gx, gy + 6);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
 
       if (showAura && spec.category === 'hero' && corvidFxImg.complete && corvidFxImg.naturalWidth > 0) {
         const fxCellW = corvidFxImg.naturalWidth / CORVID_FX_SHEET.cols;
         const fxCellH = corvidFxImg.naturalHeight;
         for (let i = 0; i < 3; i++) {
-          const ang = t + i * ((Math.PI * 2) / 3);
+          const ang = auraPhase + i * ((Math.PI * 2) / 3);
           const ox = Math.cos(ang) * 30;
           const oy = 38 + Math.sin(ang * 2 + i) * 14;
           const fxIdx = i === 2 ? 1 : 0;
@@ -1140,73 +1513,581 @@ function initCharactersTab(): void {
         }
       }
 
-      if (showSockets) {
-        if (spec.category === 'hero') {
-          const socks = WEAPON_SOCKETS[spec.id as FighterId] as ExtendedHeroSockets | undefined;
-          if (socks) {
-            let s: FistSocket;
-            if (card.activeAnim === 'walk' && socks.walkFrames && socks.walkFrames.length > 0) {
-              s = socks.walkFrames[stepInAnim % socks.walkFrames.length];
-            } else if (card.activeAnim.includes('weapon_swing') && socks.weaponCleave) {
-              s = stepInAnim === 0 && socks.weaponWindup ? socks.weaponWindup : socks.weaponCleave;
-            } else if (card.activeAnim.includes('blitz') && socks.blitz) {
-              s = socks.blitz;
-            } else if (card.activeAnim.includes('jump') && socks.jump) {
-              s = socks.jump;
-            } else if (card.activeAnim.includes('jab2') || card.activeAnim.includes('finisher')) {
-              s = socks.cross;
-            } else if (card.activeAnim.includes('jab')) {
-              s = socks.jab;
-            } else if (card.activeAnim === 'walk') {
-              s = socks.walk;
-            } else {
-              s = socks.idle;
-            }
-            const sx = Math.round(cw / 2 + s.x);
-            const sy = Math.round(spec.footAnchorY - s.y);
-            ctx.strokeStyle = '#3be07e';
-            ctx.beginPath();
-            ctx.moveTo(sx - 5, sy);
-            ctx.lineTo(sx + 5, sy);
-            ctx.moveTo(sx, sy - 5);
-            ctx.lineTo(sx, sy + 5);
-            ctx.stroke();
-          }
-        }
-        if (spec.hurtboxRadiusX && spec.hurtboxHeightZ) {
-          ctx.strokeStyle = 'rgba(72, 201, 214, 0.65)';
-          ctx.strokeRect(
-            Math.round(cw / 2 - spec.hurtboxRadiusX) + 0.5,
-            Math.round(spec.footAnchorY - spec.hurtboxHeightZ) + 0.5,
-            spec.hurtboxRadiusX * 2,
-            spec.hurtboxHeightZ
-          );
-        }
-        if (spec.gripPoint) {
-          const { x: gx, y: gy } = spec.gripPoint;
-          ctx.strokeStyle = '#3be07e';
-          ctx.beginPath();
-          ctx.moveTo(gx - 6, gy);
-          ctx.lineTo(gx + 6, gy);
-          ctx.moveTo(gx, gy - 6);
-          ctx.lineTo(gx, gy + 6);
-          ctx.stroke();
-        }
+      if (showSockets && spec.hurtboxRadiusX && spec.hurtboxHeightZ) {
+        ctx.strokeStyle = 'rgba(72, 201, 214, 0.65)';
+        ctx.strokeRect(
+          Math.round(cw / 2 - spec.hurtboxRadiusX) + 0.5,
+          Math.round(spec.footAnchorY - spec.hurtboxHeightZ) + 0.5,
+          spec.hurtboxRadiusX * 2,
+          spec.hurtboxHeightZ
+        );
       }
 
-      const dimNote = drawn && (drawn.srcW !== cw || drawn.srcH !== ch) ? `${drawn.srcW}×${drawn.srcH} -> ${cw}×${ch}` : `${cw}×${ch}`;
-      card.frameReadout.textContent = `${dimNote} · ${card.activeAnim} [${stepInAnim + 1}/${frames.length} · #${frameIdx}]`;
+      const dimNote =
+        drawn && (drawn.srcW !== cw || drawn.srcH !== ch)
+          ? `${drawn.srcW}×${drawn.srcH} -> ${cw}×${ch}`
+          : `${cw}×${ch}`;
+      const sockNote =
+        showSockets && heroPose ? ` · fist(${heroPose.socket.x},${heroPose.socket.y})` : '';
+      card.frameReadout.textContent = `${dimNote} · ${card.activeAnim} [${stepInAnim + 1}/${frames.length} · #${frameIdx}]${sockNote}`;
     }
 
     renderScaleComparison();
-    requestAnimationFrame(render);
+    charDirty = false;
+
+    if (shouldTickContinuous()) {
+      charRafId = requestAnimationFrame(render);
+    }
   };
-  requestAnimationFrame(render);
+
+  subscribeTabChange(() => scheduleCharRender());
+  subscribeVisibility(() => scheduleCharRender());
+  subscribeReducedMotion((reduced) => {
+    if (reduced && playing) {
+      playing = false;
+      syncPlayBtn();
+    }
+    markCharDirty();
+  });
+
+  scheduleCharRender();
 }
 
 // ---------------------------------------------------------------------------
-// Tab 2: Art & Screens Gallery (Eager-Loaded, Categorized, Alpha Backdrops)
+// Tab 2A: Live 480x360 5-Layer Parallax Stage Composite Previewer
 // ---------------------------------------------------------------------------
+
+function initParallaxPreviewer(): void {
+  const canvas = document.getElementById('parallax-preview-canvas') as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
+  const stageSel = document.getElementById('parallax-stage-select') as HTMLSelectElement;
+  const playBtn = document.getElementById('parallax-play-toggle') as HTMLButtonElement;
+  const speedSel = document.getElementById('parallax-speed') as HTMLSelectElement;
+  const zoomBtn = document.getElementById('parallax-zoom-toggle') as HTMLButtonElement;
+  const heroToggleBtn = document.getElementById('parallax-hero-toggle') as HTMLButtonElement;
+  const heroSel = document.getElementById('parallax-hero-select') as HTMLSelectElement;
+  const launchLink = document.getElementById('parallax-launch-stage') as HTMLAnchorElement;
+  const scrollSlider = document.getElementById('parallax-scroll-x') as HTMLInputElement;
+  const scrollReadout = document.getElementById('parallax-scroll-readout')!;
+  const telemetryEl = document.getElementById('parallax-telemetry')!;
+
+  const chkSky = document.getElementById('layer-sky') as HTMLInputElement;
+  const chkFar = document.getElementById('layer-far') as HTMLInputElement;
+  const chkMidDyn = document.getElementById('layer-mid-dyn') as HTMLInputElement;
+  const chkMid = document.getElementById('layer-mid') as HTMLInputElement;
+  const chkRoad = document.getElementById('layer-road') as HTMLInputElement;
+  const chkFg = document.getElementById('layer-fg') as HTMLInputElement;
+  const chkLockDim = document.getElementById('parallax-lock-dim') as HTMLInputElement;
+  const chkLaneGuides = document.getElementById('parallax-lane-guides') as HTMLInputElement;
+  const midDynPill = chkMidDyn.closest<HTMLElement>('.check-pill');
+
+  // Build stage map dynamically from WORLDS (scales automatically to Worlds 4+)
+  const stageById = new Map<string, StageDef>();
+  for (const world of WORLDS) {
+    const group = document.createElement('optgroup');
+    group.label = `WORLD ${world.index + 1}: ${world.name}`;
+    for (const st of world.stages) {
+      stageById.set(st.id, st);
+      const opt = document.createElement('option');
+      opt.value = st.id;
+      opt.textContent = `${st.stageNumber} · ${st.title}`;
+      group.appendChild(opt);
+    }
+    stageSel.appendChild(group);
+  }
+
+  let currentStage: StageDef = WORLDS[0]?.stages[0]!;
+  let currentVisuals = resolveStageVisuals(currentStage);
+  let scrollX = 0;
+  let speedMult = 1;
+  let playing = !isReducedMotion();
+  let heroStrideActive = false;
+  let activeHeroId: FighterId = 'danny';
+  let scale2x = true;
+
+  let skyDriftAccum = 0;
+  let farDriftAccum = 0;
+  let fgCurrentAlpha = currentVisuals.foreground?.alpha ?? PARALLAX_BANDS.FOREGROUND.alpha;
+  let trainX = GAME_WIDTH + 60;
+  let trainCooldown = 0.6;
+  let trainActive = false;
+  let elapsedSec = 0;
+
+  let rafId: number | null = null;
+  let dirty = true;
+  let lastTs = performance.now();
+
+  const artCache = new Map<string, HTMLImageElement>();
+  const tintCache = new Map<string, HTMLCanvasElement>();
+  const heroSpriteCache = new Map<FighterId, HTMLImageElement>();
+
+  const shouldTickContinuous = (): boolean => {
+    if (activeTabId !== 'tab-screens' || !isDocumentVisible()) return false;
+    if (playing) return true;
+    const targetFg = chkLockDim.checked
+      ? (currentVisuals.foreground?.lockDimAlpha ?? PARALLAX_BANDS.FOREGROUND.lockDimAlpha)
+      : (currentVisuals.foreground?.alpha ?? PARALLAX_BANDS.FOREGROUND.alpha);
+    return Math.abs(fgCurrentAlpha - targetFg) > 0.005;
+  };
+
+  const scheduleDraw = () => {
+    if (activeTabId !== 'tab-screens' || !isDocumentVisible()) {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      return;
+    }
+    if (rafId === null && (dirty || shouldTickContinuous())) {
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(render);
+    }
+  };
+
+  const markDirty = () => {
+    dirty = true;
+    scheduleDraw();
+  };
+
+  const getArtImage = (textureKey: string): HTMLImageElement => {
+    let img = artCache.get(textureKey);
+    if (!img) {
+      img = new Image();
+      img.addEventListener('load', markDirty);
+      img.src = `../assets/art/${textureKey}.png`;
+      artCache.set(textureKey, img);
+    }
+    return img;
+  };
+
+  const getHeroSprite = (heroId: FighterId): HTMLImageElement => {
+    let img = heroSpriteCache.get(heroId);
+    if (!img) {
+      img = new Image();
+      img.addEventListener('load', markDirty);
+      img.src = `../assets/sprites/${FIGHTER_MAP[heroId].textureKey}.png`;
+      heroSpriteCache.set(heroId, img);
+    }
+    return img;
+  };
+
+  const getTintedSource = (textureKey: string, img: HTMLImageElement, tint?: number): HTMLImageElement | HTMLCanvasElement => {
+    if (tint === undefined || tint === 0xffffff) return img;
+    const cacheKey = `${textureKey}:${tint.toString(16)}`;
+    const existing = tintCache.get(cacheKey);
+    if (existing) return existing;
+
+    const off = document.createElement('canvas');
+    off.width = img.naturalWidth;
+    off.height = img.naturalHeight;
+    const octx = off.getContext('2d')!;
+    octx.drawImage(img, 0, 0);
+    octx.globalCompositeOperation = 'multiply';
+    const r = (tint >> 16) & 0xff;
+    const g = (tint >> 8) & 0xff;
+    const b = tint & 0xff;
+    octx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+    octx.fillRect(0, 0, off.width, off.height);
+    octx.globalCompositeOperation = 'destination-in';
+    octx.drawImage(img, 0, 0);
+    tintCache.set(cacheKey, off);
+    return off;
+  };
+
+  const drawTiledLayer = (
+    spec: ParallaxLayerSpec,
+    tileOffsetX: number,
+    overrideAlpha?: number
+  ): void => {
+    const img = getArtImage(spec.textureKey);
+    if (!img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
+
+    const src = getTintedSource(spec.textureKey, img, spec.tint);
+    const tileW = img.naturalWidth;
+    const tileH = img.naturalHeight;
+    const alpha = overrideAlpha !== undefined ? overrideAlpha : (spec.alpha ?? 1);
+    const wrappedX = ((Math.round(tileOffsetX) % tileW) + tileW) % tileW;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, spec.y, GAME_WIDTH, spec.height);
+    ctx.clip();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    for (let x = -wrappedX; x < GAME_WIDTH; x += tileW) {
+      ctx.drawImage(src, x, spec.y, tileW, tileH);
+    }
+    ctx.restore();
+  };
+
+  const maxScrollX = () => Math.max(0, currentStage.length - GAME_WIDTH);
+
+  const syncPlayUi = () => {
+    playBtn.setAttribute('aria-pressed', String(playing));
+    playBtn.textContent = playing ? 'PLAYING' : 'PAUSED';
+  };
+  syncPlayUi();
+
+  const syncZoomUi = () => {
+    canvas.dataset.scale = scale2x ? '2x' : '1x';
+    zoomBtn.setAttribute('aria-pressed', String(scale2x));
+    zoomBtn.textContent = scale2x ? 'SCALE: 2x' : 'SCALE: 1x';
+  };
+  syncZoomUi();
+
+  const syncHeroUi = () => {
+    heroToggleBtn.setAttribute('aria-pressed', String(heroStrideActive));
+    heroToggleBtn.textContent = heroStrideActive ? 'HERO STRIDE: ON' : 'HERO STRIDE: OFF';
+  };
+  syncHeroUi();
+
+  const syncStageMetadata = () => {
+    currentVisuals = resolveStageVisuals(currentStage);
+    const maxX = maxScrollX();
+    scrollX = Math.min(scrollX, maxX);
+    scrollSlider.max = String(maxX);
+    scrollSlider.value = String(Math.round(scrollX));
+    scrollReadout.textContent = `${Math.round(scrollX)} / ${maxX}px`;
+
+    fgCurrentAlpha = chkLockDim.checked
+      ? (currentVisuals.foreground?.lockDimAlpha ?? PARALLAX_BANDS.FOREGROUND.lockDimAlpha)
+      : (currentVisuals.foreground?.alpha ?? PARALLAX_BANDS.FOREGROUND.alpha);
+
+    const hasMidDyn = Boolean(currentVisuals.midDynamicKey);
+    if (midDynPill) {
+      midDynPill.classList.toggle('is-unavailable', !hasMidDyn);
+      midDynPill.title = hasMidDyn
+        ? `Dynamic L1.5 layer: ${currentVisuals.midDynamicKey}`
+        : 'This stage has no L1.5 dynamic layer (select W2-2 U8 Express Tunnel to preview the yellow U8 Train)';
+    }
+
+    // Eager-warm the selected stage's layer textures
+    getArtImage(currentVisuals.sky.textureKey);
+    getArtImage(currentVisuals.farLandmark.textureKey);
+    getArtImage(currentVisuals.midground.textureKey);
+    getArtImage(currentVisuals.road.textureKey);
+    if (currentVisuals.foreground) getArtImage(currentVisuals.foreground.textureKey);
+    if (currentVisuals.midDynamicKey) getArtImage(currentVisuals.midDynamicKey);
+
+    launchLink.dataset.gameLink = `?stage=${currentStage.id}`;
+    launchLink.href = buildGameHref(`?stage=${currentStage.id}`, false);
+
+    const fgPart = currentVisuals.foreground
+      ? `L4: ${currentVisuals.foreground.textureKey} (${currentVisuals.foreground.scrollFactorX}x, α=${currentVisuals.foreground.alpha ?? 0.46} / lock=${currentVisuals.foreground.lockDimAlpha ?? 0.14})`
+      : 'L4: none';
+    const dynPart = currentVisuals.midDynamicKey ? ` · L1.5: ${currentVisuals.midDynamicKey}` : '';
+    telemetryEl.textContent =
+      `${currentStage.stageNumber} (${currentStage.length}px) · L0: ${currentVisuals.sky.textureKey} (${currentVisuals.sky.scrollFactorX}x)` +
+      ` · L1: ${currentVisuals.farLandmark.textureKey} (${currentVisuals.farLandmark.scrollFactorX}x)${dynPart}` +
+      ` · L2: ${currentVisuals.midground.textureKey} (${currentVisuals.midground.scrollFactorX}x)` +
+      ` · L3: ${currentVisuals.road.textureKey} (1.0x) · ${fgPart} · walkY: ${currentStage.walkMinY}..${currentStage.walkMaxY}`;
+
+    trainActive = false;
+    trainCooldown = 0.45;
+    trainX = GAME_WIDTH + 60;
+    markDirty();
+  };
+
+  stageSel.addEventListener('change', () => {
+    const next = stageById.get(stageSel.value);
+    if (!next) return;
+    currentStage = next;
+    scrollX = 0;
+    skyDriftAccum = 0;
+    farDriftAccum = 0;
+    syncStageMetadata();
+  });
+
+  playBtn.addEventListener('click', () => {
+    playing = !playing;
+    syncPlayUi();
+    markDirty();
+  });
+
+  speedSel.addEventListener('change', () => {
+    speedMult = Number(speedSel.value) || 1;
+    markDirty();
+  });
+
+  zoomBtn.addEventListener('click', () => {
+    scale2x = !scale2x;
+    syncZoomUi();
+  });
+
+  heroToggleBtn.addEventListener('click', () => {
+    heroStrideActive = !heroStrideActive;
+    syncHeroUi();
+    if (heroStrideActive) getHeroSprite(activeHeroId);
+    markDirty();
+  });
+
+  heroSel.addEventListener('change', () => {
+    activeHeroId = (heroSel.value as FighterId) || 'danny';
+    heroStrideActive = true;
+    syncHeroUi();
+    getHeroSprite(activeHeroId);
+    markDirty();
+  });
+
+  scrollSlider.addEventListener('input', () => {
+    scrollX = Number(scrollSlider.value) || 0;
+    scrollReadout.textContent = `${Math.round(scrollX)} / ${maxScrollX()}px`;
+    markDirty();
+  });
+
+  [chkSky, chkFar, chkMidDyn, chkMid, chkRoad, chkFg, chkLockDim, chkLaneGuides].forEach((el) => {
+    el.addEventListener('change', markDirty);
+  });
+
+  const render = (now: number) => {
+    rafId = null;
+    if (activeTabId !== 'tab-screens' || !isDocumentVisible()) return;
+
+    const dtMs = Math.min(64, Math.max(0, now - lastTs));
+    const dtSec = dtMs / 1000;
+    lastTs = now;
+
+    const heroDef = FIGHTER_MAP[activeHeroId];
+    const maxX = maxScrollX();
+
+    if (playing) {
+      elapsedSec += dtSec;
+      const baseScrollSpeed = heroStrideActive ? heroDef.walkSpeedX : 120;
+      scrollX += baseScrollSpeed * speedMult * dtSec;
+      if (maxX > 0 && scrollX > maxX) {
+        scrollX = scrollX % maxX;
+      }
+      scrollSlider.value = String(Math.round(scrollX));
+      scrollReadout.textContent = `${Math.round(scrollX)} / ${maxX}px`;
+
+      const skyDrift = currentVisuals.sky.driftSpeedX ?? 0;
+      if (skyDrift !== 0) skyDriftAccum += skyDrift * speedMult * dtSec;
+      const farDrift = currentVisuals.farLandmark.driftSpeedX ?? 0;
+      if (farDrift !== 0) farDriftAccum += farDrift * speedMult * dtSec;
+
+      if (currentVisuals.midDynamicKey) {
+        if (!trainActive) {
+          trainCooldown -= dtSec * speedMult;
+          if (trainCooldown <= 0) {
+            trainActive = true;
+            trainX = GAME_WIDTH + 60;
+          }
+        } else {
+          trainX -= 380 * speedMult * dtSec;
+          if (trainX < -820) {
+            trainActive = false;
+            trainCooldown = 1.8;
+          }
+        }
+      }
+    }
+
+    // Smoothly ease L4 Foreground alpha between base alpha and Lock Dim alpha (0.14)
+    const fgBaseAlpha = currentVisuals.foreground?.alpha ?? PARALLAX_BANDS.FOREGROUND.alpha;
+    const fgLockAlpha = currentVisuals.foreground?.lockDimAlpha ?? PARALLAX_BANDS.FOREGROUND.lockDimAlpha;
+    const targetFgAlpha = chkLockDim.checked ? fgLockAlpha : fgBaseAlpha;
+    if (dtSec > 0 && !isReducedMotion()) {
+      const ease = 1 - Math.exp(-10 * dtSec);
+      fgCurrentAlpha += (targetFgAlpha - fgCurrentAlpha) * ease;
+      if (Math.abs(fgCurrentAlpha - targetFgAlpha) < 0.002) fgCurrentAlpha = targetFgAlpha;
+    } else {
+      fgCurrentAlpha = targetFgAlpha;
+    }
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#07080f';
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    // Layer 0: Sky
+    if (chkSky.checked) {
+      drawTiledLayer(
+        currentVisuals.sky,
+        scrollX * currentVisuals.sky.scrollFactorX + skyDriftAccum
+      );
+    }
+
+    // Layer 1: Far Landmark
+    if (chkFar.checked) {
+      const farSpec = currentVisuals.farLandmark;
+      const bobY =
+        playing && currentVisuals.ambientPreset === 'berlin_fight_dome' && Math.sin(elapsedSec * 5.2) > 0.35
+          ? -1
+          : 0;
+      drawTiledLayer(
+        bobY !== 0 ? { ...farSpec, y: farSpec.y + bobY } : farSpec,
+        scrollX * farSpec.scrollFactorX + farDriftAccum
+      );
+    }
+
+    // Layer 1.5: Dynamic set-piece (BVG U8 Express Train)
+    if (chkMidDyn.checked && currentVisuals.midDynamicKey) {
+      const trainImg = getArtImage(currentVisuals.midDynamicKey);
+      if (trainImg.complete && trainImg.naturalWidth > 0) {
+        const band = PARALLAX_BANDS.MID_DYNAMIC;
+        const drawTrainX = playing
+          ? Math.round(trainX)
+          : Math.round(GAME_WIDTH - (((scrollX * 1.15) % (GAME_WIDTH + trainImg.naturalWidth + 140)) - 40));
+        if (playing ? trainActive : true) {
+          ctx.save();
+          // Soft warm amber headlight cone ahead of the U8 train
+          const beamAlpha = playing ? 0.24 + 0.06 * Math.sin(elapsedSec * 22) : 0.26;
+          const beamGrad = ctx.createLinearGradient(drawTrainX - 150, 0, drawTrainX + 10, 0);
+          beamGrad.addColorStop(0, 'rgba(255, 240, 168, 0)');
+          beamGrad.addColorStop(1, `rgba(255, 240, 168, ${beamAlpha})`);
+          ctx.fillStyle = beamGrad;
+          ctx.fillRect(drawTrainX - 150, band.y + 25, 160, 74);
+          ctx.drawImage(trainImg, drawTrainX, band.y, trainImg.naturalWidth, Math.min(band.height, trainImg.naturalHeight));
+          ctx.restore();
+        }
+      }
+    }
+
+    // Layer 2: Midground Architecture
+    if (chkMid.checked) {
+      drawTiledLayer(currentVisuals.midground, scrollX * currentVisuals.midground.scrollFactorX);
+    }
+
+    // Layer 3: Cohesive AI Road
+    if (chkRoad.checked) {
+      drawTiledLayer(currentVisuals.road, scrollX * currentVisuals.road.scrollFactorX);
+      const curbAlpha = currentVisuals.curbShadowAlpha ?? 0.3;
+      if (curbAlpha > 0) {
+        ctx.fillStyle = `rgba(5, 6, 14, ${curbAlpha})`;
+        ctx.fillRect(0, 208, GAME_WIDTH, 6);
+        ctx.fillStyle = `rgba(5, 6, 14, ${curbAlpha * 0.45})`;
+        ctx.fillRect(0, 214, GAME_WIDTH, 5);
+      }
+    }
+
+    // Optional Walkable Lane Guides & HUD Safe-Zone Ruler
+    if (chkLaneGuides.checked) {
+      const minY = currentStage.walkMinY;
+      const maxY = currentStage.walkMaxY;
+
+      ctx.save();
+      // HUD safe-zone band (0..56px)
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
+      ctx.fillRect(0, 0, GAME_WIDTH, HUD_HEIGHT);
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.85)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(0, HUD_HEIGHT - 0.5);
+      ctx.lineTo(GAME_WIDTH, HUD_HEIGHT - 0.5);
+      ctx.stroke();
+
+      // Playable walkable belt highlight
+      ctx.fillStyle = 'rgba(72, 201, 214, 0.1)';
+      ctx.fillRect(0, minY, GAME_WIDTH, maxY - minY);
+
+      // walkMinY ruler
+      ctx.strokeStyle = '#48c9d6';
+      ctx.beginPath();
+      ctx.moveTo(0, minY + 0.5);
+      ctx.lineTo(GAME_WIDTH, minY + 0.5);
+      ctx.stroke();
+
+      // walkMaxY ruler
+      ctx.strokeStyle = '#f5b942';
+      ctx.beginPath();
+      ctx.moveTo(0, maxY + 0.5);
+      ctx.lineTo(GAME_WIDTH, maxY + 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = 'bold 9px monospace';
+      ctx.fillStyle = '#d8b4fe';
+      ctx.fillText(`HUD SAFE ZONE (y=0..${HUD_HEIGHT})`, 8, 16);
+      ctx.fillStyle = '#48c9d6';
+      ctx.fillText(`walkMinY = ${minY}px`, 8, minY - 4);
+      ctx.fillStyle = '#f5b942';
+      ctx.fillText(`walkMaxY = ${maxY}px`, 8, maxY + 11);
+      ctx.restore();
+    }
+
+    // Hero-on-Road Stride Tester (walks at exact walkSpeedX / strideCyclePx between L3 Road & L4 FG!)
+    if (heroStrideActive) {
+      const heroImg = getHeroSprite(activeHeroId);
+      const stridePx = heroDef.strideCyclePx ?? ENTITY_SIZE_PROFILES.standard.strideCyclePx;
+      const walkFrames = HERO_FRAMES.walk;
+      const walkIdx = (((Math.floor((scrollX / Math.max(1, stridePx)) * walkFrames.length) % walkFrames.length) + walkFrames.length) % walkFrames.length);
+      const frameIdx = walkFrames[walkIdx];
+      const heroCx = 176;
+      const heroGroundY = Math.round((currentStage.walkMinY + currentStage.walkMaxY) / 2);
+      const stdProf = ENTITY_SIZE_PROFILES.standard;
+
+      // Multi-ring feathered shadow
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(heroCx, heroGroundY + 2, stdProf.shadowWidth * 0.62, stdProf.shadowHeight * 0.62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(heroCx, heroGroundY + 2, stdProf.shadowWidth * 0.44, stdProf.shadowHeight * 0.44, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const dx = Math.round(heroCx - HERO_SHEET.frameWidth / 2);
+      const dy = Math.round(heroGroundY - HERO_SHEET.footAnchorY);
+      drawSheetFrameSafe(
+        ctx,
+        heroImg,
+        HERO_SHEET.cols,
+        HERO_SHEET.frameWidth,
+        HERO_SHEET.frameHeight,
+        frameIdx,
+        dx,
+        dy,
+        HERO_SHEET.frameWidth,
+        HERO_SHEET.frameHeight
+      );
+
+      // Subtle stride telemetry pill at top-right of canvas
+      ctx.save();
+      const label = `${heroDef.shortName} · ${heroDef.walkSpeedX}px/s · stride ${stridePx}px · W${walkIdx + 1}/8`;
+      ctx.font = 'bold 9px monospace';
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = 'rgba(11, 12, 18, 0.78)';
+      ctx.fillRect(GAME_WIDTH - tw - 16, 8, tw + 10, 16);
+      ctx.strokeStyle = '#48c9d6';
+      ctx.strokeRect(GAME_WIDTH - tw - 15.5, 8.5, tw + 9, 15);
+      ctx.fillStyle = '#f4f1e6';
+      ctx.fillText(label, GAME_WIDTH - tw - 11, 19);
+      ctx.restore();
+    }
+
+    // Layer 4: Foreground Parallax Silhouettes (passes in front of road & hero, auto-dims on lock!)
+    if (chkFg.checked && currentVisuals.foreground) {
+      drawTiledLayer(
+        currentVisuals.foreground,
+        scrollX * currentVisuals.foreground.scrollFactorX,
+        fgCurrentAlpha
+      );
+    }
+
+    dirty = false;
+    if (shouldTickContinuous()) {
+      rafId = requestAnimationFrame(render);
+    }
+  };
+
+  syncStageMetadata();
+  subscribeTabChange(() => scheduleDraw());
+  subscribeVisibility(() => scheduleDraw());
+  subscribeReducedMotion((reduced) => {
+    if (reduced && playing) {
+      playing = false;
+      syncPlayUi();
+    }
+    markDirty();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Tab 2B: Art & Screens Gallery (Eager-Loaded, Categorized, Upgraded Lightbox)
+// ---------------------------------------------------------------------------
+
+type LightboxScale = 'fit' | '1x' | '2x';
 
 function initArtTab(): void {
   const sectionsWrap = document.getElementById('art-sections')!;
@@ -1216,15 +2097,105 @@ function initArtTab(): void {
   const dlgTitle = document.getElementById('lightbox-title')!;
   const dlgMeta = document.getElementById('lightbox-meta')!;
   const dlgImg = document.getElementById('lightbox-img') as HTMLImageElement;
+  const lbPrevBtn = document.getElementById('lightbox-prev') as HTMLButtonElement;
+  const lbNextBtn = document.getElementById('lightbox-next') as HTMLButtonElement;
+  const lbScaleBtns = Array.from(dlg.querySelectorAll<HTMLButtonElement>('.lightbox-scale-btn'));
 
   let loadedCount = 0;
   let pendingCount = 0;
   const totalCount = ART_CATALOG.length;
+  let activeArtFilter = 'all';
+  let currentLightboxScale: LightboxScale = 'fit';
+  let currentLightboxIdx = 0;
 
   const updateSummary = () => {
     const extra = pendingCount > 0 ? ` · ${pendingCount} awaiting art generation` : ' · 100% loaded';
     summaryEl.textContent = `Eager-loaded thumbnails: ${loadedCount}/${totalCount} ready${extra} · Checkered backdrop verifies alpha cutouts`;
   };
+
+  const getVisibleArtItems = (): ArtItem[] =>
+    activeArtFilter === 'all' ? ART_CATALOG : ART_CATALOG.filter((i) => i.group === activeArtFilter);
+
+  const applyLightboxScale = (scale: LightboxScale) => {
+    currentLightboxScale = scale;
+    dlgImg.dataset.scale = scale;
+    for (const btn of lbScaleBtns) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.scale === scale));
+    }
+    if (scale === 'fit') {
+      dlgImg.style.width = '';
+      dlgImg.style.height = '';
+    } else if (dlgImg.naturalWidth > 0 && dlgImg.naturalHeight > 0) {
+      const mult = scale === '2x' ? 2 : 1;
+      dlgImg.style.width = `${dlgImg.naturalWidth * mult}px`;
+      dlgImg.style.height = `${dlgImg.naturalHeight * mult}px`;
+    }
+  };
+
+  const renderLightboxAt = (index: number) => {
+    const visible = getVisibleArtItems();
+    if (visible.length === 0) return;
+    currentLightboxIdx = ((index % visible.length) + visible.length) % visible.length;
+    const item = visible[currentLightboxIdx];
+    dlgImg.style.width = '';
+    dlgImg.style.height = '';
+    dlgTitle.textContent = item.title;
+    dlgMeta.textContent = `[${currentLightboxIdx + 1}/${visible.length}] ${item.note} · ${item.path}`;
+    dlgImg.src = item.path;
+    dlgImg.alt = item.title;
+    if (dlgImg.complete && dlgImg.naturalWidth > 0) {
+      dlgMeta.textContent = `[${currentLightboxIdx + 1}/${visible.length}] ${item.note} · actual ${dlgImg.naturalWidth}×${dlgImg.naturalHeight} · ${item.path}`;
+      applyLightboxScale(currentLightboxScale);
+    } else {
+      dlgImg.dataset.scale = currentLightboxScale;
+      for (const btn of lbScaleBtns) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.scale === currentLightboxScale));
+      }
+    }
+  };
+
+  dlgImg.addEventListener('load', () => {
+    if (!dlg.open) return;
+    const visible = getVisibleArtItems();
+    const item = visible[currentLightboxIdx];
+    if (item && dlgImg.naturalWidth > 0) {
+      dlgMeta.textContent = `[${currentLightboxIdx + 1}/${visible.length}] ${item.note} · actual ${dlgImg.naturalWidth}×${dlgImg.naturalHeight} · ${item.path}`;
+    }
+    applyLightboxScale(currentLightboxScale);
+  });
+
+  lbScaleBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const scale = (btn.dataset.scale as LightboxScale) || 'fit';
+      applyLightboxScale(scale);
+    });
+  });
+
+  lbPrevBtn.addEventListener('click', () => renderLightboxAt(currentLightboxIdx - 1));
+  lbNextBtn.addEventListener('click', () => renderLightboxAt(currentLightboxIdx + 1));
+
+  dlg.addEventListener('keydown', (e) => {
+    if (!dlg.open) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      renderLightboxAt(currentLightboxIdx - 1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      renderLightboxAt(currentLightboxIdx + 1);
+    } else if (e.key === '1') {
+      e.preventDefault();
+      applyLightboxScale('1x');
+    } else if (e.key === '2') {
+      e.preventDefault();
+      applyLightboxScale('2x');
+    } else if (e.key === '0' || e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      applyLightboxScale('fit');
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      dlg.close();
+    }
+  });
 
   // Live 3-frame animated hero portrait preview strip inside the Portraits group
   const heroAnimPreviews: Array<{
@@ -1236,6 +2207,56 @@ function initArtTab(): void {
   }> = [];
 
   const groupEls: Array<{ id: ArtGroupId; el: HTMLElement }> = [];
+
+  const PORTRAIT_STATES = ['FRAME 0: NEUTRAL', 'FRAME 1: BLINK / TALK', 'FRAME 2: BATTLE SHOUT'];
+  const PORTRAIT_CYCLE = [0, 0, 1, 0, 2];
+  let portraitTick = 0;
+  let portraitTimer: number | null = null;
+
+  const drawPortraitStripsOnce = () => {
+    const frameIdx = isReducedMotion() ? 0 : PORTRAIT_CYCLE[portraitTick];
+    for (const p of heroAnimPreviews) {
+      const { ctx, canvas, animImg, fallbackImg, labelEl } = p;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = false;
+      if (animImg.complete && animImg.naturalWidth > 0) {
+        const cellW = animImg.naturalWidth / HERO_PORTRAIT_ANIM_SHEET.cols;
+        const cellH = animImg.naturalHeight;
+        ctx.drawImage(animImg, frameIdx * cellW, 0, cellW, cellH, 0, 0, canvas.width, canvas.height);
+        labelEl.textContent = `${Math.round(cellW)}×${cellH} · ${PORTRAIT_STATES[frameIdx]}`;
+      } else if (fallbackImg.complete && fallbackImg.naturalWidth > 0) {
+        ctx.drawImage(fallbackImg, 0, 0, canvas.width, canvas.height);
+        labelEl.textContent = `${fallbackImg.naturalWidth}×${fallbackImg.naturalHeight} · Static (strip pending)`;
+      }
+    }
+  };
+
+  const syncPortraitTimer = () => {
+    const portraitsVisible = activeArtFilter === 'all' || activeArtFilter === 'portraits';
+    const shouldAnimate =
+      activeTabId === 'tab-screens' &&
+      isDocumentVisible() &&
+      portraitsVisible &&
+      !isReducedMotion();
+
+    if (activeTabId === 'tab-screens' && portraitsVisible) {
+      drawPortraitStripsOnce();
+    }
+
+    if (shouldAnimate && portraitTimer === null) {
+      portraitTimer = window.setInterval(() => {
+        if (activeTabId !== 'tab-screens' || !isDocumentVisible() || isReducedMotion()) {
+          syncPortraitTimer();
+          return;
+        }
+        portraitTick = (portraitTick + 1) % PORTRAIT_CYCLE.length;
+        requestAnimationFrame(drawPortraitStripsOnce);
+      }, 520);
+    } else if (!shouldAnimate && portraitTimer !== null) {
+      window.clearInterval(portraitTimer);
+      portraitTimer = null;
+    }
+  };
 
   for (const groupMeta of ART_GROUPS) {
     const items = ART_CATALOG.filter((i) => i.group === groupMeta.id);
@@ -1250,7 +2271,6 @@ function initArtTab(): void {
       </div>
     `;
 
-    // Add live 3-frame animated portrait preview row at the top of Portraits
     if (groupMeta.id === 'portraits') {
       const animBar = document.createElement('div');
       animBar.className = 'portrait-anim-bar';
@@ -1269,8 +2289,10 @@ function initArtTab(): void {
         ctx.imageSmoothingEnabled = false;
 
         const animImg = new Image();
+        animImg.addEventListener('load', drawPortraitStripsOnce);
         animImg.src = `../assets/art/portrait-${h.id}-anim.png`;
         const fallbackImg = new Image();
+        fallbackImg.addEventListener('load', drawPortraitStripsOnce);
         fallbackImg.src = `../assets/art/portrait-${h.id}.png`;
 
         const info = document.createElement('div');
@@ -1343,11 +2365,10 @@ function initArtTab(): void {
       });
 
       btn.addEventListener('click', () => {
-        const dims = img.naturalWidth > 0 ? ` · actual ${img.naturalWidth}×${img.naturalHeight}` : '';
-        dlgTitle.textContent = item.title;
-        dlgMeta.textContent = `${item.note}${dims} · ${item.path}`;
-        dlgImg.src = item.path;
-        dlgImg.alt = item.title;
+        const visible = getVisibleArtItems();
+        const idx = visible.indexOf(item);
+        currentLightboxScale = 'fit';
+        renderLightboxAt(idx >= 0 ? idx : 0);
         dlg.showModal();
       });
 
@@ -1359,44 +2380,15 @@ function initArtTab(): void {
     groupEls.push({ id: groupMeta.id, el: section });
   }
 
-  // Animate the 3-frame hero portrait preview strip
-  const PORTRAIT_STATES = ['FRAME 0: NEUTRAL', 'FRAME 1: BLINK / TALK', 'FRAME 2: BATTLE SHOUT'];
-  const PORTRAIT_CYCLE = [0, 0, 1, 0, 2];
-  let portraitTick = 0;
-  let lastPortraitTs = performance.now();
-  const renderPortraitAnims = (now: number) => {
-    if (now - lastPortraitTs >= 520) {
-      lastPortraitTs = now;
-      portraitTick = (portraitTick + 1) % PORTRAIT_CYCLE.length;
-    }
-    const frameIdx = PORTRAIT_CYCLE[portraitTick];
-    for (const p of heroAnimPreviews) {
-      const { ctx, canvas, animImg, fallbackImg, labelEl } = p;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.imageSmoothingEnabled = false;
-      if (animImg.complete && animImg.naturalWidth > 0) {
-        const cellW = animImg.naturalWidth / HERO_PORTRAIT_ANIM_SHEET.cols;
-        const cellH = animImg.naturalHeight;
-        ctx.drawImage(animImg, frameIdx * cellW, 0, cellW, cellH, 0, 0, canvas.width, canvas.height);
-        labelEl.textContent = `${Math.round(cellW)}×${cellH} · ${PORTRAIT_STATES[frameIdx]}`;
-      } else if (fallbackImg.complete && fallbackImg.naturalWidth > 0) {
-        ctx.drawImage(fallbackImg, 0, 0, canvas.width, canvas.height);
-        labelEl.textContent = `${fallbackImg.naturalWidth}×${fallbackImg.naturalHeight} · Static (strip pending)`;
-      }
-    }
-    requestAnimationFrame(renderPortraitAnims);
-  };
-  requestAnimationFrame(renderPortraitAnims);
-
   filterWrap.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
     if (!btn) return;
-    const f = btn.dataset.filter ?? 'all';
-    filterWrap.querySelectorAll('.chip').forEach((c) => c.classList.remove('is-active'));
-    btn.classList.add('is-active');
+    activeArtFilter = btn.dataset.filter ?? 'all';
+    setChipGroupActive(filterWrap, btn);
     for (const g of groupEls) {
-      g.el.style.display = f === 'all' || g.id === f ? '' : 'none';
+      g.el.style.display = activeArtFilter === 'all' || g.id === activeArtFilter ? '' : 'none';
     }
+    syncPortraitTimer();
   });
 
   // Fallback light dismiss when closedBy isn't supported
@@ -1413,10 +2405,15 @@ function initArtTab(): void {
       if (pressedOutside && outside(e)) dlg.close();
     });
   }
+
+  subscribeTabChange(() => syncPortraitTimer());
+  subscribeVisibility(() => syncPortraitTimer());
+  subscribeReducedMotion(() => syncPortraitTimer());
+  syncPortraitTimer();
 }
 
 // ---------------------------------------------------------------------------
-// Tab 3: Music & SFX Jukebox (Live Modern/Classic A/B + 33 SFX + Spectrum)
+// Tab 3: Music & SFX Jukebox (Pause Muffle, Live Bar/Sec Pill, Idle-Gated Spectrum)
 // ---------------------------------------------------------------------------
 
 const NEW_V12_SFX = new Set<string>([
@@ -1425,15 +2422,40 @@ const NEW_V12_SFX = new Set<string>([
   'weapon_hit_metal',
   'weapon_hit_blade',
   'weapon_break',
-  'prop_glass_smash'
+  'prop_glass_smash',
+  'armor_absorb',
+  'armor_break',
+  'weapon_throw',
+  'land_thud',
+  'combo_rank',
+  'boss_warning',
+  'grapple_grab',
+  'oneup_fanfare',
+  'boss_slam',
+  'pause_toggle'
+]);
+
+const WAVE2B_SFX = new Set<string>([
+  'armor_absorb',
+  'armor_break',
+  'weapon_throw',
+  'land_thud',
+  'combo_rank',
+  'boss_warning',
+  'grapple_grab',
+  'oneup_fanfare',
+  'boss_slam',
+  'pause_toggle'
 ]);
 
 function initAudioTab(): void {
   const deck = document.getElementById('jukebox-deck')!;
   const kickerEl = document.getElementById('audio-engine-kicker')!;
   const mixPillEl = document.getElementById('audio-mix-pill')!;
+  const progressPillEl = document.getElementById('audio-progress-pill')!;
   const btnMixModern = document.getElementById('btn-mix-modern') as HTMLButtonElement;
   const btnMixClassic = document.getElementById('btn-mix-classic') as HTMLButtonElement;
+  const btnPauseMuffle = document.getElementById('btn-pause-muffle') as HTMLButtonElement;
   const trackList = document.getElementById('track-list')!;
   const trackHeading = document.getElementById('track-list-heading')!;
   const sfxBoard = document.getElementById('sfx-board')!;
@@ -1441,26 +2463,43 @@ function initAudioTab(): void {
   const sfxFilters = document.getElementById('sfx-filters')!;
   const nowTitle = document.getElementById('now-playing-title')!;
   const nowSub = document.getElementById('now-playing-sub')!;
-  const stopBtn = document.getElementById('btn-audio-stop')!;
+  const stopBtn = document.getElementById('btn-audio-stop') as HTMLButtonElement;
   const volSlider = document.getElementById('audio-volume') as HTMLInputElement;
   const specCanvas = document.getElementById('spectrum-canvas') as HTMLCanvasElement;
   const sctx = specCanvas.getContext('2d')!;
 
   trackHeading.textContent = `SOUNDTRACK (${MUSIC_TRACK_CATALOG.length} TRACKS)`;
   sfxHeading.textContent = `SFX SOUNDBOARD (${SFX_CATALOG.length})`;
+  nowSub.textContent = `${MUSIC_TRACK_CATALOG.length} multi-section compositions (up to 8 bars / 128 steps) · ${SFX_CATALOG.length} dual-mode SFX · zero external audio files`;
 
   let currentMixModern = featureFlags.isEnabled('modernAudioMix');
+  let pauseMuffled = false;
+  let audioRafId: number | null = null;
+  let sfxTailUntilMs = 0;
+  let lastReducedDrawMs = 0;
 
   const syncMixUi = (modern: boolean) => {
     currentMixModern = modern;
     deck.dataset.mix = modern ? 'modern' : 'classic';
     kickerEl.textContent = modern ? 'MODERN-RETRO HYBRID SYNTH' : 'CLASSIC 16-BIT YM2612 FM';
-    mixPillEl.textContent = modern ? 'STEREO FX · LIVE A/B' : 'DRY MONO DAC · LIVE A/B';
+    mixPillEl.textContent = pauseMuffled
+      ? '650Hz PAUSE MUFFLE · LIVE A/B'
+      : modern
+        ? 'STEREO FX · LIVE A/B'
+        : 'DRY MONO DAC · LIVE A/B';
     btnMixModern.setAttribute('aria-pressed', String(modern));
     btnMixClassic.setAttribute('aria-pressed', String(!modern));
   };
 
-  // Initial sync between FeatureFlags and fmSynth
+  const setPauseMuffle = (enabled: boolean) => {
+    pauseMuffled = enabled;
+    fmSynth.setPausedMuffle(enabled);
+    deck.dataset.muffled = String(enabled);
+    btnPauseMuffle.setAttribute('aria-pressed', String(enabled));
+    btnPauseMuffle.textContent = enabled ? 'PAUSE MUFFLE: ON (650Hz)' : 'PAUSE MUFFLE: OFF';
+    syncMixUi(currentMixModern);
+  };
+
   fmSynth.setModernMix(currentMixModern);
   syncMixUi(currentMixModern);
 
@@ -1473,112 +2512,45 @@ function initAudioTab(): void {
 
   btnMixModern.addEventListener('click', () => setAudioMix(true));
   btnMixClassic.addEventListener('click', () => setAudioMix(false));
+  btnPauseMuffle.addEventListener('click', () => {
+    fmSynth.unlock();
+    setPauseMuffle(!pauseMuffled);
+  });
 
-  // Bidirectional sync when modernAudioMix is toggled from the Feature Flags tab
   featureFlags.subscribeKey('modernAudioMix', (enabled) => {
     fmSynth.setModernMix(enabled);
     syncMixUi(enabled);
   });
 
-  const rows = new Map<string, HTMLButtonElement>();
-  const syncActiveRow = () => {
-    const cur = fmSynth.getCurrentTrack();
-    rows.forEach((btn, id) => btn.classList.toggle('is-playing', id === cur));
-  };
-
-  for (const t of MUSIC_TRACK_CATALOG) {
-    const bars = t.bars ?? 4;
-    const steps = bars * 16;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'track-row';
-    btn.innerHTML = `
-      <span>
-        <strong>${t.title}</strong>
-        <small>${t.world} · ${t.mood}</small>
-      </span>
-      <span class="track-badges">
-        <span class="tag tag--bars">${bars} BARS</span>
-        <span class="tag tag--steps">${steps} STEPS</span>
-        <span class="tag tag--enemy">${t.bpm} BPM</span>
-      </span>
-    `;
-    btn.addEventListener('click', () => {
-      fmSynth.unlock();
-      fmSynth.setMuted(false);
-      fmSynth.setModernMix(featureFlags.isEnabled('modernAudioMix'));
-      fmSynth.setMusicVolume(Number(volSlider.value));
-      fmSynth.playTrack(t.id);
-      nowTitle.textContent = `PLAYING: ${t.title}`;
-      nowSub.textContent = `${t.world} · ${t.bpm} BPM · ${bars} BARS / ${steps} STEPS · ${t.mood} (${t.id})`;
-      syncActiveRow();
-    });
-    trackList.appendChild(btn);
-    rows.set(t.id, btn);
-  }
-
-  // SFX category filter chips + all 33 SFX buttons
-  const sfxCategories = Array.from(new Set(SFX_CATALOG.map((s) => s.category)));
-  const sfxBtns: Array<{ category: string; el: HTMLButtonElement }> = [];
-
-  const makeFilterChip = (label: string, value: string, active = false) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = `chip${active ? ' is-active' : ''}`;
-    chip.dataset.filter = value;
-    chip.textContent = label;
-    return chip;
-  };
-  sfxFilters.appendChild(makeFilterChip(`All (${SFX_CATALOG.length})`, 'all', true));
-  for (const cat of sfxCategories) {
-    sfxFilters.appendChild(makeFilterChip(cat, cat));
-  }
-
-  for (const sfx of SFX_CATALOG) {
-    const isNew = NEW_V12_SFX.has(sfx.id);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `sfx-btn${isNew ? ' sfx-btn--new' : ''}`;
-    btn.innerHTML = `
-      <strong>${sfx.label}${isNew ? ' <span class="tag tag--new">V1.2</span>' : ''}</strong>
-      <small>${sfx.category} · ${sfx.id}</small>
-    `;
-    btn.addEventListener('click', () => {
-      fmSynth.unlock();
-      fmSynth.setMuted(false);
-      fmSynth.setModernMix(featureFlags.isEnabled('modernAudioMix'));
-      fmSynth.sfx(sfx.id);
-    });
-    sfxBoard.appendChild(btn);
-    sfxBtns.push({ category: sfx.category, el: btn });
-  }
-
-  sfxFilters.addEventListener('click', (e) => {
-    const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
-    if (!chip) return;
-    const f = chip.dataset.filter ?? 'all';
-    sfxFilters.querySelectorAll('.chip').forEach((c) => c.classList.remove('is-active'));
-    chip.classList.add('is-active');
-    for (const s of sfxBtns) {
-      s.el.style.display = f === 'all' || s.category === f ? '' : 'none';
-    }
-  });
-
-  stopBtn.addEventListener('click', () => {
-    fmSynth.stopMusic();
-    nowTitle.textContent = 'Stopped';
-    nowSub.textContent = `Select any of ${MUSIC_TRACK_CATALOG.length} tracks or ${SFX_CATALOG.length} SFX buttons to audition`;
-    syncActiveRow();
-  });
-
-  volSlider.addEventListener('input', () => {
-    fmSynth.setMusicVolume(Number(volSlider.value));
-  });
-
-  // 32-Bar Live Spectrum Visualizer (fftSize = 64 -> animates on BOTH music AND SFX!)
   const bins = new Uint8Array(32);
   const peaks = new Float32Array(32);
-  const drawSpectrum = () => {
+
+  const updateProgressPill = () => {
+    const pos = fmSynth.getPlaybackPosition();
+    if (pos.playing && pos.totalBars > 0) {
+      progressPillEl.textContent = `BAR ${pos.bar}/${pos.totalBars} · SEC ${pos.section}`;
+      progressPillEl.dataset.section = pos.section;
+    } else {
+      progressPillEl.textContent = 'BAR --/-- · IDLE';
+      progressPillEl.dataset.section = 'idle';
+    }
+  };
+
+  const drawSpectrumFrame = (now: number) => {
+    audioRafId = null;
+    if (activeTabId !== 'tab-audio' || !isDocumentVisible()) return;
+
+    updateProgressPill();
+
+    const reduced = isReducedMotion();
+    if (reduced && now - lastReducedDrawMs < 140) {
+      if (fmSynth.isPlaying() || now < sfxTailUntilMs) {
+        audioRafId = requestAnimationFrame(drawSpectrumFrame);
+      }
+      return;
+    }
+    lastReducedDrawMs = now;
+
     const w = specCanvas.width;
     const h = specCanvas.height;
     sctx.fillStyle = '#090a14';
@@ -1596,6 +2568,7 @@ function initAudioTab(): void {
     }
 
     const active = maxBin > 1 || fmSynth.isPlaying();
+    let anyPeakAboveFloor = false;
     const barW = Math.floor(w / 32) - 2;
     for (let i = 0; i < 32; i++) {
       const val = bins[i] / 255;
@@ -1603,16 +2576,17 @@ function initAudioTab(): void {
       if (bh >= peaks[i]) {
         peaks[i] = bh;
       } else {
-        peaks[i] = Math.max(2, peaks[i] - 0.9);
+        peaks[i] = Math.max(2, peaks[i] - (reduced ? 3.5 : 0.9));
       }
+      if (peaks[i] > 2.1) anyPeakAboveFloor = true;
 
       if (active && bins[i] > 1) {
         if (currentMixModern) {
           const hue = 190 + Math.round((i / 31) * 115);
-          sctx.fillStyle = `hsl(${hue}, 88%, 62%)`;
+          sctx.fillStyle = `hsl(${hue}, 88%, ${pauseMuffled ? 48 : 62}%)`;
         } else {
           const hue = 46 - Math.round((i / 31) * 34);
-          sctx.fillStyle = `hsl(${hue}, 92%, 56%)`;
+          sctx.fillStyle = `hsl(${hue}, 92%, ${pauseMuffled ? 44 : 56}%)`;
         }
       } else {
         sctx.fillStyle = '#252b45';
@@ -1625,9 +2599,158 @@ function initAudioTab(): void {
         sctx.fillRect(x, h - Math.round(peaks[i]) - 4, barW, 2);
       }
     }
-    requestAnimationFrame(drawSpectrum);
+
+    if (fmSynth.isPlaying() || now < sfxTailUntilMs || maxBin > 1 || anyPeakAboveFloor) {
+      audioRafId = requestAnimationFrame(drawSpectrumFrame);
+    }
   };
-  requestAnimationFrame(drawSpectrum);
+
+  const wakeAudioVisuals = (sfxTailMs = 0) => {
+    if (sfxTailMs > 0) {
+      sfxTailUntilMs = Math.max(sfxTailUntilMs, performance.now() + sfxTailMs);
+    }
+    if (activeTabId !== 'tab-audio' || !isDocumentVisible()) {
+      if (audioRafId !== null) {
+        cancelAnimationFrame(audioRafId);
+        audioRafId = null;
+      }
+      return;
+    }
+    if (audioRafId === null) {
+      audioRafId = requestAnimationFrame(drawSpectrumFrame);
+    }
+  };
+
+  const rows = new Map<string, HTMLButtonElement>();
+  const syncActiveRow = () => {
+    const cur = fmSynth.getCurrentTrack();
+    rows.forEach((btn, id) => {
+      const playingThis = id === cur;
+      btn.classList.toggle('is-playing', playingThis);
+      btn.setAttribute('aria-pressed', String(playingThis));
+    });
+  };
+
+  for (const t of MUSIC_TRACK_CATALOG) {
+    const bars = t.bars ?? 4;
+    const steps = bars * 16;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'track-row';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.innerHTML = `
+      <span>
+        <strong>${t.title}</strong>
+        <small>${t.world} · ${t.mood}</small>
+      </span>
+      <span class="track-badges">
+        <span class="tag tag--bars">${bars} BARS</span>
+        <span class="tag tag--steps">${steps} STEPS</span>
+        <span class="tag tag--enemy">${t.bpm} BPM</span>
+      </span>
+    `;
+    btn.addEventListener('click', () => {
+      fmSynth.unlock();
+      fmSynth.setMuted(false);
+      fmSynth.setModernMix(featureFlags.isEnabled('modernAudioMix'));
+      fmSynth.setMusicVolume(Number(volSlider.value));
+      fmSynth.setPausedMuffle(pauseMuffled);
+      fmSynth.playTrack(t.id);
+      nowTitle.textContent = `PLAYING: ${t.title}`;
+      nowSub.textContent = `${t.world} · ${t.bpm} BPM · ${bars} BARS / ${steps} STEPS · ${t.mood} (${t.id})`;
+      syncActiveRow();
+      wakeAudioVisuals();
+    });
+    trackList.appendChild(btn);
+    rows.set(t.id, btn);
+  }
+
+  // SFX category filter chips + all SFX buttons automatically derived from SFX_CATALOG
+  const sfxCategories = Array.from(new Set(SFX_CATALOG.map((s) => s.category)));
+  const sfxCounts = new Map<string, number>();
+  for (const s of SFX_CATALOG) {
+    sfxCounts.set(s.category, (sfxCounts.get(s.category) ?? 0) + 1);
+  }
+  const sfxBtns: Array<{ category: string; el: HTMLButtonElement }> = [];
+
+  const makeFilterChip = (label: string, value: string, active = false) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `chip${active ? ' is-active' : ''}`;
+    chip.setAttribute('aria-pressed', String(active));
+    chip.dataset.filter = value;
+    chip.textContent = label;
+    return chip;
+  };
+  sfxFilters.appendChild(makeFilterChip(`All (${SFX_CATALOG.length})`, 'all', true));
+  for (const cat of sfxCategories) {
+    sfxFilters.appendChild(makeFilterChip(`${cat} (${sfxCounts.get(cat) ?? 0})`, cat));
+  }
+
+  for (const sfx of SFX_CATALOG) {
+    const isWave2B = WAVE2B_SFX.has(sfx.id);
+    const isNew = NEW_V12_SFX.has(sfx.id);
+    const badgeHtml = isWave2B
+      ? ' <span class="tag tag--new">NEW</span>'
+      : isNew
+        ? ' <span class="tag tag--new">V1.2</span>'
+        : '';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `sfx-btn${isNew ? ' sfx-btn--new' : ''}`;
+    btn.innerHTML = `
+      <strong>${sfx.label}${badgeHtml}</strong>
+      <small>${sfx.category} · ${sfx.id}</small>
+    `;
+    btn.addEventListener('click', () => {
+      fmSynth.unlock();
+      fmSynth.setMuted(false);
+      fmSynth.setModernMix(featureFlags.isEnabled('modernAudioMix'));
+      fmSynth.sfx(sfx.id);
+      wakeAudioVisuals(1600);
+    });
+    sfxBoard.appendChild(btn);
+    sfxBtns.push({ category: sfx.category, el: btn });
+  }
+
+  sfxFilters.addEventListener('click', (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
+    if (!chip) return;
+    const f = chip.dataset.filter ?? 'all';
+    setChipGroupActive(sfxFilters, chip);
+    for (const s of sfxBtns) {
+      s.el.style.display = f === 'all' || s.category === f ? '' : 'none';
+    }
+  });
+
+  stopBtn.addEventListener('click', () => {
+    fmSynth.stopMusic();
+    if (pauseMuffled) setPauseMuffle(false);
+    nowTitle.textContent = 'Stopped';
+    nowSub.textContent = `Select any of ${MUSIC_TRACK_CATALOG.length} tracks or ${SFX_CATALOG.length} SFX buttons to audition`;
+    syncActiveRow();
+    updateProgressPill();
+    wakeAudioVisuals(400);
+  });
+
+  volSlider.addEventListener('input', () => {
+    fmSynth.setMusicVolume(Number(volSlider.value));
+  });
+
+  subscribeTabChange((tabId) => {
+    if (tabId !== 'tab-audio') {
+      if (pauseMuffled) setPauseMuffle(false);
+      if (audioRafId !== null) {
+        cancelAnimationFrame(audioRafId);
+        audioRafId = null;
+      }
+    } else {
+      wakeAudioVisuals();
+    }
+  });
+
+  subscribeVisibility(() => wakeAudioVisuals());
+  wakeAudioVisuals();
 }
 
 // ---------------------------------------------------------------------------
@@ -1704,12 +2827,13 @@ function initStoryTab(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 5: Feature Flags Control Panel (Live localStorage + ?ff= URL Share)
+// Tab 5: Feature Flags Control Panel (Pi Zero 2 W Preset + Live ?ff= Share)
 // ---------------------------------------------------------------------------
 
 function initFlagsTab(): void {
   const grid = document.getElementById('flags-grid')!;
   const filterWrap = document.getElementById('flags-filters')!;
+  const piPresetBtn = document.getElementById('btn-flags-pi-preset') as HTMLButtonElement;
   const resetBtn = document.getElementById('btn-flags-reset')!;
   const copyBtn = document.getElementById('btn-flags-copy')!;
   const launchLink = document.getElementById('btn-flags-launch') as HTMLAnchorElement;
@@ -1806,6 +2930,12 @@ function initFlagsTab(): void {
       urlBadge.hidden = !isUrlOverride;
     }
 
+    const piPresetActive =
+      featureFlags.isEnabled('piPerformanceMode') &&
+      !featureFlags.isEnabled('dynamicHitZoom') &&
+      !featureFlags.isEnabled('foregroundParallax');
+    piPresetBtn.setAttribute('aria-pressed', String(piPresetActive));
+
     tabBadge.hidden = modifiedCount === 0;
     tabBadge.textContent = String(modifiedCount);
 
@@ -1816,6 +2946,7 @@ function initFlagsTab(): void {
       ? `${diffQs} (${modifiedCount} modified from default)`
       : `${featureFlags.toQueryString(true)} (all defaults)`;
 
+    syncVisualStylePreview();
     syncAllGameLinks();
   };
 
@@ -1826,16 +2957,23 @@ function initFlagsTab(): void {
     const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
     if (!chip) return;
     const f = chip.dataset.filter ?? 'all';
-    filterWrap.querySelectorAll('.chip').forEach((c) => c.classList.remove('is-active'));
-    chip.classList.add('is-active');
+    setChipGroupActive(filterWrap, chip);
     for (const { meta, card } of rows.values()) {
       card.style.display = f === 'all' || meta.category === f ? '' : 'none';
     }
   });
 
+  piPresetBtn.addEventListener('click', () => {
+    featureFlags.set('piPerformanceMode', true);
+    featureFlags.set('dynamicHitZoom', false);
+    featureFlags.set('foregroundParallax', false);
+    statusEl.textContent =
+      'Applied Pi Zero 2 W Preset (piPerformanceMode: ON, dynamicHitZoom: OFF, foregroundParallax: OFF).';
+  });
+
   resetBtn.addEventListener('click', () => {
     featureFlags.resetAll();
-    statusEl.textContent = 'All 12 feature flags reset to V1.2 defaults.';
+    statusEl.textContent = `All ${FEATURE_FLAG_CATALOG.length} feature flags reset to defaults.`;
   });
 
   copyBtn.addEventListener('click', async () => {
@@ -1850,7 +2988,9 @@ function initFlagsTab(): void {
 }
 
 initTabs();
+syncVisualStylePreview();
 initCharactersTab();
+initParallaxPreviewer();
 initArtTab();
 initAudioTab();
 initStoryTab();

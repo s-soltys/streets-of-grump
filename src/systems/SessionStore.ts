@@ -1,6 +1,23 @@
 import { FIGHTER_MAP, PLAYABLE_IDS } from '../data/characters';
 import { getTeamModifiers, type ComputedTeamModifiers, type StoryPhaseId } from '../data/storyArc';
-import type { FighterId, GameSessionState, PlayerSessionState, TeamMemberState } from '../types/game';
+import type {
+  FighterId,
+  GameSessionState,
+  PlayerSessionState,
+  TeamMemberState,
+  WeaponType
+} from '../types/game';
+
+export interface PreBossCarryover {
+  stageId: string;
+  timeLeft: number;
+  p1Hp: number;
+  p1Weapon?: WeaponType | null;
+  p1WeaponUses?: number;
+  p2Hp?: number;
+  p2Weapon?: WeaponType | null;
+  p2WeaponUses?: number;
+}
 
 function createTeam(lead: FighterId): TeamMemberState[] {
   const ordered: FighterId[] = [lead, ...PLAYABLE_IDS.filter((id) => id !== lead)];
@@ -24,6 +41,9 @@ function createPlayerState(playerIndex: 0 | 1, active: boolean, lead: FighterId)
 
 class SessionStoreClass {
   public state: GameSessionState = this.makeInitialState(false, 'danny', 'brian', 'w1-1');
+  private preBossCarryover: PreBossCarryover | null = null;
+  private cachedMods: ComputedTeamModifiers | null = null;
+  private cachedModsKey = '';
 
   public makeInitialState(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1'): GameSessionState {
     const phases: StoryPhaseId[] = ['bound_by_force'];
@@ -50,6 +70,20 @@ class SessionStoreClass {
 
   public startNewCampaign(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1'): void {
     this.state = this.makeInitialState(twoPlayer, p1Lead, p2Lead, stageId);
+    this.preBossCarryover = null;
+    this.cachedMods = null;
+    this.cachedModsKey = '';
+  }
+
+  public savePreBossCarryover(c: PreBossCarryover): void {
+    this.preBossCarryover = { ...c };
+  }
+
+  public consumePreBossCarryover(stageId: string): PreBossCarryover | null {
+    if (!this.preBossCarryover || this.preBossCarryover.stageId !== stageId) return null;
+    const saved = this.preBossCarryover;
+    this.preBossCarryover = null;
+    return saved;
   }
 
   public unlockStoryNode(nodeId: string, phase?: StoryPhaseId): void {
@@ -58,6 +92,7 @@ class SessionStoreClass {
     }
     if (phase && !this.state.activePhases.includes(phase)) {
       this.state.activePhases.push(phase);
+      this.cachedMods = null;
     }
   }
 
@@ -69,13 +104,21 @@ class SessionStoreClass {
     const has = this.state.activePhases.includes(phase);
     if (enabled && !has) {
       this.state.activePhases.push(phase);
+      this.cachedMods = null;
     } else if (!enabled && has) {
       this.state.activePhases = this.state.activePhases.filter((p) => p !== phase);
+      this.cachedMods = null;
     }
   }
 
   public getTeamModifiers(): ComputedTeamModifiers {
-    return getTeamModifiers(this.state.activePhases);
+    const key = this.state.activePhases.join('|');
+    if (this.cachedMods && this.cachedModsKey === key) {
+      return this.cachedMods;
+    }
+    this.cachedModsKey = key;
+    this.cachedMods = getTeamModifiers(this.state.activePhases);
+    return this.cachedMods;
   }
 
   public healWholeParty(): void {

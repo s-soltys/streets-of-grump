@@ -30,14 +30,14 @@ Each world features its own local ruler or antagonist blocking the path forward,
      - **Phase B — Corvid Council:** The whole party enters a moonlit Berlin rooftop courtyard occupied by ravens, crows, and the **Elder Corvid**. Spiritual-yet-cheesy dialogue follows (Danny loves how metal/wholesome it is, Arin thinks a raven holds a 40-year grudge against him, Ninja Brian shares a telepathic nod).
      - **Phase C — Ritual & Permanent Power-Up:** Animated arcane circle & swirling raven flock permanently unlock the **`corvid_awakening`** gameplay phase across all heroes:
        - Persistent violet-gold ground rune ring & 3 orbiting spectral feathers around EVERY hero sprite
-       - **+25% attack damage**
+       - **+15% attack damage**
        - **+12% move speed**
        - **-25% Special HP cost**
        - **Faster tag-swap cooldown** (`1500ms → 1100ms`)
        - **Corvid Surge:** Combo finishers & offensive specials launch a piercing iridescent spectral raven (`corvid_swoop`)!
   4. `berlin_dome_hanmas` (`w2-3` **Underground Fight Dome** — *Rematch + Yujiro Jump-In*):
      - Empowered by the crows, the party challenges **Baki Hanma** inside Berlin's Underground Dome.
-     - When Baki drops to **38% HP**, **Yujiro Hanma ("The Ogre")** crashes down from above! The track switches to `yujiro_ogre` and BOTH Hanmas fight the party together.
+     - When Baki drops to **40% HP**, **Yujiro Hanma ("The Ogre")** crashes down from above! The track switches to `yujiro_ogre` and BOTH Hanmas fight the party together.
      - **Cheesy Post-Fight Exit (`berlin_hanma_exit`):** Once both are defeated, Baki and Yujiro brush themselves off completely unbothered, insisting *"We were just training! Just pretending to hold back! You'd never have a real chance against the Hanmas!"* while the deadpan Baki Narrator pontificates about "imaginary crow-fu" before they leap out through the dome roof — unlocking `hanma_respect`.
 
 ---
@@ -56,9 +56,9 @@ Each world features its own local ruler or antagonist blocking the path forward,
 
 | Phase ID | Unlocked By | Mechanics & Visuals |
 |---|---|---|
-| `bound_by_force` | Game Start (`w1-1`) | 3-hero instant tag-swap, bench HP regen, tag-in burst attack |
-| `corvid_awakening` | `berlin_corvid_ritual` (also auto-on via Stage Select at `w2-3`/`w3-*`) | `+25% DMG`, `+12% SPD`, `-25% SP Cost`, `1100ms` Swap CD, persistent Corvid Aura, piercing spectral raven on Finishers & Off-Specials, `CORVID` HUD badge |
-| `hanma_respect` | `berlin_dome_hanmas` (`w2-3` clear) | Story milestone badge & future combo hook slot |
+| `bound_by_force` | Game Start (`w1-1`) | 3-hero instant tag-swap, bench gray-health regen, tag-in burst attack |
+| `corvid_awakening` | `berlin_corvid_ritual` (also auto-on via Stage Select at `w2-3`/`w3-*`) | `+15% DMG`, `+12% SPD`, `-25% SP Cost`, `1100ms` Swap CD, persistent Corvid Aura, piercing spectral raven on Finishers & Off-Specials, `CORVID` HUD badge |
+| `hanma_respect` | `berlin_dome_hanmas` (`w2-3` clear) | `+5% DMG` stacked milestone bonus & future combo hook slot |
 
 ---
 

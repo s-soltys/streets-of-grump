@@ -1,9 +1,9 @@
 import { hzOf } from './tracks';
 
 /**
- * Streets of Grump — Dual-Mode (Modern-Retro Hybrid / Classic 16-Bit) Arcade SFX Engine.
- * Zero external samples, zero-click anti-pop envelopes, anti-stacking rate guard,
- * and subtle organic pitch micro-variation in Modern mode.
+ * Streets of Grump — Dual-Mode (Modern-Retro Hybrid / Classic 16-Bit) Arcade SFX Engine (v1.2 Wave 2).
+ * Zero external samples, zero-click anti-pop envelopes, clean node disconnect GC hygiene,
+ * anti-stacking rate guard, and organic pitch micro-variation in Modern mode.
  */
 
 export type SfxName =
@@ -13,29 +13,39 @@ export type SfxName =
   | 'hit_heavy'
   | 'whoosh'
   | 'jump'
+  | 'land_thud'
+  | 'grapple_grab'
   | 'special'
   | 'swap'
   | 'crate_break'
   | 'pickup_food'
   | 'pickup_score'
   | 'pickup_weapon'
+  | 'oneup_fanfare'
   | 'go_chime'
   | 'ko_groan'
   | 'menu_move'
   | 'menu_select'
+  | 'pause_toggle'
   | 'boss_alert'
+  | 'boss_warning'
+  | 'boss_slam'
   | 'score_tick'
   | 'bike_rev'
   | 'explosion'
   | 'seagull'
   | 'sword_slash'
   | 'block_clang'
+  | 'armor_absorb'
+  | 'armor_break'
   | 'combo_cheer'
+  | 'combo_rank'
   | 'boss_transform'
   | 'corvid_caw'
   | 'corvid_awaken'
   | 'weapon_swing_blunt'
   | 'weapon_cleave'
+  | 'weapon_throw'
   | 'weapon_hit_metal'
   | 'weapon_hit_blade'
   | 'weapon_break'
@@ -56,14 +66,20 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'sword_slash', label: 'Sword Slash', category: 'Weapons' },
   { id: 'weapon_swing_blunt', label: 'Blunt Swing', category: 'Weapons' },
   { id: 'weapon_cleave', label: 'Heavy Cleave', category: 'Weapons' },
+  { id: 'weapon_throw', label: 'Weapon Throw', category: 'Weapons' },
   { id: 'weapon_hit_metal', label: 'Metal Impact', category: 'Weapons' },
   { id: 'weapon_hit_blade', label: 'Blade Impact', category: 'Weapons' },
   { id: 'weapon_break', label: 'Weapon Break', category: 'Weapons' },
   { id: 'block_clang', label: 'Shield Block', category: 'Combat' },
+  { id: 'armor_absorb', label: 'Armor Absorb', category: 'Combat' },
+  { id: 'armor_break', label: 'Armor Break', category: 'Combat' },
+  { id: 'grapple_grab', label: 'Grapple Grab', category: 'Combat' },
   { id: 'jump', label: 'Jump', category: 'Combat' },
+  { id: 'land_thud', label: 'Land Thud', category: 'Combat' },
   { id: 'special', label: 'Special Attack', category: 'Combat' },
   { id: 'swap', label: 'Hero Swap', category: 'Combat' },
   { id: 'combo_cheer', label: 'Combo Cheer', category: 'Combat' },
+  { id: 'combo_rank', label: 'Combo Rank Up', category: 'Combat' },
   { id: 'ko_groan', label: 'KO Groan', category: 'Combat' },
   { id: 'crate_break', label: 'Crate Smash', category: 'World' },
   { id: 'prop_glass_smash', label: 'Glass/Crystal Smash', category: 'World' },
@@ -73,11 +89,15 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'pickup_food', label: 'Food Heal', category: 'Pickups' },
   { id: 'pickup_score', label: 'Score Item', category: 'Pickups' },
   { id: 'pickup_weapon', label: 'Weapon Equip', category: 'Pickups' },
+  { id: 'oneup_fanfare', label: '1UP Extra Life', category: 'Pickups' },
   { id: 'go_chime', label: 'GO! Arrow', category: 'UI & Story' },
   { id: 'menu_move', label: 'Menu Move', category: 'UI & Story' },
   { id: 'menu_select', label: 'Menu Select', category: 'UI & Story' },
+  { id: 'pause_toggle', label: 'Pause Chime', category: 'UI & Story' },
   { id: 'score_tick', label: 'Typewriter Tick', category: 'UI & Story' },
   { id: 'boss_alert', label: 'Boss Alert', category: 'Bosses & Story' },
+  { id: 'boss_warning', label: 'Boss Warning Siren', category: 'Bosses & Story' },
+  { id: 'boss_slam', label: 'Boss Tectonic Slam', category: 'Bosses & Story' },
   { id: 'boss_transform', label: 'Boss Transform', category: 'Bosses & Story' },
   { id: 'corvid_caw', label: 'Corvid Caw', category: 'Bosses & Story' },
   { id: 'corvid_awaken', label: 'Corvid Awaken', category: 'Bosses & Story' }
@@ -100,8 +120,13 @@ const COMBAT_PITCH_VARIED = new Set<SfxName>([
   'sword_slash',
   'weapon_swing_blunt',
   'weapon_cleave',
+  'weapon_throw',
   'weapon_hit_metal',
   'weapon_hit_blade',
+  'block_clang',
+  'armor_absorb',
+  'grapple_grab',
+  'land_thud',
   'crate_break',
   'prop_glass_smash'
 ]);
@@ -110,14 +135,29 @@ const lastTriggerMs = new Map<SfxName, number>();
 
 const clampFreq = (f: number): number => Math.max(24, Math.min(18000, f));
 
-function routeOut(sc: SfxContext, node: AudioNode, verbAmt = 0): void {
+function routeOut(sc: SfxContext, node: AudioNode, verbAmt = 0): AudioNode[] {
+  const toDisconnect: AudioNode[] = [node];
   node.connect(sc.dryDest);
   if (sc.modern && sc.verbDest && verbAmt > 0.005) {
     const send = sc.ctx.createGain();
     send.gain.value = verbAmt;
     node.connect(send);
     send.connect(sc.verbDest);
+    toDisconnect.push(send);
   }
+  return toDisconnect;
+}
+
+function attachCleanup(src: AudioScheduledSourceNode, nodes: AudioNode[]): void {
+  src.onended = () => {
+    for (let i = 0; i < nodes.length; i++) {
+      try {
+        nodes[i].disconnect();
+      } catch {
+        // Ignore already disconnected node
+      }
+    }
+  };
 }
 
 function playToneSweep(
@@ -153,7 +193,8 @@ function playToneSweep(
   } else {
     osc.connect(env);
   }
-  routeOut(sc, env, verbAmt);
+  const cleanupNodes = routeOut(sc, env, verbAmt);
+  attachCleanup(osc, cleanupNodes);
 
   osc.start(startTime);
   osc.stop(startTime + dur + 0.025);
@@ -187,7 +228,8 @@ function playNoiseSweep(
 
   src.connect(filter);
   filter.connect(env);
-  routeOut(sc, env, verbAmt);
+  const cleanupNodes = routeOut(sc, env, verbAmt);
+  attachCleanup(src, cleanupNodes);
 
   src.start(startTime);
   src.stop(startTime + dur + 0.025);
@@ -203,7 +245,8 @@ function playFmVoice(
   peak: number,
   startTime: number,
   endFreq?: number,
-  verbAmt = 0
+  verbAmt = 0,
+  filterOpts?: { type: BiquadFilterType; f0: number; f1?: number; q?: number }
 ): void {
   const { ctx } = sc;
   const carrier = ctx.createOscillator();
@@ -235,8 +278,23 @@ function playFmVoice(
 
   mod.connect(modGain);
   modGain.connect(carrier.frequency);
-  carrier.connect(env);
-  routeOut(sc, env, verbAmt);
+
+  if (filterOpts) {
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterOpts.type;
+    filter.frequency.setValueAtTime(clampFreq(filterOpts.f0), startTime);
+    if (filterOpts.f1 !== undefined) {
+      filter.frequency.exponentialRampToValueAtTime(clampFreq(filterOpts.f1), startTime + dur);
+    }
+    filter.Q.value = filterOpts.q ?? 1.0;
+    carrier.connect(filter);
+    filter.connect(env);
+  } else {
+    carrier.connect(env);
+  }
+
+  const cleanupNodes = routeOut(sc, env, verbAmt);
+  attachCleanup(carrier, cleanupNodes);
 
   carrier.start(startTime);
   mod.start(startTime);
@@ -244,13 +302,21 @@ function playFmVoice(
   mod.stop(startTime + dur + 0.025);
 }
 
-function playSubImpact(sc: SfxContext, f0: number, f1: number, dur: number, peak: number, t: number, verbAmt = 0): void {
+function playSubImpact(
+  sc: SfxContext,
+  f0: number,
+  f1: number,
+  dur: number,
+  peak: number,
+  t: number,
+  verbAmt = 0
+): void {
   playToneSweep(sc, f0, f1, dur, 'sine', peak, t, verbAmt);
 }
 
 export function triggerSfx(name: SfxName, sc: SfxContext): void {
   const nowMs = performance.now();
-  const minCooldown = name === 'score_tick' ? 30 : 25;
+  const minCooldown = name === 'score_tick' ? 30 : name === 'land_thud' ? 45 : 25;
   const prevMs = lastTriggerMs.get(name) ?? 0;
   if (nowMs - prevMs < minCooldown) return;
   lastTriggerMs.set(name, nowMs);
@@ -273,7 +339,7 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
 
     case 'whoosh':
       if (m) {
-        // Fuller sweeping air arc for jump kicks, kunai throws, grapple throws
+        // Fuller sweeping air arc for jump kicks & grapple throws
         playNoiseSweep(sc, 1450 * p, 340 * p, 0.115, 'bandpass', 0.28, t, 1.4, 0.12);
         playNoiseSweep(sc, 4200 * p, 1200 * p, 0.08, 'highpass', 0.11, t, 0.8, 0.08);
         playToneSweep(sc, 320 * p, 110 * p, 0.085, 'triangle', 0.12, t);
@@ -349,11 +415,28 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       if (m) {
         // Heavy 3rd-hit weapon finisher / Weapon Blitz / Buster Blade sweeping cleave!
         playNoiseSweep(sc, 2600 * p, 260 * p, 0.19, 'bandpass', 0.38, t, 1.4, 0.26);
-        playFmVoice(sc, 880 * p, 0.17, 'sawtooth', 2.0, 520, 0.22, t, 190 * p, 0.24);
+        playFmVoice(sc, 880 * p, 0.17, 'sawtooth', 2.0, 520, 0.22, t, 190 * p, 0.24, {
+          type: 'lowpass',
+          f0: 3600,
+          f1: 900
+        });
         playSubImpact(sc, 170 * p, 40 * p, 0.16, 0.34, t, 0.1);
       } else {
         playNoiseSweep(sc, 3200, 420, 0.16, 'bandpass', 0.34, t, 1.4);
         playToneSweep(sc, 320, 62, 0.18, 'sawtooth', 0.28, t);
+      }
+      break;
+
+    case 'weapon_throw':
+      if (m) {
+        // Crisp spinning Doppler projectile whip + release snap!
+        playNoiseSweep(sc, 4400 * p, 1800 * p, 0.032, 'highpass', 0.18, t, 1.0, 0.08);
+        playNoiseSweep(sc, 1950 * p, 460 * p, 0.155, 'bandpass', 0.30, t, 2.2, 0.15);
+        playToneSweep(sc, 620 * p, 980 * p, 0.048, 'triangle', 0.16, t, 0.12);
+        playToneSweep(sc, 580 * p, 290 * p, 0.095, 'triangle', 0.15, t + 0.048, 0.14);
+      } else {
+        playNoiseSweep(sc, 2400, 680, 0.13, 'bandpass', 0.26, t, 1.8);
+        playToneSweep(sc, 760, 260, 0.12, 'triangle', 0.20, t);
       }
       break;
 
@@ -389,7 +472,11 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       if (m) {
         // Dramatic durability snap + falling metallic/wood clatter!
         playNoiseSweep(sc, 3800, 620, 0.14, 'bandpass', 0.4, t, 1.2, 0.22);
-        playFmVoice(sc, 920, 0.14, 'sawtooth', 2.3, 640, 0.24, t, 260, 0.2);
+        playFmVoice(sc, 920, 0.14, 'sawtooth', 2.3, 640, 0.24, t, 260, 0.2, {
+          type: 'lowpass',
+          f0: 3200,
+          f1: 900
+        });
         playFmVoice(sc, 1340, 0.12, 'triangle', 3.1, 520, 0.16, t + 0.06, 780, 0.22);
         playFmVoice(sc, 760, 0.11, 'triangle', 2.7, 360, 0.14, t + 0.125, 420, 0.2);
       } else {
@@ -401,7 +488,7 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
 
     case 'prop_glass_smash':
       if (m) {
-        // Sparkling multi-shard glass/ceramic/crystal shatter (phone booth, Sterni crate, clay pot, crystal!)
+        // Sparkling multi-shard glass/ceramic/crystal shatter
         playNoiseSweep(sc, 7200 * p, 2200 * p, 0.16, 'highpass', 0.36, t, 0.8, 0.30);
         playSubImpact(sc, 150 * p, 48 * p, 0.085, 0.3, t);
         const shards = [2480, 3620, 4480, 3120, 5140];
@@ -416,6 +503,57 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       }
       break;
 
+    case 'armor_absorb':
+      if (m) {
+        // Heavy titanium/stone poise thud (clearly distinct from bright steel block_clang!)
+        playSubImpact(sc, 138 * p, 44 * p, 0.095, 0.44, t, 0.06);
+        playFmVoice(sc, 390 * p, 0.11, 'triangle', 1.85, 340, 0.24, t, 260 * p, 0.16, {
+          type: 'lowpass',
+          f0: 1800,
+          f1: 680
+        });
+        playFmVoice(sc, 680 * p, 0.08, 'sine', 2.41, 220, 0.14, t, 510 * p, 0.14);
+        playNoiseSweep(sc, 1100 * p, 380 * p, 0.055, 'bandpass', 0.24, t, 1.5, 0.08);
+      } else {
+        playSubImpact(sc, 140, 48, 0.085, 0.40, t);
+        playFmVoice(sc, 410, 0.095, 'triangle', 1.9, 320, 0.22, t, 250);
+        playNoiseSweep(sc, 1200, 460, 0.055, 'bandpass', 0.22, t, 1.4);
+      }
+      break;
+
+    case 'armor_break':
+      if (m) {
+        // Dramatic poise-shatter crack + sub drop + golden armor shards!
+        playSubImpact(sc, 185, 34, 0.26, 0.56, t, 0.16);
+        playNoiseSweep(sc, 4600, 480, 0.22, 'bandpass', 0.42, t, 1.1, 0.28);
+        playFmVoice(sc, 980, 0.28, 'sawtooth', 2.35, 760, 0.24, t, 175, 0.26, {
+          type: 'lowpass',
+          f0: 4200,
+          f1: 720
+        });
+        const shards = [1860, 2740, 3580, 2320];
+        shards.forEach((hz, idx) => {
+          playFmVoice(sc, hz, 0.11, 'sine', 2.76, hz * 0.45, 0.14 - idx * 0.016, t + idx * 0.024, hz * 0.78, 0.28);
+        });
+      } else {
+        playSubImpact(sc, 180, 40, 0.22, 0.48, t);
+        playNoiseSweep(sc, 3600, 520, 0.20, 'bandpass', 0.38, t, 1.2);
+        playFmVoice(sc, 920, 0.24, 'square', 2.4, 680, 0.22, t, 180);
+        playToneSweep(sc, 1680, 620, 0.14, 'triangle', 0.16, t + 0.04);
+      }
+      break;
+
+    case 'grapple_grab':
+      if (m) {
+        // Tactile cloth-clinch grab snap + tight body-lock thump
+        playNoiseSweep(sc, 1650 * p, 480 * p, 0.052, 'bandpass', 0.26, t, 1.5, 0.06);
+        playSubImpact(sc, 160 * p, 74 * p, 0.048, 0.24, t);
+      } else {
+        playNoiseSweep(sc, 1900, 620, 0.045, 'bandpass', 0.22, t, 1.3);
+        playToneSweep(sc, 180, 82, 0.045, 'triangle', 0.20, t);
+      }
+      break;
+
     case 'jump':
       if (m) {
         // Sleek airy upward spring
@@ -426,11 +564,26 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       }
       break;
 
+    case 'land_thud':
+      if (m) {
+        // Subtle tactile pavement landing / body-drop thump
+        playSubImpact(sc, 118 * p, 42 * p, 0.068, 0.24, t, 0.05);
+        playNoiseSweep(sc, 520 * p, 160 * p, 0.045, 'lowpass', 0.16, t, 0.9, 0.05);
+      } else {
+        playSubImpact(sc, 125, 48, 0.055, 0.20, t);
+        playNoiseSweep(sc, 600, 220, 0.04, 'lowpass', 0.14, t, 0.8);
+      }
+      break;
+
     case 'special':
       if (m) {
         // Epic energy burst: sub drop + resonant FM surge + stereo hall shimmer!
         playSubImpact(sc, 160, 38, 0.28, 0.42, t, 0.18);
-        playFmVoice(sc, 240, 0.34, 'sawtooth', 2.5, 520, 0.28, t, 540, 0.32);
+        playFmVoice(sc, 240, 0.34, 'sawtooth', 2.5, 520, 0.28, t, 540, 0.32, {
+          type: 'lowpass',
+          f0: 3600,
+          f1: 1400
+        });
         playFmVoice(sc, 660, 0.28, 'triangle', 2.0, 360, 0.18, t + 0.03, 180, 0.28);
         playNoiseSweep(sc, 650, 3800, 0.24, 'bandpass', 0.24, t, 1.6, 0.26);
       } else {
@@ -453,11 +606,10 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
 
     case 'crate_break':
       if (m) {
-        // Multi-layered wood/barrel smash + 3 staggered wooden debris knocks!
+        // Multi-layered wood/barrel smash + staggered wooden debris knocks!
         playSubImpact(sc, 165 * p, 40 * p, 0.15, 0.46, t, 0.14);
         playNoiseSweep(sc, 1950 * p, 340 * p, 0.15, 'bandpass', 0.44, t, 0.9, 0.24);
         playToneSweep(sc, 260 * p, 82 * p, 0.1, 'triangle', 0.24, t, 0.14);
-        // Staggered splinter debris clatter
         playNoiseSweep(sc, 1400 * p, 520 * p, 0.055, 'bandpass', 0.22, t + 0.042, 2.2, 0.18);
         playToneSweep(sc, 340 * p, 150 * p, 0.048, 'triangle', 0.14, t + 0.045, 0.15);
         playNoiseSweep(sc, 1100 * p, 420 * p, 0.05, 'bandpass', 0.16, t + 0.092, 2.4, 0.16);
@@ -493,7 +645,8 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
 
     case 'pickup_weapon':
       if (m) {
-        // Crisp metallic lock-and-load equip clack + gleam
+        // Weighty mechanical lock click + metallic gleam!
+        playSubImpact(sc, 165, 62, 0.042, 0.24, t);
         playFmVoice(sc, 420, 0.09, 'triangle', 2.4, 340, 0.22, t, 760, 0.16);
         playFmVoice(sc, 1280, 0.13, 'sine', 2.76, 480, 0.16, t + 0.04, 1520, 0.24);
         playNoiseSweep(sc, 4800, 2400, 0.045, 'highpass', 0.16, t + 0.02, 1.0, 0.12);
@@ -502,6 +655,37 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
         playNoiseSweep(sc, 6800, 4200, 0.06, 'highpass', 0.16, t + 0.03, 0.9);
       }
       break;
+
+    case 'oneup_fanfare': {
+      // Unmistakable joyful arcade 1UP 6-note rising fanfare!
+      const notes = ['E5', 'G5', 'E6', 'C6', 'D6', 'G6'];
+      if (m) {
+        notes.forEach((n, idx) => {
+          const hz = hzOf(n);
+          const last = idx === notes.length - 1;
+          playFmVoice(
+            sc,
+            hz,
+            last ? 0.36 : 0.13,
+            'sine',
+            3.5,
+            hz * (last ? 1.1 : 0.75),
+            last ? 0.20 : 0.16,
+            t + idx * 0.068,
+            undefined,
+            last ? 0.38 : 0.24
+          );
+        });
+        playToneSweep(sc, hzOf('C5'), hzOf('C5'), 0.32, 'triangle', 0.11, t + 5 * 0.068, 0.34);
+      } else {
+        notes.forEach((n, idx) => {
+          const hz = hzOf(n);
+          const last = idx === notes.length - 1;
+          playToneSweep(sc, hz, hz, last ? 0.24 : 0.075, 'square', 0.15, t + idx * 0.065);
+        });
+      }
+      break;
+    }
 
     case 'go_chime':
       if (m) {
@@ -516,11 +700,16 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
 
     case 'ko_groan':
       if (m) {
-        // Dramatic arcade KO body drop + dark vocal-ish filtered fall
-        playFmVoice(sc, 235, 0.34, 'sawtooth', 1.2, 180, 0.24, t, 64, 0.22);
-        playSubImpact(sc, 120, 38, 0.2, 0.28, t + 0.08, 0.12);
+        // Iconic reverb-drenched arcade KO vocal formant fall (delayed 38ms past hit_heavy!) + body slump!
+        playFmVoice(sc, 245, 0.38, 'sawtooth', 1.25, 190, 0.30, t + 0.038, 62, 0.36, {
+          type: 'bandpass',
+          f0: 760,
+          f1: 310,
+          q: 2.8
+        });
+        playSubImpact(sc, 124, 36, 0.22, 0.32, t + 0.095, 0.16);
       } else {
-        playToneSweep(sc, 220, 62, 0.34, 'sawtooth', 0.24, t);
+        playToneSweep(sc, 220, 62, 0.34, 'sawtooth', 0.24, t + 0.025);
       }
       break;
 
@@ -544,15 +733,84 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       }
       break;
 
+    case 'pause_toggle':
+      if (m) {
+        // Signature glossy dual-tone arcade pause chime (pairs with 650Hz pause muffle!)
+        playFmVoice(sc, 587.33, 0.095, 'sine', 2.0, 220, 0.16, t, undefined, 0.24);
+        playFmVoice(sc, 880, 0.15, 'triangle', 2.0, 260, 0.18, t + 0.048, undefined, 0.30);
+      } else {
+        playToneSweep(sc, 587, 587, 0.055, 'square', 0.15, t);
+        playToneSweep(sc, 880, 880, 0.09, 'square', 0.15, t + 0.052);
+      }
+      break;
+
     case 'boss_alert':
       if (m) {
-        // Ominous cinematic arcade warning klaxon + sub threat pulse
+        // Tight ominous mid-combat alert klaxon + sub threat pulse
         playSubImpact(sc, 92, 46, 0.42, 0.36, t, 0.18);
-        playFmVoice(sc, 210, 0.22, 'sawtooth', 1.5, 220, 0.26, t, 128, 0.28);
-        playFmVoice(sc, 210, 0.28, 'sawtooth', 1.5, 240, 0.28, t + 0.22, 102, 0.32);
+        playFmVoice(sc, 210, 0.22, 'sawtooth', 1.5, 220, 0.26, t, 128, 0.28, {
+          type: 'lowpass',
+          f0: 2100,
+          f1: 900
+        });
+        playFmVoice(sc, 210, 0.28, 'sawtooth', 1.5, 240, 0.28, t + 0.22, 102, 0.32, {
+          type: 'lowpass',
+          f0: 2200,
+          f1: 800
+        });
+        playFmVoice(sc, 1180, 0.18, 'sine', 2.76, 320, 0.10, t, undefined, 0.30);
       } else {
         playToneSweep(sc, 190, 110, 0.18, 'sawtooth', 0.28, t);
         playToneSweep(sc, 190, 95, 0.24, 'sawtooth', 0.28, t + 0.2);
+      }
+      break;
+
+    case 'boss_warning':
+      if (m) {
+        // Iconic 1.35s SoR2/4 WARNING! 3-pulse industrial klaxon siren + tension sub-heartbeat!
+        for (let k = 0; k < 3; k++) {
+          const st = t + k * 0.41;
+          playSubImpact(sc, 82, 38, 0.36, 0.38, st, 0.20);
+          playFmVoice(sc, 260, 0.21, 'sawtooth', 1.5, 260, 0.25, st, 495, 0.30, {
+            type: 'lowpass',
+            f0: 1900,
+            f1: 2400,
+            q: 1.8
+          });
+          playFmVoice(sc, 495, 0.18, 'sawtooth', 1.5, 200, 0.22, st + 0.19, 235, 0.32, {
+            type: 'lowpass',
+            f0: 2200,
+            f1: 920,
+            q: 1.5
+          });
+          playFmVoice(sc, 1480, 0.14, 'sine', 2.0, 260, 0.09, st, undefined, 0.36);
+        }
+      } else {
+        for (let k = 0; k < 3; k++) {
+          const st = t + k * 0.38;
+          playToneSweep(sc, 260, 480, 0.19, 'sawtooth', 0.24, st);
+          playToneSweep(sc, 480, 220, 0.16, 'sawtooth', 0.22, st + 0.18);
+          playToneSweep(sc, 84, 42, 0.28, 'square', 0.18, st);
+        }
+      }
+      break;
+
+    case 'boss_slam':
+      if (m) {
+        // Tectonic earthquake slam (Yujiro sky-drop, Colossus / Sven ground smash!)
+        playSubImpact(sc, 144, 22, 0.46, 0.64, t, 0.22);
+        playNoiseSweep(sc, 1400, 120, 0.44, 'lowpass', 0.46, t, 1.1, 0.30);
+        playFmVoice(sc, 220, 0.32, 'sawtooth', 1.65, 420, 0.28, t, 42, 0.26, {
+          type: 'lowpass',
+          f0: 2400,
+          f1: 380
+        });
+        playNoiseSweep(sc, 2600, 520, 0.16, 'bandpass', 0.22, t + 0.055, 1.4, 0.24);
+        playNoiseSweep(sc, 1900, 420, 0.14, 'bandpass', 0.16, t + 0.125, 1.6, 0.22);
+      } else {
+        playSubImpact(sc, 145, 28, 0.36, 0.56, t);
+        playNoiseSweep(sc, 1200, 160, 0.38, 'lowpass', 0.42, t, 1.0);
+        playToneSweep(sc, 180, 38, 0.26, 'sawtooth', 0.26, t);
       }
       break;
 
@@ -566,16 +824,38 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       break;
 
     case 'bike_rev':
-      playFmVoice(sc, 68, 0.22, 'sawtooth', 0.5, 195, 0.25, t, 148, m ? 0.14 : 0);
-      playFmVoice(sc, 118, 0.32, 'sawtooth', 0.5, 250, 0.25, t + 0.18, 270, m ? 0.18 : 0);
-      playNoiseSweep(sc, 320, 1250, 0.46, 'bandpass', 0.16, t, 2.0, m ? 0.14 : 0);
+      if (m) {
+        // Throaty filtered twin-cylinder street-bike exhaust growl
+        playSubImpact(sc, 72, 138, 0.34, 0.24, t, 0.10);
+        playFmVoice(sc, 68, 0.22, 'sawtooth', 0.5, 195, 0.26, t, 148, 0.14, {
+          type: 'lowpass',
+          f0: 1100,
+          f1: 1850,
+          q: 1.5
+        });
+        playFmVoice(sc, 118, 0.32, 'sawtooth', 0.5, 250, 0.26, t + 0.18, 270, 0.18, {
+          type: 'lowpass',
+          f0: 1400,
+          f1: 2400,
+          q: 1.4
+        });
+        playNoiseSweep(sc, 320, 1250, 0.46, 'bandpass', 0.16, t, 2.0, 0.14);
+      } else {
+        playFmVoice(sc, 68, 0.22, 'sawtooth', 0.5, 195, 0.25, t, 148);
+        playFmVoice(sc, 118, 0.32, 'sawtooth', 0.5, 250, 0.25, t + 0.18, 270);
+        playNoiseSweep(sc, 320, 1250, 0.46, 'bandpass', 0.16, t, 2.0);
+      }
       break;
 
     case 'explosion':
       if (m) {
         // Massive theatrical sub-boom + roaring fire rumble + debris crackle + hall reverb!
         playSubImpact(sc, 132, 24, 0.52, 0.62, t, 0.24);
-        playFmVoice(sc, 94, 0.38, 'sawtooth', 1.4, 300, 0.28, t, 28, 0.28);
+        playFmVoice(sc, 94, 0.38, 'sawtooth', 1.4, 300, 0.28, t, 28, 0.28, {
+          type: 'lowpass',
+          f0: 1800,
+          f1: 320
+        });
         playNoiseSweep(sc, 1850, 140, 0.58, 'lowpass', 0.48, t, 1.0, 0.34);
         playNoiseSweep(sc, 3800, 820, 0.28, 'bandpass', 0.26, t + 0.035, 1.4, 0.26);
         playNoiseSweep(sc, 2800, 620, 0.16, 'bandpass', 0.16, t + 0.16, 1.8, 0.22);
@@ -588,18 +868,39 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       break;
 
     case 'seagull':
-      playFmVoice(sc, 1350, 0.11, 'square', 1.35, 360, 0.15, t, 2150, m ? 0.18 : 0);
-      playFmVoice(sc, 2050, 0.16, 'sawtooth', 1.2, 420, 0.15, t + 0.1, 1020, m ? 0.20 : 0);
-      playFmVoice(sc, 1420, 0.12, 'square', 1.4, 300, 0.12, t + 0.27, 2280, m ? 0.22 : 0);
+      if (m) {
+        // Playful filtered coastal gull squawk (zero harsh unfiltered 2.2kHz square buzz!)
+        playFmVoice(sc, 1280, 0.11, 'triangle', 1.35, 310, 0.17, t, 2040, 0.22, {
+          type: 'bandpass',
+          f0: 1900,
+          f1: 2800,
+          q: 1.6
+        });
+        playFmVoice(sc, 1980, 0.17, 'sawtooth', 1.2, 340, 0.15, t + 0.1, 980, 0.24, {
+          type: 'lowpass',
+          f0: 3100,
+          f1: 1600,
+          q: 1.4
+        });
+        playFmVoice(sc, 1380, 0.12, 'triangle', 1.4, 260, 0.14, t + 0.27, 2120, 0.26, {
+          type: 'lowpass',
+          f0: 3200,
+          f1: 2400
+        });
+      } else {
+        playFmVoice(sc, 1350, 0.11, 'square', 1.35, 360, 0.15, t, 2150);
+        playFmVoice(sc, 2050, 0.16, 'sawtooth', 1.2, 420, 0.15, t + 0.1, 1020);
+        playFmVoice(sc, 1420, 0.12, 'square', 1.4, 300, 0.12, t + 0.27, 2280);
+      }
       break;
 
     case 'block_clang':
       if (m) {
         // Resonant 3-partial steel parry clang + spark + stereo ring
-        playFmVoice(sc, 1180, 0.24, 'triangle', 2.76, 1250, 0.24, t, undefined, 0.30);
-        playFmVoice(sc, 1840, 0.2, 'sine', 4.07, 940, 0.18, t, undefined, 0.28);
-        playFmVoice(sc, 2920, 0.14, 'sine', 2.1, 520, 0.12, t, undefined, 0.26);
-        playNoiseSweep(sc, 6400, 3200, 0.038, 'highpass', 0.2, t, 1.0, 0.16);
+        playFmVoice(sc, 1180 * p, 0.24, 'triangle', 2.76, 1250, 0.24, t, undefined, 0.30);
+        playFmVoice(sc, 1840 * p, 0.2, 'sine', 4.07, 940, 0.18, t, undefined, 0.28);
+        playFmVoice(sc, 2920 * p, 0.14, 'sine', 2.1, 520, 0.12, t, undefined, 0.26);
+        playNoiseSweep(sc, 6400 * p, 3200 * p, 0.038, 'highpass', 0.2, t, 1.0, 0.16);
       } else {
         playFmVoice(sc, 1120, 0.22, 'triangle', 2.76, 1200, 0.24, t);
         playFmVoice(sc, 1680, 0.18, 'sine', 4.07, 900, 0.18, t);
@@ -608,11 +909,42 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       break;
 
     case 'combo_cheer': {
-      const notes = m ? ['C5', 'E5', 'G5', 'B5', 'D6', 'C6'] : ['C5', 'E5', 'G5', 'B5', 'C6'];
+      // Soaring upward major-9th arcade combo sparkle (resolved UP to E6!)
+      const notes = m ? ['C5', 'E5', 'G5', 'B5', 'D6', 'E6'] : ['C5', 'E5', 'G5', 'B5', 'C6'];
       notes.forEach((n, idx) => {
         const hz = hzOf(n);
-        playFmVoice(sc, hz, 0.22, 'triangle', 2.0, hz * 1.15, 0.15, t + idx * 0.042, undefined, m ? 0.30 : 0);
+        playFmVoice(sc, hz, 0.22, 'triangle', 2.0, hz * 1.1, 0.15, t + idx * 0.04, undefined, m ? 0.30 : 0);
       });
+      break;
+    }
+
+    case 'combo_rank': {
+      // Glossy ascending E-major neon rank-up chord chime + air sparkle!
+      const notes = ['E5', 'G#5', 'B5', 'E6'];
+      if (m) {
+        notes.forEach((n, idx) => {
+          const hz = hzOf(n);
+          const last = idx === notes.length - 1;
+          playFmVoice(
+            sc,
+            hz,
+            last ? 0.28 : 0.14,
+            'sine',
+            3.5,
+            hz * 0.9,
+            last ? 0.19 : 0.15,
+            t + idx * 0.032,
+            undefined,
+            0.32
+          );
+        });
+        playNoiseSweep(sc, 6400, 2800, 0.075, 'highpass', 0.10, t + 0.085, 1.0, 0.26);
+      } else {
+        ['E5', 'B5', 'E6'].forEach((n, idx) => {
+          const hz = hzOf(n);
+          playToneSweep(sc, hz, hz, idx === 2 ? 0.16 : 0.06, 'square', 0.15, t + idx * 0.045);
+        });
+      }
       break;
     }
 
@@ -620,7 +952,19 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       const chord = ['E2', 'A#2', 'E3', 'G#3'];
       chord.forEach((n) => {
         const hz = hzOf(n);
-        playFmVoice(sc, hz, 0.68, 'sawtooth', 1.5, hz * 2.2, 0.16, t, hz * 1.9, m ? 0.34 : 0);
+        playFmVoice(
+          sc,
+          hz,
+          0.68,
+          'sawtooth',
+          1.5,
+          hz * 2.2,
+          0.16,
+          t,
+          hz * 1.9,
+          m ? 0.34 : 0,
+          m ? { type: 'lowpass', f0: 2800, f1: 4200 } : undefined
+        );
       });
       if (m) playSubImpact(sc, 110, 32, 0.62, 0.38, t, 0.20);
       playNoiseSweep(sc, 280, 3600, 0.58, 'bandpass', 0.24, t, 1.8, m ? 0.30 : 0);
@@ -629,9 +973,26 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
     }
 
     case 'corvid_caw':
-      playFmVoice(sc, 880, 0.24, 'sawtooth', 1.72, 420, 0.19, t, 460, m ? 0.32 : 0);
-      playNoiseSweep(sc, 1650, 720, 0.22, 'bandpass', 0.16, t + 0.02, 3.0, m ? 0.28 : 0);
-      playFmVoice(sc, 740, 0.18, 'square', 1.5, 290, 0.12, t + 0.22, 410, m ? 0.32 : 0);
+      if (m) {
+        // Resonant gothic raven formant caw (filtered warm instead of raw square!)
+        playFmVoice(sc, 880, 0.24, 'sawtooth', 1.72, 400, 0.20, t, 460, 0.32, {
+          type: 'bandpass',
+          f0: 1550,
+          f1: 760,
+          q: 2.2
+        });
+        playNoiseSweep(sc, 1650, 720, 0.22, 'bandpass', 0.16, t + 0.02, 3.0, 0.28);
+        playFmVoice(sc, 740, 0.19, 'sawtooth', 1.5, 260, 0.15, t + 0.22, 410, 0.32, {
+          type: 'lowpass',
+          f0: 2400,
+          f1: 1100,
+          q: 1.6
+        });
+      } else {
+        playFmVoice(sc, 880, 0.24, 'sawtooth', 1.72, 420, 0.19, t, 460);
+        playNoiseSweep(sc, 1650, 720, 0.22, 'bandpass', 0.16, t + 0.02, 3.0);
+        playFmVoice(sc, 740, 0.18, 'square', 1.5, 290, 0.12, t + 0.22, 410);
+      }
       break;
 
     case 'corvid_awaken': {

@@ -14,7 +14,9 @@ export interface ThrownWeaponOptions {
 
 export class ProjectileEntity {
   public readonly sprite: Phaser.GameObjects.Sprite;
-  public readonly shadow: Phaser.GameObjects.Ellipse;
+  public readonly shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
+  private readonly shadowBaseScaleX: number;
+  private readonly shadowBaseScaleY: number;
   public readonly owner: ProjectileOwner;
   public readonly kind: ProjectileKind;
   public readonly playerIndex: 0 | 1;
@@ -130,14 +132,20 @@ export class ProjectileEntity {
     this.vx = facing * speed;
     this.lifeMs = life;
 
-    this.shadow = scene.add.ellipse(
-      Math.round(x),
-      Math.round(groundY + 2),
-      kind === 'corvid_swoop' ? 28 : kind === 'thrown_weapon' ? 22 : 18,
-      5,
-      0x05050a,
-      0.38
-    );
+    const sw = kind === 'corvid_swoop' ? 30 : kind === 'thrown_weapon' ? 24 : 20;
+    const sh = 6;
+    if (scene.textures.exists('shadow-soft')) {
+      this.shadow = scene.add.image(Math.round(x), Math.round(groundY + 2), 'shadow-soft');
+      this.shadowBaseScaleX = sw / 64;
+      this.shadowBaseScaleY = sh / 24;
+      this.shadow.setAlpha(0.72);
+    } else {
+      this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 2), sw, sh, 0x05050a, 0.38);
+      this.shadowBaseScaleX = 1;
+      this.shadowBaseScaleY = 1;
+    }
+    const initSc = Math.max(0.55, 1 - z / 180);
+    this.shadow.setScale(this.shadowBaseScaleX * initSc, this.shadowBaseScaleY * initSc);
     this.shadow.setDepth(groundY - 1);
 
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY - z), texture, frame);
@@ -180,7 +188,10 @@ export class ProjectileEntity {
       this.sprite.angle += this.facing * 420 * dtSec;
     }
 
+    const sc = Math.max(0.55, 1 - this.z / 180);
     this.shadow.setPosition(Math.round(this.worldX), Math.round(this.groundY + 2));
+    this.shadow.setScale(this.shadowBaseScaleX * sc, this.shadowBaseScaleY * sc);
+    this.shadow.setDepth(this.groundY - 1);
     this.sprite.setPosition(Math.round(this.worldX), Math.round(this.groundY - this.z));
     this.sprite.setDepth(this.groundY + 4);
     if (this.lifeMs <= 0) {

@@ -115,7 +115,7 @@ export const HERO_FRAMES = {
   finisher: [19, 20, 20],
   blitz: [16, 21],
   weapon_swing_1: [22, 23],
-  weapon_swing_2: [23, 18, 22],
+  weapon_swing_2: [23, 17, 22],
   weapon_swing_3: [19, 22, 23, 23],
   weapon_blitz: [16, 21],
   weapon_jump: [11, 23],
@@ -124,7 +124,7 @@ export const HERO_FRAMES = {
   weapon_swing: [22, 23],
   special_def: [24],
   special_off: [25],
-  grapple: [26],
+  grapple: [16],
   throw: [26],
   victory: [28]
 } as const;

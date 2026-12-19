@@ -54,6 +54,11 @@ export class CameraDirector {
   private preBossTriggered = false;
   private hasPreBossCutscene = false;
 
+  // Non-blocking boss entrance lead-pan override (eases out -> brief hold -> eases back)
+  private introPanOffsetX = 0;
+  private introPanDurationMs = 0;
+  private introPanElapsedMs = 0;
+
   /** Forward sightline lead (308px ahead on a 480px viewport). */
   private readonly leadOffsetX = 172;
   /** Playable player horizontal margin from screen/lock edges. */
@@ -72,6 +77,33 @@ export class CameraDirector {
     this.waves = waves;
     this.hasPreBossCutscene = hasPreBossCutscene;
     this.cb = cb;
+  }
+
+  public startIntroPan(offsetX: number, durationMs = 1100): void {
+    this.introPanOffsetX = offsetX;
+    this.introPanDurationMs = Math.max(200, durationMs);
+    this.introPanElapsedMs = 0;
+  }
+
+  private sampleIntroPanOffset(dtMs: number): number {
+    if (this.introPanDurationMs <= 0) return 0;
+    this.introPanElapsedMs += dtMs;
+    const t = this.introPanElapsedMs / this.introPanDurationMs;
+    if (t >= 1) {
+      this.introPanDurationMs = 0;
+      this.introPanOffsetX = 0;
+      return 0;
+    }
+    // Smooth bell envelope: ease-out over [0..0.30], hold [0.30..0.62], ease-in back [0.62..1.0]
+    let weight = 1;
+    if (t < 0.3) {
+      const u = t / 0.3;
+      weight = 1 - (1 - u) * (1 - u);
+    } else if (t > 0.62) {
+      const u = (t - 0.62) / 0.38;
+      weight = 1 - u * u;
+    }
+    return this.introPanOffsetX * weight;
   }
 
   public isLocked(): boolean {
@@ -159,11 +191,12 @@ export class CameraDirector {
       this.pendingBikers = rem;
     }
 
+    const panOffset = this.sampleIntroPanOffset(dtMs);
     const avgX =
       playerXs.length > 0
         ? playerXs.reduce((a, b) => a + b, 0) / playerXs.length
         : this.scrollX + this.leadOffsetX;
-    const desiredScroll = avgX - this.leadOffsetX;
+    const desiredScroll = avgX - this.leadOffsetX + panOffset;
 
     if (this.locked) {
       // Wide lock arenas (600-680px) permit 120-200px of live combat camera panning

@@ -9,7 +9,7 @@ None of these items have been implemented yet — each is scoped here with ratio
 ## 1. Engine & Phaser Architecture
 
 ### 1.1 Decompose `StageScene.ts` into Focused Sub-Controllers
-- **Current State:** `src/scenes/StageScene.ts` exceeds 1,100 LOC, owning player state transitions, combat hooks, wave/boss scripted triggers (Yujiro jump-in, Baki rigged ambush), hazards (seagull, meteors, explosions), pause/continue flow, and HUD snapshotting.
+- **Current State:** `src/scenes/StageScene.ts` exceeds 1,600 LOC, owning player state transitions, combat hooks, wave/boss scripted triggers (Yujiro jump-in, Baki rigged ambush), hazards (seagull, meteors, explosions), pause/continue flow, and HUD snapshotting.
 - **Proposal:** Extract cohesive controllers:
   - `FighterController` (consumes `PlayerInputState` + declarative `MoveDef` frame-data table)
   - `BossEventDirector` (handles Yujiro sky-drop, Baki scripted defeat, J.K. Phase 2)
@@ -24,13 +24,13 @@ None of these items have been implemented yet — each is scoped here with ratio
 - **Risk / Effort:** Touches `BootScene`, asset tools, and `/studio/` preview loader.
 
 ### 1.3 Fixed-Timestep Simulation Loop (`60 Hz` Accumulator) & Object Pooling
-- **Current State:** Simulation steps directly off variable `delta` (clamped at 50 ms), and transient FX/popups/afterimages/projectiles allocate and destroy Phaser GameObjects on demand.
+- **Current State:** Simulation steps directly off variable `delta` (clamped at 50 ms), and transient FX/popups/afterimages/projectiles allocate and destroy Phaser GameObjects on demand (with hot-loop GC mitigations and spark caps applied in v1.2 Wave 2).
 - **Proposal:** Introduce a deterministic `1/60s` fixed-timestep accumulator for combat/physics (with visual interpolation) plus pre-allocated object pools for FX sprites, hit sparks, floating popups, afterimages, and projectiles.
 - **Benefit:** Identical jump arcs, hitstop windows, and combo cancel timing across 30 Hz, 60 Hz, 120 Hz, and 144 Hz monitors; eliminates micro-GC stutters on 512 MB Pi Zero 2 W.
 - **Risk / Effort:** Touches every entity `update()` signature.
 
 ### 1.4 Lazy Per-World Asset Streaming (`WorldLoaderScene`)
-- **Current State:** `BootScene` preloads all 3 worlds' backdrops, parallax layers, roads, enemies, and bosses upfront. As Worlds 4+ and Heroes #4–#6 are added, upfront VRAM and load time will scale linearly.
+- **Current State:** `BootScene` preloads all 3 worlds' backdrops, parallax layers, roads, enemies, and bosses upfront (~41.7 MB uncompressed RGBA8 VRAM — comfortably inside Pi Zero 2 W's 512 MB unified RAM today). As Worlds 4+ and Heroes #4–#6 are added, upfront VRAM and load time will scale linearly.
 - **Proposal:** Keep global UI/heroes/props in `BootScene`, and load world-specific stages/enemies/bosses in a brief retro `WorldLoaderScene` transition (unloading prior world textures).
 - **Benefit:** Keeps peak VRAM flat and well within Raspberry Pi Zero 2 W's 512 MB budget even at 6+ worlds.
 - **Risk / Effort:** Requires careful cache invalidation and standalone-HTML manifest coordination.
@@ -52,26 +52,30 @@ None of these items have been implemented yet — each is scoped here with ratio
 
 ## 2. Art, Animation & Shaders
 
-### 2.1 Expanded 16-Frame Enemy & Boss Animation Sheets
+### 2.1 Expanded 16-Frame Enemy & 6-Frame Boss Walk Sheets
 - **Current State:** Heroes upgraded to 32 frames (8-frame walk, 4-frame idle, multi-frame attacks & weapon swings), while enemies and bosses remain on 8-frame sheets (`idle`, 3-pose `walk`, `attack1`, `attack2`, `hurt`, `knockdown`).
-- **Proposal:** Expand bosses first (Lord Conehead, Sven, Baki, Yujiro, J.K. Scowling) to 16-frame sheets with dedicated windup, guard/parry, charge, slam, and Phase 2 transformation animations.
-- **Trade-off:** High art-generation cost (14 enemy/boss sheets) and higher VRAM; best prioritized selectively for bosses.
+- **Proposal:** Expand bosses first (`boss-yujiro`, `boss-baki`, `boss-conehead`, `boss-sven`, `boss-jk`, `miniboss-jock`) to 16-frame sheets with full 6-frame walks plus dedicated windup, guard/parry, charge, slam, and Phase 2 transformation animations.
+- **Trade-off:** High art-generation cost (14 enemy/boss sheets) and higher VRAM; best prioritized selectively for bosses in v1.3.
 
 ### 2.2 Runtime WebGL Indexed Palette-Swap Shaders for Enemy Variants
 - **Current State:** Enemy palette variants (`tintVariants`) use `MULTIPLY` tinting, which shifts skin tones along with jackets/clothing.
 - **Proposal:** Implement a lightweight Phaser 4 custom RenderNode/Filter shader mapping 3–4 key clothing palette indices to per-variant ramp colors while preserving natural skin and outline hues (authentic *Streets of Rage 2* palette swaps!).
 - **Trade-off:** WebGL-only (needs Canvas fallback); requires indexed or color-keyed source textures.
 
-### 2.3 Dynamic Victory / KO Portrait Reactions
-- **Current State:** Animated 3-frame hero portraits support neutral, blink/talk, and battle-shout frames on HUD, Character Select, and Cutscenes.
-- **Proposal:** Add bruised/low-HP portrait states and celebratory victory close-ups on `StageClearScene` and `EndingScene`.
+### 2.3 3-Frame Animated Portraits for All Bosses, Elder Corvid & Victory/KO Reactions
+- **Current State:** Animated 3-frame hero portraits support neutral, blink/talk, and battle-shout frames on HUD, Character Select, and Cutscenes; boss/NPC portraits use procedural talk bob.
+- **Proposal:** Add 3-frame animated strips for all 5 bosses + Elder Corvid, plus bruised/low-HP portrait states and celebratory victory close-ups on `StageClearScene` and `EndingScene`.
+
+### 2.4 Wider `512×150` Seamless Road Plates
+- **Current State:** Seamless AI roads are `256×150`, keeping VRAM minimal while showing occasional surface pattern cadence over long straightaways.
+- **Proposal:** Regenerate wider `512×150` road plates in v1.3 to eliminate 256px visual rhythm repetition on `road-airship` and `road-glasgow`.
 
 ---
 
 ## 3. Combat & Enemy AI
 
 ### 3.1 Declarative Data-Driven Boss AI State Machine
-- **Current State:** `Enemy.ts` (657 LOC) branches on hardcoded `role === 'boss_jk' | 'boss_baki' | 'boss_yujiro'` strings for attacks, phase changes, and telegraphs.
+- **Current State:** `Enemy.ts` (~875 LOC) branches on hardcoded `role === 'boss_jk' | 'boss_baki' | 'boss_yujiro'` strings for attacks, phase changes, and telegraphs.
 - **Proposal:** Express boss movesets, phase HP thresholds, super-armor rules, and attack weights as declarative `BossBehaviorDef` tables so future bosses and `colossus` encounters require zero `Enemy.ts` code edits.
 
 ### 3.2 Advanced SoR4-Style Air Juggle, OTG & Wall-Bounce Physics
@@ -104,13 +108,13 @@ None of these items have been implemented yet — each is scoped here with ratio
 
 ## 5. Audio & Interactive Music
 
-### 5.1 Dynamic Combat-Intensity Music Stems
-- **Current State:** Each track plays a full 128-step A/B modern-retro arrangement continuously throughout the stage.
-- **Proposal:** Split stage mixes into reactive stems (Core Groove, Heavy Percussion, Lead/Countermelody) that smoothly crossfade in during locked brawls and thin out during breathing walks between waves.
+### 5.1 16-Bar (256-Step) Soundtrack Pass & Dynamic Combat-Intensity Stems
+- **Current State:** Each track plays a rich 8-bar (128-step) A/B modern-retro arrangement continuously throughout the stage.
+- **Proposal:** Expand flagship tracks to 16-bar C-section bridges in v1.3 and split stage mixes into reactive stems (Core Groove, Heavy Percussion, Lead/Countermelody) that smoothly crossfade during locked brawls vs breathing walks.
 
-### 5.2 Procedural World Weather & Ambience Foley Bed
-- **Current State:** Stage atmosphere is purely visual (rain, subway rush, dome hum, meadow breeze).
-- **Proposal:** Add a subtle filtered pink/brown-noise ambient bed per world (rain patter in Glasgow, distant muffled sub-bass thump outside Berlin clubs, wind whistle on the Crystal Airship) gated by a dedicated ambience volume slider.
+### 5.2 Procedural World Weather Ambience Bed & Spatial Combat SFX Panning
+- **Current State:** Stage atmosphere is visual (rain, subway rush, dome floodlights, meadow breeze) and combat SFX sit centered in the stereo field.
+- **Proposal:** Add a subtle filtered pink/brown-noise ambient bed per world (rain patter in Glasgow, muffled club sub-thump in Berlin, wind whistle on the Airship) plus subtle stereo panning for combat hits by screen X.
 
 ### 5.3 Custom AudioWorklet YM2612 / Analog Filter DSP
 - **Current State:** Classic 16-bit FM and Modern Hybrid synthesis run entirely on native Web Audio API nodes (`OscillatorNode`, `BiquadFilterNode`, `ConvolverNode`, `WaveShaperNode`), which is lightweight and universally compatible including offline single-file HTML.

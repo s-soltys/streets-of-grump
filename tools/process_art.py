@@ -15,12 +15,15 @@ zero numpy):
 
 NOTE:
   - Does NOT touch portrait-*.png or hud-*.png (owned by extract_ai_sprites.py).
-  - Does NOT delete legacy bg-*.png files needed for backward compatibility.
-  - Uses overlap-fold horizontal seamless wrapping (NEVER mirror-flipping!).
+  - Keeps bg-corvid-sanctuary.png (used by CorvidRitualScene); dead legacy v1.1 bg-*.png
+    files are retired.
+  - Uses overlap-fold & periodic bay-to-bay horizontal wrapping (NEVER mirror-flipping!).
+  - Supports `--only file1.png,file2.png` to rebuild a targeted subset of assets.
 """
 
 from collections import deque
 from pathlib import Path
+import argparse
 import glob
 import math
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
@@ -33,6 +36,11 @@ SOURCE_DIRS = [
 ]
 OUT_DIR = Path("/home/antigravity/streets-of-grump/public/assets/art")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
+ONLY_TARGETS: set[str] | None = None
+
+
+def should_build(filename: str) -> bool:
+    return ONLY_TARGETS is None or filename in ONLY_TARGETS
 
 
 def find_source(prefix: str) -> Path:
@@ -153,6 +161,104 @@ def overlap_fold_rgba(img: Image.Image, target_w: int, blend_px: int = 48) -> Im
                     clamp(wa * 255.0),
                 )
     return out
+
+
+def resize_rgba_periodic_x(
+    img: Image.Image,
+    target_w: int,
+    target_h: int,
+    threshold: bool = True,
+    alpha_cutoff: int = 135,
+) -> Image.Image:
+    """
+    Resize a horizontally-periodic RGBA tile with cyclic edge padding before LANCZOS
+    so x=target_w-1 wraps seamlessly into x=0 with zero edge-clamping seam.
+    """
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    pad = min(32, max(8, w // 6))
+    ext = Image.new("RGBA", (w + 2 * pad, h), (0, 0, 0, 0))
+    ext.paste(rgba.crop((w - pad, 0, w, h)), (0, 0))
+    ext.paste(rgba, (pad, 0))
+    ext.paste(rgba.crop((0, 0, pad, h)), (pad + w, 0))
+    scale = target_w / float(w)
+    ext_tw = int(round((w + 2 * pad) * scale))
+    pad_t = int(round(pad * scale))
+    res = resize_rgba_clean(ext, ext_tw, target_h, threshold=threshold, alpha_cutoff=alpha_cutoff)
+    return res.crop((pad_t, 0, pad_t + target_w, target_h))
+
+
+def crossfade_rgba_blocks(
+    left_im: Image.Image,
+    right_im: Image.Image,
+    overlap_px: int,
+) -> Image.Image:
+    """Join two same-height RGBA architectural blocks with premultiplied smoothstep crossfade."""
+    assert left_im.height == right_im.height
+    h = left_im.height
+    lw, rw = left_im.width, right_im.width
+    ov = min(overlap_px, lw - 1, rw - 1)
+    out = Image.new("RGBA", (lw + rw - ov, h), (0, 0, 0, 0))
+    out.paste(left_im, (0, 0))
+    opx = out.load()
+    rpx = right_im.load()
+    start_x = lw - ov
+    for y in range(h):
+        for x in range(rw):
+            dx = start_x + x
+            if x < ov:
+                t = smoothstep(x / float(max(1, ov)))
+                r0, g0, b0, a0 = opx[dx, y]
+                r1, g1, b1, a1 = rpx[x, y]
+                w0 = (1.0 - t) * (a0 / 255.0)
+                w1 = t * (a1 / 255.0)
+                wa = w0 + w1
+                if wa <= 1e-4:
+                    opx[dx, y] = (0, 0, 0, 0)
+                else:
+                    opx[dx, y] = (
+                        clamp((r0 * w0 + r1 * w1) / wa),
+                        clamp((g0 * w0 + g1 * w1) / wa),
+                        clamp((b0 * w0 + b1 * w1) / wa),
+                        clamp(wa * 255.0),
+                    )
+            else:
+                opx[dx, y] = rpx[x, y]
+    return out
+
+
+def remove_small_alpha_specks(img: Image.Image, y_max: int, min_pixels: int = 8) -> Image.Image:
+    """Remove tiny disconnected stray specks floating in open sky (strictly above y_max)."""
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    ymax = min(h, y_max)
+    px = rgba.load()
+    visited = bytearray(w * ymax)
+    for y in range(ymax):
+        for x in range(w):
+            idx = y * w + x
+            if visited[idx] or px[x, y][3] == 0:
+                continue
+            comp = []
+            q = deque([(x, y)])
+            visited[idx] = 1
+            touches_bottom = False
+            while q:
+                cx, cy = q.popleft()
+                comp.append((cx, cy))
+                if cy >= ymax - 1:
+                    touches_bottom = True
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    nx, ny = cx + dx, cy + dy
+                    if 0 <= nx < w and 0 <= ny < ymax:
+                        nidx = ny * w + nx
+                        if not visited[nidx] and px[nx, ny][3] > 0:
+                            visited[nidx] = 1
+                            q.append((nx, ny))
+            if not touches_bottom and len(comp) < min_pixels:
+                for cx, cy in comp:
+                    px[cx, cy] = (0, 0, 0, 0)
+    return rgba
 
 
 # ---------------------------------------------------------------------------
@@ -389,28 +495,32 @@ def enhance_stage(img: Image.Image, contrast: float = 1.06, color: float = 1.10)
 
 def build_key_art_and_cutscenes(report: list):
     # Title (480x360)
-    t = fit_cover(Image.open(find_source("title_glasgow")), 480, 360, 0.52)
-    t = darken_upper(enhance_stage(t, 1.07, 1.12), 0.45, 0.50)
-    sz, tp = save_rgb(t, "title-bg.png", 224)
-    report.append(("title-bg.png", "RGB", sz, tp))
+    if should_build("title-bg.png"):
+        t = fit_cover(Image.open(find_source("title_glasgow")), 480, 360, 0.52)
+        t = darken_upper(enhance_stage(t, 1.07, 1.12), 0.45, 0.50)
+        sz, tp = save_rgb(t, "title-bg.png", 224)
+        report.append(("title-bg.png", "RGB", sz, tp))
 
     # Ending Birthday (480x360)
-    e = fit_cover(Image.open(find_source("ending_birthday")), 480, 360, 0.46)
-    e = enhance_stage(e, 1.06, 1.12)
-    sz, tp = save_rgb(e, "ending-birthday.png", 224)
-    report.append(("ending-birthday.png", "RGB", sz, tp))
+    if should_build("ending-birthday.png"):
+        e = fit_cover(Image.open(find_source("ending_birthday")), 480, 360, 0.46)
+        e = enhance_stage(e, 1.06, 1.12)
+        sz, tp = save_rgb(e, "ending-birthday.png", 224)
+        report.append(("ending-birthday.png", "RGB", sz, tp))
 
     # Corvid Sanctuary (480x360)
-    c = fit_cover(Image.open(find_source("bg_corvid_sanctuary")), 480, 360, 0.50)
-    c = enhance_stage(c, 1.06, 1.12)
-    sz, tp = save_rgb(c, "bg-corvid-sanctuary.png", 224)
-    report.append(("bg-corvid-sanctuary.png", "RGB", sz, tp))
+    if should_build("bg-corvid-sanctuary.png"):
+        c = fit_cover(Image.open(find_source("bg_corvid_sanctuary")), 480, 360, 0.50)
+        c = enhance_stage(c, 1.06, 1.12)
+        sz, tp = save_rgb(c, "bg-corvid-sanctuary.png", 224)
+        report.append(("bg-corvid-sanctuary.png", "RGB", sz, tp))
 
     # World Map (480x360) — Brand-new AI tactical map aligned to (110,176), (252,182), (398,176)
-    wm = fit_cover(Image.open(find_source("world_map_bg_src")), 480, 360, 0.50)
-    wm = enhance_stage(wm, 1.08, 1.12)
-    sz, tp = save_rgb(wm, "world-map-bg.png", 224)
-    report.append(("world-map-bg.png", "RGB", sz, tp))
+    if should_build("world-map-bg.png"):
+        wm = fit_cover(Image.open(find_source("world_map_bg_src")), 480, 360, 0.50)
+        wm = enhance_stage(wm, 1.08, 1.12)
+        sz, tp = save_rgb(wm, "world-map-bg.png", 224)
+        report.append(("world-map-bg.png", "RGB", sz, tp))
 
     # Cutscenes (480x168 RGB with 2px crisp arcade frame)
     cutscenes = [
@@ -421,6 +531,8 @@ def build_key_art_and_cutscenes(report: list):
         ("bg_fantasy_zelda", "cutscene-fantasy.png", (192, 132, 252), 0.40),
     ]
     for prefix, fname, border_rgb, anchor_y in cutscenes:
+        if not should_build(fname):
+            continue
         panel = fit_cover(Image.open(find_source(prefix)), 480, 168, anchor_y)
         panel = enhance_stage(panel, 1.08, 1.14)
         panel = quantize_modern_rgb(panel, 192)
@@ -508,100 +620,85 @@ def build_panoramic_sky_with_wings(
 
 def build_layer0_skies(report: list):
     # 1. sky-glasgow-night.png (pure upper clouds from bg_glasgow_skyline)
-    gsky_src = Image.open(find_source("bg_glasgow_skyline")).convert("RGB")
-    sw, sh = gsky_src.size
-    gsky = gsky_src.crop((0, 0, sw, int(sh * 0.34)))  # pure indigo-purple rainclouds & stars
-    gsky = overlap_fold_rgb(gsky.resize((768 + 64, 156), Image.Resampling.LANCZOS), 768, 64)
-    sz, tp = save_rgb(enhance_stage(gsky, 1.05, 1.08), "sky-glasgow-night.png", 160)
-    report.append(("sky-glasgow-night.png", "RGB", sz, tp))
+    if should_build("sky-glasgow-night.png"):
+        gsky_src = Image.open(find_source("bg_glasgow_skyline")).convert("RGB")
+        sw, sh = gsky_src.size
+        gsky = gsky_src.crop((0, 0, sw, int(sh * 0.34)))  # pure indigo-purple rainclouds & stars
+        gsky = overlap_fold_rgb(gsky.resize((768 + 64, 156), Image.Resampling.LANCZOS), 768, 64)
+        sz, tp = save_rgb(enhance_stage(gsky, 1.05, 1.08), "sky-glasgow-night.png", 160)
+        report.append(("sky-glasgow-night.png", "RGB", sz, tp))
 
     # 2. sky-glasgow-rift.png (brand-new glowing Clyde violet rift)
-    grift_src = Image.open(find_source("sky_glasgow_rift_src")).convert("RGB")
-    grift = build_panoramic_sky_with_wings(grift_src, (0.0, 0.04, 1.0, 0.72), 768, 156, center_w=510, blend_px=56)
-    sz, tp = save_rgb(enhance_stage(grift, 1.06, 1.12), "sky-glasgow-rift.png", 192)
-    report.append(("sky-glasgow-rift.png", "RGB", sz, tp))
+    if should_build("sky-glasgow-rift.png"):
+        grift_src = Image.open(find_source("sky_glasgow_rift_src")).convert("RGB")
+        grift = build_panoramic_sky_with_wings(grift_src, (0.0, 0.04, 1.0, 0.72), 768, 156, center_w=510, blend_px=56)
+        sz, tp = save_rgb(enhance_stage(grift, 1.06, 1.12), "sky-glasgow-rift.png", 192)
+        report.append(("sky-glasgow-rift.png", "RGB", sz, tp))
 
     # 3. sky-berlin-night.png (pure upper midnight cyan/indigo sky from bg_berlin_skyline, antenna healed!)
-    bsky_src = Image.open(find_source("bg_berlin_skyline")).convert("RGB")
-    sw, sh = bsky_src.size
-    bsky = bsky_src.crop((0, 0, sw, int(sh * 0.34)))
-    # Heal narrow Fernsehturm spire tip at x ~ 0.625..0.672 cleanly from adjacent clean sky
-    bpx = bsky.load()
-    ax0, ax1 = int(sw * 0.622), int(sw * 0.672)
-    aw = ax1 - ax0
-    for y in range(bsky.height):
-        for i in range(aw):
-            t = smoothstep(i / float(max(1, aw - 1)))
-            rL, gL, bL = bpx[ax0 - aw + i, y]
-            rR, gR, bR = bpx[ax1 + i, y]
-            bpx[ax0 + i, y] = (
-                int(rL * (1.0 - t) + rR * t),
-                int(gL * (1.0 - t) + gR * t),
-                int(bL * (1.0 - t) + bR * t),
-            )
-    bsky = overlap_fold_rgb(bsky.resize((768 + 64, 156), Image.Resampling.LANCZOS), 768, 64)
-    sz, tp = save_rgb(enhance_stage(bsky, 1.06, 1.10), "sky-berlin-night.png", 160)
-    report.append(("sky-berlin-night.png", "RGB", sz, tp))
-
-    # 4. sky-berlin-underground.png (vaulted concrete depths & dim cyan/crimson conduit haze)
-    bug_src = Image.open(find_source("sky_berlin_underground_src")).convert("RGB")
-    sw, sh = bug_src.size
-    bug_crop = bug_src.crop((0, int(sh * 0.08), sw, int(sh * 0.78)))
-    # Tile 2 non-mirrored seamless vaults across 768x156, dimmed slightly for deep Layer 0 feel
-    tile_w = 416  # 416 * 2 - 64 = 768
-    t1 = bug_crop.resize((tile_w, 156), Image.Resampling.LANCZOS)
-    # Shift second half horizontally by 40% so vault details don't repeat identically
-    t2 = Image.new("RGB", (tile_w, 156))
-    shift = int(tile_w * 0.42)
-    t2.paste(t1.crop((shift, 0, tile_w, 156)), (0, 0))
-    t2.paste(t1.crop((0, 0, shift, 156)), (tile_w - shift, 0))
-    strip = Image.new("RGB", (768 + 64, 156))
-    strip.paste(t1, (0, 0))
-    spx = strip.load()
-    t2px = t2.load()
-    join_x = tile_w - 32
-    for y in range(156):
-        for x in range(tile_w):
-            dx = join_x + x
-            if dx >= 768 + 64:
-                break
-            if x < 32:
-                t = smoothstep(x / 32.0)
-                r0, g0, b0 = spx[dx, y]
-                r1, g1, b1 = t2px[x, y]
-                spx[dx, y] = (
-                    int(r0 * (1.0 - t) + r1 * t),
-                    int(g0 * (1.0 - t) + g1 * t),
-                    int(b0 * (1.0 - t) + b1 * t),
+    if should_build("sky-berlin-night.png"):
+        bsky_src = Image.open(find_source("bg_berlin_skyline")).convert("RGB")
+        sw, sh = bsky_src.size
+        bsky = bsky_src.crop((0, 0, sw, int(sh * 0.34)))
+        # Heal narrow Fernsehturm spire tip at x ~ 0.625..0.672 cleanly from adjacent clean sky
+        bpx = bsky.load()
+        ax0, ax1 = int(sw * 0.622), int(sw * 0.672)
+        aw = ax1 - ax0
+        for y in range(bsky.height):
+            for i in range(aw):
+                t = smoothstep(i / float(max(1, aw - 1)))
+                rL, gL, bL = bpx[ax0 - aw + i, y]
+                rR, gR, bR = bpx[ax1 + i, y]
+                bpx[ax0 + i, y] = (
+                    int(rL * (1.0 - t) + rR * t),
+                    int(gL * (1.0 - t) + gR * t),
+                    int(bL * (1.0 - t) + bR * t),
                 )
-            else:
-                spx[dx, y] = t2px[x, y]
-    bug = overlap_fold_rgb(strip, 768, 64)
-    bug = ImageEnhance.Brightness(bug).enhance(0.80)
-    sz, tp = save_rgb(bug, "sky-berlin-underground.png", 160)
-    report.append(("sky-berlin-underground.png", "RGB", sz, tp))
+        bsky = overlap_fold_rgb(bsky.resize((768 + 64, 156), Image.Resampling.LANCZOS), 768, 64)
+        sz, tp = save_rgb(enhance_stage(bsky, 1.06, 1.10), "sky-berlin-night.png", 160)
+        report.append(("sky-berlin-night.png", "RGB", sz, tp))
+
+    # 4. sky-berlin-underground.png (pier-to-pier vaulted concrete depths, zero arch split!)
+    if should_build("sky-berlin-underground.png"):
+        bug_src = Image.open(find_source("sky_berlin_underground_src")).convert("RGB")
+        sw, sh = bug_src.size
+        # Pier A (x=0.105..0.155) and Pier D (x=0.855..0.905) share identical vault rib springlines
+        # and concrete gallery ledge heights: folding Pier D onto Pier A eliminates any arch split.
+        bug_crop = bug_src.crop((int(sw * 0.105), int(sh * 0.08), int(sw * 0.905), int(sh * 0.78)))
+        blend_px = 26
+        unit = bug_crop.resize((384 + blend_px, 156), Image.Resampling.LANCZOS)
+        tile384 = overlap_fold_rgb(unit, 384, blend_px=blend_px)
+        bug = Image.new("RGB", (768, 156))
+        bug.paste(tile384, (0, 0))
+        bug.paste(tile384, (384, 0))
+        bug = ImageEnhance.Brightness(bug).enhance(0.80)
+        sz, tp = save_rgb(bug, "sky-berlin-underground.png", 160)
+        report.append(("sky-berlin-underground.png", "RGB", sz, tp))
 
     # 5. sky-fantasy-meadow.png (golden-violet sunset clouds)
-    fmead_src = Image.open(find_source("sky_fantasy_meadow_src")).convert("RGB")
-    sw, sh = fmead_src.size
-    fmead = fmead_src.crop((0, int(sh * 0.04), sw, int(sh * 0.80)))
-    fmead = overlap_fold_rgb(fmead.resize((768 + 64, 156), Image.Resampling.LANCZOS), 768, 64)
-    sz, tp = save_rgb(enhance_stage(fmead, 1.05, 1.10), "sky-fantasy-meadow.png", 192)
-    report.append(("sky-fantasy-meadow.png", "RGB", sz, tp))
+    if should_build("sky-fantasy-meadow.png"):
+        fmead_src = Image.open(find_source("sky_fantasy_meadow_src")).convert("RGB")
+        sw, sh = fmead_src.size
+        fmead = fmead_src.crop((0, int(sh * 0.04), sw, int(sh * 0.80)))
+        fmead = overlap_fold_rgb(fmead.resize((768 + 64, 156), Image.Resampling.LANCZOS), 768, 64)
+        sz, tp = save_rgb(enhance_stage(fmead, 1.05, 1.10), "sky-fantasy-meadow.png", 192)
+        report.append(("sky-fantasy-meadow.png", "RGB", sz, tp))
 
     # 6. sky-fantasy-clouds.png (azure sky + sunlit golden cloud sea)
-    fcld_src = Image.open(find_source("sky_fantasy_clouds_src")).convert("RGB")
-    sw, sh = fcld_src.size
-    fcld = fcld_src.crop((0, int(sh * 0.02), sw, int(sh * 0.72)))
-    fcld = overlap_fold_rgb(fcld.resize((768 + 64, 156), Image.Resampling.LANCZOS), 768, 64)
-    sz, tp = save_rgb(enhance_stage(fcld, 1.05, 1.08), "sky-fantasy-clouds.png", 192)
-    report.append(("sky-fantasy-clouds.png", "RGB", sz, tp))
+    if should_build("sky-fantasy-clouds.png"):
+        fcld_src = Image.open(find_source("sky_fantasy_clouds_src")).convert("RGB")
+        sw, sh = fcld_src.size
+        fcld = fcld_src.crop((0, int(sh * 0.02), sw, int(sh * 0.72)))
+        fcld = overlap_fold_rgb(fcld.resize((768 + 64, 156), Image.Resampling.LANCZOS), 768, 64)
+        sz, tp = save_rgb(enhance_stage(fcld, 1.05, 1.08), "sky-fantasy-clouds.png", 192)
+        report.append(("sky-fantasy-clouds.png", "RGB", sz, tp))
 
     # 7. sky-fantasy-storm.png (swirling arcane violet lightning storm)
-    fstm_src = Image.open(find_source("sky_fantasy_storm_src")).convert("RGB")
-    fstm = build_panoramic_sky_with_wings(fstm_src, (0.0, 0.06, 1.0, 0.78), 768, 156, center_w=510, blend_px=56)
-    sz, tp = save_rgb(enhance_stage(fstm, 1.07, 1.12), "sky-fantasy-storm.png", 192)
-    report.append(("sky-fantasy-storm.png", "RGB", sz, tp))
+    if should_build("sky-fantasy-storm.png"):
+        fstm_src = Image.open(find_source("sky_fantasy_storm_src")).convert("RGB")
+        fstm = build_panoramic_sky_with_wings(fstm_src, (0.0, 0.06, 1.0, 0.78), 768, 156, center_w=510, blend_px=56)
+        sz, tp = save_rgb(enhance_stage(fstm, 1.07, 1.12), "sky-fantasy-storm.png", 192)
+        report.append(("sky-fantasy-storm.png", "RGB", sz, tp))
 
 
 # ---------------------------------------------------------------------------
@@ -800,141 +897,194 @@ def crop_tight_rgba(rgba: Image.Image, pad: int = 2) -> Image.Image:
 
 def build_layer1_far_landmarks(report: list):
     # 1. far-glasgow-skyline.png (768x164 RGBA — from chroma-keyed far_glasgow_skyline_src!)
-    gfar_src = key_chroma(Image.open(find_source("far_glasgow_skyline_src")), mode="magenta")
-    sw, sh = gfar_src.size
-    # Crane top at y~0.33, buildings bottom at y~0.77; crop y=0.20..0.78 -> ~40% sky headroom!
-    gfar_crop = gfar_src.crop((0, int(sh * 0.20), sw, int(sh * 0.78)))
-    # Natural aspect: 1344 x 438 = 3.07:1 -> at h=164, width = 504px.
-    # Extend with low tenement rooftops (x=0.55..0.98, excluding crane/uni spire dupes -> x=0.77..1.0 + x=0.0..0.22)
-    main_im = resize_rgba_clean(gfar_crop, 560, 164, threshold=True, alpha_cutoff=135)
-    wing_crop = gfar_crop.crop((int(sw * 0.76), 0, sw, gfar_crop.height))
-    wing_im = resize_rgba_clean(wing_crop, 256 + 48, 164, threshold=True, alpha_cutoff=135)
-    strip = Image.new("RGBA", (768 + 48, 164), (0, 0, 0, 0))
-    strip.paste(main_im, (0, 0))
-    spx = strip.load()
-    wpx = wing_im.load()
-    join_x = 560 - 48
-    for y in range(164):
-        for x in range(wing_im.width):
-            dx = join_x + x
-            if dx >= 768 + 48:
-                break
-            if x < 48:
-                t = smoothstep(x / 48.0)
-                r0, g0, b0, a0 = spx[dx, y]
-                r1, g1, b1, a1 = wpx[x, y]
-                w0, w1 = (1.0 - t) * (a0 / 255.0), t * (a1 / 255.0)
-                wa = w0 + w1
-                spx[dx, y] = (
-                    (0, 0, 0, 0)
-                    if wa <= 0.45
-                    else (
-                        clamp((r0 * w0 + r1 * w1) / wa),
-                        clamp((g0 * w0 + g1 * w1) / wa),
-                        clamp((b0 * w0 + b1 * w1) / wa),
-                        255,
+    if should_build("far-glasgow-skyline.png"):
+        gfar_src = key_chroma(Image.open(find_source("far_glasgow_skyline_src")), mode="magenta")
+        sw, sh = gfar_src.size
+        # Crane top at y~0.33, buildings bottom at y~0.77; crop y=0.20..0.78 -> ~40% sky headroom!
+        gfar_crop = gfar_src.crop((0, int(sh * 0.20), sw, int(sh * 0.78)))
+        # Natural aspect: 1344 x 438 = 3.07:1 -> at h=164, width = 504px.
+        # Extend with low tenement rooftops (x=0.55..0.98, excluding crane/uni spire dupes -> x=0.77..1.0 + x=0.0..0.22)
+        main_im = resize_rgba_clean(gfar_crop, 560, 164, threshold=True, alpha_cutoff=135)
+        wing_crop = gfar_crop.crop((int(sw * 0.76), 0, sw, gfar_crop.height))
+        wing_im = resize_rgba_clean(wing_crop, 256 + 48, 164, threshold=True, alpha_cutoff=135)
+        strip = Image.new("RGBA", (768 + 48, 164), (0, 0, 0, 0))
+        strip.paste(main_im, (0, 0))
+        spx = strip.load()
+        wpx = wing_im.load()
+        join_x = 560 - 48
+        for y in range(164):
+            for x in range(wing_im.width):
+                dx = join_x + x
+                if dx >= 768 + 48:
+                    break
+                if x < 48:
+                    t = smoothstep(x / 48.0)
+                    r0, g0, b0, a0 = spx[dx, y]
+                    r1, g1, b1, a1 = wpx[x, y]
+                    w0, w1 = (1.0 - t) * (a0 / 255.0), t * (a1 / 255.0)
+                    wa = w0 + w1
+                    spx[dx, y] = (
+                        (0, 0, 0, 0)
+                        if wa <= 0.45
+                        else (
+                            clamp((r0 * w0 + r1 * w1) / wa),
+                            clamp((g0 * w0 + g1 * w1) / wa),
+                            clamp((b0 * w0 + b1 * w1) / wa),
+                            255,
+                        )
                     )
-                )
-            else:
-                spx[dx, y] = wpx[x, y]
-    gfar = overlap_fold_rgba(strip, 768, 48)
-    sz, tp = save_rgba(enhance_stage(gfar, 1.05, 1.08), "far-glasgow-skyline.png")
-    report.append(("far-glasgow-skyline.png", "RGBA", sz, tp))
+                else:
+                    spx[dx, y] = wpx[x, y]
+        gfar = overlap_fold_rgba(strip, 768, 48)
+        sz, tp = save_rgba(enhance_stage(gfar, 1.05, 1.08), "far-glasgow-skyline.png")
+        report.append(("far-glasgow-skyline.png", "RGBA", sz, tp))
 
     # 2. far-berlin-skyline.png (768x164 RGBA — non-mirrored single Fernsehturm!)
-    bfar = extract_berlin_skyline_rgba()
-    sz, tp = save_rgba(enhance_stage(bfar, 1.06, 1.10), "far-berlin-skyline.png")
-    report.append(("far-berlin-skyline.png", "RGBA", sz, tp))
+    if should_build("far-berlin-skyline.png"):
+        bfar = extract_berlin_skyline_rgba()
+        sz, tp = save_rgba(enhance_stage(bfar, 1.06, 1.10), "far-berlin-skyline.png")
+        report.append(("far-berlin-skyline.png", "RGBA", sz, tp))
 
     # 3. far-berlin-ubahn-train.png (768x120 RGBA — rushing bright yellow BVG U8 train!)
-    train_src = key_chroma(Image.open(find_source("far_berlin_ubahn_train_src")), mode="magenta")
-    train_tight = crop_tight_rgba(train_src, pad=2)
-    # Fit train cleanly to width 768 (aspect ~ 5.9:1 -> h ~ 104px, centered vertically in 120px)
-    th = min(110, max(92, int(round(768 * train_tight.height / float(train_tight.width)))))
-    train_resized = resize_rgba_clean(train_tight, 768 + 32, th, threshold=True, alpha_cutoff=135)
-    train_folded = overlap_fold_rgba(train_resized, 768, 32)
-    train_canvas = Image.new("RGBA", (768, 120), (0, 0, 0, 0))
-    train_canvas.paste(train_folded, (0, (120 - th) // 2), train_folded)
-    sz, tp = save_rgba(enhance_stage(train_canvas, 1.06, 1.10), "far-berlin-ubahn-train.png")
-    report.append(("far-berlin-ubahn-train.png", "RGBA", sz, tp))
+    if should_build("far-berlin-ubahn-train.png"):
+        train_src = key_chroma(Image.open(find_source("far_berlin_ubahn_train_src")), mode="magenta")
+        train_tight = crop_tight_rgba(train_src, pad=2)
+        # Fit train cleanly to width 768 (aspect ~ 5.9:1 -> h ~ 104px, centered vertically in 120px)
+        th = min(110, max(92, int(round(768 * train_tight.height / float(train_tight.width)))))
+        train_resized = resize_rgba_clean(train_tight, 768 + 32, th, threshold=True, alpha_cutoff=135)
+        train_folded = overlap_fold_rgba(train_resized, 768, 32)
+        train_canvas = Image.new("RGBA", (768, 120), (0, 0, 0, 0))
+        train_canvas.paste(train_folded, (0, (120 - th) // 2), train_folded)
+        sz, tp = save_rgba(enhance_stage(train_canvas, 1.06, 1.10), "far-berlin-ubahn-train.png")
+        report.append(("far-berlin-ubahn-train.png", "RGBA", sz, tp))
 
-    # 4. far-baki-crowd.png (768x164 RGBA — two cheering underground stadium tiers + chains!)
-    baki_src = key_chroma(Image.open(find_source("far_baki_crowd_src")), mode="magenta")
-    sw, sh = baki_src.size
-    # Crop y = 0.00..0.72 (hanging chains + top cheering tier + lower cheering tier + pipe trim)
-    baki_crop = baki_src.crop((0, 0, sw, int(sh * 0.72)))
-    # Two seamless stadium bays across 768px (408px * 2 - 48px fold = 768px)
-    bay = resize_rgba_clean(baki_crop, 408, 164, threshold=True, alpha_cutoff=130)
-    # Shift bay 2 slightly by 8px horizontally for organic variety
-    strip = Image.new("RGBA", (768 + 48, 164), (0, 0, 0, 0))
-    strip.paste(bay, (0, 0))
-    strip.paste(bay, (408, 0))
-    baki_far = overlap_fold_rgba(strip, 768, 48)
-    sz, tp = save_rgba(enhance_stage(baki_far, 1.06, 1.08), "far-baki-crowd.png")
-    report.append(("far-baki-crowd.png", "RGBA", sz, tp))
+    # 4. far-baki-crowd.png (768x164 RGBA — leveled horizontal cheering tiers + despilled chains!)
+    if should_build("far-baki-crowd.png"):
+        baki_src = key_chroma(Image.open(find_source("far_baki_crowd_src")), mode="magenta")
+        sw, sh = baki_src.size
+        # Strip residual magenta chroma spill from thin hanging ceiling chains in upper sky
+        spx = baki_src.load()
+        for y in range(int(sh * 0.36)):
+            for x in range(sw):
+                r, g, b, a = spx[x, y]
+                if a == 0:
+                    continue
+                spill = min(r, b) - g
+                if spill > 10:
+                    spx[x, y] = (
+                        max(g, int(r - spill * 0.90)),
+                        g,
+                        max(g, int(b - spill * 0.90)),
+                        a,
+                    )
+
+        # Level the concave stadium bowl (\___/) per column so both crowd tiers run strictly
+        # horizontal across x=0/384/768 (eliminates the mirrored /\ peak seam!).
+        out_h = int(sh * 0.72)
+        leveled = Image.new("RGBA", (sw, out_h), (0, 0, 0, 0))
+        lpx = leveled.load()
+        y_up_flat = 0.360 * sh
+        y_lo_flat = 0.625 * sh
+        for x in range(sw):
+            fx = x / float(sw - 1)
+            if fx < 0.355:
+                u = (0.355 - fx) / 0.355
+            elif fx > 0.645:
+                u = (fx - 0.645) / 0.355
+            else:
+                u = 0.0
+            y_up_src = (0.360 - 0.180 * u) * sh
+            y_lo_src = (0.625 - 0.118 * u) * sh
+            shift_top = y_up_flat - y_up_src
+            mid_scale = (y_lo_src - y_up_src) / max(1.0, (y_lo_flat - y_up_flat))
+            for y in range(out_h):
+                if y < y_up_flat:
+                    ys = y - shift_top
+                elif y < y_lo_flat:
+                    ys = y_up_src + (y - y_up_flat) * mid_scale
+                else:
+                    ys = y_lo_src + (y - y_lo_flat)
+                iy = int(round(ys))
+                if 0 <= iy < sh:
+                    lpx[x, y] = spx[x, iy]
+
+        trimmed = leveled.crop((int(sw * 0.03), 0, int(sw * 0.97), out_h))
+        bay = resize_rgba_clean(trimmed, 408, 164, threshold=False)
+        strip = crossfade_rgba_blocks(bay, bay, 24)
+        baki_far = overlap_fold_rgba(strip, 768, blend_px=24)
+        fpx = baki_far.load()
+        for y in range(164):
+            for x in range(768):
+                r, g, b, a = fpx[x, y]
+                fpx[x, y] = (0, 0, 0, 0) if a < 130 else (r, g, b, 255)
+        sz, tp = save_rgba(enhance_stage(baki_far, 1.06, 1.08), "far-baki-crowd.png")
+        report.append(("far-baki-crowd.png", "RGBA", sz, tp))
 
     # 5. far-fantasy-castle.png (768x164 RGBA — misty mountains + fairy-tale spire castle!)
-    fcas_src = key_chroma(Image.open(find_source("far_fantasy_castle_src")), mode="magenta")
-    sw, sh = fcas_src.size
-    # Castle spire at y~0.27, foothills down to y~0.76; crop y=0.14..0.72 (42% sky above hills!)
-    fcas_crop = fcas_src.crop((0, int(sh * 0.14), sw, int(sh * 0.72)))
-    fcas_scaled = resize_rgba_clean(fcas_crop, 768 + 48, 164, threshold=True, alpha_cutoff=135)
-    fcas = overlap_fold_rgba(fcas_scaled, 768, 48)
-    sz, tp = save_rgba(enhance_stage(fcas, 1.06, 1.10), "far-fantasy-castle.png")
-    report.append(("far-fantasy-castle.png", "RGBA", sz, tp))
+    if should_build("far-fantasy-castle.png"):
+        fcas_src = key_chroma(Image.open(find_source("far_fantasy_castle_src")), mode="magenta")
+        sw, sh = fcas_src.size
+        # Castle spire at y~0.27, foothills down to y~0.76; crop y=0.14..0.72 (42% sky above hills!)
+        fcas_crop = fcas_src.crop((0, int(sh * 0.14), sw, int(sh * 0.72)))
+        fcas_scaled = resize_rgba_clean(fcas_crop, 768 + 48, 164, threshold=True, alpha_cutoff=135)
+        fcas = overlap_fold_rgba(fcas_scaled, 768, 48)
+        sz, tp = save_rgba(enhance_stage(fcas, 1.06, 1.10), "far-fantasy-castle.png")
+        report.append(("far-fantasy-castle.png", "RGBA", sz, tp))
 
     # 6. far-fantasy-islands.png (768x164 RGBA — floating blue crystal islands + escort airships!)
-    fisl_src = key_chroma(Image.open(find_source("far_fantasy_islands_src")), mode="magenta")
-    sw, sh = fisl_src.size
-    # Crop active band y=0.25..0.97 and compose cleanly at crisp aspect ratio across 768x164
-    fisl_crop = fisl_src.crop((0, int(sh * 0.24), sw, int(sh * 0.97)))
-    # Preserve natural island aspect ratio: scale height to 150 -> width ~370px, place 2 staggered sets
-    # OR slice the 4 islands & 2 escort airships cleanly across 768px with generous sky!
-    segs = find_components_x_ranges(fisl_crop, min_col_px=4)
-    fisl_canvas = Image.new("RGBA", (768, 164), (0, 0, 0, 0))
-    if len(segs) >= 4:
-        # Place each distinct floating island/airship cleanly across 768x164 at crisp scale!
-        target_xs = [24, 156, 250, 448, 595, 650]
-        target_ys = [42, 16, 28, 36, 12, 54]
-        for idx, (x0, x1) in enumerate(segs[:6]):
-            part = crop_tight_rgba(fisl_crop.crop((x0, 0, x1 + 1, fisl_crop.height)), pad=2)
-            # Keep natural proportions (~0.34x scale)
-            pw = max(16, int(round(part.width * 0.34)))
-            ph = max(16, int(round(part.height * 0.34)))
-            if ph > 132:
-                sc = 132.0 / ph
-                pw, ph = int(round(pw * sc)), 132
-            part_r = resize_rgba_clean(part, pw, ph, threshold=True, alpha_cutoff=135)
-            px_pos = target_xs[idx] if idx < len(target_xs) else (idx * 120) % 680
-            py_pos = target_ys[idx] if idx < len(target_ys) else 32
-            py_pos = min(162 - ph, max(4, py_pos))
-            px_pos = min(764 - pw, max(4, px_pos))
-            fisl_canvas.alpha_composite(part_r, (px_pos, py_pos))
-    else:
-        part_r = resize_rgba_clean(fisl_crop, 560, 152, threshold=True, alpha_cutoff=135)
-        fisl_canvas.alpha_composite(part_r, (104, 8))
-    sz, tp = save_rgba(enhance_stage(fisl_canvas, 1.06, 1.12), "far-fantasy-islands.png")
-    report.append(("far-fantasy-islands.png", "RGBA", sz, tp))
+    if should_build("far-fantasy-islands.png"):
+        fisl_src = key_chroma(Image.open(find_source("far_fantasy_islands_src")), mode="magenta")
+        sw, sh = fisl_src.size
+        # Crop active band y=0.25..0.97 and compose cleanly at crisp aspect ratio across 768x164
+        fisl_crop = fisl_src.crop((0, int(sh * 0.24), sw, int(sh * 0.97)))
+        # Preserve natural island aspect ratio: scale height to 150 -> width ~370px, place 2 staggered sets
+        # OR slice the 4 islands & 2 escort airships cleanly across 768px with generous sky!
+        segs = find_components_x_ranges(fisl_crop, min_col_px=4)
+        fisl_canvas = Image.new("RGBA", (768, 164), (0, 0, 0, 0))
+        if len(segs) >= 4:
+            # Place each distinct floating island/airship cleanly across 768x164 at crisp scale!
+            target_xs = [24, 156, 250, 448, 595, 650]
+            target_ys = [42, 16, 28, 36, 12, 54]
+            for idx, (x0, x1) in enumerate(segs[:6]):
+                part = crop_tight_rgba(fisl_crop.crop((x0, 0, x1 + 1, fisl_crop.height)), pad=2)
+                # Keep natural proportions (~0.34x scale)
+                pw = max(16, int(round(part.width * 0.34)))
+                ph = max(16, int(round(part.height * 0.34)))
+                if ph > 132:
+                    sc = 132.0 / ph
+                    pw, ph = int(round(pw * sc)), 132
+                part_r = resize_rgba_clean(part, pw, ph, threshold=True, alpha_cutoff=135)
+                px_pos = target_xs[idx] if idx < len(target_xs) else (idx * 120) % 680
+                py_pos = target_ys[idx] if idx < len(target_ys) else 32
+                py_pos = min(162 - ph, max(4, py_pos))
+                px_pos = min(764 - pw, max(4, px_pos))
+                fisl_canvas.alpha_composite(part_r, (px_pos, py_pos))
+        else:
+            part_r = resize_rgba_clean(fisl_crop, 560, 152, threshold=True, alpha_cutoff=135)
+            fisl_canvas.alpha_composite(part_r, (104, 8))
+        sz, tp = save_rgba(enhance_stage(fisl_canvas, 1.06, 1.12), "far-fantasy-islands.png")
+        report.append(("far-fantasy-islands.png", "RGBA", sz, tp))
 
     # 7. far-fantasy-spires.png (768x164 RGBA — #00FF00 green chroma key protects violet crystals!)
-    fsp_src = key_chroma(Image.open(find_source("far_fantasy_spires_src")), mode="green")
-    sw, sh = fsp_src.size
-    # Split natural left cluster (0..0.44), center floating ruin (0.40..0.60), right grand cathedral (0.58..1.0)
-    # and arrange harmoniously across 768x164 at crisp ~1:1 proportions with open violet storm gaps!
-    left_cl = crop_tight_rgba(fsp_src.crop((0, int(sh * 0.10), int(sw * 0.44), int(sh * 0.88))))
-    mid_cl = crop_tight_rgba(fsp_src.crop((int(sw * 0.40), int(sh * 0.36), int(sw * 0.60), int(sh * 0.96))))
-    right_cl = crop_tight_rgba(fsp_src.crop((int(sw * 0.56), int(sh * 0.08), sw, int(sh * 0.92))))
-    fsp_canvas = Image.new("RGBA", (768, 164), (0, 0, 0, 0))
-    for part, target_h, dest_x, dest_y in [
-        (left_cl, 148, 22, 16),
-        (mid_cl, 118, 290, 44),
-        (right_cl, 154, 445, 10),
-    ]:
-        pw = max(20, int(round(part.width * (target_h / float(part.height)))))
-        pr = resize_rgba_clean(part, pw, target_h, threshold=True, alpha_cutoff=135)
-        fsp_canvas.alpha_composite(pr, (min(768 - pw, dest_x), dest_y))
-    sz, tp = save_rgba(enhance_stage(fsp_canvas, 1.06, 1.12), "far-fantasy-spires.png")
-    report.append(("far-fantasy-spires.png", "RGBA", sz, tp))
+    if should_build("far-fantasy-spires.png"):
+        fsp_src = key_chroma(Image.open(find_source("far_fantasy_spires_src")), mode="green")
+        sw, sh = fsp_src.size
+        # Split natural left cluster (0..0.44), center floating ruin (0.40..0.60), right grand cathedral (0.58..1.0)
+        # and arrange harmoniously across 768x164 at crisp ~1:1 proportions with open violet storm gaps!
+        left_cl = crop_tight_rgba(fsp_src.crop((0, int(sh * 0.10), int(sw * 0.44), int(sh * 0.88))))
+        mid_cl = crop_tight_rgba(fsp_src.crop((int(sw * 0.40), int(sh * 0.36), int(sw * 0.60), int(sh * 0.96))))
+        right_cl = crop_tight_rgba(fsp_src.crop((int(sw * 0.56), int(sh * 0.08), sw, int(sh * 0.92))))
+        fsp_canvas = Image.new("RGBA", (768, 164), (0, 0, 0, 0))
+        for part, target_h, dest_x, dest_y in [
+            (left_cl, 148, 22, 16),
+            (mid_cl, 118, 290, 44),
+            (right_cl, 154, 445, 10),
+        ]:
+            pw = max(20, int(round(part.width * (target_h / float(part.height)))))
+            pr = resize_rgba_clean(part, pw, target_h, threshold=True, alpha_cutoff=135)
+            fsp_canvas.alpha_composite(pr, (min(768 - pw, dest_x), dest_y))
+        sz, tp = save_rgba(enhance_stage(fsp_canvas, 1.06, 1.12), "far-fantasy-spires.png")
+        report.append(("far-fantasy-spires.png", "RGBA", sz, tp))
 
 
 # ---------------------------------------------------------------------------
@@ -1130,9 +1280,10 @@ def build_mid_glasgow_street() -> Image.Image:
 
 def build_mid_glasgow_subway() -> Image.Image:
     """
-    W1-2 Clockwork Subcrawl: Orange-tiled arched station colonnade with sculpted
-    Victorian pavilion roofline & open arched tunnel cutouts + Duke of Wellington
-    cone statue plaza with zero pale-sky smudge behind statue!
+    W1-2 Clockwork Subcrawl: Orange-tiled arched station pavilions flanked symmetrically
+    by rusticated Victorian stone entrance archways & staircases, opening onto a rainy
+    Glasgow plaza with the Duke of Wellington cone statue. Both x=0 and x=960 anchor
+    in matching outdoor plaza sky so indoor roofs never knife-cut into open sky!
     """
     src = Image.open(find_source("bg_glasgow_subway")).convert("RGBA")
     sw, sh = src.size
@@ -1151,65 +1302,62 @@ def build_mid_glasgow_subway() -> Image.Image:
         return pts
 
     cut_polys = [
-        # Sculpted pitched Victorian station gable edge + open sky right side above plaza & statue
+        # Clean pitched Victorian station parapet stepping smoothly down across the stone entrance arch
         [
             (0.000, 0.000),
             (1.000, 0.000),
-            (1.000, ny(0.115)),
-            (0.960, ny(0.115)),
-            (0.950, ny(0.088)),
-            (0.915, ny(0.105)),
-            (0.895, ny(0.245)),
+            (1.000, ny(0.255)),
+            (0.895, ny(0.255)),
             (0.825, ny(0.245)),
             (0.815, ny(0.215)),
             (0.750, ny(0.250)),
-            (0.742, ny(0.170)),
-            (0.680, ny(0.170)),
-            (0.662, ny(0.090)),
-            (0.605, ny(0.068)),
-            (0.580, ny(0.078)),
-            (0.048, ny(0.078)),
-            (0.018, ny(0.102)),
-            (0.000, ny(0.125)),
+            (0.742, ny(0.168)),
+            (0.680, ny(0.168)),
+            (0.658, ny(0.112)),
+            (0.625, ny(0.076)),
+            (0.000, ny(0.076)),
         ],
-        # Upper plaza sky gap behind the Duke of Wellington & right buildings
+        # Upper plaza sky gap behind the Duke of Wellington & outdoor facades
         [
-            (0.720, 0.000),
-            (0.945, 0.000),
-            (0.945, ny(0.350)),
-            (0.720, ny(0.350)),
+            (0.745, 0.000),
+            (1.000, 0.000),
+            (1.000, ny(0.350)),
+            (0.745, ny(0.350)),
         ],
-        # Left & center subway tunnel arches + colonnade side arch
-        arch_poly(0.144, 0.048, ny(0.452), ny(0.605)),
-        arch_poly(0.446, 0.048, ny(0.452), ny(0.605)),
-        arch_poly(0.692, 0.025, ny(0.275), ny(0.510)),
+        # Grounded subway tunnel arches (extended cleanly down to ny(0.620) platform floor line!)
+        arch_poly(0.144, 0.048, ny(0.452), ny(0.620)),
+        arch_poly(0.446, 0.048, ny(0.452), ny(0.620)),
+        arch_poly(0.692, 0.024, ny(0.275), ny(0.515)),
     ]
     # Tight silhouette polygon ONLY around the statue & cone (NOT excess pale sky behind horse/rider!)
     keep_statue = [
         [
-            (0.884, ny(0.195)),  # orange traffic cone tip
-            (0.903, ny(0.195)),
-            (0.908, ny(0.260)),
-            (0.948, ny(0.278)),  # horse head
-            (0.954, ny(0.455)),  # horse legs
-            (0.860, ny(0.455)),
-            (0.862, ny(0.315)),
-            (0.880, ny(0.250)),
+            (0.880, ny(0.190)),  # orange traffic cone tip
+            (0.906, ny(0.190)),
+            (0.912, ny(0.255)),
+            (0.958, ny(0.270)),  # horse head
+            (0.962, ny(0.460)),  # horse legs
+            (0.855, ny(0.460)),
+            (0.858, ny(0.310)),
         ]
     ]
     cut = apply_polygon_cutouts(crop, cut_polys, keep_polys=keep_statue)
 
     # Clean dark Victorian cornice trim along the station parapet top
     cdraw = ImageDraw.Draw(cut)
-    py_roof = int(ch * ny(0.078))
-    cdraw.rectangle([int(cw * 0.025), py_roof, int(cw * 0.61), py_roof + 8], fill=(38, 34, 46, 255))
-    cdraw.rectangle([int(cw * 0.018), py_roof + 8, int(cw * 0.62), py_roof + 14], fill=(64, 52, 54, 255))
+    py_roof = int(ch * ny(0.076))
+    cdraw.rectangle([0, py_roof, int(cw * 0.628), py_roof + 8], fill=(38, 34, 46, 255))
+    cdraw.rectangle([0, py_roof + 8, int(cw * 0.635), py_roof + 14], fill=(64, 52, 54, 255))
+
+    # Clear the tiny protruding canopy wedge above the stone entrance balustrade (x=0.660..0.760)
+    px = cut.load()
+    for y in range(int(ch * ny(0.168))):
+        for x in range(int(cw * 0.660), int(cw * 0.760)):
+            px[x, y] = (0, 0, 0, 0)
 
     # Connected BFS from already-transparent sky pixels around Duke of Wellington statue & right roofs
-    # so pale rainy sky vanishes cleanly without punching isolated speckles inside the bronze statue or stone walls!
-    px = cut.load()
     stat_y_max = int(ch * ny(0.455))
-    x_min_plaza = int(cw * 0.71)
+    x_min_plaza = int(cw * 0.73)
     q_sub = deque()
     seen_sub = bytearray(cw * stat_y_max)
 
@@ -1221,7 +1369,6 @@ def build_mid_glasgow_subway() -> Image.Image:
         if r > g + 22 and r > 110:
             return False
         lum = (r * 3 + g * 6 + b) / 10.0
-        # Cool grey-blue rainy sky / pale mist (connected to open sky above!)
         return (b >= r + 4 and b >= g - 2 and lum > 66) or (lum > 110 and b >= r - 2 and r < g + 12)
 
     for y in range(stat_y_max):
@@ -1259,19 +1406,47 @@ def build_mid_glasgow_subway() -> Image.Image:
     for x, y in to_clear:
         px[x, y] = (0, 0, 0, 0)
 
-    blk_a = pad_top_sky_rgba(cut, 515, 166, top_pad_px=28)
-    blk_b = pad_top_sky_rgba(cut.crop((int(cw * 0.02), 0, int(cw * 0.65), ch)), 310, 166, top_pad_px=28)
-    blk_c = pad_top_sky_rgba(cut.crop((int(cw * 0.62), 0, cw, ch)), 225, 166, top_pad_px=28)
-    return stitch_blocks_seamless_rgba([blk_a, blk_b, blk_c], 960, 166, join_blend=30, wrap_blend=44)
+    # Architectural modular assembly: symmetrical stone entrance portals flank each indoor
+    # station pavilion, and BOTH wrap ends (x=0 and x=960) land on identical outdoor plaza!
+    left_portal = cut.crop((int(cw * 0.585), 0, int(cw * 0.815), ch)).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    station_2bay = cut.crop((int(cw * 0.032), 0, int(cw * 0.595), ch))
+    station_1bay = cut.crop((int(cw * 0.275), 0, int(cw * 0.595), ch))
+    right_portal_statue = cut.crop((int(cw * 0.585), 0, int(cw * 0.975), ch))
+    right_portal_plaza = cut.crop((int(cw * 0.585), 0, int(cw * 0.855), ch))
+    plaza_ext = cut.crop((int(cw * 0.770), 0, int(cw * 0.855), ch))
+
+    ov_in = 22
+    strip = plaza_ext
+    strip = crossfade_rgba_blocks(strip, left_portal, 28)
+    strip = crossfade_rgba_blocks(strip, station_2bay, ov_in)
+    strip = crossfade_rgba_blocks(strip, right_portal_statue, ov_in)
+    strip = crossfade_rgba_blocks(strip, plaza_ext, 24)
+    strip = crossfade_rgba_blocks(strip, left_portal, 28)
+    strip = crossfade_rgba_blocks(strip, station_1bay, ov_in)
+    strip = crossfade_rgba_blocks(strip, right_portal_plaza, ov_in)
+    # Close with the exact same plaza_ext slice so wrap_fold overlaps identical plaza rooflines (aSeam=0.0!)
+    strip = crossfade_rgba_blocks(strip, plaza_ext, 28)
+
+    inner_h = 166 - 26
+    blend_px = 36
+    scaled = resize_rgba_clean(strip, 960 + blend_px, inner_h, threshold=False)
+    folded = overlap_fold_rgba(scaled, 960, blend_px=blend_px)
+    fpx = folded.load()
+    for y in range(inner_h):
+        for x in range(960):
+            r, g, b, a = fpx[x, y]
+            fpx[x, y] = (0, 0, 0, 0) if a < 135 else (r, g, b, 255)
+    out = Image.new("RGBA", (960, 166), (0, 0, 0, 0))
+    out.paste(folded, (0, 26))
+    return out
 
 
 def build_mid_glasgow_docks() -> Image.Image:
     """
-    W1-3 Clyde Dockyard: Brick harbor warehouse, smokestacks, razor-sharp open-lattice
-    Clyde cranes, docked cargo ship & dock crates with ZERO rectangular sky blocks
-    and ZERO hard vertical splice seams!
-    Uses C-speed local contrast (MaxFilter - MinFilter) to separate crisp pixel-art
-    crane steel beams from smooth stormy night sky clouds.
+    W1-3 Clyde Dockyard: Brick harbor warehouse with finished left gable, smokestacks,
+    razor-sharp open-lattice Clyde cranes, docked cargo ship & dock crates, rolled around
+    open Clyde harbor water/sky so BOTH x=0 and x=960 anchor in open water & sky (zero
+    guillotined warehouse wall!).
     """
     src = Image.open(find_source("bg_glasgow_docks")).convert("RGBA")
     sw, sh = src.size
@@ -1283,23 +1458,22 @@ def build_mid_glasgow_docks() -> Image.Image:
 
     water_y = int(ch * ny(0.568))
 
-    # 1. Exact solid-architecture protection mask (ONLY real solid brick/ship/water — NEVER sky boxes!)
+    # 1. Exact solid-architecture protection mask (with finished pitched left gable on warehouse!)
     solid_mask = Image.new("L", (cw, ch), 0)
     ds = ImageDraw.Draw(solid_mask)
-    # Below harbor waterline: water, dock wall, crates, drums, tugboat
     ds.rectangle([0, water_y, cw, ch], fill=255)
-    # Left brick warehouse (tight exact slanted roof!)
+    # Left brick warehouse: pitched gable steps cleanly down behind wharf crates at x=0.022
     ds.polygon([
-        (0, int(ny(0.352) * ch)),
-        (int(0.050 * cw), int(ny(0.372) * ch)),
+        (int(0.022 * cw), water_y),
+        (int(0.022 * cw), int(ny(0.425) * ch)),
+        (int(0.056 * cw), int(ny(0.372) * ch)),
         (int(0.244 * cw), int(ny(0.440) * ch)),
         (int(0.244 * cw), water_y),
-        (0, water_y),
     ], fill=255)
-    # Exact thin brick smokestacks on left (zero sky padding!)
+    # Thin brick smokestacks
     ds.rectangle([int(0.057 * cw), int(ny(0.215) * ch), int(0.072 * cw), int(ny(0.390) * ch)], fill=255)
     ds.rectangle([int(0.098 * cw), int(ny(0.220) * ch), int(0.114 * cw), int(ny(0.405) * ch)], fill=255)
-    # Brick annex behind left warehouse roof (tight!)
+    # Brick annex behind left warehouse roof
     ds.rectangle([int(0.120 * cw), int(ny(0.320) * ch), int(0.218 * cw), int(ny(0.440) * ch)], fill=255)
     # Mid-left harbor shed & docked cargo ship hull
     ds.polygon([
@@ -1314,14 +1488,13 @@ def build_mid_glasgow_docks() -> Image.Image:
         (int(0.605 * cw), water_y),
         (int(0.388 * cw), water_y),
     ], fill=255)
-    # Right tugboat cabin & low pier
-    ds.rectangle([int(0.720 * cw), int(ny(0.542) * ch), int(0.955 * cw), water_y], fill=255)
+    # Tight right tugboat wheelhouse ONLY (excludes distant grey horizon haze rectangle!)
+    ds.rectangle([int(0.774 * cw), int(ny(0.556) * ch), int(0.842 * cw), water_y], fill=255)
     solid_px = solid_mask.load()
 
     # 2. Crane ROI mask + C-speed local-contrast steel-beam detector!
     crane_roi = Image.new("L", (cw, ch), 0)
     dc = ImageDraw.Draw(crane_roi)
-    # Giant Finnieston-style crane (boom + tower legs)
     dc.polygon([
         (int(0.200 * cw), int(ny(0.175) * ch)),
         (int(0.502 * cw), int(ny(0.195) * ch)),
@@ -1332,7 +1505,6 @@ def build_mid_glasgow_docks() -> Image.Image:
         (int(0.252 * cw), int(ny(0.275) * ch)),
         (int(0.200 * cw), int(ny(0.268) * ch)),
     ], fill=255)
-    # Secondary mid-harbor jib crane
     dc.polygon([
         (int(0.468 * cw), int(ny(0.258) * ch)),
         (int(0.585 * cw), int(ny(0.258) * ch)),
@@ -1341,14 +1513,12 @@ def build_mid_glasgow_docks() -> Image.Image:
     ], fill=255)
     roi_px = crane_roi.load()
 
-    # Compute fast 3x3 luminance edge range in C to detect crisp pixel-art crane steel vs smooth clouds!
     gray = crop.convert("L")
     g_max = gray.filter(ImageFilter.MaxFilter(3)).load()
     g_min = gray.filter(ImageFilter.MinFilter(3)).load()
     g_px = gray.load()
     px = crop.load()
 
-    # Build crisp crane-metal bitmap (only high-contrast steel truss struts & dark ink beams!)
     crane_metal = Image.new("L", (cw, ch), 0)
     cm_px = crane_metal.load()
     for y in range(water_y):
@@ -1358,39 +1528,44 @@ def build_mid_glasgow_docks() -> Image.Image:
             r, g, b, _ = px[x, y]
             loc_range = g_max[x, y] - g_min[x, y]
             lum = g_px[x, y]
-            # Smooth blue/purple night clouds have low local contrast (< 20) & cool blue/purple cast.
-            # Pixel-art crane steel struts have sharp dark outlines (lum < 26) OR high edge contrast (>= 22)
-            # AND are NOT bright violet rift glow (b > g + 35 and lum > 80)!
             is_bright_rift = (b > g + 32 and lum > 72)
             if not is_bright_rift and (lum < 28 or loc_range >= 22):
                 cm_px[x, y] = 255
-    # Dilate 1px (3x3 MaxFilter) so every lattice strut stays solid & bold, never speckled,
-    # while leaving 0px of surrounding rectangular smooth sky!
     crane_solid = crane_metal.filter(ImageFilter.MaxFilter(3)).load()
 
-    # Apply exact keep mask: solid_mask OR crane_solid (and completely erase all sky everywhere else!)
     for y in range(water_y):
         for x in range(cw):
             if solid_px[x, y] > 0 or crane_solid[x, y] > 0:
                 continue
             px[x, y] = (0, 0, 0, 0)
 
-    # Also remove any stray floating purple rift dots around upper crane boom (despill 1px)
+    # Crisp hand-finished dark brick & eaves outline along the finished warehouse left gable
+    cdraw = ImageDraw.Draw(crop)
+    gx0, gy0 = int(0.022 * cw), int(ny(0.425) * ch)
+    gx1, gy1 = int(0.056 * cw), int(ny(0.372) * ch)
+    cdraw.line([(gx0, water_y), (gx0, gy0), (gx1, gy1)], fill=(28, 22, 30, 255), width=4)
+    cdraw.line([(gx0 + 4, water_y), (gx0 + 4, gy0 + 2), (gx1 + 2, gy1 + 3)], fill=(64, 42, 40, 255), width=3)
+
+    # Subtle purple halo despill on crane lattice edges
     for y in range(1, water_y):
         for x in range(1, cw - 1):
             r, g, b, a = px[x, y]
             if a > 0 and solid_px[x, y] == 0:
                 if b > g + 30 and r > g + 16 and g < 80:
-                    # Subtle despill of purple halo on crane edges
                     spill = min(r, b) - g
                     px[x, y] = (max(g, r - int(spill * 0.65)), g, max(g, b - int(spill * 0.65)), a)
 
-    # Compose 960x166 seamlessly from TWO full non-sliced dockyard spans (zero mid-crane cliff splice!):
-    # Block A: full dockyard (warehouse + bold crane + ship + open harbor + right tugboat & crates)
-    blk_a = pad_top_sky_rgba(crop, 515, 166, top_pad_px=12)
-    # Block B: full dockyard (slightly narrower warehouse+crane+harbor) joining crates-to-crates seamlessly!
-    blk_b = pad_top_sky_rgba(crop, 490, 166, top_pad_px=12)
-    return stitch_blocks_seamless_rgba([blk_a, blk_b], 960, 166, join_blend=38, wrap_blend=44)
+    # Roll dockyard around open Clyde harbor water/sky anchor (x=0.655): right wharf crates
+    # crossfade seamlessly into left wharf crates internally while x=0 and x=960 sit in open water!
+    x_anc = int(cw * 0.655)
+    left_p = crop.crop((x_anc, 0, cw, ch))
+    right_p = crop.crop((0, 0, x_anc, ch))
+    span_full = crossfade_rgba_blocks(left_p, right_p, 32)
+    inner_480 = resize_rgba_periodic_x(span_full, 480, 154, threshold=True, alpha_cutoff=135)
+    out = Image.new("RGBA", (960, 166), (0, 0, 0, 0))
+    out.paste(inner_480, (0, 12))
+    out.paste(inner_480, (480, 12))
+    return out
 
 
 def build_mid_berlin_street() -> Image.Image:
@@ -1449,71 +1624,107 @@ def build_mid_berlin_street() -> Image.Image:
 
 def build_mid_berlin_ubahn() -> Image.Image:
     """
-    W2-2 U8 Express Tunnel: Built from brand-new chroma-keyed mid_berlin_ubahn_src!
-    Turquoise-tiled station piers, riveted green steel I-beam columns, overhead
-    fluorescent strip lamps, and THREE WIDE OPEN TRANSPARENT TRACK BAYS (~43% alpha=0)
-    so far-berlin-ubahn-train roars right behind the pillars!
+    W2-2 U8 Express Tunnel: Built from chroma-keyed mid_berlin_ubahn_src!
+    Cropped from center-of-open-bay to center-of-open-bay (x=0.195) so both wrap edges
+    sit in open transparent track bays with matching ceiling girders & platform curb
+    (zero halved turquoise column!), stray hanging wires removed, tiled 3 x 320 = 960px.
     """
     keyed = key_chroma(Image.open(find_source("mid_berlin_ubahn_src")), mode="magenta")
     sw, sh = keyed.size
-    # Crop slightly top/bottom dark margin (y=0.04..0.95) so fluorescent ceiling & platform curb fit crisp
+    px = keyed.load()
+    # Snip stray white/grey-haloed hanging wires inside open Bay 2 flush at ceiling beam
+    for y in range(int(sh * 0.285), int(sh * 0.365)):
+        for x in range(int(sw * 0.422), int(sw * 0.606)):
+            px[x, y] = (0, 0, 0, 0)
+    # Clean any 1-2px residual fringe directly beneath ceiling beam in Bay 1 & Bay 3
+    for bx0, bx1 in ((0.130, 0.312), (0.672, 0.870)):
+        for y in range(int(sh * 0.288), int(sh * 0.320)):
+            for x in range(int(sw * bx0), int(sw * bx1)):
+                px[x, y] = (0, 0, 0, 0)
+
     crop = keyed.crop((0, int(sh * 0.04), sw, int(sh * 0.96)))
-    # Scale to clean 344x166 bay unit and tile 3 seamless continuous bays across 960px!
-    bay = resize_rgba_clean(crop, 356, 166, threshold=False)
-    return stitch_blocks_seamless_rgba([bay, bay, bay], 960, 166, join_blend=24, wrap_blend=44)
+    cw, ch = crop.size
+    # Roll around center of open Bay 1 (x=0.195): fuses right turquoise wall half [0.875..0.955]
+    # cleanly onto left turquoise wall half [0.045..0.125] into ONE complete unbroken pier!
+    x_cut = int(cw * 0.195)
+    left_p = crop.crop((x_cut, 0, int(cw * 0.955), ch))
+    right_p = crop.crop((int(cw * 0.045), 0, x_cut, ch))
+    unit_hi = crossfade_rgba_blocks(left_p, right_p, int(cw * 0.032))
+    bay320 = resize_rgba_periodic_x(unit_hi, 320, 166, threshold=True, alpha_cutoff=135)
+    out = Image.new("RGBA", (960, 166), (0, 0, 0, 0))
+    for i in range(3):
+        out.paste(bay320, (i * 320, 0))
+    return out
 
 
 def build_mid_baki_arena() -> Image.Image:
     """
-    W2-3 Underground Dome: Heavy concrete fight-dome pillars, tattered crimson Hanma
-    banners, overhead steel ceiling girders & glowing floodlights, and bottom arena
-    railing framing WIDE OPEN BALCONY BAYS (~40% alpha=0) revealing cheering far-baki-crowd!
+    W2-3 Underground Dome: Modular bay-to-bay architecture rolled around the flat horizontal
+    Center Bay (x=0.500), fusing outer Pillar 4 cleanly onto Pillar 1 into one single
+    crimson-banner pillar and eliminating both the squashed twin-banner double pillar and
+    the narrow 14px sliver cutout, tiled 3 x 320 = 960px.
     """
     src = Image.open(find_source("bg_baki_arena")).convert("RGBA")
     sw, sh = src.size
     crop = src.crop((0, int(sh * 0.01), sw, int(sh * 0.91)))
+    cw, ch = crop.size
 
     def ny(orig_y: float) -> float:
         return max(0.0, min(1.0, (orig_y - 0.01) / (0.91 - 0.01)))
 
-    # Exact column boundaries measured from grid_1 top-right!
-    # Pillar 1: 0.080..0.130, Pillar 2: 0.340..0.386, Pillar 3: 0.614..0.660, Pillar 4: 0.870..0.920
-    # Cut out the 5 open balcony bays (y=0.145..0.665) cleanly BETWEEN the concrete pillars & banners!
-    # Also respect the angled floodlight fixtures at top of Bays 1 & 3 (x=0.20..0.30 and x=0.70..0.80)!
+    # Cut ONLY the 3 wide interior balcony bays (subtle top-corner gusset bevels, cleanly
+    # discarding the narrow outer 14px edge slivers x=0..0.078 and x=0.922..1.000!).
     bays = [
-        # Far-left bay
-        [(0.000, ny(0.140)), (0.078, ny(0.140)), (0.078, ny(0.675)), (0.000, ny(0.675))],
-        # Left-center bay (dips neatly under floodlight fixture at x=0.20..0.30, y=0.145)
+        # Bay 1 (between Pillar 1 at 0.080..0.130 and Pillar 2 at 0.340..0.386, under floodlight)
         [
-            (0.132, ny(0.135)),
-            (0.200, ny(0.135)),
-            (0.205, ny(0.165)),
-            (0.298, ny(0.165)),
-            (0.305, ny(0.135)),
-            (0.338, ny(0.135)),
-            (0.338, ny(0.675)),
-            (0.132, ny(0.675)),
+            (0.140, ny(0.135)),
+            (0.198, ny(0.135)),
+            (0.205, ny(0.168)),
+            (0.298, ny(0.168)),
+            (0.306, ny(0.135)),
+            (0.332, ny(0.135)),
+            (0.338, ny(0.160)),
+            (0.338, ny(0.672)),
+            (0.132, ny(0.672)),
+            (0.132, ny(0.160)),
         ],
-        # Center bay
-        [(0.388, ny(0.135)), (0.612, ny(0.135)), (0.612, ny(0.675)), (0.388, ny(0.675))],
-        # Right-center bay (dips neatly under floodlight fixture at x=0.70..0.80)
+        # Center Bay (between Pillar 2 at 0.340..0.386 and Pillar 3 at 0.614..0.660)
         [
-            (0.662, ny(0.135)),
-            (0.695, ny(0.135)),
-            (0.702, ny(0.165)),
-            (0.795, ny(0.165)),
-            (0.800, ny(0.135)),
-            (0.868, ny(0.135)),
-            (0.868, ny(0.675)),
-            (0.662, ny(0.675)),
+            (0.396, ny(0.135)),
+            (0.604, ny(0.135)),
+            (0.612, ny(0.160)),
+            (0.612, ny(0.672)),
+            (0.388, ny(0.672)),
+            (0.388, ny(0.160)),
         ],
-        # Far-right bay
-        [(0.922, ny(0.140)), (1.000, ny(0.140)), (1.000, ny(0.675)), (0.922, ny(0.675))],
+        # Bay 3 (between Pillar 3 at 0.614..0.660 and Pillar 4 at 0.870..0.920, under floodlight)
+        [
+            (0.668, ny(0.135)),
+            (0.694, ny(0.135)),
+            (0.702, ny(0.168)),
+            (0.795, ny(0.168)),
+            (0.802, ny(0.135)),
+            (0.860, ny(0.135)),
+            (0.868, ny(0.160)),
+            (0.868, ny(0.672)),
+            (0.662, ny(0.672)),
+            (0.662, ny(0.160)),
+        ],
     ]
     cut = apply_polygon_cutouts(crop, bays)
-    # 3 seamless arena dome spans across 960x166
-    span = resize_rgba_clean(cut, 356, 166, threshold=False)
-    return stitch_blocks_seamless_rgba([span, span, span], 960, 166, join_blend=24, wrap_blend=44)
+    # Roll around x=0.500 (dead center of flat horizontal Center Bay!) and merge exact-width
+    # Pillar 4 [0.870..0.920] onto Pillar 1 [0.080..0.130] into ONE single crisp banner pillar.
+    x_mid = cw // 2
+    p4_l, p4_r = int(cw * 0.870), int(cw * 0.920)
+    p1_l = int(cw * 0.080)
+    left_p = cut.crop((x_mid, 0, p4_r, ch))
+    right_p = cut.crop((p1_l, 0, x_mid, ch))
+    unit_hi = crossfade_rgba_blocks(left_p, right_p, p4_r - p4_l)
+    bay320 = resize_rgba_periodic_x(unit_hi, 320, 166, threshold=True, alpha_cutoff=135)
+    out = Image.new("RGBA", (960, 166), (0, 0, 0, 0))
+    for i in range(3):
+        out.paste(bay320, (i * 320, 0))
+    return out
 
 
 def build_mid_fantasy_zelda() -> Image.Image:
@@ -1609,113 +1820,204 @@ def build_mid_fantasy_zelda() -> Image.Image:
 
 def build_mid_fantasy_airship() -> Image.Image:
     """
-    W3-2 Crystal Airship: Sunlit timber masts, curved billowing cream canvas sails,
-    rigging ladders, bronze side propeller & ornate mahogany/brass airship hull
-    covering lower y=104..166 (screen y=152..214, zero gap under Layer 0 clouds!)
-    with crisp open sky cutouts (~42% alpha=0) between the sails and masts!
+    W3-2 Crystal Airship: Sunlit timber masts, intact billowing cream canvas sails,
+    crisp open-lattice shroud ladders (zero trapped cloud halo!), spinning bronze
+    propeller & continuous flat mahogany/brass airship deck covering y=104..166.
+    Anchored in matching open sky + flat brass deck rail on both x=0 and x=960
+    (tiled 3 x 320 = 960px, zero vertical sail knife-cut or floating severed sails!).
     """
     src = Image.open(find_source("bg_fantasy_airship")).convert("RGBA")
     sw, sh = src.size
-    # Crop y = 0.00..0.83 so lower ship bulwark/brass railing fills bottom 38% (screen y=152..214)
     crop = src.crop((0, 0, sw, int(sh * 0.83)))
     cw, ch = crop.size
 
     def ny(orig_y: float) -> float:
         return max(0.0, min(1.0, orig_y / 0.83))
 
+    rail_y = int(ch * ny(0.556))
+
+    # 1. Separate TIGHT sail_roi (cream canvas ONLY, hugging inner stay curves tightly
+    # so golden clouds between sail & foremast are excluded!) from rig_roi (masts, ladders, propeller).
+    sail_roi = Image.new("L", (cw, ch), 0)
+    ds = ImageDraw.Draw(sail_roi)
+    # Foremast upper topsail
+    ds.polygon([
+        (int(0.300 * cw), 0),
+        (int(0.344 * cw), 0),
+        (int(0.342 * cw), int(ny(0.220) * ch)),
+        (int(0.312 * cw), int(ny(0.220) * ch)),
+        (int(0.292 * cw), int(ny(0.140) * ch)),
+        (int(0.292 * cw), int(ny(0.060) * ch)),
+    ], fill=255)
+    # Foremast lower staysail (curved crescent excluding golden cloud strip right of x=0.324!)
+    ds.polygon([
+        (int(0.314 * cw), int(ny(0.215) * ch)),
+        (int(0.336 * cw), int(ny(0.215) * ch)),
+        (int(0.322 * cw), int(ny(0.350) * ch)),
+        (int(0.322 * cw), int(ny(0.465) * ch)),
+        (int(0.340 * cw), rail_y),
+        (int(0.320 * cw), rail_y),
+        (int(0.278 * cw), int(ny(0.415) * ch)),
+        (int(0.276 * cw), int(ny(0.325) * ch)),
+        (int(0.294 * cw), int(ny(0.255) * ch)),
+    ], fill=255)
+    # Mainmast upper topsail
+    ds.polygon([
+        (int(0.545 * cw), 0),
+        (int(0.642 * cw), 0),
+        (int(0.648 * cw), int(ny(0.165) * ch)),
+        (int(0.558 * cw), int(ny(0.140) * ch)),
+        (int(0.544 * cw), int(ny(0.065) * ch)),
+    ], fill=255)
+    # Mainmast grand billowing lower sail
+    ds.polygon([
+        (int(0.548 * cw), int(ny(0.150) * ch)),
+        (int(0.665 * cw), int(ny(0.195) * ch)),
+        (int(0.638 * cw), int(ny(0.330) * ch)),
+        (int(0.642 * cw), rail_y),
+        (int(0.592 * cw), rail_y),
+        (int(0.518 * cw), int(ny(0.450) * ch)),
+        (int(0.512 * cw), int(ny(0.345) * ch)),
+        (int(0.518 * cw), int(ny(0.245) * ch)),
+    ], fill=255)
+
+    # 2. Rigging, masts, crow's nests, shroud ladders & spinning bronze propeller (NO cream sails!)
+    rig_roi = Image.new("L", (cw, ch), 0)
+    dr = ImageDraw.Draw(rig_roi)
+    dr.polygon([(int(0.335 * cw), 0), (int(0.382 * cw), 0), (int(0.442 * cw), rail_y), (int(0.330 * cw), rail_y)], fill=255)
+    dr.polygon([(int(0.610 * cw), 0), (int(0.665 * cw), 0), (int(0.700 * cw), rail_y), (int(0.605 * cw), rail_y)], fill=255)
+    dr.polygon([
+        (int(0.672 * cw), int(ny(0.365) * ch)),
+        (int(0.788 * cw), int(ny(0.365) * ch)),
+        (int(0.790 * cw), rail_y),
+        (int(0.672 * cw), rail_y),
+    ], fill=255)
+
+    sm_px = sail_roi.load()
+    rm_px = rig_roi.load()
     px = crop.load()
-    # Solid ship bulwark & deck rail starts around orig_y = 0.54 (which maps to ~65% down = y=108px!)
-    rail_y = int(ch * ny(0.545))
-    sky_mask = bytearray(cw * ch)
 
-    # Tight curved polygon masks hugging ONLY the actual sails, wooden masts, shroud ladders & bronze propeller!
-    sail_protect = Image.new("L", (cw, ch), 0)
-    dp = ImageDraw.Draw(sail_protect)
-    # Left triangular jib sails (x=0.01..0.28)
-    dp.polygon([
-        (int(0.010*cw), int(ny(0.490)*ch)),
-        (int(0.145*cw), int(ny(0.240)*ch)),
-        (int(0.245*cw), int(ny(0.055)*ch)),
-        (int(0.285*cw), int(ny(0.075)*ch)),
-        (int(0.240*cw), int(ny(0.265)*ch)),
-        (int(0.230*cw), int(ny(0.475)*ch)),
-        (int(0.115*cw), int(ny(0.455)*ch)),
-    ], fill=255)
-    # Fore mast + narrow curved staysail + wooden shroud ladder (x=0.28..0.42)
-    dp.polygon([
-        (int(0.320*cw), 0),
-        (int(0.375*cw), 0),
-        (int(0.428*cw), rail_y),
-        (int(0.285*cw), rail_y),
-        (int(0.280*cw), int(ny(0.320)*ch)),
-    ], fill=255)
-    # Main mast + big billowing cream sail + shroud ladder (x=0.51..0.67)
-    dp.polygon([
-        (int(0.555*cw), 0),
-        (int(0.640*cw), 0),
-        (int(0.675*cw), int(ny(0.195)*ch)),
-        (int(0.678*cw), rail_y),
-        (int(0.560*cw), rail_y),
-        (int(0.515*cw), int(ny(0.350)*ch)),
-        (int(0.515*cw), int(ny(0.190)*ch)),
-    ], fill=255)
-    # Spinning bronze propeller hub & blades (x=0.68..0.80, orig_y=0.38..0.545)
-    dp.polygon([
-        (int(0.690*cw), int(ny(0.385)*ch)),
-        (int(0.790*cw), int(ny(0.385)*ch)),
-        (int(0.805*cw), rail_y),
-        (int(0.675*cw), rail_y),
-    ], fill=255)
-    # Aft mast, curved sail & rigging (x=0.815..1.00)
-    dp.polygon([
-        (int(0.840*cw), 0),
-        (cw, 0),
-        (cw, rail_y),
-        (int(0.810*cw), rail_y),
-        (int(0.815*cw), int(ny(0.180)*ch)),
-    ], fill=255)
-    # Solid ornate wooden hull & brass gunwale across bottom (orig_y >= 0.535)
-    dp.rectangle([0, int(ch * ny(0.535)), cw, ch], fill=255)
-    ppx = sail_protect.load()
+    def is_blue_sky(r: int, g: int, b: int) -> bool:
+        return (b > r + 8 and b > 100 and r < 190) or (b > r + 3 and g > r + 1 and b > 135)
 
-    def is_sky_or_cloud(r: int, g: int, b: int) -> bool:
-        # Cerulean blue sky
-        if b > r + 14 and b > 118 and r < 165:
+    def is_golden_cloud(r: int, g: int, b: int) -> bool:
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        if lum > 135 and (r - b) > 32 and r > 152 and g > 118:
             return True
-        # Golden-amber sunlit cumulus clouds (distinctly warm yellow-orange r-b > 55 and bright, NOT dark brown wood r<135, NOT cream-white sail where b > 160!)
-        if r > 158 and g > 125 and b < 155 and (r - b) > 38:
-            return True
-        # Pale peach/golden haze
-        if r > 180 and g > 150 and b < 168 and (r - b) > 32:
+        if lum > 155 and (r - b) > 22 and r > 170 and g > 135 and b < 170:
             return True
         return False
 
+    # Pass A: Clear open sky bays, clear all clouds/sky behind rigging ladders,
+    # and clear pure cerulean sky inside sail pockets (cream sails are never blue!).
     for y in range(rail_y):
         for x in range(cw):
+            in_sail = sm_px[x, y] > 0
+            in_rig = rm_px[x, y] > 0
             r, g, b, _ = px[x, y]
-            prot = ppx[x, y] > 0
-            if not prot:
-                # Open sky bay -> remove everything EXCEPT crisp dark rigging ropes / mast wood
-                is_dark_rope = (r < 95 and g < 75 and b < 60 and r >= b)
-                if not is_dark_rope:
-                    sky_mask[y * cw + x] = 1
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if not in_sail and not in_rig:
+                px[x, y] = (0, 0, 0, 0)
+            elif in_sail:
+                if is_blue_sky(r, g, b):
+                    px[x, y] = (0, 0, 0, 0)
             else:
-                # Inside curved sail/mast masks: remove blue sky & warm yellow-orange clouds peeking around edges/ladders!
-                # Protect cream-white canvas sails (r > 185 and g > 175 and b > 155) and dark wood/rope (r < 145)
-                is_cream_sail = (r > 175 and g > 165 and b > 142 and abs(r - g) < 28)
-                if not is_cream_sail and is_sky_or_cloud(r, g, b):
-                    sky_mask[y * cw + x] = 1
+                if is_blue_sky(r, g, b) or is_golden_cloud(r, g, b) or lum > 152:
+                    px[x, y] = (0, 0, 0, 0)
 
-    # Clean 1px stray halo specks floating in open sky bays
+    # Pass B: Connected exterior BFS into sail_roi for strong golden-orange sky clouds outside
+    # the dark sail ink outline (preserving 100% of solid cream & warm-shaded sail interiors!).
+    q = deque()
+    seen = bytearray(cw * rail_y)
     for y in range(rail_y):
         for x in range(cw):
-            if sky_mask[y * cw + x]:
-                px[x, y] = (0, 0, 0, 0)
+            if px[x, y][3] == 0:
+                seen[y * cw + x] = 1
+                q.append((x, y))
+    while q:
+        cx, cy = q.popleft()
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nx, ny_i = cx + dx, cy + dy
+            if 0 <= nx < cw and 0 <= ny_i < rail_y:
+                idx = ny_i * cw + nx
+                if seen[idx] or sm_px[nx, ny_i] == 0:
+                    continue
+                r, g, b, a = px[nx, ny_i]
+                if a == 0:
+                    seen[idx] = 1
+                    q.append((nx, ny_i))
+                    continue
+                lum = 0.299 * r + 0.587 * g + 0.114 * b
+                if lum > 145 and (r - b) > 48 and r > 175:
+                    seen[idx] = 1
+                    px[nx, ny_i] = (0, 0, 0, 0)
+                    q.append((nx, ny_i))
 
-    # Compose 960x166 from 2 rich non-mirrored ship mast & sail sections!
-    blk_a = resize_rgba_clean(crop, 530, 166, threshold=False)
-    blk_b = resize_rgba_clean(crop.crop((int(cw * 0.25), 0, int(cw * 0.99), ch)), 490, 166, threshold=False)
-    return stitch_blocks_seamless_rgba([blk_a, blk_b], 960, 166, join_blend=32, wrap_blend=44)
+    # Pass C: 1px outer sky halo cleanup on rigging ladders + blue fringe on sail edges
+    to_clear = []
+    for y in range(1, rail_y - 1):
+        for x in range(1, cw - 1):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            touches_t = (
+                px[x - 1, y][3] == 0
+                or px[x + 1, y][3] == 0
+                or px[x, y - 1][3] == 0
+                or px[x, y + 1][3] == 0
+            )
+            if not touches_t:
+                continue
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if sm_px[x, y] == 0 and (lum > 118 or is_blue_sky(r, g, b) or (r - b > 26 and lum > 105)):
+                to_clear.append((x, y))
+            elif sm_px[x, y] > 0 and b > r + 4 and lum > 110:
+                to_clear.append((x, y))
+    for x, y in to_clear:
+        px[x, y] = (0, 0, 0, 0)
+
+    # Pass D: Clean tiny disconnected specks floating in open sky above rail_y
+    crop = remove_small_alpha_specks(crop, rail_y, min_pixels=18)
+    px = crop.load()
+
+    # Pass E: Flatten rising aft stairs at x=0.744..0.810 cleanly onto flat midship brass deck railing
+    flat_y0 = int(ch * ny(0.548))
+    flat_deck = crop.crop((int(cw * 0.448), flat_y0, int(cw * 0.514), ch))
+    for y in range(int(ch * ny(0.450)), flat_y0):
+        for x in range(int(cw * 0.752), int(cw * 0.810)):
+            if x > int(cw * 0.778) or y > int(ch * ny(0.505)):
+                px[x, y] = (0, 0, 0, 0)
+    fpx = flat_deck.load()
+    fw, fh = flat_deck.size
+    dx0 = int(cw * 0.744)
+    for y in range(fh):
+        for x in range(fw):
+            if dx0 + x >= cw:
+                break
+            if x < 14:
+                t = smoothstep(x / 14.0)
+                r0, g0, b0, _ = px[dx0 + x, flat_y0 + y]
+                r1, g1, b1, _ = fpx[x, y]
+                px[dx0 + x, flat_y0 + y] = (
+                    clamp(r0 * (1.0 - t) + r1 * t),
+                    clamp(g0 * (1.0 - t) + g1 * t),
+                    clamp(b0 * (1.0 - t) + b1 * t),
+                    255,
+                )
+            else:
+                px[dx0 + x, flat_y0 + y] = fpx[x, y]
+
+    # Compose periodic 320px cycle tiled 3 x 320 = 960px, anchored in open sky + flat rail at x=0.472!
+    part_a = crop.crop((int(cw * 0.472), 0, int(cw * 0.804), ch))
+    part_b = crop.crop((int(cw * 0.250), 0, int(cw * 0.498), ch))
+    cycle_hi = crossfade_rgba_blocks(part_a, part_b, int(cw * 0.022))
+    ov_wrap = int(cw * 0.024)
+    cycle_folded = overlap_fold_rgba(cycle_hi, cycle_hi.width - ov_wrap, blend_px=ov_wrap)
+    bay320 = resize_rgba_periodic_x(cycle_folded, 320, 166, threshold=True, alpha_cutoff=135)
+    out = Image.new("RGBA", (960, 166), (0, 0, 0, 0))
+    for i in range(3):
+        out.paste(bay320, (i * 320, 0))
+    return out
 
 
 def build_mid_fantasy_throne() -> Image.Image:
@@ -1882,6 +2184,8 @@ def build_layer2_midgrounds(report: list):
         ("mid-fantasy-throne.png", build_mid_fantasy_throne),
     ]
     for fname, fn in builders:
+        if not should_build(fname):
+            continue
         im = enhance_stage(fn(), 1.05, 1.09)
         sz, tp = save_rgba(im, fname)
         report.append((fname, "RGBA", sz, tp))
@@ -1895,38 +2199,105 @@ def build_layer2_midgrounds(report: list):
 
 def de_perspective_road(img: Image.Image, top_inset_frac: float) -> Image.Image:
     """
-    Straighten subtle 1-point perspective convergence on ground planes so vertical
+    Straighten symmetric 1-point perspective convergence on ground planes so vertical
     slab/plank seams become strictly parallel and tile seamlessly with zero V-chevrons.
     """
     if top_inset_frac <= 0.0:
         return img
     w, h = img.size
     ins = w * top_inset_frac
-    # Map source trapezoid (narrower at top, full width at bottom) -> orthographic rectangle
     quad = (ins, 0.0, 0.0, float(h), float(w), float(h), w - ins, 0.0)
     return img.transform((w, h), Image.Transform.QUAD, quad, resample=Image.Resampling.BICUBIC)
 
 
-def build_layer3_roads(report: list):
-    # Each entry: (source_prefix, out_name, crop_top_frac, crop_bot_frac, blend_px, top_inset_frac)
-    # Carefully tuned so top 0..12px is crisp curb/edge & bottom 12..150px is walkable plane!
-    roads = [
-        ("road_glasgow_src", "road-glasgow.png", 0.08, 1.00, 48, 0.045),
-        ("road_subway_src", "road-subway.png", 0.07, 0.98, 48, 0.095),
-        ("road_docks_src", "road-docks.png", 0.02, 1.00, 48, 0.165),
-        ("road_berlin_src", "road-berlin.png", 0.06, 1.00, 48, 0.000),
-        ("road_ubahn_src", "road-ubahn.png", 0.00, 1.00, 48, 0.085),
-        ("road_baki_arena_src", "road-baki-arena.png", 0.04, 1.00, 48, 0.055),
-        ("road_zelda_src", "road-zelda.png", 0.13, 1.00, 48, 0.000),
-        ("road_airship_src", "road-airship.png", 0.08, 1.00, 48, 0.085),
-        ("road_throne_src", "road-throne.png", 0.03, 1.00, 48, 0.000),
+def de_perspective_quad(
+    img: Image.Image,
+    x_tl_f: float,
+    x_bl_f: float,
+    x_br_f: float,
+    x_tr_f: float,
+) -> Image.Image:
+    """
+    Generalized 4-corner orthographic trapezoid warp (handles off-center vanishing points
+    such as Glasgow cobblestone courses while preserving strictly horizontal rows/curbs).
+    """
+    w, h = img.size
+    quad = (w * x_tl_f, 0.0, w * x_bl_f, float(h), w * x_br_f, float(h), w * x_tr_f, 0.0)
+    return img.transform((w, h), Image.Transform.QUAD, quad, resample=Image.Resampling.BICUBIC)
+
+
+def devignette_x(img: Image.Image, strength: float = 1.0, radius_frac: float = 0.16) -> Image.Image:
+    """
+    Flat-field horizontal luminance normalization across x so center-spotlight / edge-vignette
+    shading never leaves a dark vertical shadow band at the x=256 wrap seam.
+    """
+    if strength <= 0.0:
+        return img
+    rgb = img.convert("RGB")
+    w, h = rgb.size
+    px = rgb.load()
+    col_l = [
+        sum(0.299 * px[x, y][0] + 0.587 * px[x, y][1] + 0.114 * px[x, y][2] for y in range(h)) / float(h)
+        for x in range(w)
     ]
-    for prefix, fname, top_f, bot_f, blend, inset_f in roads:
+    rad = max(6, int(w * radius_frac))
+
+    def smooth_1d(arr: list[float], r: int) -> list[float]:
+        n = len(arr)
+        return [
+            sum(arr[max(0, i - r):min(n, i + r + 1)]) / float(min(n, i + r + 1) - max(0, i - r))
+            for i in range(n)
+        ]
+
+    prof = smooth_1d(smooth_1d(col_l, rad), rad)
+    mean_l = sum(prof) / float(len(prof))
+    out = rgb.copy()
+    opx = out.load()
+    for x in range(w):
+        gain = 1.0 + strength * ((mean_l / max(10.0, prof[x])) - 1.0)
+        gain = max(0.82, min(1.28, gain))
+        for y in range(h):
+            r, g, b = px[x, y]
+            opx[x, y] = (clamp(r * gain), clamp(g * gain), clamp(b * gain))
+    return out
+
+
+def build_layer3_roads(report: list):
+    # Each entry: (prefix, out_name, top_f, bot_f, blend_px, inset_f, x_crop, quad_override, devig_strength)
+    # Carefully tuned so top 0..12px is crisp curb/edge, grout/planks/cobbles are strictly orthogonal (+/-2 deg),
+    # and bottom 12..150px tiles seamlessly with zero V/^-chevrons, Rorschach cracks, or dark fold smudges!
+    roads = [
+        # Off-center vanishing point in road_glasgow_src: asymmetric ortho quad aligns cobbles strictly +/-1.5 deg!
+        ("road_glasgow_src", "road-glasgow.png", 0.08, 1.00, 36, 0.000, None, (0.14, 0.19, 0.95, 0.87), 0.0),
+        # Exact ins=0.232 aligns tile grout +/-0.9 deg; x=0.112..0.888 lands fold flush on integer tile pitch!
+        ("road_subway_src", "road-subway.png", 0.07, 0.98, 28, 0.232, (0.112, 0.888), None, 0.0),
+        # Exact ins=0.265 + central wharf strip (0.145..0.865) removes outer V-beam wood cut & straightens slab seams!
+        ("road_docks_src", "road-docks.png", 0.02, 1.00, 36, 0.265, (0.145, 0.865), None, 0.0),
+        ("road_berlin_src", "road-berlin.png", 0.06, 1.00, 48, 0.000, None, None, 0.0),
+        ("road_ubahn_src", "road-ubahn.png", 0.00, 1.00, 48, 0.085, None, None, 0.0),
+        # Central sandy fighting ring strip (0.18..0.82) + ins=0.20 eliminates symmetric outer Rorschach slab cracks!
+        ("road_baki_arena_src", "road-baki-arena.png", 0.04, 1.00, 44, 0.200, (0.180, 0.820), None, 0.0),
+        ("road_zelda_src", "road-zelda.png", 0.13, 1.00, 48, 0.000, None, None, 0.0),
+        ("road_airship_src", "road-airship.png", 0.08, 1.00, 48, 0.085, None, None, 0.0),
+        # Evenly-lit central carpet band (0.15..0.85) + flat-field de-vignette + tight blend=24 -> razor-crisp gold trim!
+        ("road_throne_src", "road-throne.png", 0.03, 1.00, 24, 0.070, (0.150, 0.850), None, 1.0),
+    ]
+    for prefix, fname, top_f, bot_f, blend, inset_f, x_crop, quad_ov, devig in roads:
+        if not should_build(fname):
+            continue
         src = Image.open(find_source(prefix)).convert("RGB")
         sw, sh = src.size
         cropped = src.crop((0, int(sh * top_f), sw, int(sh * bot_f)))
-        ortho = de_perspective_road(cropped, inset_f)
+        if quad_ov is not None:
+            ortho = de_perspective_quad(cropped, *quad_ov)
+        else:
+            ortho = de_perspective_road(cropped, inset_f)
+        if x_crop is not None:
+            ow, oh = ortho.size
+            ortho = ortho.crop((int(ow * x_crop[0]), 0, int(ow * x_crop[1]), oh))
         resized = ortho.resize((256 + blend, 150), Image.Resampling.LANCZOS)
+        if devig > 0.0:
+            resized = devignette_x(resized, strength=devig)
         tiled = overlap_fold_rgb(resized, 256, blend_px=blend)
         tiled = enhance_stage(tiled, 1.05, 1.08)
         sz, tp = save_rgb(tiled, fname, 192)
@@ -1993,6 +2364,17 @@ def draw_low_sill_band(canvas: Image.Image, color_dark: tuple, color_hi: tuple, 
 
 
 def build_layer4_foregrounds(report: list):
+    fg_names = {
+        "fg-glasgow-street.png",
+        "fg-glasgow-docks.png",
+        "fg-berlin-urban.png",
+        "fg-fantasy-ruins.png",
+        "fg-fantasy-airship.png",
+        "fg-fantasy-throne.png",
+    }
+    if not any(should_build(n) for n in fg_names):
+        return
+
     # Extract all 3 chroma-keyed foreground kits
     g_kit = darken_foreground_silhouette(key_chroma(Image.open(find_source("fg_glasgow_kit")), mode="magenta"), 0.82)
     b_kit = darken_foreground_silhouette(key_chroma(Image.open(find_source("fg_berlin_kit")), mode="magenta"), 0.82)
@@ -2004,24 +2386,26 @@ def build_layer4_foregrounds(report: list):
     g_rail = scale_to_height(extract_kit_slice(g_kit, 0.57, 0.72, 0.98, 0.98), 24, max_w=132)
 
     # 1. fg-glasgow-street.png (W1-1, W1-2: Victorian streetlamps spaced 480px + low curb rail sills)
-    fg1 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
-    for lx in (96, 576):
-        fg1.alpha_composite(g_lamp, (lx, 12))
-    for rx in (250, 730):
-        fg1.alpha_composite(g_rail, (rx, 336))
-    sz, tp = save_rgba(fg1, "fg-glasgow-street.png")
-    report.append(("fg-glasgow-street.png", "RGBA", sz, tp))
-    assert tp >= 78.0, f"fg-glasgow-street transparency {tp:.1f}% < 78%"
+    if should_build("fg-glasgow-street.png"):
+        fg1 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
+        for lx in (96, 576):
+            fg1.alpha_composite(g_lamp, (lx, 12))
+        for rx in (250, 730):
+            fg1.alpha_composite(g_rail, (rx, 336))
+        sz, tp = save_rgba(fg1, "fg-glasgow-street.png")
+        report.append(("fg-glasgow-street.png", "RGBA", sz, tp))
+        assert tp >= 78.0, f"fg-glasgow-street transparency {tp:.1f}% < 78%"
 
     # 2. fg-glasgow-docks.png (W1-3: Rusted dock crane truss girder w/ chain spaced 480px + wharf bollards)
-    fg2 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
-    for cx in (88, 568):
-        fg2.alpha_composite(g_crane, (cx, 0))
-    for rx in (260, 740):
-        fg2.alpha_composite(g_rail, (rx, 336))
-    sz, tp = save_rgba(fg2, "fg-glasgow-docks.png")
-    report.append(("fg-glasgow-docks.png", "RGBA", sz, tp))
-    assert tp >= 78.0, f"fg-glasgow-docks transparency {tp:.1f}% < 78%"
+    if should_build("fg-glasgow-docks.png"):
+        fg2 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
+        for cx in (88, 568):
+            fg2.alpha_composite(g_crane, (cx, 0))
+        for rx in (260, 740):
+            fg2.alpha_composite(g_rail, (rx, 336))
+        sz, tp = save_rgba(fg2, "fg-glasgow-docks.png")
+        report.append(("fg-glasgow-docks.png", "RGBA", sz, tp))
+        assert tp >= 78.0, f"fg-glasgow-docks transparency {tp:.1f}% < 78%"
 
     # Berlin Kit Pieces
     b_ibeam = scale_to_height(extract_kit_slice(b_kit, 0.00, 0.00, 0.26, 1.00), 360, max_w=60)
@@ -2029,14 +2413,15 @@ def build_layer4_foregrounds(report: list):
     b_rail = scale_to_height(extract_kit_slice(b_kit, 0.60, 0.74, 0.99, 0.99), 24, max_w=144)
 
     # 3. fg-berlin-urban.png (W2-1..W2-3: Alternating riveted U-Bahn I-beam + signal truss + concrete rail)
-    fg3 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
-    fg3.alpha_composite(b_ibeam, (90, 0))
-    fg3.alpha_composite(b_signal, (570, 0))
-    for rx in (265, 745):
-        fg3.alpha_composite(b_rail, (rx, 336))
-    sz, tp = save_rgba(fg3, "fg-berlin-urban.png")
-    report.append(("fg-berlin-urban.png", "RGBA", sz, tp))
-    assert tp >= 78.0, f"fg-berlin-urban transparency {tp:.1f}% < 78%"
+    if should_build("fg-berlin-urban.png"):
+        fg3 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
+        fg3.alpha_composite(b_ibeam, (90, 0))
+        fg3.alpha_composite(b_signal, (570, 0))
+        for rx in (265, 745):
+            fg3.alpha_composite(b_rail, (rx, 336))
+        sz, tp = save_rgba(fg3, "fg-berlin-urban.png")
+        report.append(("fg-berlin-urban.png", "RGBA", sz, tp))
+        assert tp >= 78.0, f"fg-berlin-urban transparency {tp:.1f}% < 78%"
 
     # Fantasy Kit Pieces
     f_ruin = scale_to_height(extract_kit_slice(f_kit, 0.05, 0.00, 0.34, 1.00), 360, max_w=96)
@@ -2044,34 +2429,49 @@ def build_layer4_foregrounds(report: list):
     f_goth = scale_to_height(extract_kit_slice(f_kit, 0.73, 0.00, 0.95, 1.00), 360, max_w=64)
 
     # 4. fg-fantasy-ruins.png (W3-1: Mossy temple pillar + oak bough spaced 480px + subtle fern sill)
-    fg4 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
-    for px in (72, 552):
-        fg4.alpha_composite(f_ruin, (px, 0))
-    draw_low_sill_band(fg4, (22, 40, 26), (44, 74, 42), style="foliage")
-    sz, tp = save_rgba(fg4, "fg-fantasy-ruins.png")
-    report.append(("fg-fantasy-ruins.png", "RGBA", sz, tp))
-    assert tp >= 78.0, f"fg-fantasy-ruins transparency {tp:.1f}% < 78%"
+    if should_build("fg-fantasy-ruins.png"):
+        fg4 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
+        for px in (72, 552):
+            fg4.alpha_composite(f_ruin, (px, 0))
+        draw_low_sill_band(fg4, (22, 40, 26), (44, 74, 42), style="foliage")
+        sz, tp = save_rgba(fg4, "fg-fantasy-ruins.png")
+        report.append(("fg-fantasy-ruins.png", "RGBA", sz, tp))
+        assert tp >= 78.0, f"fg-fantasy-ruins transparency {tp:.1f}% < 78%"
 
     # 5. fg-fantasy-airship.png (W3-2: Airship rigging ropes & anchor chain + low wooden gunwale sill)
-    fg5 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
-    for px in (88, 568):
-        fg5.alpha_composite(f_rig, (px, 0))
-    draw_low_sill_band(fg5, (42, 28, 18), (112, 84, 44), style="gunwale")
-    sz, tp = save_rgba(fg5, "fg-fantasy-airship.png")
-    report.append(("fg-fantasy-airship.png", "RGBA", sz, tp))
-    assert tp >= 78.0, f"fg-fantasy-airship transparency {tp:.1f}% < 78%"
+    if should_build("fg-fantasy-airship.png"):
+        fg5 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
+        for px in (88, 568):
+            fg5.alpha_composite(f_rig, (px, 0))
+        draw_low_sill_band(fg5, (42, 28, 18), (112, 84, 44), style="gunwale")
+        sz, tp = save_rgba(fg5, "fg-fantasy-airship.png")
+        report.append(("fg-fantasy-airship.png", "RGBA", sz, tp))
+        assert tp >= 78.0, f"fg-fantasy-airship transparency {tp:.1f}% < 78%"
 
     # 6. fg-fantasy-throne.png (W3-3: Gothic obsidian column w/ crystal finial + stone parapet sill)
-    fg6 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
-    for px in (96, 576):
-        fg6.alpha_composite(f_goth, (px, 0))
-    draw_low_sill_band(fg6, (24, 20, 34), (72, 58, 98), style="parapet")
-    sz, tp = save_rgba(fg6, "fg-fantasy-throne.png")
-    report.append(("fg-fantasy-throne.png", "RGBA", sz, tp))
-    assert tp >= 78.0, f"fg-fantasy-throne transparency {tp:.1f}% < 78%"
+    if should_build("fg-fantasy-throne.png"):
+        fg6 = Image.new("RGBA", (960, 360), (0, 0, 0, 0))
+        for px in (96, 576):
+            fg6.alpha_composite(f_goth, (px, 0))
+        draw_low_sill_band(fg6, (24, 20, 34), (72, 58, 98), style="parapet")
+        sz, tp = save_rgba(fg6, "fg-fantasy-throne.png")
+        report.append(("fg-fantasy-throne.png", "RGBA", sz, tp))
+        assert tp >= 78.0, f"fg-fantasy-throne transparency {tp:.1f}% < 78%"
 
 
 def main():
+    global ONLY_TARGETS
+    parser = argparse.ArgumentParser(description="Build Streets of Grump stage, parallax, road & map art.")
+    parser.add_argument(
+        "--only",
+        type=str,
+        default="",
+        help="Optional comma-separated list of exact output filenames to rebuild (e.g. road-glasgow.png,mid-baki-arena.png).",
+    )
+    args = parser.parse_args()
+    if args.only.strip():
+        ONLY_TARGETS = {x.strip() for x in args.only.split(",") if x.strip()}
+
     report: list[tuple[str, str, tuple[int, int], float]] = []
     print("Building Streets of Grump v2.0 Stage, Parallax, Road & Map Art...")
     build_key_art_and_cutscenes(report)

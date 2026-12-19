@@ -20,7 +20,6 @@ import {
   PROPS_SHEET,
   SEAGULL_SHEET
 } from '../data/spriteFrames';
-import { featureFlags } from '../systems/FeatureFlags';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters } from '../systems/SettingsStore';
 
@@ -45,6 +44,16 @@ function resolveAsset(path: string): string {
   return url;
 }
 
+function releaseInlineAssets(): void {
+  for (const url of blobUrlCache.values()) {
+    URL.revokeObjectURL(url);
+  }
+  blobUrlCache.clear();
+  if (typeof window !== 'undefined' && window.__SOG_INLINE_ASSETS__) {
+    delete window.__SOG_INLINE_ASSETS__;
+  }
+}
+
 const PORTRAIT_IDS = [
   'danny',
   'brian',
@@ -64,7 +73,6 @@ const KEY_ART_KEYS = [
   'world-map-bg',
   'cutscene-intro',
   'cutscene-berlin',
-  'cutscene-corvid',
   'cutscene-baki',
   'cutscene-fantasy'
 ] as const;
@@ -229,13 +237,14 @@ export class BootScene extends Phaser.Scene {
   }
 
   public create(): void {
-    // Re-apply URL overrides cleanly if deep-linked
-    featureFlags.applyUrlOverrides();
-
+    this.createSoftShadowTexture();
     this.registerHeroAnimations();
     this.registerEnemyAnimations();
     this.registerFxAnimations();
-    applyRetroCameraFilters(this, this.cameras.main);
+    applyRetroCameraFilters(this);
+
+    // Free ~18-20MB of standalone inline base64 strings & Blob URLs now that all textures are uploaded
+    releaseInlineAssets();
 
     // Optional deep-link routing for Dev Studio quick testing (?stage=w2-3&boss=1&corvid=1, ?scene=CorvidRitualScene, ?cutscene=...)
     const params = new URLSearchParams(window.location.search);
@@ -265,6 +274,31 @@ export class BootScene extends Phaser.Scene {
     }
 
     this.scene.start('TitleScene');
+  }
+
+  /**
+   * Builds a shared procedural 64x24 3-ring feathered contact shadow texture (`shadow-soft`)
+   * used across heroes, enemies, bosses, bikers, props, pickups, and non-stage scenes (1 draw call, Pi-safe).
+   */
+  private createSoftShadowTexture(): void {
+    if (this.textures.exists('shadow-soft')) return;
+    const canvasTex = this.textures.createCanvas('shadow-soft', 64, 24);
+    if (!canvasTex) return;
+    const ctx = canvasTex.getContext();
+    ctx.clearRect(0, 0, 64, 24);
+
+    const rings: Array<[number, number, string]> = [
+      [31, 11, 'rgba(5, 5, 10, 0.14)'],
+      [23, 8, 'rgba(5, 5, 10, 0.24)'],
+      [15, 5.5, 'rgba(5, 5, 10, 0.35)']
+    ];
+    for (const [rx, ry, fill] of rings) {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.ellipse(32, 12, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    canvasTex.refresh();
   }
 
   private registerHeroAnimations(): void {

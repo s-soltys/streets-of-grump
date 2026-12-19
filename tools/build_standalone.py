@@ -23,8 +23,21 @@ OUT_FILE = OUT_DIR / "streets-of-grump.html"
 # Studio-only or legacy files not needed by the standalone runtime
 STANDALONE_EXCLUDE_REL = {
     "assets/sprites/_qa_preview.png",
-    "assets/art/bg-berlin-club.png",
+    "assets/art/cutscene-corvid.png",
 }
+
+# Only bg-corvid-sanctuary.png is active at runtime; any other legacy bg-*.png is excluded
+ALLOWED_BG_ASSETS = {
+    "bg-corvid-sanctuary.png",
+}
+
+
+def should_exclude(rel: str, name: str) -> bool:
+    if rel in STANDALONE_EXCLUDE_REL or name.startswith("_"):
+        return True
+    if rel.startswith("assets/art/bg-") and name not in ALLOWED_BG_ASSETS:
+        return True
+    return False
 
 
 def mime_for(path: Path) -> str:
@@ -61,7 +74,7 @@ def main():
             if not f.is_file():
                 continue
             rel = f.relative_to(DIST).as_posix()
-            if rel in STANDALONE_EXCLUDE_REL or f.name.startswith("_"):
+            if should_exclude(rel, f.name):
                 skipped += 1
                 continue
             b64 = base64.b64encode(f.read_bytes()).decode("ascii")

@@ -1,6 +1,6 @@
-# Streets of Grump: Rage of the Realms (v1.1)
+# Streets of Grump: Rage of the Realms (v1.2 Modern-Retro)
 
-A full 16-bit *Streets of Rage 1 & 2*-style 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 Worlds and 9 playable stages** against **Lord Conehead**, **Baki & Yujiro Hanma**, and satirical final villain **Empress J.K. Scowling**.
+A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 Worlds and 9 playable stages** against **Lord Conehead**, **Baki & Yujiro Hanma**, and satirical final villain **Empress J.K. Scowling**.
 
 ## Live Public Links (GitHub Pages)
 
@@ -10,21 +10,33 @@ A full 16-bit *Streets of Rage 1 & 2*-style 2.5D belt-scrolling beat 'em up buil
 
 > Source code stays private in `s-soltys/streets-of-grump`. Publish updates anytime with `bash tools/publish_pages.sh` (or enable `.github/workflows/deploy-pages.yml` if this repo is ever made public).
 
-## What's New in v1.1
+## What's New in v1.2 (Modern-Retro Overhaul)
 
-- **Berlin Baki & Corvid Awakening Arc:**
-  - `W2-1 Kotti & Spati Night`: Mini-boss **Sven Gatekeeper** guards the U8 entrance (*"Heute leider nicht."*).
-  - `W2-2 U8 Express Tunnel`: Scripted rigged ambush against **Baki Hanma** (rendered with authentic *Baki the Grappler* ink-crosshatched manga pixel art; no life lost!).
-  - **Corvid Sanctuary Ritual (`CorvidRitualScene`)**: Uncontrolled/benched teammate(s) dynamically rescue the fallen hero(es), gather in a moonlit Berlin courtyard filled with ravens & crows, hold a spiritual-yet-cheesy council with **Elder Corvid**, and perform an animated team ritual that permanently unlocks the **`corvid_awakening`** gameplay phase (`+25% DMG`, `+12% SPD`, `-25% SP Cost`, `1100ms` Swap CD, violet-gold Corvid Spirit Aura around every hero, and piercing spectral raven **Corvid Surge** finishers & specials!).
-  - `W2-3 Underground Fight Dome`: Empowered rematch against **Baki Hanma** inside a brutalist fight dome — when Baki drops to 38% HP, **Yujiro Hanma ("The Ogre")** crashes down from above for a dual boss showdown, ending in a cheesy Baki-style *"We were just training / pretending!"* exit cutscene with deadpan narrator commentary!
-- **Story Bible & Character Design Consistency System:**
-  - [`story/CHARACTER_BIBLES.md`](story/CHARACTER_BIBLES.md) — locked visual briefs, palette hex codes, target sprite heights, and prompt anchors for every hero, boss, NPC, enemy, and biker.
-  - [`story/STORY_ARC.md`](story/STORY_ARC.md) — living narrative & gameplay-phase design tracker with structured expansion slots for future characters `#4–#6`.
-  - [`src/data/storyArc.ts`](src/data/storyArc.ts) — typed story nodes, phase modifiers, and character briefs shared between gameplay and the Dev Studio.
+- **Modern-Retro `480×360` Presentation & Variable Entity Size Classes:**
+  - Crisp `480×360` internal 4:3 arcade canvas (`1.5×` over classic `320×240`, integer scales `2×` to `960×720` / `3×` to `1440×1080` and cleanly downscales via `Scale.FIT` on Raspberry Pi Zero 2 W / GamePi `320×240`).
+  - **32-Frame Hero Sheets (`120×120`, `8×4`):** True 8-frame opposite-leg walk cycles locked to velocity (zero foot-skating!), 4-frame breathing idles, multi-frame combos & weapon swings, and 3-frame animated expressive hero portraits (`96×96`).
+  - **Unified Size-Class Profiles (`src/data/entitySizes.ts`):** `standard` (`120×120`), `heavy` (`144×144`), `large_boss` (`160×160` — towering Yujiro Hanma, Conehead, Sven, J.K. Scowling), and future `colossus` (`208×208`) bosses with auto-scaled shadows, hurtboxes, knockback resistance, and super armor.
+- **5-Layer Depth Parallax Stages & Living Atmosphere (`StageParallaxRenderer`):**
+  - Every stage renders 5 depth-ordered bands (`L0 Sky 0.12×`, `L1 Far Landmark 0.32×`, `L1.5 Dynamic Set-Pieces` like the passing yellow BVG U8 train, `L2 Midground 0.62×` with sky cutouts, `L3 Seamless AI Roads 1.00×`, and `L4 Foreground 1.22×` that auto-dims smoothly during locked brawls) plus wet-street neon reflections, searchlights, crowd flashbulbs, rain, embers, and fireflies.
+  - Wide `600–680px` combat arenas keep parallax gliding during fights, with cinematic boss intro pans & slanted arcade warning banners.
+- **Weapon Combat 2.0 & Arcade Depth:**
+  - Full **3-hit weapon combos**, weapon blitzes, aerial weapon strikes, smooth interpolated fist-socket curves, tapered crescent slash trails, **deliberate Weapon Throw** (`V`/`I`/`T`, `RB`, or 60ms `Attack+Jump` chord — bounces back if uses remain, or shatters with `+50%` crit on final use!), HUD durability badges, and fair max-1-use-per-swing durability (`0` on breakable props).
+  - **Arcade Combo Rank meter**, boss Super Armor pip bar & armor-break punishes, tag-swap gray-health bench recovery, and smooth scene transitions.
+- **Berlin Baki & Corvid Awakening Arc (`W2-1` -> `W2-2` -> `CorvidRitualScene` -> `W2-3`):**
+  - Fight **Sven Gatekeeper** in Kreuzberg, survive **Baki Hanma**'s rigged U8 ambush, rally with benched teammates in the **Corvid Sanctuary Ritual** to unlock permanent **`corvid_awakening`** (`+15% DMG`, `+12% SPD`, `-25% SP Cost`, `1100ms` Swap CD, violet-gold Corvid Spirit Aura, piercing **Corvid Surge** raven finishers), and face the **Baki + Yujiro Hanma** dual boss showdown (Yujiro drops in when Baki hits `40% HP`!).
+- **Dual-Mode Hybrid Web Audio Engine (17 Multi-Section Tracks + 43 Arcade SFX):**
+  - Zero external audio files — toggle live with zero clicks between **Modern-Retro Hybrid Stereo Synth/Rock** (reverb, ping-pong delay, sidechain pump, brass/supersaw/choir/guitar voices) and authentic **Classic 16-Bit Sega Genesis YM2612 FM**, plus 650Hz arcade pause-menu muffling!
+- **Runtime Feature Flag System (`FeatureFlags.ts`):**
+  - 13 live-toggleable flags across `TitleScene -> OPTIONS & FLAGS`, in-game `PauseScene -> FEATURE FLAGS`, `/studio/` Tab 5, and non-destructive URL query overrides (`?ff=modernAudioMix:0,dynamicHitZoom:1`, `?ff=+damageNumbers,-foregroundParallax`, `?ff=piPerformanceMode:1`, or `?ff=reset`).
 - **Dev Content Studio (`/studio/`):**
-  - Open `./studio/` from the top arcade bar to browse all **21 animated characters/sprites** (with play/pause/step, speed, zoom, Corvid Aura, fist-socket, and grid overlays + appearance briefs), **all generated screens & art** (with native lightbox), **FM Music & SFX Jukebox** (17 tracks + 27 SFX + live spectrum visualizer), and the **Story Arc & Phases Timeline** (with 1-click `TEST IN GAME` deep links and a local Markdown idea notebook).
-  - Strippable in production builds via `npm run build:prod` (`VITE_DISABLE_STUDIO=true`) and automatically omitted from single-file standalone exports.
-- **17-Track YM2612-Style Web Audio FM Soundtrack + 27 Arcade SFX:** Includes *Parliament of Ravens*, *Underground Fight Dome*, and *The Ogre Descends*.
+  - Browse all **28 animated sprite/world sheets** (Play/Pause, `PREV -1` / `STEP +1`, speed, zoom, Flip-X, Corvid Aura, sockets/hurtboxes, live **Held Weapon Preview**, and 1:1 Size-Class Scale Strip), **Live 480×360 5-Layer Parallax Stage Composite Previewer** + full Art gallery, **Music & SFX Jukebox** (live Modern/Classic A/B, Pause Muffle preview, bar/section tracker, 32-bar spectrum), **Story Arc Timeline + Markdown Notebook**, and **Feature Flags Panel** (with `PI ZERO 2 W PRESET` & shareable `?ff=` URLs).
+  - Strippable via `npm run build:prod` (`VITE_DISABLE_STUDIO=true`) and automatically omitted from single-file offline exports.
+
+## Documentation & Templates
+
+- [`docs/TEMPLATES.md`](docs/TEMPLATES.md) — Drop-in recipes for Heroes `#4–#6`, Giant `colossus` Bosses, Weapons, 5-Layer Parallax Stages, and Feature Flags.
+- [`story/CHARACTER_BIBLES.md`](story/CHARACTER_BIBLES.md) & [`story/STORY_ARC.md`](story/STORY_ARC.md) — Locked v1.2 visual briefs, palettes, size classes, and narrative/gameplay phases.
+- [`docs/PROPOSED_REFACTORS.md`](docs/PROPOSED_REFACTORS.md) — Scoped future architectural proposals.
 
 ## Play Locally
 
@@ -47,19 +59,20 @@ npm run build:prod        # Production build WITHOUT /studio/
 npm run build:standalone  # Single-file offline HTML export (no /studio/)
 ```
 
-Outputs a self-contained single-file HTML bundle at `dist-standalone/streets-of-grump.html`.
+Outputs a lean self-contained single-file HTML bundle at `dist-standalone/streets-of-grump.html`.
 
 ## Controls
 
 | Action | 1P Keyboard | 2P Co-Op (P1 / P2) | Gamepad / GamePi |
 |---|---|---|---|
 | Move | `WASD` or Arrows | `WASD` / Arrows | D-Pad / Left Stick |
-| Attack / Pickup | `Z` / `J` / `F` | `F` / `Num1` or `/` | `X` / `B` |
-| Jump | `X` / `K` / `G` | `G` / `Num2` or `.` | `A` |
-| Special (costs HP) | `C` / `L` / `H` | `H` / `Num3` or `,` | `Y` |
-| **Swap Hero** | `Q` / `U` / `R` / `Tab` | `R` / `Num0` or `Shift` | `LB` / `RB` |
-| Start / Pause | `Enter` / `Space` / `Esc` | `Enter` / `Esc` | `Start` |
+| Attack / Pickup | `Z` / `J` / `F` | `F` or `Z` / `Num1`, `/`, or `J` | `X` / `B` |
+| Jump | `X` / `K` / `G` | `G` or `X` / `Num2`, `.`, or `K` | `A` |
+| Special (costs HP) | `C` / `L` / `H` | `H` or `C` / `Num3`, `,`, or `L` | `Y` |
+| **Weapon Throw** | `V` / `I` / `T` (or `Atk+Jump`) | `T` or `V` / `Num4`, `M`, or `I` | `RB` (or `Atk+Jump`) |
+| **Swap Hero** | `Q` / `U` / `R` / `Tab` | `R`, `Q`, or `Tab` / `Num0`, `Shift`, or `U` | `LB` (or `RB` unarmed) |
+| Start / Pause | `Esc` (Pause) · `Enter` / `Space` | `Esc` / `Enter` | `Start` |
 
 ## Raspberry Pi Zero 2 W / GamePi Setup
 
-See [`pi-console/PI_ZERO_2W_SETUP.md`](pi-console/PI_ZERO_2W_SETUP.md) and [`pi-console/StreetsOfGrump.sh`](pi-console/StreetsOfGrump.sh).
+See [`pi-console/PI_ZERO_2W_SETUP.md`](pi-console/PI_ZERO_2W_SETUP.md) and [`pi-console/StreetsOfGrump.sh`](pi-console/StreetsOfGrump.sh) (supports `?ff=piPerformanceMode:1` for ultra-smooth 60 FPS rendering within 512 MB RAM!).

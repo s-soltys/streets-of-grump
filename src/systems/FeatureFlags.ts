@@ -22,7 +22,8 @@ export type FeatureFlagKey =
   | 'dynamicHitZoom'
   | 'damageNumbers'
   | 'modernAudioMix'
-  | 'piPerformanceMode';
+  | 'piPerformanceMode'
+  | 'coopFriendlyFire';
 
 export interface FeatureFlagMeta {
   key: FeatureFlagKey;
@@ -110,6 +111,14 @@ export const FEATURE_FLAG_CATALOG: readonly FeatureFlagMeta[] = [
     experimental: true
   },
   {
+    key: 'coopFriendlyFire',
+    label: '2P FRIENDLY FIRE',
+    description: 'Classic arcade 2P Co-Op friendly fire (players can accidentally strike or knock down each other).',
+    category: 'combat',
+    defaultValue: false,
+    experimental: true
+  },
+  {
     key: 'modernAudioMix',
     label: 'MODERN AUDIO MIX',
     description: 'Modern-retro stereo hybrid synthwave/rock Web Audio engine (OFF switches live to classic dry 16-bit FM).',
@@ -119,7 +128,7 @@ export const FEATURE_FLAG_CATALOG: readonly FeatureFlagMeta[] = [
   {
     key: 'piPerformanceMode',
     label: 'PI PERF MODE',
-    description: 'Raspberry Pi Zero 2 W mode: removes all WebGL camera filters and trims particles/afterimages.',
+    description: 'Raspberry Pi Zero 2 W mode: removes all WebGL camera filters and trims particles/afterimages/audio.',
     category: 'engine',
     defaultValue: false
   }

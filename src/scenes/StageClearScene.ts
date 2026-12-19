@@ -6,13 +6,21 @@ import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
-import { applyRetroCameraFilters, playStageWipeIn, settingsStore } from '../systems/SettingsStore';
+import {
+  applyRetroCameraFilters,
+  isSceneTransitioning,
+  playStageWipeIn,
+  settingsStore,
+  transitionToScene
+} from '../systems/SettingsStore';
 
 interface ClearData {
   stageId: string;
   timeLeft: number;
   stageScore: number;
 }
+
+type TallyPhase = 'clear' | 'time' | 'hp' | 'done';
 
 export class StageClearScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -21,8 +29,28 @@ export class StageClearScene extends Phaser.Scene {
   private clearBonus = 3000;
   private timeBonus = 0;
   private hpBonus = 0;
-  private tallyShown = 0;
+  private clearRem = 0;
+  private timeRem = 0;
+  private hpRem = 0;
+
+  private p1StartScore = 0;
+  private p1TargetScore = 0;
+  private p1ShownScore = 0;
+  private p2StartScore = 0;
+  private p2TargetScore = 0;
+  private p2ShownScore = 0;
+
+  private tallyPhase: TallyPhase = 'clear';
+  private tickSfxAccumMs = 0;
+  private guardMs = 260;
+  private gradeLetter: 'S' | 'A' | 'B' | 'C' = 'A';
+
+  private clearValText!: Phaser.GameObjects.BitmapText;
+  private timeValText!: Phaser.GameObjects.BitmapText;
+  private hpValText!: Phaser.GameObjects.BitmapText;
   private totalText!: Phaser.GameObjects.BitmapText;
+  private p2ScoreText: Phaser.GameObjects.BitmapText | null = null;
+  private rankBadge!: Phaser.GameObjects.Container;
   private readyPrompt!: Phaser.GameObjects.BitmapText;
   private ready = false;
 
@@ -36,15 +64,30 @@ export class StageClearScene extends Phaser.Scene {
     this.clearBonus = 3000;
     this.timeBonus = this.timeLeft * 50;
     const p1 = sessionStore.state.players[0];
-    this.hpBonus = p1.team.reduce((acc, m) => acc + Math.max(0, Math.round(m.hp)), 0) * 10;
-    this.tallyShown = 0;
+    const totalHp = p1.team.reduce((acc, m) => acc + Math.max(0, Math.round(m.hp)), 0);
+    const totalMaxHp = Math.max(1, p1.team.reduce((acc, m) => acc + Math.max(1, Math.round(m.maxHp)), 0));
+    this.hpBonus = totalHp * 10;
+
+    const hpRatio = totalHp / totalMaxHp;
+    if (hpRatio >= 0.82 && this.timeLeft >= 38) this.gradeLetter = 'S';
+    else if (hpRatio >= 0.62 && this.timeLeft >= 20) this.gradeLetter = 'A';
+    else if (hpRatio >= 0.38) this.gradeLetter = 'B';
+    else this.gradeLetter = 'C';
+
+    this.clearRem = this.clearBonus;
+    this.timeRem = this.timeBonus;
+    this.hpRem = this.hpBonus;
+    this.tallyPhase = 'clear';
+    this.tickSfxAccumMs = 0;
+    this.guardMs = 260;
     this.ready = false;
   }
 
   public create(): void {
     this.inputMgr = new InputManager(this);
+    this.p2ScoreText = null;
     applyRetroCameraFilters(this, this.cameras.main);
-    playStageWipeIn(this, this.cameras.main, 240);
+    playStageWipeIn(this, this.cameras.main, 220);
     fmSynth.playTrack('stage_clear');
 
     const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
@@ -57,36 +100,100 @@ export class StageClearScene extends Phaser.Scene {
     }
 
     this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x0b0e1e);
-    this.add.rectangle(CENTER_X, CENTER_Y, 430, 298, 0x10142a).setStrokeStyle(2, 0xf5b942);
-    this.add.bitmapText(CENTER_X, 54, FONT_SMALL, 'STAGE CLEAR!', 24).setOrigin(0.5).setTint(0xffcf44);
-    this.add.bitmapText(CENTER_X, 86, FONT_MED, `${stage.stageNumber} - ${stage.title}`, 12).setOrigin(0.5).setTint(0x48e0f0);
+    this.add.rectangle(CENTER_X, CENTER_Y, 440, 308, 0x10142a).setStrokeStyle(2, 0xf5b942);
+    this.add.bitmapText(CENTER_X, 50, FONT_SMALL, 'STAGE CLEAR!', 24).setOrigin(0.5).setTint(0xffcf44);
+    this.add.bitmapText(CENTER_X, 82, FONT_MED, `${stage.stageNumber} - ${stage.title}`, 12).setOrigin(0.5).setTint(0x48e0f0);
 
     const p1 = sessionStore.state.players[0];
+    const p2 = sessionStore.state.players[1];
     const heroDef = FIGHTER_MAP[p1.activeFighter];
-    const hero = this.add
-      .sprite(90, 242, heroDef.textureKey, HERO_FRAMES.victory[0])
-      .setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
-    if (this.anims.exists(`${heroDef.textureKey}:victory`)) {
-      hero.play(`${heroDef.textureKey}:victory`);
+    const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
+
+    if (sessionStore.state.twoPlayer && p2.active) {
+      const hero2Def = FIGHTER_MAP[p2.activeFighter];
+      this.addGroundedShadow(64, 240, 44, 12);
+      this.addGroundedShadow(116, 246, 44, 12);
+      const h1 = this.add
+        .sprite(64, 239, heroDef.textureKey, HERO_FRAMES.victory[0])
+        .setOrigin(0.5, footOriginY)
+        .setScale(0.86);
+      const h2 = this.add
+        .sprite(116, 245, hero2Def.textureKey, HERO_FRAMES.victory[0])
+        .setOrigin(0.5, footOriginY)
+        .setScale(0.86);
+      if (this.anims.exists(`${heroDef.textureKey}:victory`)) h1.play(`${heroDef.textureKey}:victory`);
+      if (this.anims.exists(`${hero2Def.textureKey}:victory`)) h2.play(`${hero2Def.textureKey}:victory`);
+    } else {
+      this.addGroundedShadow(88, 243, 56, 14);
+      const hero = this.add
+        .sprite(88, 242, heroDef.textureKey, HERO_FRAMES.victory[0])
+        .setOrigin(0.5, footOriginY);
+      if (this.anims.exists(`${heroDef.textureKey}:victory`)) {
+        hero.play(`${heroDef.textureKey}:victory`);
+      }
     }
 
-    this.add.bitmapText(158, 126, FONT_MED, 'CLEAR BONUS', 12).setTint(0xdbe2f4);
-    this.add.bitmapText(422, 126, FONT_MED, String(this.clearBonus).padStart(6, '0'), 12).setOrigin(1, 0).setTint(0xffcf44);
-    this.add.bitmapText(158, 156, FONT_MED, 'TIME BONUS', 12).setTint(0xdbe2f4);
-    this.add.bitmapText(422, 156, FONT_MED, String(this.timeBonus).padStart(6, '0'), 12).setOrigin(1, 0).setTint(0x3be07e);
-    this.add.bitmapText(158, 186, FONT_MED, 'HP BONUS', 12).setTint(0xdbe2f4);
-    this.add.bitmapText(422, 186, FONT_MED, String(this.hpBonus).padStart(6, '0'), 12).setOrigin(1, 0).setTint(0x48e0f0);
-    this.add.rectangle(290, 214, 268, 2, 0x5c6896);
-    this.add.bitmapText(158, 230, FONT_MED, 'SCORE', 12).setTint(0xffa4c4);
-    this.totalText = this.add
-      .bitmapText(422, 230, FONT_MED, String(p1.score).padStart(6, '0'), 12)
+    const totalAdd = this.clearBonus + this.timeBonus + this.hpBonus;
+    this.p1StartScore = p1.score;
+    sessionStore.addScore(0, totalAdd);
+    this.p1TargetScore = p1.score;
+    this.p1ShownScore = this.p1StartScore;
+
+    if (sessionStore.state.twoPlayer && p2.active) {
+      this.p2StartScore = p2.score;
+      sessionStore.addScore(1, totalAdd);
+      this.p2TargetScore = p2.score;
+      this.p2ShownScore = this.p2StartScore;
+    }
+
+    this.add.bitmapText(162, 118, FONT_MED, 'CLEAR BONUS', 12).setTint(0xdbe2f4);
+    this.clearValText = this.add
+      .bitmapText(426, 118, FONT_MED, String(this.clearRem).padStart(6, '0'), 12)
       .setOrigin(1, 0)
       .setTint(0xffcf44);
 
-    const totalAdd = this.clearBonus + this.timeBonus + this.hpBonus;
-    sessionStore.addScore(0, totalAdd);
-    if (sessionStore.state.twoPlayer) sessionStore.addScore(1, totalAdd);
-    this.tallyShown = p1.score - totalAdd;
+    this.add.bitmapText(162, 146, FONT_MED, 'TIME BONUS', 12).setTint(0xdbe2f4);
+    this.timeValText = this.add
+      .bitmapText(426, 146, FONT_MED, String(this.timeRem).padStart(6, '0'), 12)
+      .setOrigin(1, 0)
+      .setTint(0x3be07e);
+
+    this.add.bitmapText(162, 174, FONT_MED, 'HP BONUS', 12).setTint(0xdbe2f4);
+    this.hpValText = this.add
+      .bitmapText(426, 174, FONT_MED, String(this.hpRem).padStart(6, '0'), 12)
+      .setOrigin(1, 0)
+      .setTint(0x48e0f0);
+
+    this.add.rectangle(294, 200, 268, 2, 0x5c6896);
+
+    this.add.bitmapText(162, 212, FONT_MED, sessionStore.state.twoPlayer ? '1P SCORE' : 'SCORE', 12).setTint(0xffa4c4);
+    this.totalText = this.add
+      .bitmapText(426, 212, FONT_MED, String(this.p1ShownScore).padStart(6, '0'), 12)
+      .setOrigin(1, 0)
+      .setTint(0xffcf44);
+
+    if (sessionStore.state.twoPlayer && p2.active) {
+      this.add.bitmapText(162, 234, FONT_MED, '2P SCORE', 12).setTint(0x48e0f0);
+      this.p2ScoreText = this.add
+        .bitmapText(426, 234, FONT_MED, String(this.p2ShownScore).padStart(6, '0'), 12)
+        .setOrigin(1, 0)
+        .setTint(0x48e0f0);
+    }
+
+    // Stamp-in arcade Stage Grade Badge (S / A / B / C) revealed once tally completes
+    const gradeColor =
+      this.gradeLetter === 'S'
+        ? 0xffcf44
+        : this.gradeLetter === 'A'
+          ? 0x3be07e
+          : this.gradeLetter === 'B'
+            ? 0x48e0f0
+            : 0xf97316;
+    this.rankBadge = this.add.container(88, 134).setVisible(false);
+    const badgeBg = this.add.rectangle(0, 0, 56, 42, 0x0b0d18, 0.96).setStrokeStyle(2, gradeColor);
+    const badgeLbl = this.add.bitmapText(0, -13, FONT_SMALL, 'RANK', 8).setOrigin(0.5).setTint(0x9ca4c0);
+    const badgeVal = this.add.bitmapText(0, 6, FONT_SMALL, this.gradeLetter, 24).setOrigin(0.5).setTint(gradeColor);
+    this.rankBadge.add([badgeBg, badgeLbl, badgeVal]);
 
     this.add.bitmapText(CENTER_X, 276, FONT_MED, heroDef.victoryLine, 12).setOrigin(0.5).setTint(heroDef.accentColor);
     this.readyPrompt = this.add
@@ -96,41 +203,139 @@ export class StageClearScene extends Phaser.Scene {
       .setVisible(false);
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.tallyShown >= sessionStore.state.players[0].score) this.proceed();
+      if (this.guardMs > 0 || isSceneTransitioning(this)) return;
+      if (!this.ready) {
+        this.finishTallyImmediately();
+      } else {
+        this.proceed();
+      }
     });
   }
 
+  private addGroundedShadow(x: number, y: number, w: number, h: number): void {
+    if (this.textures.exists('shadow-soft')) {
+      this.add.image(x, y, 'shadow-soft').setDisplaySize(w, h).setAlpha(0.65);
+    } else {
+      this.add.ellipse(x, y, w * 0.84, h * 0.84, 0x05060e, 0.54);
+    }
+  }
+
+  private completeTallyPresentation(): void {
+    if (this.ready) return;
+    this.ready = true;
+    this.tallyPhase = 'done';
+    this.clearRem = 0;
+    this.timeRem = 0;
+    this.hpRem = 0;
+    this.p1ShownScore = this.p1TargetScore;
+    this.p2ShownScore = this.p2TargetScore;
+
+    this.clearValText.setText(String(this.clearBonus).padStart(6, '0'));
+    this.timeValText.setText(String(this.timeBonus).padStart(6, '0'));
+    this.hpValText.setText(String(this.hpBonus).padStart(6, '0'));
+    this.totalText.setText(String(this.p1ShownScore).padStart(6, '0'));
+    this.p2ScoreText?.setText(String(this.p2ShownScore).padStart(6, '0'));
+
+    fmSynth.sfx('combo_cheer');
+    this.rankBadge.setVisible(true).setScale(2.1).setAlpha(0);
+    this.tweens.add({
+      targets: this.rankBadge,
+      scale: 1,
+      alpha: 1,
+      duration: 240,
+      ease: 'Back.easeOut'
+    });
+    this.readyPrompt.setVisible(true);
+    this.tweens.add({
+      targets: this.readyPrompt,
+      alpha: 0.35,
+      duration: 420,
+      yoyo: true,
+      repeat: -1
+    });
+  }
+
+  private finishTallyImmediately(): void {
+    this.completeTallyPresentation();
+  }
+
   private proceed(): void {
+    if (isSceneTransitioning(this)) return;
     fmSynth.sfx('menu_select');
     const stage = getStageDef(this.stageId);
     if (stage.id === 'w2-3') {
       sessionStore.unlockStoryNode('berlin_dome_hanmas', 'hanma_respect');
-      this.scene.start('CutsceneScene', { cutsceneId: 'berlin_hanma_exit' });
+      transitionToScene(this, 'CutsceneScene', { cutsceneId: 'berlin_hanma_exit' }, 200);
     } else if (stage.worldClearAfter && stage.worldClearAfter < 3 && stage.nextCutsceneId) {
-      this.scene.start('WorldMapScene', { nextCutsceneId: stage.nextCutsceneId, clearedWorld: stage.worldClearAfter });
+      transitionToScene(
+        this,
+        'WorldMapScene',
+        { nextCutsceneId: stage.nextCutsceneId, clearedWorld: stage.worldClearAfter },
+        200
+      );
     } else if (stage.nextCutsceneId) {
-      this.scene.start('CutsceneScene', { cutsceneId: stage.nextCutsceneId });
+      transitionToScene(this, 'CutsceneScene', { cutsceneId: stage.nextCutsceneId }, 200);
     } else if (stage.nextStageId) {
-      this.scene.start('StageScene', { stageId: stage.nextStageId });
+      transitionToScene(this, 'StageScene', { stageId: stage.nextStageId }, 200);
     } else {
-      this.scene.start('EndingScene');
+      transitionToScene(this, 'EndingScene', undefined, 220);
     }
   }
 
-  public update(): void {
-    const target = sessionStore.state.players[0].score;
-    if (this.tallyShown < target) {
-      this.tallyShown = Math.min(target, this.tallyShown + 280);
-      this.totalText.setText(String(this.tallyShown).padStart(6, '0'));
-      if (Math.random() < 0.35) fmSynth.sfx('score_tick');
-    } else if (!this.ready) {
-      this.ready = true;
-      this.readyPrompt.setVisible(true);
+  public update(_time: number, delta: number): void {
+    const dtMs = Math.min(delta, 50);
+    const dtSec = dtMs / 1000;
+    if (this.guardMs > 0) this.guardMs = Math.max(0, this.guardMs - dtMs);
+
+    // Frame-rate independent sequential SoR2 bonus drain into total score (~1.35s total)
+    if (!this.ready) {
+      const totalAdd = Math.max(1, this.clearBonus + this.timeBonus + this.hpBonus);
+      const drainStep = Math.max(40, Math.round((totalAdd / 1.35) * dtSec));
+      let drained = 0;
+
+      if (this.tallyPhase === 'clear') {
+        drained = Math.min(this.clearRem, drainStep);
+        this.clearRem -= drained;
+        this.clearValText.setText(String(this.clearRem).padStart(6, '0'));
+        if (this.clearRem <= 0) this.tallyPhase = 'time';
+      } else if (this.tallyPhase === 'time') {
+        drained = Math.min(this.timeRem, drainStep);
+        this.timeRem -= drained;
+        this.timeValText.setText(String(this.timeRem).padStart(6, '0'));
+        if (this.timeRem <= 0) this.tallyPhase = 'hp';
+      } else if (this.tallyPhase === 'hp') {
+        drained = Math.min(this.hpRem, drainStep);
+        this.hpRem -= drained;
+        this.hpValText.setText(String(this.hpRem).padStart(6, '0'));
+        if (this.hpRem <= 0) {
+          this.completeTallyPresentation();
+        }
+      }
+
+      if (drained > 0) {
+        this.p1ShownScore = Math.min(this.p1TargetScore, this.p1ShownScore + drained);
+        this.totalText.setText(String(this.p1ShownScore).padStart(6, '0'));
+        if (this.p2ScoreText) {
+          this.p2ShownScore = Math.min(this.p2TargetScore, this.p2ShownScore + drained);
+          this.p2ScoreText.setText(String(this.p2ShownScore).padStart(6, '0'));
+        }
+        this.tickSfxAccumMs += dtMs;
+        if (this.tickSfxAccumMs >= 55) {
+          this.tickSfxAccumMs -= 55;
+          fmSynth.sfx('score_tick');
+        }
+      }
     }
 
+    if (this.guardMs > 0 || isSceneTransitioning(this)) return;
+
     const inp = this.inputMgr.poll(0, false, this.time.now);
-    if ((inp.justAttack || inp.justStart) && this.tallyShown >= target) {
-      this.proceed();
+    if (inp.justAttack || inp.justStart) {
+      if (!this.ready) {
+        this.finishTallyImmediately();
+      } else {
+        this.proceed();
+      }
     }
   }
 }

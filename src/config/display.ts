@@ -39,6 +39,7 @@ export const STAGE_DEPTHS = {
   MIDGROUND: -20,
   MID_ACCENTS: -15,
   ROAD: -10,
+  ROAD_FX: -5,
   SEAGULL: 395,
   POPUP: 400,
   FOREGROUND: 420,

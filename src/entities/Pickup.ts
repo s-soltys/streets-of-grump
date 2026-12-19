@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { fmSynth } from '../audio/fmSynth';
 import { FONT_SMALL, STAGE_DEPTHS } from '../config/display';
 import { ITEM_DEFS } from '../data/items';
 import { featureFlags } from '../systems/FeatureFlags';
@@ -6,7 +7,9 @@ import type { ItemDef, ItemType } from '../types/game';
 
 export class PickupEntity {
   public readonly sprite: Phaser.GameObjects.Sprite;
-  public readonly shadow: Phaser.GameObjects.Ellipse;
+  public readonly shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
+  private readonly shadowBaseScaleX: number;
+  private readonly shadowBaseScaleY: number;
   public readonly def: ItemDef;
   public worldX: number;
   public groundY: number;
@@ -18,6 +21,7 @@ export class PickupEntity {
   public pickupCooldownMs = 0;
   private ageMs = 0;
   private glintTimerMs = 0;
+  private bouncedOnce = false;
   private hintText: Phaser.GameObjects.BitmapText | null = null;
   private currentHint: 'PICK' | 'SWAP' | null = null;
 
@@ -28,7 +32,8 @@ export class PickupEntity {
     groundY: number,
     pop = false,
     remainingUses?: number,
-    pickupCooldownMs = 0
+    pickupCooldownMs = 0,
+    bounceDir?: 1 | -1
   ) {
     this.def = ITEM_DEFS[itemType];
     this.worldX = x;
@@ -40,10 +45,23 @@ export class PickupEntity {
     if (pop) {
       this.z = 22;
       this.vz = 200;
-      this.vx = (Math.random() < 0.5 ? -1 : 1) * (26 + Math.random() * 28);
+      const dir = bounceDir ?? (Math.random() < 0.5 ? -1 : 1);
+      this.vx = dir * (30 + Math.random() * 24);
     }
 
-    this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 2), 24, 6, 0x05050a, 0.5);
+    const sw = 26;
+    const sh = 8;
+    if (scene.textures.exists('shadow-soft')) {
+      this.shadow = scene.add.image(Math.round(x), Math.round(groundY + 2), 'shadow-soft');
+      this.shadowBaseScaleX = sw / 64;
+      this.shadowBaseScaleY = sh / 24;
+      this.shadow.setScale(this.shadowBaseScaleX, this.shadowBaseScaleY);
+      this.shadow.setAlpha(0.85);
+    } else {
+      this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 2), sw, sh, 0x05050a, 0.5);
+      this.shadowBaseScaleX = 1;
+      this.shadowBaseScaleY = 1;
+    }
     this.shadow.setDepth(groundY - 2);
 
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY - this.z), 'items', this.def.frame);
@@ -78,18 +96,29 @@ export class PickupEntity {
     this.hintText.setVisible(true);
   }
 
-  public update(dtSec: number, dtMs: number): void {
+  public update(dtSec: number, dtMs: number, minX?: number, maxX?: number): void {
     if (this.collected) return;
     this.ageMs += dtMs;
     if (this.pickupCooldownMs > 0) this.pickupCooldownMs = Math.max(0, this.pickupCooldownMs - dtMs);
 
     if (this.z > 0 || this.vz > 0) {
       this.worldX += this.vx * dtSec;
+      if (minX !== undefined && this.worldX < minX) {
+        this.worldX = minX;
+        this.vx = Math.abs(this.vx) * 0.5;
+      } else if (maxX !== undefined && this.worldX > maxX) {
+        this.worldX = maxX;
+        this.vx = -Math.abs(this.vx) * 0.5;
+      }
       this.z += this.vz * dtSec;
       this.vz -= 690 * dtSec;
       if (this.z <= 0) {
         this.z = 0;
         if (Math.abs(this.vz) > 95) {
+          if (!this.bouncedOnce && this.def.kind === 'weapon') {
+            this.bouncedOnce = true;
+            fmSynth.sfx('land_thud');
+          }
           this.vz = -this.vz * 0.35;
           this.vx *= 0.45;
         } else {
@@ -104,7 +133,7 @@ export class PickupEntity {
     const ry = Math.round(this.groundY);
     this.shadow.setPosition(rx, ry + 2);
     const shadowScale = Math.max(0.5, 1 - this.z / 160);
-    this.shadow.setScale(shadowScale, shadowScale);
+    this.shadow.setScale(this.shadowBaseScaleX * shadowScale, this.shadowBaseScaleY * shadowScale);
     this.shadow.setDepth(this.groundY - 2);
     this.sprite.setPosition(rx, Math.round(this.groundY - this.z + bob));
     this.sprite.setDepth(this.groundY + 0.5);

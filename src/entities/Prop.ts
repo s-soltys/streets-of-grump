@@ -6,7 +6,7 @@ export type PropMaterial = 'wood' | 'glass' | 'crystal' | 'metal';
 
 export class PropEntity {
   public readonly sprite: Phaser.GameObjects.Sprite;
-  public readonly shadow: Phaser.GameObjects.Ellipse;
+  public readonly shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
   public readonly propType: PropType;
   public readonly worldX: number;
   public readonly groundY: number;
@@ -25,7 +25,11 @@ export class PropEntity {
     this.maxHp = propType === 'phone_booth' ? 3 : 2;
     this.hp = this.maxHp;
 
-    this.shadow = scene.add.ellipse(this.worldX, this.groundY + 2, 42, 11, 0x05050a, 0.52);
+    if (scene.textures.exists('shadow-soft')) {
+      this.shadow = scene.add.image(this.worldX, this.groundY + 2, 'shadow-soft').setScale(46 / 64, 13 / 24);
+    } else {
+      this.shadow = scene.add.ellipse(this.worldX, this.groundY + 2, 42, 11, 0x05050a, 0.52);
+    }
     this.shadow.setDepth(this.groundY - 1);
 
     const startFrame = PROP_FRAMES[propType][0];

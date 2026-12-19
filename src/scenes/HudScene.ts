@@ -4,9 +4,13 @@ import { FIGHTER_MAP } from '../data/characters';
 import { featureFlags } from '../systems/FeatureFlags';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, settingsStore } from '../systems/SettingsStore';
-import type { FighterId, HudSnapshot, HudWeaponSnapshot } from '../types/game';
+import type { FighterId, HudSnapshot, HudWeaponSnapshot, PlayerSessionState } from '../types/game';
 
 export type { HudSnapshot, HudWeaponSnapshot };
+
+// Red -> Yellow -> Green -> Purple (4th bar for Empress J.K. Scowling!)
+const ENEMY_BAR_COLORS = [0xe63946, 0xffd633, 0x3be07e, 0xc084fc] as const;
+const MAX_ARMOR_PIPS = 5;
 
 interface WeaponBadgeUi {
   container: Phaser.GameObjects.Container;
@@ -14,6 +18,32 @@ interface WeaponBadgeUi {
   icon: Phaser.GameObjects.Sprite;
   label: Phaser.GameObjects.BitmapText;
   pips: Phaser.GameObjects.Rectangle[];
+  lastType: string;
+  lastUses: number;
+  lastFlash: boolean;
+}
+
+interface BenchBarUi {
+  box: Phaser.GameObjects.Rectangle;
+  bar: Phaser.GameObjects.Rectangle;
+  lastWidth: number;
+  lastColor: number;
+}
+
+function getFallbackComboRank(hits: number): { label: string; color: number } {
+  if (hits >= 16) return { label: 'GRUMP GOD!', color: 0xc084fc };
+  if (hits >= 12) return { label: 'OUTRAGEOUS!', color: 0xf472b6 };
+  if (hits >= 8) return { label: 'ROCKIN!', color: 0x48e0f0 };
+  if (hits >= 5) return { label: 'GREAT!', color: 0x3be07e };
+  return { label: 'GOOD', color: 0xffcf44 };
+}
+
+function getComboRankColor(hits: number): number {
+  if (hits >= 16) return 0xc084fc;
+  if (hits >= 12) return 0xf472b6;
+  if (hits >= 8) return 0x48e0f0;
+  if (hits >= 5) return 0x3be07e;
+  return 0xffcf44;
 }
 
 export class HudScene extends Phaser.Scene {
@@ -23,7 +53,7 @@ export class HudScene extends Phaser.Scene {
   private p1Lives!: Phaser.GameObjects.BitmapText;
   private p1Score!: Phaser.GameObjects.BitmapText;
   private p1HpFill!: Phaser.GameObjects.Rectangle;
-  private p1BenchBars: { bar: Phaser.GameObjects.Rectangle; box: Phaser.GameObjects.Rectangle }[] = [];
+  private p1BenchBars: BenchBarUi[] = [];
   private p1SwapPip!: Phaser.GameObjects.Rectangle;
   private p1WeaponUi!: WeaponBadgeUi;
 
@@ -34,16 +64,39 @@ export class HudScene extends Phaser.Scene {
   private p2Lives!: Phaser.GameObjects.BitmapText;
   private p2Score!: Phaser.GameObjects.BitmapText;
   private p2HpFill!: Phaser.GameObjects.Rectangle;
+  private p2BenchBars: BenchBarUi[] = [];
   private p2SwapPip!: Phaser.GameObjects.Rectangle;
   private p2WeaponUi!: WeaponBadgeUi;
 
   private stageText!: Phaser.GameObjects.BitmapText;
   private timerText!: Phaser.GameObjects.BitmapText;
   private corvidBadge!: Phaser.GameObjects.BitmapText;
-  private goArrow!: Phaser.GameObjects.Sprite;
-  private bossBannerText!: Phaser.GameObjects.BitmapText;
-  private comboText!: Phaser.GameObjects.BitmapText;
 
+  private goContainer!: Phaser.GameObjects.Container;
+  private goArrow!: Phaser.GameObjects.Sprite;
+
+  // Cinematic Boss Warning Strip
+  private bossBannerContainer!: Phaser.GameObjects.Container;
+  private bossBannerBg!: Phaser.GameObjects.Rectangle;
+  private bossBannerTopStripe!: Phaser.GameObjects.Rectangle;
+  private bossBannerBotStripe!: Phaser.GameObjects.Rectangle;
+  private bossBannerWarn!: Phaser.GameObjects.BitmapText;
+  private bossBannerTitle!: Phaser.GameObjects.BitmapText;
+  private bossBannerSub!: Phaser.GameObjects.BitmapText;
+  private bossBannerPortBox!: Phaser.GameObjects.Rectangle;
+  private bossBannerPort!: Phaser.GameObjects.Image;
+  private lastBossBannerKey = '';
+  private bossBannerPopTween: Phaser.Tweens.Tween | null = null;
+
+  // Arcade Combo Counter & Rank Bar
+  private comboContainer!: Phaser.GameObjects.Container;
+  private comboCountText!: Phaser.GameObjects.BitmapText;
+  private comboRankText!: Phaser.GameObjects.BitmapText;
+  private comboBarFill!: Phaser.GameObjects.Rectangle;
+  private lastComboCount = 0;
+  private comboPopTween: Phaser.Tweens.Tween | null = null;
+
+  // Enemy / Multi-Bar Boss Health + Super Armor Pips (Bottom-Left)
   private enemyContainer!: Phaser.GameObjects.Container;
   private enemyPanel!: Phaser.GameObjects.Rectangle;
   private enemyPortraitBox!: Phaser.GameObjects.Rectangle;
@@ -53,7 +106,33 @@ export class HudScene extends Phaser.Scene {
   private enemyHpMid!: Phaser.GameObjects.Rectangle;
   private enemyHpTop!: Phaser.GameObjects.Rectangle;
   private enemyBarTag!: Phaser.GameObjects.BitmapText;
+  private armorLabel!: Phaser.GameObjects.BitmapText;
+  private armorPips: Phaser.GameObjects.Rectangle[] = [];
   private enemyHideTimer = 0;
+
+  // Dirty-check caches for zero-churn 60fps updates
+  private lastStageNum = '';
+  private lastTimerStr = '';
+  private lastTimerLow = false;
+  private lastCorvidActive = false;
+  private lastP1Name = '';
+  private lastP1Lives = -1;
+  private lastP1Score = -1;
+  private lastP1HpW = -1;
+  private lastP1HpLow = false;
+  private lastP1SwapW = -1;
+  private lastP1SwapReady = false;
+  private lastP2Name = '';
+  private lastP2Lives = -1;
+  private lastP2Score = -1;
+  private lastP2HpW = -1;
+  private lastP2HpLow = false;
+  private lastP2SwapW = -1;
+  private lastP2SwapReady = false;
+  private lastEnemyName = '';
+  private lastEnemyHudKey = '';
+  private lastEnemyHasPortrait: boolean | null = null;
+  private lastEnemyBarTag = '';
 
   constructor() {
     super({ key: 'HudScene' });
@@ -61,14 +140,43 @@ export class HudScene extends Phaser.Scene {
 
   public create(): void {
     this.p1BenchBars = [];
+    this.p2BenchBars = [];
+    this.armorPips = [];
     this.enemyHideTimer = 0;
-    applyRetroCameraFilters(this, this.cameras.main);
+    this.lastBossBannerKey = '';
+    this.lastComboCount = 0;
+    this.lastStageNum = '';
+    this.lastTimerStr = '';
+    this.lastTimerLow = false;
+    this.lastCorvidActive = false;
+    this.lastP1Name = '';
+    this.lastP1Lives = -1;
+    this.lastP1Score = -1;
+    this.lastP1HpW = -1;
+    this.lastP1HpLow = false;
+    this.lastP1SwapW = -1;
+    this.lastP1SwapReady = false;
+    this.lastP2Name = '';
+    this.lastP2Lives = -1;
+    this.lastP2Score = -1;
+    this.lastP2HpW = -1;
+    this.lastP2HpLow = false;
+    this.lastP2SwapW = -1;
+    this.lastP2SwapReady = false;
+    this.lastEnemyName = '';
+    this.lastEnemyHudKey = '';
+    this.lastEnemyHasPortrait = null;
+    this.lastEnemyBarTag = '';
 
-    const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, this.cameras.main));
+    // Overlay mode skips redundant Barrel & ColorMatrix WebGL FBO passes
+    applyRetroCameraFilters(this, { overlay: true });
+
+    const unsub = settingsStore.subscribe(() => applyRetroCameraFilters(this, { overlay: true }));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
 
-    // Top translucent HUD strip (480x56)
-    this.add.rectangle(CENTER_X, HUD_HEIGHT / 2, GAME_WIDTH, HUD_HEIGHT, 0x05060e, 0.74);
+    // Top HUD strip (480x56, 0.88 opacity + crisp 1px lower border eliminates y=48..55 parallax bleed)
+    this.add.rectangle(CENTER_X, HUD_HEIGHT / 2, GAME_WIDTH, HUD_HEIGHT, 0x05060e, 0.88);
+    this.add.rectangle(CENTER_X, HUD_HEIGHT, GAME_WIDTH, 1, 0x3b4466, 0.95);
 
     // ---- 1P HUD (Left: x = 0..198) ----
     this.p1Frame = this.add.rectangle(26, 28, 44, 44, 0x090b16).setStrokeStyle(1, 0xf5b942);
@@ -85,7 +193,7 @@ export class HudScene extends Phaser.Scene {
       const bx = 118 + i * 32;
       const box = this.add.rectangle(bx + 13, 47, 26, 5, 0x261218).setStrokeStyle(1, 0x3f4a70);
       const bar = this.add.rectangle(bx + 1, 47, 24, 3, 0x3be07e).setOrigin(0, 0.5);
-      this.p1BenchBars.push({ box, bar });
+      this.p1BenchBars.push({ box, bar, lastWidth: 24, lastColor: 0x3be07e });
     }
 
     // 1P Weapon Badge (below top HUD bar, visible only while holding a weapon)
@@ -94,9 +202,13 @@ export class HudScene extends Phaser.Scene {
     // ---- Center Stage, Timer & Corvid Awakening Badge ----
     this.stageText = this.add.bitmapText(CENTER_X, 5, FONT_SMALL, 'W1-1', 8).setOrigin(0.5, 0).setTint(0x48e0f0);
     this.timerText = this.add.bitmapText(CENTER_X, 29, FONT_SMALL, '99', 24).setOrigin(0.5).setTint(0xffcf44);
-    this.corvidBadge = this.add.bitmapText(CENTER_X, 49, FONT_SMALL, 'CORVID', 8).setOrigin(0.5).setTint(0xc084fc).setVisible(false);
+    this.corvidBadge = this.add
+      .bitmapText(CENTER_X, 49, FONT_SMALL, 'CORVID', 8)
+      .setOrigin(0.5)
+      .setTint(0xc084fc)
+      .setVisible(false);
 
-    // ---- 2P HUD (Right mirrored: x = 282..480) ----
+    // ---- 2P HUD (Right mirrored: x = 282..480 — full parity with 1P!) ----
     this.p2Group = this.add.container(0, 0);
     this.p2Frame = this.add.rectangle(GAME_WIDTH - 26, 28, 44, 44, 0x090b16).setStrokeStyle(1, 0x48e0f0);
     this.p2Portrait = this.add.image(GAME_WIDTH - 26, 28, 'hud-brian');
@@ -105,8 +217,10 @@ export class HudScene extends Phaser.Scene {
     this.p2Score = this.add.bitmapText(GAME_WIDTH - 54, 18, FONT_SMALL, '000000', 8).setOrigin(1, 0).setTint(0xffcf44);
     const p2HpBack = this.add.rectangle(GAME_WIDTH - 124, 32, 140, 9, 0x7c1118).setStrokeStyle(1, 0x0d0e1a);
     this.p2HpFill = this.add.rectangle(GAME_WIDTH - 193, 32, 138, 7, 0x48e0f0).setOrigin(0, 0.5);
-    this.p2SwapPip = this.add.rectangle(GAME_WIDTH - 80, 47, 26, 5, 0x3be07e).setOrigin(0, 0.5);
-    this.p2Group.add([
+    const p2TagLbl = this.add.bitmapText(GAME_WIDTH - 54, 43, FONT_SMALL, 'TAG', 8).setOrigin(1, 0).setTint(0x9ca4c0);
+    this.p2SwapPip = this.add.rectangle(GAME_WIDTH - 112, 47, 26, 5, 0x3be07e).setOrigin(0, 0.5);
+
+    const p2Elems: Phaser.GameObjects.GameObject[] = [
       this.p2Frame,
       this.p2Portrait,
       this.p2Name,
@@ -114,40 +228,98 @@ export class HudScene extends Phaser.Scene {
       this.p2Score,
       p2HpBack,
       this.p2HpFill,
+      p2TagLbl,
       this.p2SwapPip
-    ]);
+    ];
+    for (let i = 0; i < 2; i++) {
+      const bx = GAME_WIDTH - 146 - i * 32;
+      const box = this.add.rectangle(bx + 13, 47, 26, 5, 0x261218).setStrokeStyle(1, 0x3f4a70);
+      const bar = this.add.rectangle(bx + 1, 47, 24, 3, 0x3be07e).setOrigin(0, 0.5);
+      this.p2BenchBars.push({ box, bar, lastWidth: 24, lastColor: 0x3be07e });
+      p2Elems.push(box, bar);
+    }
+    this.p2Group.add(p2Elems);
     this.p2Group.setVisible(sessionStore.state.twoPlayer);
 
     this.p2WeaponUi = this.buildWeaponBadge(GAME_WIDTH - 166, 60);
 
-    // ---- Flashing GO arrow, Boss Warning & Combo Counter ----
-    this.goArrow = this.add.sprite(426, 94, 'go-arrow', 0);
+    // ---- Flashing GO >>> Arrow with Contrast Pill & Rightward Nudge (y=98, clear of P2 weapon badge) ----
+    this.goContainer = this.add.container(430, 98).setVisible(false);
+    const goPill = this.add.rectangle(0, 0, 62, 26, 0x070914, 0.72).setStrokeStyle(1, 0xffcf44, 0.8);
+    this.goArrow = this.add.sprite(0, 0, 'go-arrow', 0);
     if (this.anims.exists('go-arrow:flash')) this.goArrow.play('go-arrow:flash');
-    this.goArrow.setVisible(false);
+    this.goContainer.add([goPill, this.goArrow]);
+    this.tweens.add({
+      targets: this.goContainer,
+      x: 440,
+      duration: 360,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
 
-    this.bossBannerText = this.add
-      .bitmapText(CENTER_X, 96, FONT_SMALL, '', 16)
-      .setOrigin(0.5)
-      .setTint(0xff4c4c)
+    // ---- Cinematic Slanted/Letterboxed Arcade Boss Warning Strip (y=90..134) ----
+    this.bossBannerContainer = this.add.container(CENTER_X, 112).setVisible(false);
+    this.bossBannerBg = this.add.rectangle(0, 0, GAME_WIDTH, 44, 0x16050c, 0.9);
+    this.bossBannerTopStripe = this.add.rectangle(0, -21, GAME_WIDTH, 2, 0xef4444, 0.95);
+    this.bossBannerBotStripe = this.add.rectangle(0, 21, GAME_WIDTH, 2, 0xffcf44, 0.95);
+    this.bossBannerPortBox = this.add
+      .rectangle(-164, 0, 38, 38, 0x0b0816)
+      .setStrokeStyle(2, 0xffcf44)
       .setVisible(false);
+    this.bossBannerPort = this.add.image(-164, 0, 'hud-boss_cone').setDisplaySize(34, 34).setVisible(false);
+    this.bossBannerWarn = this.add
+      .bitmapText(0, -15, FONT_SMALL, 'WARNING!', 8)
+      .setOrigin(0.5)
+      .setTint(0xff4c4c);
+    this.bossBannerTitle = this.add
+      .bitmapText(0, 0, FONT_MED, '', 12)
+      .setOrigin(0.5)
+      .setTint(0xffcf44);
+    this.bossBannerSub = this.add
+      .bitmapText(0, 14, FONT_SMALL, '', 8)
+      .setOrigin(0.5)
+      .setTint(0x9be2ff);
+    this.bossBannerContainer.add([
+      this.bossBannerBg,
+      this.bossBannerTopStripe,
+      this.bossBannerBotStripe,
+      this.bossBannerPortBox,
+      this.bossBannerPort,
+      this.bossBannerWarn,
+      this.bossBannerTitle,
+      this.bossBannerSub
+    ]);
 
-    this.comboText = this.add
-      .bitmapText(GAME_WIDTH - 12, 122, FONT_MED, '', 12)
-      .setOrigin(1, 0.5)
+    // ---- Arcade Combo Counter, Tiered Rank Callout & Draining Bar ----
+    this.comboContainer = this.add.container(GAME_WIDTH - 12, 134).setVisible(false);
+    const comboBg = this.add.rectangle(-46, 2, 96, 30, 0x070914, 0.78).setStrokeStyle(1, 0x454e72);
+    this.comboCountText = this.add.bitmapText(-4, -9, FONT_MED, '', 12).setOrigin(1, 0.5).setTint(0xffcf44);
+    this.comboRankText = this.add.bitmapText(-4, 4, FONT_SMALL, '', 8).setOrigin(1, 0.5).setTint(0x48e0f0);
+    const comboBarBack = this.add.rectangle(-88, 12, 84, 4, 0x1a1e34).setOrigin(0, 0.5);
+    this.comboBarFill = this.add.rectangle(-88, 12, 84, 4, 0xffcf44).setOrigin(0, 0.5);
+    this.comboContainer.add([comboBg, this.comboCountText, this.comboRankText, comboBarBack, this.comboBarFill]);
+
+    // ---- Enemy / Multi-Bar Boss Health + Super Armor Pips (Bottom-Left) ----
+    this.enemyContainer = this.add.container(0, 0);
+    this.enemyPanel = this.add.rectangle(142, 333, 268, 44, 0x070812, 0.88).setStrokeStyle(1, 0x47527c);
+    this.enemyPortraitBox = this.add.rectangle(28, 333, 40, 40, 0x101324).setStrokeStyle(1, 0xf97316);
+    this.enemyPortrait = this.add.image(28, 333, 'hud-boss_cone');
+    this.enemyName = this.add.bitmapText(54, 315, FONT_MED, 'ENEMY', 12).setTint(0xffb454);
+    this.enemyHpBack = this.add
+      .rectangle(54, 336, 212, 10, 0x261014)
+      .setOrigin(0, 0.5)
+      .setStrokeStyle(1, 0x0a0a12);
+    this.enemyHpMid = this.add.rectangle(54, 336, 212, 8, 0xe63946).setOrigin(0, 0.5);
+    this.enemyHpTop = this.add.rectangle(54, 336, 212, 8, 0x3be07e).setOrigin(0, 0.5);
+    this.enemyBarTag = this.add.bitmapText(268, 317, FONT_SMALL, '', 8).setOrigin(1, 0).setTint(0xffcf44);
+    this.armorLabel = this.add
+      .bitmapText(54, 345, FONT_SMALL, 'ARMOR', 8)
+      .setOrigin(0, 0)
       .setTint(0xffcf44)
       .setVisible(false);
 
-    // ---- Enemy / Multi-Bar Boss Health (Bottom-Left) ----
-    this.enemyContainer = this.add.container(0, 0);
-    this.enemyPanel = this.add.rectangle(142, 334, 268, 42, 0x070812, 0.86).setStrokeStyle(1, 0x47527c);
-    this.enemyPortraitBox = this.add.rectangle(28, 334, 40, 40, 0x101324).setStrokeStyle(1, 0xf97316);
-    this.enemyPortrait = this.add.image(28, 334, 'hud-boss_cone');
-    this.enemyName = this.add.bitmapText(54, 317, FONT_MED, 'ENEMY', 12).setTint(0xffb454);
-    this.enemyHpBack = this.add.rectangle(54, 342, 212, 10, 0x261014).setOrigin(0, 0.5).setStrokeStyle(1, 0x0a0a12);
-    this.enemyHpMid = this.add.rectangle(54, 342, 212, 8, 0xe63946).setOrigin(0, 0.5);
-    this.enemyHpTop = this.add.rectangle(54, 342, 212, 8, 0x3be07e).setOrigin(0, 0.5);
-    this.enemyBarTag = this.add.bitmapText(268, 319, FONT_SMALL, '', 8).setOrigin(1, 0).setTint(0xffcf44);
-    this.enemyContainer.add([
+    const enemyElems: Phaser.GameObjects.GameObject[] = [
       this.enemyPanel,
       this.enemyPortraitBox,
       this.enemyPortrait,
@@ -155,8 +327,19 @@ export class HudScene extends Phaser.Scene {
       this.enemyHpBack,
       this.enemyHpMid,
       this.enemyHpTop,
-      this.enemyBarTag
-    ]);
+      this.enemyBarTag,
+      this.armorLabel
+    ];
+    for (let i = 0; i < MAX_ARMOR_PIPS; i++) {
+      const pip = this.add
+        .rectangle(108 + i * 16, 348, 13, 5, 0xffcf44)
+        .setOrigin(0, 0.5)
+        .setStrokeStyle(1, 0x101324)
+        .setVisible(false);
+      this.armorPips.push(pip);
+      enemyElems.push(pip);
+    }
+    this.enemyContainer.add(enemyElems);
     this.enemyContainer.setVisible(false);
 
     const stageScene = this.scene.get('StageScene');
@@ -164,6 +347,8 @@ export class HudScene extends Phaser.Scene {
     stageScene.events.on('hud:update', onHud);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       stageScene.events.off('hud:update', onHud);
+      this.bossBannerPopTween?.stop();
+      this.comboPopTween?.stop();
     });
   }
 
@@ -171,7 +356,7 @@ export class HudScene extends Phaser.Scene {
     const w = 158;
     const h = 26;
     const container = this.add.container(leftX, topY);
-    const bg = this.add.rectangle(w / 2, h / 2, w, h, 0x080a16, 0.84).setStrokeStyle(1, 0x48e0f0);
+    const bg = this.add.rectangle(w / 2, h / 2, w, h, 0x080a16, 0.86).setStrokeStyle(1, 0x48e0f0);
     const iconBox = this.add.rectangle(15, h / 2, 24, 22, 0x101428).setStrokeStyle(1, 0x3a4468);
     const icon = this.add.sprite(15, h / 2, 'items', 5).setScale(0.6);
     const label = this.add.bitmapText(32, 3, FONT_SMALL, '', 8).setTint(0xf4f1e6);
@@ -182,20 +367,32 @@ export class HudScene extends Phaser.Scene {
     }
     container.add([bg, iconBox, icon, label, ...pips]);
     container.setVisible(false);
-    return { container, bg, icon, label, pips };
+    return { container, bg, icon, label, pips, lastType: '', lastUses: -1, lastFlash: false };
   }
 
   private updateWeaponBadge(ui: WeaponBadgeUi, weapon: HudWeaponSnapshot | null | undefined): void {
     if (!weapon || weapon.uses <= 0) {
-      ui.container.setVisible(false);
+      if (ui.container.visible) {
+        ui.container.setVisible(false);
+        ui.lastType = '';
+        ui.lastUses = -1;
+      }
       return;
     }
-    ui.container.setVisible(true);
+    if (!ui.container.visible) ui.container.setVisible(true);
+
+    const low = weapon.uses <= 2;
+    const flashOn = low && Math.floor(this.time.now / 83) % 2 === 0;
+    if (ui.lastType === weapon.type && ui.lastUses === weapon.uses && ui.lastFlash === flashOn) {
+      return;
+    }
+    ui.lastType = weapon.type;
+    ui.lastUses = weapon.uses;
+    ui.lastFlash = flashOn;
+
     ui.icon.setFrame(weapon.itemFrame);
     ui.label.setText(weapon.label.slice(0, 14));
 
-    const low = weapon.uses <= 2;
-    const flashOn = Math.floor(this.time.now / 83) % 2 === 0; // ~6 Hz warning flash
     const activeColor = low ? (flashOn ? 0xff4444 : 0xffcf44) : weapon.slashColor;
     ui.bg.setStrokeStyle(1, low && flashOn ? 0xff4444 : weapon.slashColor);
 
@@ -227,11 +424,112 @@ export class HudScene extends Phaser.Scene {
       }
       if (img.texture.key !== animKey || Number(img.frame.name) !== frame) {
         img.setTexture(animKey, frame);
+        img.setDisplaySize(40, 40);
       }
-      img.setDisplaySize(42, 42);
-    } else {
-      if (img.texture.key !== hudKey) img.setTexture(hudKey);
+    } else if (img.texture.key !== hudKey) {
+      img.setTexture(hudKey);
       img.setDisplaySize(36, 36);
+    }
+  }
+
+  private updateBenchBars(player: PlayerSessionState, bars: BenchBarUi[]): void {
+    let slot = 0;
+    for (let i = 0; i < player.team.length && slot < bars.length; i++) {
+      const m = player.team[i];
+      if (m.id === player.activeFighter) continue;
+      const ui = bars[slot++];
+      const pct = m.ko ? 0 : Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp)));
+      const w = Math.round(24 * pct);
+      const col = m.ko ? 0x444444 : FIGHTER_MAP[m.id].accentColor;
+      if (ui.lastWidth !== w) {
+        ui.bar.width = w;
+        ui.lastWidth = w;
+      }
+      if (ui.lastColor !== col) {
+        ui.bar.setFillStyle(col);
+        ui.lastColor = col;
+      }
+    }
+  }
+
+  private updateBossBanner(snap: HudSnapshot): void {
+    if (!snap.bossBanner) {
+      if (this.bossBannerContainer.visible) {
+        this.bossBannerContainer.setVisible(false);
+        this.lastBossBannerKey = '';
+      }
+      return;
+    }
+
+    const key = `${snap.bossBanner}|${snap.bossTagline ?? ''}|${snap.bossHudKey ?? ''}`;
+    if (key !== this.lastBossBannerKey) {
+      this.lastBossBannerKey = key;
+      this.bossBannerContainer.setVisible(true);
+
+      const hasPort = Boolean(snap.bossHudKey && this.textures.exists(snap.bossHudKey));
+      this.bossBannerPortBox.setVisible(hasPort);
+      this.bossBannerPort.setVisible(hasPort);
+      if (hasPort && snap.bossHudKey) {
+        this.bossBannerPort.setTexture(snap.bossHudKey);
+        this.bossBannerPort.setDisplaySize(34, 34);
+      }
+
+      const textShiftX = hasPort ? 16 : 0;
+      const hasSub = Boolean(snap.bossTagline);
+      const cleanedTitle = snap.bossBanner.replace(/^WARNING!?\s*/i, '').trim() || snap.bossBanner;
+      this.bossBannerWarn.setX(textShiftX);
+      this.bossBannerTitle.setPosition(textShiftX, hasSub ? -1 : 4).setText(cleanedTitle.slice(0, 26));
+      this.bossBannerSub.setPosition(textShiftX, 14).setText((snap.bossTagline ?? '').slice(0, 38)).setVisible(hasSub);
+
+      this.bossBannerPopTween?.stop();
+      this.bossBannerContainer.setScale(1, 0.15).setAlpha(0.2);
+      this.bossBannerPopTween = this.tweens.add({
+        targets: this.bossBannerContainer,
+        scaleY: 1,
+        alpha: 1,
+        duration: 180,
+        ease: 'Back.easeOut'
+      });
+    }
+
+    const pulse = Math.floor(this.time.now / 120) % 2 === 0;
+    this.bossBannerWarn.setTint(pulse ? 0xff4c4c : 0xffcf44);
+    this.bossBannerTopStripe.setFillStyle(pulse ? 0xef4444 : 0xffcf44, 0.95);
+    this.bossBannerBotStripe.setFillStyle(pulse ? 0xffcf44 : 0xef4444, 0.95);
+  }
+
+  private updateComboDisplay(snap: HudSnapshot): void {
+    if (snap.comboCount >= 2 && snap.comboTimerMs > 0) {
+      if (!this.comboContainer.visible) this.comboContainer.setVisible(true);
+
+      if (snap.comboCount !== this.lastComboCount) {
+        this.lastComboCount = snap.comboCount;
+        const fallback = getFallbackComboRank(snap.comboCount);
+        const rankLabel = snap.comboRankLabel || fallback.label;
+        const color = getComboRankColor(snap.comboCount);
+
+        this.comboCountText.setText(`${snap.comboCount} HITS`).setTint(color);
+        this.comboRankText.setText(rankLabel.slice(0, 14)).setTint(0xf4f1e6);
+        this.comboBarFill.setFillStyle(color);
+
+        this.comboPopTween?.stop();
+        this.comboContainer.setScale(1.18);
+        this.comboPopTween = this.tweens.add({
+          targets: this.comboContainer,
+          scale: 1,
+          duration: 110,
+          ease: 'Quad.easeOut'
+        });
+      }
+
+      const ratio = Math.max(
+        0,
+        Math.min(1, snap.comboTimerRatio !== undefined ? snap.comboTimerRatio : snap.comboTimerMs / 2400)
+      );
+      this.comboBarFill.width = Math.round(84 * ratio);
+    } else if (this.comboContainer.visible) {
+      this.comboContainer.setVisible(false);
+      this.lastComboCount = 0;
     }
   }
 
@@ -241,107 +539,202 @@ export class HudScene extends Phaser.Scene {
     const p1Mem = sessionStore.getMember(0, p1.activeFighter);
     const corvidActive = sessionStore.hasPhase('corvid_awakening');
 
-    this.p1Frame.setStrokeStyle(corvidActive ? 2 : 1, corvidActive ? 0xc084fc : 0xf5b942);
-    this.corvidBadge.setVisible(corvidActive);
+    if (corvidActive !== this.lastCorvidActive) {
+      this.lastCorvidActive = corvidActive;
+      this.p1Frame.setStrokeStyle(corvidActive ? 2 : 1, corvidActive ? 0xc084fc : 0xf5b942);
+      this.p2Frame.setStrokeStyle(corvidActive ? 2 : 1, corvidActive ? 0xc084fc : 0x48e0f0);
+      this.corvidBadge.setVisible(corvidActive);
+    }
     if (corvidActive) {
       this.corvidBadge.setTint(Math.floor(this.time.now / 260) % 2 === 0 ? 0xc084fc : 0xfacc15);
     }
 
+    // ---- 1P Updates (dirty-checked) ----
     this.updateHeroPortrait(this.p1Portrait, p1.activeFighter, p1Def.hudKey, snap.p1PortraitMood ?? 0, snap.comboCount);
-    this.p1Name.setText(p1Def.shortName);
-    this.p1Lives.setText(`x${p1.lives}`);
-    this.p1Score.setText(String(p1.score).padStart(6, '0'));
+    if (this.lastP1Name !== p1Def.shortName) {
+      this.lastP1Name = p1Def.shortName;
+      this.p1Name.setText(p1Def.shortName);
+    }
+    if (this.lastP1Lives !== p1.lives) {
+      this.lastP1Lives = p1.lives;
+      this.p1Lives.setText(`x${p1.lives}`);
+    }
+    if (this.lastP1Score !== p1.score) {
+      this.lastP1Score = p1.score;
+      this.p1Score.setText(String(p1.score).padStart(6, '0'));
+    }
     const p1Pct = Math.max(0, Math.min(1, p1Mem.hp / Math.max(1, p1Mem.maxHp)));
-    this.p1HpFill.width = Math.round(138 * p1Pct);
-    this.p1HpFill.setFillStyle(p1Pct > 0.3 ? 0xffd633 : 0xff4444);
-    this.p1SwapPip.width = Math.round(26 * snap.p1SwapReady);
-    this.p1SwapPip.setFillStyle(snap.p1SwapReady >= 1 ? 0x3be07e : 0xf59e0b);
-
-    const bench = p1.team.filter((m) => m.id !== p1.activeFighter);
-    bench.forEach((m, i) => {
-      const ui = this.p1BenchBars[i];
-      if (!ui) return;
-      const pct = m.ko ? 0 : Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp)));
-      ui.bar.width = Math.round(24 * pct);
-      ui.bar.setFillStyle(m.ko ? 0x444444 : FIGHTER_MAP[m.id].accentColor);
-    });
-
+    const p1HpW = Math.round(138 * p1Pct);
+    const p1Low = p1Pct <= 0.3;
+    if (this.lastP1HpW !== p1HpW) {
+      this.lastP1HpW = p1HpW;
+      this.p1HpFill.width = p1HpW;
+    }
+    if (this.lastP1HpLow !== p1Low) {
+      this.lastP1HpLow = p1Low;
+      this.p1HpFill.setFillStyle(p1Low ? 0xff4444 : 0xffd633);
+    }
+    const p1SwapW = Math.round(26 * snap.p1SwapReady);
+    const p1Ready = snap.p1SwapReady >= 1;
+    if (this.lastP1SwapW !== p1SwapW) {
+      this.lastP1SwapW = p1SwapW;
+      this.p1SwapPip.width = p1SwapW;
+    }
+    if (this.lastP1SwapReady !== p1Ready) {
+      this.lastP1SwapReady = p1Ready;
+      this.p1SwapPip.setFillStyle(p1Ready ? 0x3be07e : 0xf59e0b);
+    }
+    this.updateBenchBars(p1, this.p1BenchBars);
     this.updateWeaponBadge(this.p1WeaponUi, snap.p1Weapon);
 
+    // ---- 2P Updates (dirty-checked, full parity) ----
     const p2 = sessionStore.state.players[1];
-    this.p2Group.setVisible(p2.active);
+    if (this.p2Group.visible !== p2.active) this.p2Group.setVisible(p2.active);
     if (p2.active) {
       const p2Def = FIGHTER_MAP[p2.activeFighter];
       const p2Mem = sessionStore.getMember(1, p2.activeFighter);
       this.updateHeroPortrait(this.p2Portrait, p2.activeFighter, p2Def.hudKey, snap.p2PortraitMood ?? 0, snap.comboCount);
-      this.p2Name.setText(p2Def.shortName);
-      this.p2Lives.setText(`x${p2.lives}`);
-      this.p2Score.setText(String(p2.score).padStart(6, '0'));
-      this.p2HpFill.width = Math.round(138 * Math.max(0, Math.min(1, p2Mem.hp / Math.max(1, p2Mem.maxHp))));
-      this.p2SwapPip.width = Math.round(26 * snap.p2SwapReady);
+      if (this.lastP2Name !== p2Def.shortName) {
+        this.lastP2Name = p2Def.shortName;
+        this.p2Name.setText(p2Def.shortName);
+      }
+      if (this.lastP2Lives !== p2.lives) {
+        this.lastP2Lives = p2.lives;
+        this.p2Lives.setText(`x${p2.lives}`);
+      }
+      if (this.lastP2Score !== p2.score) {
+        this.lastP2Score = p2.score;
+        this.p2Score.setText(String(p2.score).padStart(6, '0'));
+      }
+      const p2Pct = Math.max(0, Math.min(1, p2Mem.hp / Math.max(1, p2Mem.maxHp)));
+      const p2HpW = Math.round(138 * p2Pct);
+      const p2Low = p2Pct <= 0.3;
+      if (this.lastP2HpW !== p2HpW) {
+        this.lastP2HpW = p2HpW;
+        this.p2HpFill.width = p2HpW;
+      }
+      if (this.lastP2HpLow !== p2Low) {
+        this.lastP2HpLow = p2Low;
+        this.p2HpFill.setFillStyle(p2Low ? 0xff4444 : 0x48e0f0);
+      }
+      const p2SwapW = Math.round(26 * snap.p2SwapReady);
+      const p2Ready = snap.p2SwapReady >= 1;
+      if (this.lastP2SwapW !== p2SwapW) {
+        this.lastP2SwapW = p2SwapW;
+        this.p2SwapPip.width = p2SwapW;
+      }
+      if (this.lastP2SwapReady !== p2Ready) {
+        this.lastP2SwapReady = p2Ready;
+        this.p2SwapPip.setFillStyle(p2Ready ? 0x3be07e : 0xf59e0b);
+      }
+      this.updateBenchBars(p2, this.p2BenchBars);
       this.updateWeaponBadge(this.p2WeaponUi, snap.p2Weapon);
-    } else {
+    } else if (this.p2WeaponUi.container.visible) {
       this.p2WeaponUi.container.setVisible(false);
     }
 
-    this.stageText.setText(snap.stageNumber);
-    this.timerText.setText(String(Math.max(0, Math.floor(snap.timeLeft))).padStart(2, '0'));
-    this.timerText.setTint(snap.timeLeft <= 15 ? 0xff4c4c : 0xffcf44);
-    this.goArrow.setVisible(snap.showGo);
-
-    if (snap.bossBanner) {
-      this.bossBannerText.setVisible(true);
-      this.bossBannerText.setText(snap.bossBanner);
-      this.bossBannerText.setAlpha(Math.floor(this.time.now / 120) % 2 === 0 ? 1 : 0.35);
-    } else {
-      this.bossBannerText.setVisible(false);
+    // ---- Center Stage, Timer & GO >>> ----
+    if (this.lastStageNum !== snap.stageNumber) {
+      this.lastStageNum = snap.stageNumber;
+      this.stageText.setText(snap.stageNumber);
+    }
+    const timerStr = String(Math.max(0, Math.floor(snap.timeLeft))).padStart(2, '0');
+    if (this.lastTimerStr !== timerStr) {
+      this.lastTimerStr = timerStr;
+      this.timerText.setText(timerStr);
+    }
+    const timerLow = snap.timeLeft <= 15;
+    if (this.lastTimerLow !== timerLow) {
+      this.lastTimerLow = timerLow;
+      this.timerText.setTint(timerLow ? 0xff4c4c : 0xffcf44);
+    }
+    if (this.goContainer.visible !== snap.showGo) {
+      this.goContainer.setVisible(snap.showGo);
     }
 
-    if (snap.comboCount >= 2 && snap.comboTimerMs > 0) {
-      const tag = snap.comboCount >= 8 ? 'UNSTOPPABLE!' : snap.comboCount >= 5 ? 'RADICAL!' : 'HITS!';
-      this.comboText.setVisible(true);
-      this.comboText.setText(`${snap.comboCount} ${tag}`);
-      this.comboText.setTint(snap.comboCount >= 8 ? 0xff66cc : snap.comboCount >= 5 ? 0x48e0f0 : 0xffcf44);
-    } else {
-      this.comboText.setVisible(false);
-    }
+    this.updateBossBanner(snap);
+    this.updateComboDisplay(snap);
 
+    // ---- Enemy / Multi-Bar Boss Health + Super Armor Pips ----
     if (snap.lastEnemy && snap.lastEnemy.hp > 0) {
-      this.enemyContainer.setVisible(true);
+      if (!this.enemyContainer.visible) this.enemyContainer.setVisible(true);
       this.enemyHideTimer = 2600;
-      this.enemyName.setText(snap.lastEnemy.name.slice(0, 14));
+
+      const trimmedName = snap.lastEnemy.name.slice(0, 14);
+      if (this.lastEnemyName !== trimmedName) {
+        this.lastEnemyName = trimmedName;
+        this.enemyName.setText(trimmedName);
+      }
+
       const hasPortrait = Boolean(snap.lastEnemy.hudKey && this.textures.exists(snap.lastEnemy.hudKey));
-      this.enemyPortraitBox.setVisible(hasPortrait);
-      this.enemyPortrait.setVisible(hasPortrait);
-      if (hasPortrait && snap.lastEnemy.hudKey) {
+      if (this.lastEnemyHasPortrait !== hasPortrait) {
+        this.lastEnemyHasPortrait = hasPortrait;
+        this.enemyPortraitBox.setVisible(hasPortrait);
+        this.enemyPortrait.setVisible(hasPortrait);
+        const leftX = hasPortrait ? 54 : 18;
+        const barW = hasPortrait ? 212 : 228;
+        const panelW = hasPortrait ? 268 : 248;
+        this.enemyName.x = leftX;
+        this.enemyHpBack.setPosition(leftX, 336);
+        this.enemyHpBack.setSize(barW, 10);
+        this.enemyHpMid.setPosition(leftX, 336);
+        this.enemyHpTop.setPosition(leftX, 336);
+        this.enemyPanel.setSize(panelW, 44);
+        this.enemyPanel.x = hasPortrait ? 142 : 132;
+        this.enemyBarTag.x = leftX + barW;
+        this.armorLabel.x = leftX;
+        for (let i = 0; i < this.armorPips.length; i++) {
+          this.armorPips[i].x = leftX + 54 + i * 16;
+        }
+      }
+      if (hasPortrait && snap.lastEnemy.hudKey && this.lastEnemyHudKey !== snap.lastEnemy.hudKey) {
+        this.lastEnemyHudKey = snap.lastEnemy.hudKey;
         this.enemyPortrait.setTexture(snap.lastEnemy.hudKey);
         this.enemyPortrait.setDisplaySize(36, 36);
       }
-      const leftX = hasPortrait ? 54 : 18;
-      const barW = hasPortrait ? 212 : 228;
-      const panelW = hasPortrait ? 268 : 248;
-      this.enemyName.x = leftX;
-      this.enemyHpBack.setPosition(leftX, 342);
-      if (this.enemyHpBack.width !== barW) this.enemyHpBack.setSize(barW, 10);
-      this.enemyHpMid.setPosition(leftX, 342);
-      this.enemyHpTop.setPosition(leftX, 342);
-      if (this.enemyPanel.width !== panelW) this.enemyPanel.setSize(panelW, 42);
-      this.enemyPanel.x = hasPortrait ? 142 : 132;
-      this.enemyBarTag.x = leftX + barW;
 
+      const barW = hasPortrait ? 212 : 228;
       const bars = snap.lastEnemy.bars;
       const maxBarHp = snap.lastEnemy.maxHp / bars;
       const barIdx = Math.min(bars - 1, Math.floor((snap.lastEnemy.hp - 0.01) / maxBarHp));
       const inBar = snap.lastEnemy.hp - barIdx * maxBarHp;
       const frac = Math.max(0, Math.min(1, inBar / Math.max(1, maxBarHp)));
 
-      // Red -> Yellow -> Green -> Purple (4th bar for Empress J.K. Scowling!)
-      const colors = [0xe63946, 0xffd633, 0x3be07e, 0xc084fc];
-      this.enemyHpMid.setFillStyle(barIdx > 0 ? colors[Math.min(3, barIdx - 1)] : 0x261014);
+      this.enemyHpMid.setFillStyle(barIdx > 0 ? ENEMY_BAR_COLORS[Math.min(3, barIdx - 1)] : 0x261014);
       this.enemyHpMid.width = barIdx > 0 ? barW : 0;
-      this.enemyHpTop.setFillStyle(colors[Math.min(3, barIdx)]);
+      this.enemyHpTop.setFillStyle(ENEMY_BAR_COLORS[Math.min(3, barIdx)]);
       this.enemyHpTop.width = Math.round(barW * frac);
-      this.enemyBarTag.setText(bars > 1 ? `x${barIdx + 1}` : '');
+
+      const barTag = bars > 1 ? `x${barIdx + 1}` : '';
+      if (this.lastEnemyBarTag !== barTag) {
+        this.lastEnemyBarTag = barTag;
+        this.enemyBarTag.setText(barTag);
+      }
+
+      // Boss Super Armor Pip Bar (visible when maxSuperArmor > 0)
+      const maxArmor = Math.min(MAX_ARMOR_PIPS, Math.max(0, Math.round(snap.lastEnemy.maxSuperArmor ?? 0)));
+      const curArmor = Math.max(0, Math.round(snap.lastEnemy.superArmor ?? 0));
+      const armorActive = Boolean(snap.lastEnemy.armorActive);
+      const showArmor = maxArmor > 0;
+      this.armorLabel.setVisible(showArmor);
+      if (showArmor) {
+        const pulseGlow = armorActive && Math.floor(this.time.now / 110) % 2 === 0;
+        this.armorLabel.setTint(curArmor > 0 ? (pulseGlow ? 0xffffff : 0xffcf44) : 0x6b7280);
+        for (let i = 0; i < this.armorPips.length; i++) {
+          const pip = this.armorPips[i];
+          if (i < maxArmor) {
+            pip.setVisible(true);
+            const filled = i < curArmor;
+            pip.setFillStyle(filled ? (pulseGlow ? 0xffffff : armorActive ? 0x48e0f0 : 0xffcf44) : 0x1d2236);
+          } else {
+            pip.setVisible(false);
+          }
+        }
+      } else {
+        for (let i = 0; i < this.armorPips.length; i++) {
+          this.armorPips[i].setVisible(false);
+        }
+      }
     } else if (this.enemyHideTimer > 0) {
       this.enemyHideTimer -= 16;
       if (this.enemyHideTimer <= 0) this.enemyContainer.setVisible(false);

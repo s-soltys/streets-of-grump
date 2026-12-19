@@ -585,11 +585,28 @@ def remove_small_islands_rgba(img: Image.Image, min_pixels: int = 4) -> Image.Im
     return img
 
 
-def apply_selective_tinted_outline(img: Image.Image, preserve_dark_ink: bool = False) -> Image.Image:
+# Dark-clad silhouettes that benefit from a crisp 1px directional cool moonlight/neon rim-light
+DARK_RIM_SPECS: Dict[str, Tuple[Tuple[int, int, int], float]] = {
+    "brian": ((104, 134, 192), 0.50),
+    "boss-sven": ((110, 142, 198), 0.54),
+    "enemy-spati": ((102, 132, 184), 0.48),
+    "enemy-raver": ((96, 158, 214), 0.52),
+    "boss-jk": ((158, 114, 218), 0.52),
+    "biker-berlin": ((108, 140, 196), 0.52),
+    "boss-yujiro": ((136, 98, 128), 0.36),
+}
+
+
+def apply_selective_tinted_outline(
+    img: Image.Image,
+    preserve_dark_ink: bool = False,
+    dark_rim_rgb: Optional[Tuple[int, int, int]] = None,
+    dark_rim_blend: float = 0.48,
+) -> Image.Image:
     """
-    Selective hue-tinted dark contours ("sel-out", Capcom / SoR4 aesthetic):
-    Replaces flat black/muddy outer border pixels with deep, saturated hue-matched
-    shadows derived from each pixel's 3x3 interior body color, killing "concrete" crust!
+    Selective hue-tinted dark contours ("sel-out", Capcom / SoR4 aesthetic) + optional
+    1px directional upper-left cool rim-light lift on dark-clad fighters so Ninja Brian,
+    Sven, Spati, Raver, J.K., and Berlin Bikers pop cleanly off dark night roads!
     """
     w, h = img.size
     data = list(img.getdata())
@@ -624,58 +641,80 @@ def apply_selective_tinted_outline(img: Image.Image, preserve_dark_ink: bool = F
             r, g, b, a = data[i]
             lum = (r * 299 + g * 587 + b * 114) // 1000
             is_mag_rem = abs(r - b) < 42 and (min(r, b) - g) > 16
-            if lum >= 62 and not is_mag_rem:
-                continue
 
-            # Sample clean interior non-edge neighbors (3x3, fallback 5x5)
+            # Sample clean interior non-edge neighbors (3x3, fallback 5x5; allow dark cloth >= 12!)
             sr = sg = sb = cnt = 0
-            for rad in (1, 2):
-                for dy in range(-rad, rad + 1):
-                    ny = y + dy
-                    if ny < 0 or ny >= h:
-                        continue
-                    noff = ny * w
-                    for dx in range(-rad, rad + 1):
-                        nx = x + dx
-                        if 0 <= nx < w:
-                            ni = noff + nx
-                            if data[ni][3] > 0 and not is_edge[ni]:
-                                nr, ng, nb, _ = data[ni]
-                                nlum = (nr * 299 + ng * 587 + nb * 114) // 1000
-                                if nlum >= 38:
-                                    sr += nr
-                                    sg += ng
-                                    sb += nb
-                                    cnt += 1
+            for min_nlum in (36, 10):
+                for rad in (1, 2):
+                    for dy in range(-rad, rad + 1):
+                        ny = y + dy
+                        if ny < 0 or ny >= h:
+                            continue
+                        noff = ny * w
+                        for dx in range(-rad, rad + 1):
+                            nx = x + dx
+                            if 0 <= nx < w:
+                                ni = noff + nx
+                                if data[ni][3] > 0 and not is_edge[ni]:
+                                    nr, ng, nb, _ = data[ni]
+                                    nlum = (nr * 299 + ng * 587 + nb * 114) // 1000
+                                    if nlum >= min_nlum:
+                                        sr += nr
+                                        sg += ng
+                                        sb += nb
+                                        cnt += 1
+                    if cnt > 0:
+                        break
                 if cnt > 0:
                     break
 
-            if cnt > 0:
-                ir = sr / cnt
-                ig = sg / cnt
-                ib = sb / cnt
-                # Deep hue-matched contour with slight cool-indigo shadow shift
-                tr = max(18, min(78, int(ir * 0.34 + 10)))
-                tg = max(16, min(70, int(ig * 0.28 + 8)))
-                tb = max(26, min(92, int(ib * 0.40 + 18)))
-                # Subtle lift for very dark cloth (Brian ninja gi) so silhouette pops off night alleys
-                if ir < 60 and ig < 60 and ib < 75:
-                    tr = max(24, tr)
-                    tg = max(26, tg)
-                    tb = max(40, tb)
-                if is_mag_rem:
-                    out[i] = (tr, tg, tb, 255)
-                else:
-                    # Preserve slightly deeper ink on Baki/Yujiro manga linework while still tinting!
-                    blend = 0.62 if preserve_dark_ink else 0.80
-                    out[i] = (
-                        int(r * (1.0 - blend) + tr * blend),
-                        int(g * (1.0 - blend) + tg * blend),
-                        int(b * (1.0 - blend) + tb * blend),
-                        255,
-                    )
-            elif is_mag_rem:
-                out[i] = (24, 22, 36, 255)
+            ir = sr / cnt if cnt > 0 else float(r)
+            ig = sg / cnt if cnt > 0 else float(g)
+            ib = sb / cnt if cnt > 0 else float(b)
+            ilum = 0.299 * ir + 0.587 * ig + 0.114 * ib
+
+            # Optional 1px directional upper-left / front rim-light lift for dark cloth silhouettes
+            top_open = (y == 0 or data[i - w][3] == 0)
+            left_open = (x == 0 or data[i - 1][3] == 0)
+            right_open = (x == w - 1 or data[i + 1][3] == 0)
+            is_warm_skin = (ir > ig + 20 and ir > 125 and ilum > 95)
+            if (
+                dark_rim_rgb is not None
+                and not is_warm_skin
+                and (top_open or left_open or (right_open and y < int(h * 0.68)))
+                and ilum < 84
+                and lum < 92
+            ):
+                rb = dark_rim_blend if (top_open or left_open) else (dark_rim_blend * 0.72)
+                nr = min(255, max(46, int(r * (1.0 - rb) + dark_rim_rgb[0] * rb)))
+                ng = min(255, max(50, int(g * (1.0 - rb) + dark_rim_rgb[1] * rb)))
+                nb = min(255, max(72, int(b * (1.0 - rb) + dark_rim_rgb[2] * rb)))
+                out[i] = (nr, ng, nb, 255)
+                continue
+
+            if lum >= 62 and not is_mag_rem:
+                continue
+
+            # Deep hue-matched contour with slight cool-indigo shadow shift (never pure-black crust!)
+            tr = max(22, min(78, int(ir * 0.34 + 12)))
+            tg = max(20, min(72, int(ig * 0.28 + 10)))
+            tb = max(32, min(94, int(ib * 0.40 + 20)))
+            # Extra cool-slate contour lift for very dark cloth (Brian, Sven, Spati, Raver, Berlin Biker)
+            if ir < 65 and ig < 65 and ib < 80:
+                tr = max(28, tr)
+                tg = max(32, tg)
+                tb = max(48, tb)
+            if is_mag_rem:
+                out[i] = (tr, tg, tb, 255)
+            else:
+                # Preserve crisp ink on Baki/Yujiro manga linework while killing flat pure-black <18
+                blend = 0.66 if preserve_dark_ink else 0.86
+                out[i] = (
+                    max(20, int(r * (1.0 - blend) + tr * blend)),
+                    max(18, int(g * (1.0 - blend) + tg * blend)),
+                    max(28, int(b * (1.0 - blend) + tb * blend)),
+                    255,
+                )
 
     res = Image.new("RGBA", (w, h))
     res.putdata(out)
@@ -706,6 +745,33 @@ def quantize_modern_rgba(img: Image.Image, colors: int = 128) -> Image.Image:
     return res
 
 
+def measure_head_centroid_x(sprite: Image.Image, ignore_red_cape: bool = False) -> float:
+    """
+    Measure the horizontal center of the character's head/upper-skull (rows 4%..28% of height),
+    optionally ignoring bright red trailing cape pixels so walk/idle animations stay rock-steady
+    with <= 1.5px horizontal head wobble!
+    """
+    w, h = sprite.size
+    px = sprite.load()
+    y0 = max(0, int(h * 0.04))
+    y1 = max(y0 + 2, int(h * 0.27))
+    xs: List[int] = []
+    for y in range(y0, min(h, y1)):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a > 128:
+                if ignore_red_cape and r > g + 42 and r > b + 42 and g < 85:
+                    continue
+                xs.append(x)
+    if not xs:
+        return w * 0.5
+    xs.sort()
+    # Trimmed mean (middle 60%) resists asymmetric hair tufts or bandana tails!
+    lo = int(len(xs) * 0.20)
+    hi = max(lo + 1, int(len(xs) * 0.80))
+    return sum(xs[lo:hi]) / float(hi - lo)
+
+
 def place_in_cell(
     cropped: Optional[Image.Image],
     scale: float,
@@ -714,6 +780,11 @@ def place_in_cell(
     foot_anchor_y: int,
     preserve_dark_ink: bool = False,
     y_offset: int = 0,
+    anchor_x_mode: str = "bbox",
+    ignore_red_cape: bool = False,
+    min_island_px: int = 4,
+    dark_rim_rgb: Optional[Tuple[int, int, int]] = None,
+    dark_rim_blend: float = 0.48,
 ) -> Image.Image:
     canvas = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
     if cropped is None or cropped.width <= 1 or cropped.height <= 1:
@@ -736,17 +807,26 @@ def place_in_cell(
     rdata = list(resized.getdata())
     cleaned = [(r, g, b, 255) if a >= 155 else (0, 0, 0, 0) for r, g, b, a in rdata]
     resized.putdata(cleaned)
-    resized = remove_small_islands_rgba(resized, min_pixels=4)
+    resized = remove_small_islands_rgba(resized, min_pixels=min_island_px)
     bb = resized.getbbox()
     if not bb:
         return canvas
     resized = resized.crop(bb)
-    resized = apply_selective_tinted_outline(resized, preserve_dark_ink=preserve_dark_ink)
+    resized = apply_selective_tinted_outline(
+        resized,
+        preserve_dark_ink=preserve_dark_ink,
+        dark_rim_rgb=dark_rim_rgb,
+        dark_rim_blend=dark_rim_blend,
+    )
 
     rw, rh = resized.size
     dest_y = foot_anchor_y - rh + y_offset
     dest_y = max(2, min(cell_h - rh - 1, dest_y))
-    dest_x = (cell_w - rw) // 2
+    if anchor_x_mode == "head_torso":
+        head_cx = measure_head_centroid_x(resized, ignore_red_cape=ignore_red_cape)
+        dest_x = int(round((cell_w * 0.5) - head_cx))
+    else:
+        dest_x = (cell_w - rw) // 2
     dest_x = max(2, min(cell_w - rw - 2, dest_x))
     canvas.paste(resized, (dest_x, dest_y), resized)
     return canvas
@@ -787,7 +867,7 @@ def detect_fist_socket(
         best_xs: List[int] = []
         for y in range(int(h * 0.14), int(h * 0.56)):
             hits = []
-            for x in range(int(w * 0.22), int(w * 0.64)):
+            for x in range(int(w * 0.18), int(w * 0.64)):
                 r, g, b, a = px[x, y]
                 if a > 0 and (r + g + b) > 120:
                     hits.append(x)
@@ -807,12 +887,9 @@ def detect_fist_socket(
     if mode == "cleave":
         # Full extended forward low-to-mid slash follow-through
         y0, y1 = int(h * 0.34), int(h * 0.72)
-    elif mode == "walk_passing":
-        # Passing stride frames (2 & 6): arms hang near waist/hip level below chest emblem
-        y0, y1 = int(h * 0.50), int(h * 0.72)
     elif mode == "walk":
         # Natural waist-to-chest walking carry fist
-        y0, y1 = int(h * 0.36), int(h * 0.68)
+        y0, y1 = int(h * 0.36), int(h * 0.64)
     else:
         # Standard forward fist (idle, jab, cross, blitz, jump)
         y0, y1 = int(h * 0.26), int(h * 0.68)
@@ -827,22 +904,128 @@ def detect_fist_socket(
                 hits.append(y)
         if len(hits) >= 3:
             mid_y = sum(hits) // len(hits)
-            if mid_y <= foot_anchor_y - 24:
+            if mid_y <= foot_anchor_y - 34:
                 best_x = x
                 best_ys = hits
                 break
 
     if best_x == -1:
-        return (12, 44) if mode == "walk_passing" else (18, 48)
-    hand_x = max(6, min(38, best_x - cx - 4))
-    hand_y = max(34, min(60, foot_anchor_y - (sum(best_ys) // len(best_ys)) - 1))
+        return (16, 52)
+    x_inset = 2 if mode == "walk" else 4
+    hand_x = max(8, min(38, best_x - cx - x_inset))
+    hand_y = max(44, min(62, foot_anchor_y - (sum(best_ys) // len(best_ys)) - 1))
     return (int(hand_x), int(hand_y))
+
+
+def composite_danny_cape(f18: Image.Image, donor: Image.Image) -> Image.Image:
+    """
+    Restore Danny Sexbang's missing crimson cape on jab2 (frame 18) by extracting the
+    shaded billowing cape silhouette from jab1 (frame 17), aligning shoulder collars,
+    and compositing strictly behind f18's opaque torso/legs!
+    """
+    w, h = f18.size
+    dpx = donor.load()
+    fpx = f18.load()
+
+    # Locate red collar anchor (top-most red pixel band on upper shoulders) on both frames
+    def find_collar_anchor(px_img) -> Tuple[int, int]:
+        pts = [
+            (x, y)
+            for y in range(38, 66)
+            for x in range(30, 82)
+            if px_img[x, y][3] > 128 and px_img[x, y][0] > px_img[x, y][1] + 35 and px_img[x, y][0] > px_img[x, y][2] + 35
+        ]
+        if not pts:
+            return (54, 50)
+        min_y = min(y for _, y in pts)
+        top_xs = [x for x, y in pts if y <= min_y + 4]
+        return (sum(top_xs) // len(top_xs), min_y)
+
+    dcx, dcy = find_collar_anchor(dpx)
+    fcx, fcy = find_collar_anchor(fpx)
+
+    # Extract donor cape mask: all crimson/dark-crimson pixels on the trailing left/back side
+    # (strictly excluding red superhero briefs near waist/hips at x >= dcx - 4 and y >= 72)
+    cape_mask = bytearray(w * h)
+    q: deque[Tuple[int, int]] = deque()
+    for y in range(dcy, min(h - 6, dcy + 58)):
+        for x in range(4, min(w, dcx + 2)):
+            r, g, b, a = dpx[x, y]
+            if a > 128 and r > g + 28 and r > b + 24:
+                if x >= dcx - 3 and y >= dcy + 24:
+                    continue
+                idx = y * w + x
+                if not cape_mask[idx]:
+                    cape_mask[idx] = 1
+                    q.append((x, y))
+
+    # Flood-fill connected shaded dark-crimson folds & cape outline pixels inside back region
+    while q:
+        cx, cy = q.popleft()
+        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+            if 4 <= nx < dcx + 2 and dcy <= ny < min(h - 6, dcy + 58):
+                if nx >= dcx - 3 and ny >= dcy + 24:
+                    continue
+                nidx = ny * w + nx
+                if cape_mask[nidx]:
+                    continue
+                r, g, b, a = dpx[nx, ny]
+                # Include dark crimson shadow folds and cape outline (red >= blue, not blue spandex!)
+                if a > 128 and r >= b + 6 and (r > g + 10 or (r < 95 and g < 65 and b < 80)):
+                    cape_mask[nidx] = 1
+                    q.append((nx, ny))
+
+    # Composite cape strictly behind f18 (only where f18 alpha == 0), aligned to f18's collar!
+    dx = fcx - dcx - 2
+    dy = fcy - dcy + 1
+    out = f18.copy()
+    opx = out.load()
+    for y in range(h):
+        for x in range(w):
+            if cape_mask[y * w + x]:
+                tx, ty = x + dx, y + dy
+                if 2 <= tx < w - 2 and 2 <= ty < h - 4:
+                    if opx[tx, ty][3] == 0:
+                        opx[tx, ty] = dpx[x, y]
+    return out
+
+
+def strip_glasgow_headlight_cone(cell: Image.Image) -> Image.Image:
+    """
+    Remove the solid opaque cream/salmon-pink triangular headlight beam wedge protruding
+    in front of Glasgow biker's handlebars on ride frames 0 & 1, leaving a crisp lamp housing!
+    """
+    w, h = cell.size
+    out = cell.copy()
+    px = out.load()
+
+    # The triangular light cone sits in the upper-right quadrant right of the front fork/bars:
+    # x > 74% of cell width, y in 26%..54% of height, bright warm/pinkish pixels
+    x_min = int(w * 0.72)
+    y_min = int(h * 0.24)
+    y_max = int(h * 0.56)
+    for y in range(y_min, min(h, y_max)):
+        for x in range(x_min, w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            # Erase bright warm cream/yellow/peach beam pixels (keeping dark bike fork & tire!)
+            if lum > 118 and r > 135 and (r > b + 6 or lum > 155):
+                px[x, y] = (0, 0, 0, 0)
+            # Also erase faint pinkish-brown fringe strictly inside the beam zone far right of fork
+            elif x > int(w * 0.79) and r > g + 8 and lum > 68:
+                px[x, y] = (0, 0, 0, 0)
+
+    out = remove_small_islands_rgba(out, min_pixels=36)
+    bb = out.getbbox()
+    return out.crop(bb) if bb else out
 
 
 def process_hero(name: str, target_h: int, preserve_dark_ink: bool):
     """
-    Assemble the v1.2 32-frame (8x4 @ 120x120, footAnchorY=114) Hero Sheet:
-      Row 0 (0..7)  : 8-frame true opposite-stride walk cycle (walk_a[0..3] + walk_b[0..3])
+    Assemble the v1.2 Wave 2B 32-frame (8x4 @ 120x120, footAnchorY=114) Hero Sheet:
+      Row 0 (0..7)  : 8-frame true opposite-stride walk cycle (feet pinned to 114, headX locked <=1.5px!)
       Row 1 (8..15) : idle_0, idle_inhale, idle_exhale, jump_rise, jump_fall, jump_kick, pickup, hurt
       Row 2 (16..23): attack_windup, jab1, jab2, heavy_windup, finisher, blitz, weapon_windup, weapon_cleave
       Row 3 (24..31): special_def, special_off, throw, knockdown, victory, (29..31 empty reserved)
@@ -854,53 +1037,82 @@ def process_hero(name: str, target_h: int, preserve_dark_ink: bool):
     cells_wb = segment_sheet_poses(find_source(f"sprite_{name}_walk_b"), 4, 1)
 
     cell_w, cell_h, foot_y = SIZE_PROFILES["standard"]
+    rim_rgb, rim_blend = DARK_RIM_SPECS.get(name, (None, 0.0))
+    ign_cape = (name == "danny")
 
     # Consistent per-sheet scale anchored to upright reference poses so hero NEVER pops in height!
     scale_ab = target_h / float(cells_a[0].height)
-    scale_act = (target_h * 1.01) / float(cells_act[0].height)
-    walk_ref_h = (cells_wa[2].height + cells_wb[2].height) * 0.5
-    scale_walk = (target_h * 1.02) / float(walk_ref_h)
+    scale_act = (target_h * 1.00) / float(cells_act[0].height)
+    walk_ref_h = (cells_wa[0].height + cells_wb[0].height) * 0.5
+    scale_walk = target_h / float(walk_ref_h)
 
-    walk_y_offsets = [0, 1, -1, -2, 0, 1, -1, -2]  # subtle natural arcade walk bounce
+    # Row 0: 0..7 walk cycle — STRICT footAnchorY=114 (walk_y_offsets = [0]*8, ZERO floating feet!),
+    # head-centroid X locked (<=1.5px wobble!), and gentle sinusoidal target height curve!
+    walk_h_deltas = [0, -2, 1, 2, 0, -2, 1, 2]
+    walk_cells = cells_wa + cells_wb
+    walk_frames: List[Image.Image] = []
+    for i, c in enumerate(walk_cells):
+        desired_h = target_h + walk_h_deltas[i]
+        raw_s = desired_h / float(max(1, c.height))
+        # Clamp per-frame scale softly within +/-4% of sheet scale to keep proportions 100% consistent
+        s_i = max(scale_walk * 0.96, min(scale_walk * 1.045, raw_s))
+        walk_frames.append(
+            place_in_cell(
+                c,
+                s_i,
+                cell_w,
+                cell_h,
+                foot_y,
+                preserve_dark_ink,
+                y_offset=0,
+                anchor_x_mode="head_torso",
+                ignore_red_cape=ign_cape,
+                min_island_px=6,
+                dark_rim_rgb=rim_rgb,
+                dark_rim_blend=rim_blend,
+            )
+        )
 
-    # Row 0: 0..7 walk cycle
-    walk_frames = [
-        place_in_cell(c, scale_walk, cell_w, cell_h, foot_y, preserve_dark_ink, y_offset=walk_y_offsets[i])
-        for i, c in enumerate(cells_wa + cells_wb)
-    ]
+    # Calmer f10 (idle_exhale) breathing scale: subtle -2px chest dip instead of 4-5px deep crouch!
+    scale_exhale = max(scale_act * 0.96, min(scale_act * 1.07, (target_h - 2) / float(max(1, cells_act[1].height))))
 
     # Row 1: 8..15 idle/jump/pickup/hurt
     row1 = [
-        place_in_cell(cells_a[0], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),                 # 8: idle_0
-        place_in_cell(cells_act[0], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink),              # 9: idle_inhale
-        place_in_cell(cells_act[1], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink),              # 10: idle_exhale
-        place_in_cell(cells_a[4], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, y_offset=-8),    # 11: jump_rise
-        place_in_cell(cells_act[2], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink, y_offset=-8), # 12: jump_fall
-        place_in_cell(cells_a[5], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, y_offset=-8),    # 13: jump_kick
-        place_in_cell(cells_act[3], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink),              # 14: pickup
-        place_in_cell(cells_a[6], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),                 # 15: hurt
+        place_in_cell(cells_a[0], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),                 # 8: idle_0
+        place_in_cell(cells_act[0], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),              # 9: idle_inhale
+        place_in_cell(cells_act[1], scale_exhale, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),           # 10: idle_exhale
+        place_in_cell(cells_a[4], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, y_offset=-8, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),    # 11: jump_rise
+        place_in_cell(cells_act[2], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink, y_offset=-8, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend), # 12: jump_fall
+        place_in_cell(cells_a[5], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, y_offset=-8, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),    # 13: jump_kick
+        place_in_cell(cells_act[3], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),              # 14: pickup
+        place_in_cell(cells_a[6], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),                 # 15: hurt
     ]
 
     # Row 2: 16..23 combat & weapon swings
+    f17_jab1 = place_in_cell(cells_b[0], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend)
+    f18_jab2 = place_in_cell(cells_b[1], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend)
+    if name == "danny":
+        f18_jab2 = composite_danny_cape(f18_jab2, f17_jab1)
+
     row2 = [
-        place_in_cell(cells_act[4], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink), # 16: attack_windup
-        place_in_cell(cells_b[0], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),    # 17: jab1
-        place_in_cell(cells_b[1], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),    # 18: jab2
-        place_in_cell(cells_act[5], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink), # 19: heavy_windup
-        place_in_cell(cells_b[2], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),    # 20: finisher
-        place_in_cell(cells_b[3], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),    # 21: blitz
-        place_in_cell(cells_act[6], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink), # 22: weapon_windup
-        place_in_cell(cells_act[7], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink), # 23: weapon_cleave
+        place_in_cell(cells_act[4], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend), # 16: attack_windup / grapple
+        f17_jab1,                                                                                                                                                                                                   # 17: jab1
+        f18_jab2,                                                                                                                                                                                                   # 18: jab2
+        place_in_cell(cells_act[5], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend), # 19: heavy_windup
+        place_in_cell(cells_b[2], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),    # 20: finisher
+        place_in_cell(cells_b[3], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),    # 21: blitz
+        place_in_cell(cells_act[6], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend), # 22: weapon_windup
+        place_in_cell(cells_act[7], scale_act, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend), # 23: weapon_cleave
     ]
 
     # Row 3: 24..31 specials, throw, knockdown, victory + 3 reserved slots
     empty = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
     row3 = [
-        place_in_cell(cells_b[4], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),               # 24: special_def
-        place_in_cell(cells_b[5], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),               # 25: special_off
-        place_in_cell(cells_b[6], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),               # 26: throw/grapple
-        place_in_cell(cells_a[7], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, y_offset=2),   # 27: knockdown
-        place_in_cell(cells_b[7], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink),               # 28: victory
+        place_in_cell(cells_b[4], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),               # 24: special_def
+        place_in_cell(cells_b[5], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),               # 25: special_off
+        place_in_cell(cells_b[6], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),               # 26: throw
+        place_in_cell(cells_a[7], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, y_offset=2, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend),   # 27: knockdown
+        place_in_cell(cells_b[7], scale_ab, cell_w, cell_h, foot_y, preserve_dark_ink, anchor_x_mode="head_torso", ignore_red_cape=ign_cape, min_island_px=6, dark_rim_rgb=rim_rgb, dark_rim_blend=rim_blend), # 28: victory
         empty, empty, empty,                                                                          # 29..31: reserved
     ]
 
@@ -910,10 +1122,15 @@ def process_hero(name: str, target_h: int, preserve_dark_ink: bool):
     sheet.save(out_path)
 
     # Measure multi-frame weapon sockets (120x120 coordinates!)
-    walk_socks = [
-        detect_fist_socket(walk_frames[i], foot_y, mode="walk_passing" if i in (2, 6) else "walk")
-        for i in range(8)
-    ]
+    # Passing frames W2 & W6 smoothly bridge adjacent carry height (y=46..51, x=11..14) — ZERO knee plunge!
+    walk_socks: List[Tuple[int, int]] = [detect_fist_socket(walk_frames[i], foot_y, mode="walk") for i in range(8)]
+    for pass_i in (2, 6):
+        px1, py1 = walk_socks[pass_i - 1]
+        px2, py2 = walk_socks[pass_i + 1]
+        bridge_x = max(11, min(14, int(round((px1 + px2) * 0.5)) - 2))
+        bridge_y = max(46, min(51, min(py1, py2) - 1))
+        walk_socks[pass_i] = (bridge_x, bridge_y)
+
     sockets = {
         "idle": detect_fist_socket(frames[8], foot_y, mode="forward"),
         "walk": walk_socks[0],
@@ -933,18 +1150,30 @@ def process_enemy(prefix: str, out_name: str, size_class: str, target_h: int, pr
     cells = segment_sheet_poses(find_source(prefix), 4, 2)
     cell_w, cell_h, foot_y = SIZE_PROFILES[size_class]
     scale = target_h / float(cells[0].height)
-    frames = [
-        place_in_cell(
-            c,
-            scale=scale,
-            cell_w=cell_w,
-            cell_h=cell_h,
-            foot_anchor_y=foot_y,
-            preserve_dark_ink=preserve_dark_ink,
-            y_offset=(2 if i == 7 else 0),
+    rim_rgb, rim_blend = DARK_RIM_SPECS.get(out_name, (None, 0.0))
+
+    frames: List[Image.Image] = []
+    for i, c in enumerate(cells):
+        s_i = scale
+        # Fix boss-conehead walk height shrink (f1..f3 were 117px vs f0=128px -> lift to ~125px!)
+        if out_name == "boss-conehead" and i in (1, 2, 3):
+            s_i = scale * 1.065
+        ax_mode = "head_torso" if i in (0, 1, 2, 3) else "bbox"
+        frames.append(
+            place_in_cell(
+                c,
+                scale=s_i,
+                cell_w=cell_w,
+                cell_h=cell_h,
+                foot_anchor_y=foot_y,
+                preserve_dark_ink=preserve_dark_ink,
+                y_offset=(2 if i == 7 else 0),
+                anchor_x_mode=ax_mode,
+                min_island_px=10,
+                dark_rim_rgb=rim_rgb,
+                dark_rim_blend=rim_blend,
+            )
         )
-        for i, c in enumerate(cells)
-    ]
     sheet = build_sheet(frames, cols=4, rows=2, cell_w=cell_w, cell_h=cell_h, colors=128)
     out_path = SPR_DIR / f"{out_name}.png"
     sheet.save(out_path)
@@ -955,8 +1184,28 @@ def process_enemy(prefix: str, out_name: str, size_class: str, target_h: int, pr
 def process_biker(prefix: str, out_name: str, target_h: int):
     cells = segment_sheet_poses(find_source(prefix), 2, 2, min_island=22)
     cell_w, cell_h, foot_y = SIZE_PROFILES["biker"]
+    rim_rgb, rim_blend = DARK_RIM_SPECS.get(out_name, (None, 0.0))
+
+    if out_name == "biker-glasgow":
+        cells = [
+            strip_glasgow_headlight_cone(c) if i in (0, 1) else c
+            for i, c in enumerate(cells)
+        ]
+
     scale = target_h / float(cells[0].height)
-    frames = [place_in_cell(c, scale=scale, cell_w=cell_w, cell_h=cell_h, foot_anchor_y=foot_y) for c in cells]
+    frames = [
+        place_in_cell(
+            c,
+            scale=scale,
+            cell_w=cell_w,
+            cell_h=cell_h,
+            foot_anchor_y=foot_y,
+            min_island_px=10,
+            dark_rim_rgb=rim_rgb,
+            dark_rim_blend=rim_blend,
+        )
+        for c in cells
+    ]
     sheet = build_sheet(frames, cols=4, rows=1, cell_w=cell_w, cell_h=cell_h, colors=128)
     out_path = SPR_DIR / f"{out_name}.png"
     sheet.save(out_path)
@@ -984,10 +1233,106 @@ def quantize_rgb_modern(img: Image.Image, colors: int = 128) -> Image.Image:
     return img.convert("RGB").quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
 
 
+def lift_brian_portrait_visibility(img: Image.Image) -> Image.Image:
+    """
+    Brighten Ninja Brian's dark ninja cowl folds and crimson rim-light so his portrait
+    and 36x36 HUD icon pop crisply inside dark HUD frames (lum 27 -> ~48) without
+    washing out his intense dark-assassin aesthetic!
+    """
+    out = img.convert("RGB").copy()
+    w, h = out.size
+    px = out.load()
+    cx, cy = w * 0.5, h * 0.44
+    for y in range(h):
+        for x in range(w):
+            r, g, b = px[x, y]
+            # Gentle gamma shadow lift (concentrated in darks, preserving bright skin & eyes)
+            nr = int(round(((r / 255.0) ** 0.78) * 255.0))
+            ng = int(round(((g / 255.0) ** 0.80) * 255.0))
+            nb = int(round(((b / 255.0) ** 0.77) * 255.0))
+            # Subtle cool-slate sheen on dark black ninja cowl pixels + richer red rim glow
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if lum < 45 and abs(r - b) < 22:
+                nr = min(255, nr + 10)
+                ng = min(255, ng + 12)
+                nb = min(255, nb + 22)
+            elif r > g + 22 and r > b + 20:
+                # Vivid crimson scarf & red rim highlights
+                nr = min(255, int(nr * 1.16 + 10))
+                ng = min(255, int(ng * 0.96))
+            # Subtle warm-crimson halo lift near upper cowl perimeter
+            dist = ((x - cx) / (w * 0.48)) ** 2 + ((y - cy) / (h * 0.48)) ** 2
+            if 0.35 < dist < 0.85 and r > g + 10:
+                nr = min(255, nr + 12)
+            px[x, y] = (nr, ng, nb)
+    return out
+
+
+def synthesize_arin_blink_panel(panel0: Image.Image) -> Image.Image:
+    """
+    Create a calm, natural closed-eye blink frame 1 for Arin directly from neutral panel 0
+    (closed stern mouth — ZERO random screaming during idle HUD / Character Select blinks!).
+    Paints comic-shaded warm eyelid skin + crisp dark brow-lash curves cleanly inside both eye openings.
+    """
+    out = panel0.copy()
+    px = out.load()
+    draw = ImageDraw.Draw(out)
+
+    # Exact measured eye openings in 448x756 panel coordinates (from raw grid inspection):
+    # Viewer-left eye: x=196..256, y=268..294 ; Viewer-right eye: x=304..350, y=276..298
+    eye_specs = [
+        (196, 267, 256, 294, 285),  # (x0, y0, x1, y1, lash_y)
+        (304, 275, 349, 298, 290),
+    ]
+    for x0, y0, x1, y1, lash_y in eye_specs:
+        # Fill white sclera & dark iris inside eye opening with Arin's warm eyelid skin tone
+        for y in range(y0, y1 + 1):
+            t = (y - y0) / float(max(1, y1 - y0))
+            for x in range(x0, x1 + 1):
+                r, g, b = px[x, y]
+                is_sclera = (r > 175 and g > 155 and b > 135)
+                is_pupil = (r < 95 and g < 65 and b < 55 and y >= y0 + 5)
+                if is_sclera or is_pupil:
+                    # Smooth warm eyelid tone: deeper shadow under brow -> warm cheek lid below
+                    er = int(152 + t * 58)
+                    eg = int(86 + t * 48)
+                    eb = int(48 + t * 32)
+                    px[x, y] = (er, eg, eb)
+        # Draw crisp comic-ink closed eyelid crease matching Arin's dark linework
+        pts = [
+            (x0 + 3, lash_y - 2),
+            ((x0 + x1) // 2, lash_y + 1),
+            (x1 - 3, lash_y - 2),
+        ]
+        draw.line(pts, fill=(36, 20, 16), width=5)
+        # Subtle lower-lid shadow highlight right below lash line
+        pts_lo = [(px_x, py_y + 4) for px_x, py_y in pts]
+        draw.line(pts_lo, fill=(138, 76, 44), width=3)
+    return out
+
+
+def crop_clean_square_bust(panel: Image.Image, cy_frac: float) -> Image.Image:
+    """
+    Clean smear-free square crop from a 448x756 portrait panel using full inner panel width
+    (zero edge-pixel horizontal stretching!) centered slightly higher so hair, brow, face,
+    and signature collar/scarf sit cleanly inside 96x96.
+    """
+    pw, ph = panel.size
+    margin_x = int(round(pw * 0.032))
+    sq = min(pw - margin_x * 2, ph - int(round(ph * 0.06)))
+    cx = pw // 2
+    sx0 = max(0, min(pw - sq, cx - sq // 2))
+    sy0 = int(round(ph * cy_frac - sq * 0.5))
+    sy0 = max(int(ph * 0.025), min(ph - int(ph * 0.03) - sq, sy0))
+    return panel.crop((sx0, sy0, sx0 + sq, sy0 + sq))
+
+
 def process_portrait(prefix: str, out_name: str):
     src = Image.open(find_source(prefix)).convert("RGB")
     sw, sh = src.size
     cropped = src.crop((int(sw * 0.04), int(sh * 0.02), sw - int(sw * 0.04), sh - int(sh * 0.06)))
+    if out_name == "brian":
+        cropped = lift_brian_portrait_visibility(cropped)
     cropped = ImageEnhance.Color(ImageEnhance.Contrast(cropped).enhance(1.06)).enhance(1.08)
 
     p96 = add_bevel(quantize_rgb_modern(cropped.resize((96, 96), Image.Resampling.LANCZOS), colors=144))
@@ -1004,27 +1349,32 @@ def process_portrait(prefix: str, out_name: str):
 
 
 def process_animated_hero_portrait(hero_id: str):
-    """Extract 3-frame expression strip (288x96 = 3x1 of 96x96: neutral, blink/talk, shout/glare)."""
+    """Extract 3-frame expression strip (288x96 = 3x1 of 96x96: neutral, calm blink, shout/glare)."""
     src = Image.open(find_source(f"portrait_{hero_id}_anim")).convert("RGB")
     sw, sh = src.size
     strip = Image.new("RGB", (288, 96))
 
-    # Per-hero vertical center framing so full face, chin, and signature collar/scarf sit cleanly in 96x96
-    center_y_map = {"danny": 0.51, "brian": 0.54, "arin": 0.50}
-    cy_frac = center_y_map.get(hero_id, 0.50)
+    # Clean smear-free square framing centered on face + signature afro/hood/blonde streak + collar
+    center_y_map = {
+        "danny": 0.455,
+        "brian": 0.495,
+        "arin":  0.460,
+    }
+    cy_f = center_y_map.get(hero_id, 0.47)
 
-    band_w = sw / 3.0
-    for i in range(3):
-        bx0 = int(round(i * band_w + band_w * 0.04))
-        bx1 = int(round((i + 1) * band_w - band_w * 0.04))
-        sq = min(bx1 - bx0, sh - int(sh * 0.08))
-        cx = (bx0 + bx1) // 2
-        sx0 = cx - sq // 2
-        sy0 = int(round(sh * cy_frac - sq * 0.5))
-        sy0 = max(int(sh * 0.03), min(sh - int(sh * 0.03) - sq, sy0))
-        panel = src.crop((sx0, sy0, sx0 + sq, sy0 + sq))
-        panel = ImageEnhance.Color(ImageEnhance.Contrast(panel).enhance(1.06)).enhance(1.08)
-        f96 = add_bevel(quantize_rgb_modern(panel.resize((96, 96), Image.Resampling.LANCZOS), colors=144))
+    band_w = sw // 3
+    raw_panels = [src.crop((i * band_w, 0, (i + 1) * band_w, sh)) for i in range(3)]
+
+    # Fix Arin frame 1: replace open-mouth scream with calm closed-mouth natural blink from panel 0!
+    if hero_id == "arin":
+        raw_panels[1] = synthesize_arin_blink_panel(raw_panels[0])
+
+    for i, pan in enumerate(raw_panels):
+        sq = crop_clean_square_bust(pan, cy_f)
+        if hero_id == "brian":
+            sq = lift_brian_portrait_visibility(sq)
+        sq = ImageEnhance.Color(ImageEnhance.Contrast(sq).enhance(1.06)).enhance(1.08)
+        f96 = add_bevel(quantize_rgb_modern(sq.resize((96, 96), Image.Resampling.LANCZOS), colors=144))
         strip.paste(f96, (i * 96, 0))
 
     out_path = ART_DIR / f"portrait-{hero_id}-anim.png"

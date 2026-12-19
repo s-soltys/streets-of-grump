@@ -60,17 +60,35 @@ export class PauseScene extends Phaser.Scene {
     this.guardMs = 160;
   }
 
+  private setAudioMuffle(muffled: boolean): void {
+    const engine = fmSynth as typeof fmSynth & { setPausedMuffle?: (paused: boolean) => void };
+    engine.setPausedMuffle?.(muffled);
+  }
+
+  private playPauseSfx(): void {
+    const sfx = fmSynth.sfx as (name: string) => void;
+    sfx.call(fmSynth, 'pause_toggle');
+  }
+
+  private syncPauseAudioMuffle(): void {
+    // Temporarily un-muffle inside Options so players live-auditioning AUDIO MIX / MUSIC VOL hear full spectrum
+    this.setAudioMuffle(this.mode !== 'options');
+  }
+
   public create(): void {
     this.inputMgr = new InputManager(this);
-    applyRetroCameraFilters(this, this.cameras.main);
+    applyRetroCameraFilters(this, { overlay: true });
+    this.syncPauseAudioMuffle();
+    this.playPauseSfx();
 
     const onSync = () => {
-      applyRetroCameraFilters(this, this.cameras.main);
+      applyRetroCameraFilters(this, { overlay: true });
       if (this.mode !== 'main') this.rebuildPanel();
     };
     const unsubSettings = settingsStore.subscribe(onSync);
     const unsubFlags = featureFlags.subscribe(onSync);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.setAudioMuffle(false);
       unsubSettings();
       unsubFlags();
     });
@@ -81,25 +99,26 @@ export class PauseScene extends Phaser.Scene {
   }
 
   private resumeStage(): void {
-    fmSynth.sfx('menu_move');
+    this.setAudioMuffle(false);
+    this.playPauseSfx();
     this.scene.resume('StageScene');
     this.scene.stop();
   }
 
   private restartStage(): void {
+    this.setAudioMuffle(false);
     fmSynth.sfx('menu_select');
     this.scene.stop('HudScene');
     this.scene.stop('StageScene');
-    this.scene.stop();
     this.scene.start('StageScene', { stageId: this.stageId });
   }
 
   private quitToTitle(): void {
+    this.setAudioMuffle(false);
     fmSynth.sfx('menu_select');
     window.dispatchEvent(new CustomEvent('sog:stage-change', { detail: GAME_VERSION_LABEL }));
     this.scene.stop('HudScene');
     this.scene.stop('StageScene');
-    this.scene.stop();
     this.scene.start('TitleScene');
   }
 
@@ -117,7 +136,7 @@ export class PauseScene extends Phaser.Scene {
     const activeMeta = cursorIdx < FEATURE_FLAG_CATALOG.length ? FEATURE_FLAG_CATALOG[cursorIdx] : null;
     if (activeMeta) return activeMeta.description.toUpperCase();
     return cursorIdx === FEATURE_FLAG_CATALOG.length
-      ? 'RESTORE ALL 12 FEATURE FLAGS TO V1.2 MODERN-RETRO DEFAULTS.'
+      ? `RESTORE ALL ${FEATURE_FLAG_CATALOG.length} FEATURE FLAGS TO V1.2 MODERN-RETRO DEFAULTS.`
       : 'RETURN TO MAIN PAUSE MENU.';
   }
 
@@ -332,12 +351,14 @@ export class PauseScene extends Phaser.Scene {
       fmSynth.sfx('menu_select');
       this.mode = 'options';
       this.cursor = 0;
+      this.syncPauseAudioMuffle();
       this.rebuildPanel();
     } else if (this.cursor === 2) {
       fmSynth.sfx('menu_select');
       this.mode = 'flags';
       this.cursor = 0;
       this.flagScroll = 0;
+      this.syncPauseAudioMuffle();
       this.rebuildPanel();
     } else if (this.cursor === 3) {
       this.restartStage();
@@ -368,6 +389,7 @@ export class PauseScene extends Phaser.Scene {
     } else {
       this.mode = 'main';
       this.cursor = 1;
+      this.syncPauseAudioMuffle();
       this.rebuildPanel();
     }
   }
@@ -377,11 +399,12 @@ export class PauseScene extends Phaser.Scene {
     if (this.cursor < FEATURE_FLAG_CATALOG.length) {
       featureFlags.toggle(FEATURE_FLAG_CATALOG[this.cursor].key);
     } else if (this.cursor === FEATURE_FLAG_CATALOG.length) {
+      // resetAll() triggers onSync -> rebuildPanel() automatically
       featureFlags.resetAll();
-      this.rebuildPanel();
     } else {
       this.mode = 'main';
       this.cursor = 2;
+      this.syncPauseAudioMuffle();
       this.rebuildPanel();
     }
   }
@@ -407,11 +430,11 @@ export class PauseScene extends Phaser.Scene {
       if (up) {
         this.cursor = (this.cursor + MAIN_ITEMS.length - 1) % MAIN_ITEMS.length;
         fmSynth.sfx('menu_move');
-        this.rebuildPanel();
+        this.refreshPanelHighlight();
       } else if (down) {
         this.cursor = (this.cursor + 1) % MAIN_ITEMS.length;
         fmSynth.sfx('menu_move');
-        this.rebuildPanel();
+        this.refreshPanelHighlight();
       }
       if (this.inputMgr.isEscJustDown() || inp.justJump) {
         this.resumeStage();
@@ -426,11 +449,11 @@ export class PauseScene extends Phaser.Scene {
       if (up) {
         this.cursor = (this.cursor + count - 1) % count;
         fmSynth.sfx('menu_move');
-        this.rebuildPanel();
+        this.refreshPanelHighlight();
       } else if (down) {
         this.cursor = (this.cursor + 1) % count;
         fmSynth.sfx('menu_move');
-        this.rebuildPanel();
+        this.refreshPanelHighlight();
       } else if (left && (this.cursor === 2 || this.cursor === 3 || this.cursor === 0 || this.cursor === 6)) {
         this.activateOption(-1);
       } else if (right && (this.cursor === 2 || this.cursor === 3 || this.cursor === 0 || this.cursor === 6)) {
@@ -440,6 +463,7 @@ export class PauseScene extends Phaser.Scene {
         fmSynth.sfx('menu_move');
         this.mode = 'main';
         this.cursor = 1;
+        this.syncPauseAudioMuffle();
         this.rebuildPanel();
       } else if (inp.justAttack || inp.justStart) {
         this.activateOption(1);
@@ -452,11 +476,19 @@ export class PauseScene extends Phaser.Scene {
     if (up) {
       this.cursor = (this.cursor + total - 1) % total;
       fmSynth.sfx('menu_move');
-      this.rebuildPanel();
+      if (this.cursor < this.flagScroll || this.cursor >= this.flagScroll + FLAGS_VISIBLE_ROWS) {
+        this.rebuildPanel();
+      } else {
+        this.refreshPanelHighlight();
+      }
     } else if (down) {
       this.cursor = (this.cursor + 1) % total;
       fmSynth.sfx('menu_move');
-      this.rebuildPanel();
+      if (this.cursor < this.flagScroll || this.cursor >= this.flagScroll + FLAGS_VISIBLE_ROWS) {
+        this.rebuildPanel();
+      } else {
+        this.refreshPanelHighlight();
+      }
     } else if ((left || right) && this.cursor < FEATURE_FLAG_CATALOG.length) {
       this.activateFlag();
     }
@@ -464,6 +496,7 @@ export class PauseScene extends Phaser.Scene {
       fmSynth.sfx('menu_move');
       this.mode = 'main';
       this.cursor = 2;
+      this.syncPauseAudioMuffle();
       this.rebuildPanel();
     } else if (inp.justAttack || inp.justStart) {
       this.activateFlag();
