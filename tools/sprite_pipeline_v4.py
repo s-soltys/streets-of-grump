@@ -586,6 +586,36 @@ def extract_target(
         if abs(sc - uniform_scale) / max(1e-6, uniform_scale) > 0.05:
             print(f"  per-sheet scale {sname}: {sc:.4f} (n={len(sheet_standing_heights[sname])})")
 
+    # Optional targeted patch sheets (e.g. danny_patches.json) overwrite ONLY reviewed slots
+    patch_scales: Dict[int, float] = {}
+    patch_y_offsets: Dict[int, int] = {}
+    patch_meta_path = guides_dir / "danny_patches.json"
+    if target_name == "hero-danny" and patch_meta_path.exists():
+        patch_meta = json.loads(patch_meta_path.read_text(encoding="utf-8"))
+        for pentry in patch_meta.get("patches", []):
+            p_raw = raw_dir / f"{pentry['sheet']}.png"
+            if not p_raw.exists():
+                continue
+            with Image.open(p_raw) as im:
+                p_keyed = key_and_despill(im)
+            p_cells = extract_sheet_grid_poses(p_keyed, pentry["cols"], pentry["rows"])
+            anchor_hs = sorted(
+                p_cells[ai].height
+                for ai in pentry.get("scale_anchor_indices", [])
+                if 0 <= ai < len(p_cells) and p_cells[ai].getbbox()
+            )
+            p_scale = (target_h / float(max(1, anchor_hs[len(anchor_hs) // 2]))) if anchor_hs else uniform_scale
+            print(f"  applying patch {pentry['sheet']}: scale={p_scale:.4f} slots={pentry['slots']}")
+            for slot, pose in zip(pentry["slots"], p_cells):
+                if slot < 0:
+                    continue
+                raw_poses[slot] = pose
+                slot_to_sheet[slot] = pentry["sheet"]
+                patch_scales[slot] = p_scale
+        # Airborne knockdown arc: f78 ~10px off ground, f79 ~16px off ground, f27 & all dodge stay grounded!
+        patch_y_offsets[78] = 10
+        patch_y_offsets[79] = 16
+
     head_mode = "hero_v2" if target_name.startswith("hero-") else "skull_top"
     ignore_red = "arin" not in target_name.lower()
 
@@ -596,11 +626,20 @@ def extract_target(
         pose = raw_poses[slot]
         is_align = slot in walk_set or slot in sprint_set or slot in idle_set
         is_ko_flat = (target_name == "hero-danny" and slot == 27) or (target_name in ("boss-baki", "enemy-corner") and slot == 7)
-        cell_scale = sheet_scales.get(slot_to_sheet[slot], uniform_scale)
+        cell_scale = patch_scales.get(slot, sheet_scales.get(slot_to_sheet[slot], uniform_scale))
+        if slot in walk_set and pose.getbbox():
+            est_h = pose.height * cell_scale
+            if 1.5 <= abs(est_h - target_h) <= 6.0:
+                cell_scale = target_h / float(max(1, pose.height))
         if not (slot in air_set) and pose.height * cell_scale > ch - 6:
             cell_scale = (ch - 6) / float(max(1, pose.height))
         if is_ko_flat and pose.width * cell_scale > cw - 8:
             cell_scale = (cw - 8) / float(max(1, pose.width))
+
+        y_override = None
+        if slot in patch_y_offsets:
+            est_h = max(1, min(ch - 4, int(round(pose.height * cell_scale))))
+            y_override = max(2, foot_y - patch_y_offsets[slot] - est_h + 1)
 
         center_mode = "head" if is_align else "body"
         placed = place_scaled_pose(
@@ -610,6 +649,7 @@ def extract_target(
             cell_h=ch,
             foot_anchor_y=foot_y,
             center_mode=center_mode,
+            y_override=y_override,
             head_mode=head_mode,
             ignore_red_cloth=ignore_red,
         )
@@ -665,7 +705,10 @@ def extract_target(
 
     if target_name == "hero-danny":
         sock_json = json.loads((guides_dir / "sockets_danny_v4.json").read_text(encoding="utf-8"))
-        by_frame = sock_json["by_frame"]
+        by_frame = dict(sock_json["by_frame"])
+        psock_path = guides_dir / "danny_patch_sockets.json"
+        if psock_path.exists():
+            by_frame.update(json.loads(psock_path.read_text(encoding="utf-8")).get("by_frame", {}))
         sockets: Dict[int, Tuple[int, int]] = {}
         for fi in range(100):
             ox = (fi % cols) * cw
@@ -676,6 +719,9 @@ def extract_target(
         print(f"[{target_name}] updated 100/100 verified alpha>0 weapon sockets in src/data/weaponSockets.ts")
         build_qa_strip(q_sheet, cols, cw, ch, cfg["walk_slots"], qa_dir / "danny_walk.png", zoom=2)
         build_qa_strip(q_sheet, cols, cw, ch, cfg["sprint_slots"], qa_dir / "danny_sprint.png", zoom=2)
+        build_qa_strip(q_sheet, cols, cw, ch, [40, 68, 41, 69, 42, 43], qa_dir / "danny_dodge.png", zoom=2)
+        build_qa_strip(q_sheet, cols, cw, ch, [16, 24, 92, 47, 93, 45], qa_dir / "danny_special_def.png", zoom=2)
+        build_qa_strip(q_sheet, cols, cw, ch, [78, 79, 27], qa_dir / "danny_knockdown.png", zoom=2)
         build_qa_strip(q_sheet, cols, cw, ch, [88, 89, 90, 91, 26, 54], qa_dir / "danny_grapple_throw.png", zoom=2)
         build_qa_strip(q_sheet, cols, cw, ch, [56, 57, 58, 59, 97, 60, 61, 62, 99, 63], qa_dir / "danny_weapons.png", zoom=2)
         q_sheet.save(qa_dir / "danny_sheet.png", format="PNG")

@@ -310,7 +310,7 @@ export const HERO_V4_FRAMES = {
   blitz: [34, 86, 21, 87, 45, 8],
   grapple: [88, 89, 90, 89],
   throw: [89, 91, 26, 54, 45],
-  special_def: [24, 92, 47, 93, 24, 45],
+  special_def: [16, 24, 92, 47, 93, 45],
   special_off: [19, 94, 25, 53, 95, 45],
   victory: [28, 55, 96, 55],
   weapon_idle_ready: [56],

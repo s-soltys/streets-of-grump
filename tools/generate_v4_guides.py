@@ -29,9 +29,22 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from generate_pose_guides import (
+    AFRO_FILL,
+    AFRO_OUTLINE,
+    CLOTH_FILL,
+    CLOTH_OUTLINE,
+    FAR_FILL,
+    FAR_OUTLINE,
+    HEAD_FILL,
+    NEAR_FILL,
+    NEAR_OUTLINE,
+    STERNUM_GOLD,
+    TORSO_FILL,
+    TORSO_OUTLINE,
     _record_cell_joint,
     _tri_wave,
     build_grid_canvas,
+    draw_capsule,
     draw_mannequin_3q,
 )
 from palette_lock import build_master_reference_card
@@ -98,13 +111,13 @@ def _upright_walk_poses(
         fsh = fth - _sample(kf_pts, deg_far)
         fft = _sample(ft_pts, deg_far)
 
-        # Relaxed natural bent-elbow counter-swing close to sides (NOT outstretched forward!)
+        # Relaxed natural bent-elbow counter-swing extending clearly BACK behind hip!
         w_arm = math.cos(math.radians(deg_near - 32.0))
         w_farm = math.cos(math.radians(deg_near - 42.0))
-        near_u = 2.0 - arm_amp * w_arm
-        near_f = elbow_base - 24.0 * w_farm
-        far_u = 8.0 + (arm_amp - 2.0) * w_arm
-        far_f = (elbow_base + 8.0) + 22.0 * w_farm
+        near_u = -8.0 - 28.0 * w_arm
+        near_f = 22.0 - 34.0 * w_farm
+        far_u = -2.0 + 26.0 * w_arm
+        far_f = 28.0 + 32.0 * w_farm
 
         ra = math.radians(deg_near)
         out.append((
@@ -431,13 +444,325 @@ def generate_corner_guides(out_dir: Path) -> List[Dict[str, Any]]:
     return manifest_entries
 
 
+def _joint_entry(
+    idx: int,
+    slot: int,
+    label: str,
+    near_hand: Tuple[float, float],
+    far_hand: Tuple[float, float],
+    head_c: Tuple[float, float],
+    hip: Tuple[float, float],
+    ground_y: float,
+    mannequin_h: float,
+    col: int,
+    row: int,
+    cw: int,
+    ch: int,
+) -> Dict[str, Any]:
+    j = {
+        "near_hand": [round(near_hand[0], 2), round(near_hand[1], 2)],
+        "far_hand": [round(far_hand[0], 2), round(far_hand[1], 2)],
+        "head_c": [round(head_c[0], 2), round(head_c[1], 2)],
+        "hip": [round(hip[0], 2), round(hip[1], 2)],
+        "ground_y": round(ground_y, 2),
+        "mannequin_h": round(mannequin_h, 2),
+        "near_rel_head": [
+            round((near_hand[0] - head_c[0]) / mannequin_h, 4),
+            round((ground_y - near_hand[1]) / mannequin_h, 4),
+        ],
+        "near_rel_hip": [
+            round((near_hand[0] - hip[0]) / mannequin_h, 4),
+            round((ground_y - near_hand[1]) / mannequin_h, 4),
+        ],
+        "far_rel_head": [
+            round((far_hand[0] - head_c[0]) / mannequin_h, 4),
+            round((ground_y - far_hand[1]) / mannequin_h, 4),
+        ],
+        "far_rel_hip": [
+            round((far_hand[0] - hip[0]) / mannequin_h, 4),
+            round((ground_y - far_hand[1]) / mannequin_h, 4),
+        ],
+    }
+    return _record_cell_joint(idx, slot, label, j, col, row, cw, ch)
+
+
+def _draw_grounded_roll_pose(
+    draw: Any,
+    kind: str,
+    cx: float,
+    gy: float,
+    s: float,
+) -> Dict[str, Any]:
+    """Draw full-size grounded combat shoulder-roll poses resting directly on gy."""
+    mh = 226.0 * s
+    if kind == "dodge_1":
+        # Grounded roll entry: hands & near shoulder planted on floor, hips & legs driving up-back
+        sh = (cx + 26 * s, gy - 32 * s)
+        hip = (cx - 26 * s, gy - 76 * s)
+        head = (cx + 38 * s, gy - 28 * s)
+        near_hand = (cx + 56 * s, gy - 10 * s)
+        far_hand = (cx + 42 * s, gy - 14 * s)
+        knee_n = (cx - 46 * s, gy - 108 * s)
+        foot_n = (cx - 82 * s, gy - 92 * s)
+        knee_f = (cx - 34 * s, gy - 122 * s)
+        foot_f = (cx - 66 * s, gy - 134 * s)
+        # Cape hugged tight across upper back (never dangling underneath!)
+        draw.polygon([
+            (sh[0] - 8 * s, sh[1] - 12 * s),
+            (hip[0] - 2 * s, hip[1] - 26 * s),
+            (hip[0] - 48 * s, hip[1] - 32 * s),
+            (sh[0] - 46 * s, sh[1] - 16 * s),
+        ], fill=CLOTH_FILL, outline=CLOTH_OUTLINE)
+        draw_capsule(draw, hip, knee_f, 12 * s, 9 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, knee_f, foot_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, sh, far_hand, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, sh, hip, 22 * s, 18 * s, TORSO_FILL, TORSO_OUTLINE, 3)
+        draw.ellipse([head[0] - 24 * s, head[1] - 24 * s, head[0] + 24 * s, head[1] + 24 * s], fill=AFRO_FILL, outline=AFRO_OUTLINE, width=2)
+        draw.ellipse([head[0] - 14 * s, head[1] - 14 * s, head[0] + 14 * s, head[1] + 14 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+        draw_capsule(draw, hip, knee_n, 13 * s, 10 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, knee_n, foot_n, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, sh, near_hand, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        return dict(near_hand=near_hand, far_hand=far_hand, head_c=head, hip=hip, mh=mh)
+    if kind == "dodge_2":
+        # Grounded mid-roll: full-size rounded back/shoulders resting flush on gy, legs tucked overhead
+        torso_c = (cx - 4 * s, gy - 48 * s)
+        head = (cx + 42 * s, gy - 46 * s)
+        hip = (cx - 40 * s, gy - 60 * s)
+        knee_n = (cx - 10 * s, gy - 106 * s)
+        foot_n = (cx + 28 * s, gy - 102 * s)
+        knee_f = (cx - 26 * s, gy - 104 * s)
+        foot_f = (cx + 10 * s, gy - 114 * s)
+        near_hand = (cx + 14 * s, gy - 68 * s)
+        far_hand = (cx + 24 * s, gy - 72 * s)
+        # Cape wrapped tight over lower back curve on floor line (strictly above gy!)
+        draw.polygon([
+            (cx - 56 * s, gy - 32 * s),
+            (cx - 48 * s, gy - 82 * s),
+            (cx - 12 * s, gy - 90 * s),
+            (cx + 24 * s, gy - 14 * s),
+            (cx - 28 * s, gy - 2 * s),
+        ], fill=CLOTH_FILL, outline=CLOTH_OUTLINE)
+        draw_capsule(draw, hip, knee_f, 12 * s, 9 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, knee_f, foot_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw.ellipse([torso_c[0] - 46 * s, torso_c[1] - 42 * s, torso_c[0] + 46 * s, gy - 1 * s], fill=TORSO_FILL, outline=TORSO_OUTLINE, width=3)
+        draw.ellipse([head[0] - 25 * s, head[1] - 25 * s, head[0] + 25 * s, head[1] + 25 * s], fill=AFRO_FILL, outline=AFRO_OUTLINE, width=2)
+        draw.ellipse([head[0] - 15 * s, head[1] - 15 * s, head[0] + 15 * s, head[1] + 15 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+        draw_capsule(draw, hip, knee_n, 14 * s, 10 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, knee_n, foot_n, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, (torso_c[0] + 10 * s, torso_c[1] - 4 * s), near_hand, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        return dict(near_hand=near_hand, far_hand=far_hand, head_c=head, hip=hip, mh=mh)
+    # dodge_3: grounded roll exit — hip/back-shin touching gy, front boot planting forward to spring up
+    hip = (cx - 18 * s, gy - 48 * s)
+    sh = (cx + 12 * s, gy - 98 * s)
+    head = (cx + 22 * s, gy - 134 * s)
+    knee_f = (cx - 56 * s, gy - 16 * s)
+    foot_f = (cx - 88 * s, gy - 20 * s)
+    knee_n = (cx + 42 * s, gy - 54 * s)
+    foot_n = (cx + 46 * s, gy - 8 * s)
+    near_hand = (cx + 58 * s, gy - 52 * s)
+    far_hand = (cx + 48 * s, gy - 70 * s)
+    draw.polygon([
+        (sh[0] - 10 * s, sh[1] - 6 * s),
+        (hip[0] - 32 * s, hip[1] - 28 * s),
+        (cx - 64 * s, gy - 18 * s),
+        (cx - 24 * s, gy - 6 * s),
+        (hip[0] - 4 * s, hip[1] + 6 * s),
+    ], fill=CLOTH_FILL, outline=CLOTH_OUTLINE)
+    draw_capsule(draw, hip, knee_f, 12 * s, 10 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, knee_f, foot_f, 10 * s, 8 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, sh, far_hand, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, hip, sh, 22 * s, 19 * s, TORSO_FILL, TORSO_OUTLINE, 3)
+    draw.ellipse([head[0] - 26 * s, head[1] - 26 * s, head[0] + 26 * s, head[1] + 26 * s], fill=AFRO_FILL, outline=AFRO_OUTLINE, width=2)
+    draw.ellipse([head[0] - 15 * s, head[1] - 15 * s, head[0] + 15 * s, head[1] + 15 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+    draw_capsule(draw, hip, knee_n, 14 * s, 11 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, knee_n, foot_n, 11 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, sh, near_hand, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    return dict(near_hand=near_hand, far_hand=far_hand, head_c=head, hip=hip, mh=mh)
+
+
+def _draw_knockdown_custom(
+    draw: Any,
+    kind: str,
+    cx: float,
+    gy: float,
+    s: float,
+) -> Dict[str, Any]:
+    """Draw horizontal airborne back-first tumble (f79) and flat grounded KO (f27)."""
+    mh = 226.0 * s
+    if kind == "ko_fall":
+        # Airborne horizontal tumble clearly ABOVE ground_y, knees bent UP toward sky!
+        hip = (cx + 12 * s, gy - 76 * s)
+        sh = (cx - 48 * s, gy - 90 * s)
+        head = (cx - 80 * s, gy - 96 * s)
+        knee_n = (cx + 42 * s, gy - 120 * s)
+        foot_n = (cx + 76 * s, gy - 104 * s)
+        knee_f = (cx + 30 * s, gy - 132 * s)
+        foot_f = (cx + 62 * s, gy - 122 * s)
+        near_hand = (cx - 26 * s, gy - 144 * s)
+        far_hand = (cx - 64 * s, gy - 136 * s)
+        # Billowing cape trailing UP above torso (zero ground touch!)
+        draw.polygon([
+            (sh[0] + 6 * s, sh[1] - 8 * s),
+            (sh[0] - 28 * s, sh[1] - 64 * s),
+            (hip[0] - 10 * s, hip[1] - 58 * s),
+            (hip[0] - 4 * s, hip[1] - 8 * s),
+        ], fill=CLOTH_FILL, outline=CLOTH_OUTLINE)
+        draw_capsule(draw, hip, knee_f, 12 * s, 9 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, knee_f, foot_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, sh, far_hand, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, hip, sh, 20 * s, 18 * s, TORSO_FILL, TORSO_OUTLINE, 3)
+        draw.ellipse([head[0] - 25 * s, head[1] - 25 * s, head[0] + 25 * s, head[1] + 25 * s], fill=AFRO_FILL, outline=AFRO_OUTLINE, width=2)
+        draw.ellipse([head[0] - 15 * s, head[1] - 15 * s, head[0] + 15 * s, head[1] + 15 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+        draw_capsule(draw, hip, knee_n, 13 * s, 10 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, knee_n, foot_n, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, sh, near_hand, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        return dict(near_hand=near_hand, far_hand=far_hand, head_c=head, hip=hip, mh=mh)
+    # ko_flat: slammed flat on back directly on gy, cape tucked cleanly flat ABOVE gy
+    hip = (cx + 8 * s, gy - 16 * s)
+    sh = (cx - 48 * s, gy - 18 * s)
+    head = (cx - 78 * s, gy - 24 * s)
+    knee_n = (cx + 50 * s, gy - 22 * s)
+    foot_n = (cx + 92 * s, gy - 10 * s)
+    knee_f = (cx + 46 * s, gy - 30 * s)
+    foot_f = (cx + 88 * s, gy - 14 * s)
+    near_hand = (cx - 18 * s, gy - 10 * s)
+    far_hand = (cx - 34 * s, gy - 12 * s)
+    # Cape tucked flat directly beside/under upper back, strictly above gy!
+    draw.polygon([
+        (sh[0] - 6 * s, sh[1] - 12 * s),
+        (cx + 38 * s, gy - 16 * s),
+        (cx + 34 * s, gy - 2 * s),
+        (sh[0] - 16 * s, gy - 2 * s),
+    ], fill=CLOTH_FILL, outline=CLOTH_OUTLINE)
+    draw_capsule(draw, hip, knee_f, 11 * s, 9 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, knee_f, foot_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, sh, far_hand, 8 * s, 6 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, hip, sh, 16 * s, 16 * s, TORSO_FILL, TORSO_OUTLINE, 3)
+    draw.ellipse([head[0] - 24 * s, head[1] - 24 * s, head[0] + 24 * s, head[1] + 24 * s], fill=AFRO_FILL, outline=AFRO_OUTLINE, width=2)
+    draw.ellipse([head[0] - 14 * s, head[1] - 14 * s, head[0] + 14 * s, head[1] + 14 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+    draw_capsule(draw, hip, knee_n, 12 * s, 9 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, knee_n, foot_n, 9 * s, 7 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, sh, near_hand, 9 * s, 7 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    return dict(near_hand=near_hand, far_hand=far_hand, head_c=head, hip=hip, mh=mh)
+
+
+def generate_danny_patch_guides(out_dir: Path) -> Dict[str, Any]:
+    """Generate Danny V4 review patch guides: walk arms-back + grounded dodge + dynamic spdef + airborne KO."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # 1. Regenerate guide_danny_s01_walk.png with arms swinging further back behind hip
+    walk_poses = _upright_walk_poses([0, 1, 2, 3, 4, 5, 6, 7, 29, 30], "walk", spine_lean=2.0)
+    walk_path = out_dir / "guide_danny_s01_walk.png"
+    walk_joints = _render_sheet(5, 2, "danny", walk_poses, 1.12, walk_path)
+
+    patch_sockets: Dict[str, Any] = {str(j["hero_frame"]): j for j in walk_joints}
+    patches: List[Dict[str, Any]] = []
+
+    # 2. Grounded full-size forward combat shoulder-roll dodge (3x2)
+    img_d, draw_d, cw_d, ch_d = build_grid_canvas(3, 2)
+    dodge_sc = 1.05
+    dodge_specs = [
+        (40, "dodge_0", ("pose", dict(near_thigh=56, near_shin=-34, far_thigh=-16, far_shin=-64, near_uarm=48, near_farm=78, far_uarm=38, far_farm=66, spine_lean=36.0, chest_twist=0.30, cape_phase=0.4, cape_billow=1.08, cape_lift=-28.0))),
+        (68, "dodge_1", ("roll", "dodge_1")),
+        (41, "dodge_2", ("roll", "dodge_2")),
+        (69, "dodge_3", ("roll", "dodge_3")),
+        (42, "dodge_4", ("pose", dict(near_thigh=66, near_shin=-14, far_thigh=-36, far_shin=-72, near_uarm=26, near_farm=62, far_uarm=-20, far_farm=18, spine_lean=22.0, chest_twist=-0.22, cape_phase=3.6, cape_billow=1.18, cape_lift=-16.0))),
+        (43, "dodge_5", ("pose", dict(pin_feet_ik=((-34.0, 0.0), (30.0, 0.0)), hip_dy=1.0, near_uarm=-6, near_farm=84, far_uarm=24, far_farm=106, spine_lean=4.0, chest_twist=0.28, cape_phase=4.8, cape_billow=1.02, cape_lift=-4.0))),
+    ]
+    for idx, (slot, label, (mode, payload)) in enumerate(dodge_specs):
+        c, r = idx % 3, idx // 3
+        cx = (c + 0.50) * cw_d
+        gy = int((r + 0.90) * ch_d)
+        if mode == "pose":
+            j = draw_mannequin_3q(draw_d, "danny", cx, gy, dodge_sc, payload)
+            rec = _record_cell_joint(idx, slot, label, j, c, r, cw_d, ch_d)
+        else:
+            rj = _draw_grounded_roll_pose(draw_d, payload, cx, gy, dodge_sc)
+            rec = _joint_entry(idx, slot, label, rj["near_hand"], rj["far_hand"], rj["head_c"], rj["hip"], gy, rj["mh"], c, r, cw_d, ch_d)
+        patch_sockets[str(slot)] = rec
+    dodge_path = out_dir / "patch_danny_dodge.png"
+    img_d.save(dodge_path, format="PNG")
+    patches.append({
+        "sheet": "patch_danny_dodge",
+        "cols": 3,
+        "rows": 2,
+        "slots": [s[0] for s in dodge_specs],
+        "labels": [s[1] for s in dodge_specs],
+        "scale_anchor_indices": [5],
+        "guide_path": str(dodge_path),
+    })
+
+    # 3. Dynamic crouched 360-degree spinning cape-whirl special_def (2x2, NO T-pose!)
+    sp_poses = [
+        (24, "spdef_0", dict(pin_feet_ik=((-38.0, 0.0), (36.0, 0.0)), hip_dy=6.0, near_uarm=-36, near_farm=42, far_uarm=24, far_farm=98, spine_lean=-6.0, chest_twist=0.68, cape_phase=0.5, cape_billow=1.22, cape_lift=-18.0)),
+        (92, "spdef_1", dict(pin_feet_ik=((-40.0, 0.0), (38.0, 0.0)), hip_dy=6.0, near_uarm=68, near_farm=98, far_uarm=-34, far_farm=34, spine_lean=6.0, chest_twist=-0.55, cape_phase=2.0, cape_billow=1.35, cape_lift=-24.0)),
+        (47, "spdef_2", dict(pin_feet_ik=((-38.0, 0.0), (36.0, 0.0)), hip_dy=7.0, near_uarm=-66, near_farm=4, far_uarm=58, far_farm=112, spine_lean=0.0, chest_twist=-0.78, spin_wrap=True, look_back=True, cape_phase=3.6, cape_billow=1.40, cape_lift=-22.0)),
+        (93, "spdef_3", dict(pin_feet_ik=((-36.0, 0.0), (34.0, 0.0)), hip_dy=5.0, near_uarm=48, near_farm=78, far_uarm=-28, far_farm=42, spine_lean=4.0, chest_twist=-0.35, cape_phase=5.0, cape_billow=1.26, cape_lift=-16.0)),
+    ]
+    sp_path = out_dir / "patch_danny_special_def.png"
+    sp_joints = _render_sheet(2, 2, "danny", sp_poses, 1.04, sp_path)
+    for j in sp_joints:
+        patch_sockets[str(j["hero_frame"])] = j
+    patches.append({
+        "sheet": "patch_danny_special_def",
+        "cols": 2,
+        "rows": 2,
+        "slots": [s[0] for s in sp_poses],
+        "labels": [s[1] for s in sp_poses],
+        "scale_anchor_indices": [0, 1, 2, 3],
+        "guide_path": str(sp_path),
+    })
+
+    # 4. Airborne knockdown arc + flat impact + cell 3 standing hurt_0 scale reference (2x2)
+    img_k, draw_k, cw_k, ch_k = build_grid_canvas(2, 2)
+    ko_sc = 1.04
+    ko_specs = [
+        (78, "ko_launch", ("pose", dict(near_thigh=-28, near_shin=-12, far_thigh=34, far_shin=10, near_uarm=-66, near_farm=-36, far_uarm=58, far_farm=102, spine_lean=-38.0, chest_twist=0.30, head_tilt=-16.0, air_y_offset=34.0, cape_phase=4.6, cape_billow=1.28, cape_lift=-28.0))),
+        (79, "ko_fall", ("ko", "ko_fall")),
+        (27, "ko_flat", ("ko", "ko_flat")),
+        (-1, "scale_ref", ("pose", dict(near_thigh=-20, near_shin=-12, far_thigh=24, far_shin=8, near_uarm=-28, near_farm=40, far_uarm=28, far_farm=88, spine_lean=-14.0, chest_twist=0.35, head_tilt=-10.0, cape_phase=0.6, cape_billow=1.08, cape_lift=-8.0))),
+    ]
+    for idx, (slot, label, (mode, payload)) in enumerate(ko_specs):
+        c, r = idx % 2, idx // 2
+        cx = (c + 0.50) * cw_k
+        gy = int((r + 0.90) * ch_k)
+        if mode == "pose":
+            j = draw_mannequin_3q(draw_k, "danny", cx, gy, ko_sc, payload)
+            if slot >= 0:
+                patch_sockets[str(slot)] = _record_cell_joint(idx, slot, label, j, c, r, cw_k, ch_k)
+        else:
+            kj = _draw_knockdown_custom(draw_k, payload, cx, gy, ko_sc)
+            patch_sockets[str(slot)] = _joint_entry(idx, slot, label, kj["near_hand"], kj["far_hand"], kj["head_c"], kj["hip"], gy, kj["mh"], c, r, cw_k, ch_k)
+    ko_path = out_dir / "patch_danny_knockdown.png"
+    img_k.save(ko_path, format="PNG")
+    patches.append({
+        "sheet": "patch_danny_knockdown",
+        "cols": 2,
+        "rows": 2,
+        "slots": [s[0] for s in ko_specs],
+        "labels": [s[1] for s in ko_specs],
+        "scale_anchor_indices": [3],
+        "guide_path": str(ko_path),
+    })
+
+    patch_meta = {"schemaVersion": 1, "target": "hero-danny", "patches": patches}
+    (out_dir / "danny_patches.json").write_text(json.dumps(patch_meta, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "danny_patch_sockets.json").write_text(json.dumps({"hero": "danny", "by_frame": patch_sockets}, indent=2) + "\n", encoding="utf-8")
+    print(f"Generated updated walk + 3 Danny patch guides -> {out_dir / 'danny_patches.json'}")
+    return patch_meta
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate v4 upright pose guides and master reference cards.")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--pilot", action="store_true", default=True)
+    parser.add_argument("--danny-patches", action="store_true", help="Regenerate Danny walk + dodge/special_def/knockdown patch guides only.")
     args = parser.parse_args()
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.danny_patches:
+        generate_danny_patch_guides(out_dir)
+        return
 
     # Master reference cards anchored directly to current canonical idle frames
     build_master_reference_card("danny", SPR_DIR / "hero-danny.png", 120, 120, 8, 8, out_dir / "ref_danny_master.png")
