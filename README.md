@@ -6,11 +6,11 @@ A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling b
 
 ## Live Public Links (GitHub Pages)
 
-- **Play Game:** https://s-soltys.github.io/streets-of-grump-play/
-- **Dev Content Studio:** https://s-soltys.github.io/streets-of-grump-play/studio/
-- **Direct Test Shortcuts:** [Corvid Sanctuary Ritual](https://s-soltys.github.io/streets-of-grump-play/?scene=CorvidRitualScene) · [W2-3 Baki + Yujiro Fight Dome](https://s-soltys.github.io/streets-of-grump-play/?stage=w2-3&boss=1&corvid=1) · [Hanma Exit Cutscene](https://s-soltys.github.io/streets-of-grump-play/?cutscene=berlin_hanma_exit)
+- **Play Game:** https://s-soltys.github.io/streets-of-grump/
+- **Dev Content Studio:** https://s-soltys.github.io/streets-of-grump/studio/
+- **Direct Test Shortcuts:** [Corvid Sanctuary Ritual](https://s-soltys.github.io/streets-of-grump/?scene=CorvidRitualScene) · [W2-3 Baki + Yujiro Fight Dome](https://s-soltys.github.io/streets-of-grump/?stage=w2-3&boss=1&corvid=1) · [Hanma Exit Cutscene](https://s-soltys.github.io/streets-of-grump/?cutscene=berlin_hanma_exit)
 
-> Source code stays private in `s-soltys/streets-of-grump`. Publish updates anytime with `bash tools/publish_pages.sh` (or enable `.github/workflows/deploy-pages.yml` if this repo is ever made public).
+> Published directly from `main` in `s-soltys/streets-of-grump` via `.github/workflows/deploy-pages.yml`. You can also trigger a manual deploy with `gh workflow run deploy-pages.yml --ref main` (or `bash tools/publish_pages.sh`).
 
 <details>
 <summary>Archived v1.2 release notes (Modern-Retro Overhaul + Wave 3 Polish)</summary>
