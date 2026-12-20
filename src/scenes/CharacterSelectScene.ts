@@ -12,16 +12,14 @@ import {
 import { FIGHTER_MAP, PLAYABLE_IDS, ROSTER_SLOTS } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { featureFlags } from '../systems/FeatureFlags';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { formatPromptGlyph, gamepadToast, playerGlyph, onControlsChange } from '../systems/GamepadToast';
+import { PAD, SHARED_KEYS } from '../systems/Controls';
+import { playerDevices } from '../systems/PlayerDevices';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
-import {
-  applyRetroCameraFilters,
-  isSceneTransitioning,
-  playStageWipeIn,
-  settingsStore,
-  transitionToScene
-} from '../systems/SettingsStore';
+import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
+import { settingsStore } from '../systems/SettingsStore';
 import { launchStage } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
@@ -85,6 +83,7 @@ export class CharacterSelectScene extends Phaser.Scene {
   }
 
   public create(): void {
+    playerDevices.begin(this.twoPlayer);
     this.inputMgr = new InputManager(this);
     this.slotFrames = [];
     this.slotPortraits = [];
@@ -100,7 +99,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = gamepadToast.subscribe(() => {
+    const unsubPad = onControlsChange(() => {
       if (this.detailContainer?.active) this.refreshView(false, false);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -134,7 +133,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: true });
 
       img.on(Phaser.Input.Events.POINTER_OVER, () => {
-        if (this.p1Locked || this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
+        if (this.p1Locked || playerDevices.pad(0) || this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
         if (this.p1Idx !== i) {
           this.p1Idx = i;
           fmSynth.sfx('menu_move');
@@ -143,7 +142,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       });
 
       img.on(Phaser.Input.Events.POINTER_DOWN, () => {
-        if (this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
+        if (this.p1Locked || playerDevices.pad(0) || this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
         fmSynth.unlock();
         if (this.p1Idx === i) {
           this.lockPlayer1();
@@ -209,13 +208,9 @@ export class CharacterSelectScene extends Phaser.Scene {
     // Clickable confirm hint
     const goZone = this.add.rectangle(CENTER_X, 348, 360, 18, 0x000000, 0).setInteractive({ useHandCursor: true });
     goZone.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
+      if (this.p1Locked || playerDevices.pad(0) || this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
       fmSynth.unlock();
-      this.p1Locked = true;
-      if (this.twoPlayer) this.p2Locked = true;
-      fmSynth.sfx('menu_select');
-      this.refreshView(false, false);
-      this.beginConfirmCelebration();
+      this.lockPlayer1();
     });
 
     this.refreshView(false, false);
@@ -263,7 +258,8 @@ export class CharacterSelectScene extends Phaser.Scene {
   }
 
   private lockPlayer1(): void {
-    if (this.p1Locked) return;
+    if (this.p1Locked || (this.twoPlayer && this.p2Locked && this.p1Idx === this.p2Idx)) return;
+    playerDevices.claimKeys(0);
     this.p1Locked = true;
     fmSynth.sfx('menu_select');
     this.refreshView(false, false);
@@ -273,7 +269,7 @@ export class CharacterSelectScene extends Phaser.Scene {
   }
 
   private lockPlayer2(): void {
-    if (this.p2Locked) return;
+    if (this.p2Locked || (this.p1Locked && this.p1Idx === this.p2Idx)) return;
     this.p2Locked = true;
     fmSynth.sfx('menu_select');
     this.refreshView(false, false);
@@ -286,6 +282,7 @@ export class CharacterSelectScene extends Phaser.Scene {
     if (this.confirmTimerMs >= 0) return;
     // 520ms heroic victory lock-in celebration so players see the victory pose & shout portrait
     this.confirmTimerMs = 520;
+    this.refreshView(false, false);
     this.cameras?.main?.flash(180, 255, 224, 130);
     fmSynth.sfx('combo_cheer');
   }
@@ -396,8 +393,16 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     this.detailContainer.add(this.add.rectangle(166, 226, 290, 1, 0x2f3858));
 
-    const line1 = `${formatPromptGlyph('attack')}:HIT/SHOOT  ${formatPromptGlyph('jump')}:JUMP  ${formatPromptGlyph('special')}:SUPER`;
-    const line2 = `${formatPromptGlyph('swap')}:SWAP ${formatPromptGlyph('assist')}:ASSIST ${formatPromptGlyph('dodge')}:ROLL ${formatPromptGlyph('throw')}:THROW`;
+    const playerLine = (slot: 0 | 1, locked: boolean) => {
+      const action = locked ? 'UNDO' : 'LOCK';
+      const key = playerGlyph(locked ? 'jump' : 'attack', slot);
+      const move = playerDevices.pad(slot) ? 'D-PAD' : slot === 0 ? 'WASD' : 'ARROWS';
+      return `P${slot + 1} ${playerDevices.label(slot)}  ${move}  ${key}:${action}`;
+    };
+    const line1 = this.twoPlayer ? playerLine(0, this.p1Locked) : `${formatPromptGlyph('attack')}:HIT/SHOOT  ${formatPromptGlyph('jump')}:JUMP  ${formatPromptGlyph('special')}:SUPER`;
+    const assist = featureFlags.isEnabled('teamAssist') ? `${formatPromptGlyph('assist')}:ASSIST ` : '';
+    const line2 = this.twoPlayer ? playerLine(1, this.p2Locked) :
+      `${formatPromptGlyph('swap')}:SWAP ${assist}${formatPromptGlyph('dodge')}:ROLL ${formatPromptGlyph('throw')}:THROW`;
     this.detailContainer.add([
       this.add.bitmapText(166, 238, FONT_SMALL, line1, 8).setOrigin(0.5).setTint(0x48e0f0),
       this.add.bitmapText(166, 252, FONT_SMALL, line2, 8).setOrigin(0.5).setTint(0xdbe2f4)
@@ -452,16 +457,18 @@ export class CharacterSelectScene extends Phaser.Scene {
         .setTint(0x48e0f0)
     );
     const padActive = gamepadToast.isConnected();
+    const back = padActive ? `${PAD.back[1]} / ESC` : 'ESC';
+    const join = SHARED_KEYS.map(keys => keys.attack[0]).join(' / ');
     const hint =
       this.confirmTimerMs >= 0
         ? 'LETS ROCK! LOADING STAGE...'
         : this.twoPlayer
-          ? padActive
-            ? `PAD: ${formatPromptGlyph('attack')} LOCK  ${formatPromptGlyph('swap')} SWAP  2P READY`
-            : 'P1: WASD+F  P2: ARROWS+NUM1  ESC: BACK'
+          ? this.p1Idx === this.p2Idx && (this.p1Locked || this.p2Locked)
+            ? `P${this.p1Locked ? 2 : 1} - HERO TAKEN! MOVE LEFT OR RIGHT`
+            : `${join} OR PAD BUTTON TO JOIN   ${back}: EXIT`
           : padActive
-            ? `LEFT/RIGHT: PICK  ${formatPromptGlyph('attack')}: FIGHT  ${formatPromptGlyph('pause')}: BACK`
-            : `CLICK/${formatPromptGlyph('attack')}: FIGHT  ${formatPromptGlyph('pause')}: BACK`;
+            ? `LEFT/RIGHT: PICK  ${formatPromptGlyph('attack')}: FIGHT  ${back}: EXIT`
+            : `CLICK/${formatPromptGlyph('attack')}: FIGHT  ${back}: EXIT`;
     this.detailContainer.add(
       this.add
         .bitmapText(CENTER_X, 348, FONT_SMALL, hint, 8)
@@ -478,7 +485,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       if (this.confirmTimerMs <= 0 && !this.launchDispatched) {
         this.launchDispatched = true;
         const p1Lead = PLAYABLE_IDS[this.p1Idx];
-        const p2Lead = PLAYABLE_IDS[this.p2Idx === this.p1Idx ? (this.p2Idx + 1) % PLAYABLE_IDS.length : this.p2Idx];
+        const p2Lead = PLAYABLE_IDS[this.p2Idx];
         sessionStore.startNewCampaign(this.twoPlayer, p1Lead, p2Lead, this.startStageId);
         if (this.startStageId === 'w1-1') {
           transitionToScene(this, 'CutsceneScene', { cutsceneId: 'intro' }, 200);
@@ -491,13 +498,20 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     if (isSceneTransitioning(this)) return;
 
-    const inp1 = this.inputMgr.poll(0, this.twoPlayer, this.time.now);
-    const inp2 = this.inputMgr.poll(1, this.twoPlayer, this.time.now);
-
-    if (this.inputMgr.isEscJustDown() || Boolean(inp1.justPause && !inp1.justStart)) {
+    if (this.inputMgr.selectBackPressed()) {
       fmSynth.sfx('menu_move');
       transitionToScene(this, 'TitleScene', undefined, 180);
       return;
+    }
+
+    if (this.twoPlayer) this.inputMgr.joinPlayers();
+    const inp1 = this.inputMgr.poll(0, this.twoPlayer, this.time.now);
+    const inp2 = this.inputMgr.poll(1, this.twoPlayer, this.time.now);
+
+    if (this.twoPlayer && ((this.p1Locked && inp1.justJump) || (this.p2Locked && inp2.justJump))) {
+      if (inp1.justJump) this.p1Locked = false;
+      if (inp2.justJump) this.p2Locked = false;
+      this.refreshView(false, false);
     }
 
     if (!this.p1Locked) {

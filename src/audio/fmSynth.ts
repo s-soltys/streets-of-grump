@@ -276,7 +276,21 @@ class FmSynthEngine {
     return Boolean(STUDIO_TRACK_MANIFEST[track as MusicTrackExt]);
   }
 
+  private cabinetSuspended = false;
+
+  public setCabinetSuspended(value: boolean): void {
+    this.cabinetSuspended = value;
+    if (!this.ctx) return;
+    if (value) void this.ctx.suspend().catch(() => {});
+    else if (!this.pausedByVisibility) void this.ctx.resume().catch(() => {});
+  }
+
+  public get audioReady(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
   public unlock(): void {
+    if (this.cabinetSuspended) return;
     try {
       let createdNow = false;
       if (!this.ctx) {
@@ -1041,7 +1055,7 @@ class FmSynthEngine {
       } else {
         this.pausedByVisibility = false;
         this.nextNoteTime = 0;
-        if (this.ctx.state === 'suspended') {
+        if (this.ctx.state === 'suspended' && !this.cabinetSuspended) {
           void this.ctx.resume().catch(() => {});
         }
         if (!this.fadingOut && this.playing) {

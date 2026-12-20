@@ -12,19 +12,16 @@ import {
 import { FIGHTER_MAP, PLAYABLE_IDS } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { featureFlags } from '../systems/FeatureFlags';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
   PortraitTalkController,
   resolvePortraitAnimKey
 } from '../systems/PortraitTalkController';
 import { sessionStore } from '../systems/SessionStore';
-import {
-  applyRetroCameraFilters,
-  isSceneTransitioning,
-  playStageWipeIn,
-  settingsStore
-} from '../systems/SettingsStore';
+import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { isSceneTransitioning } from '../systems/SceneTransition';
+import { settingsStore } from '../systems/SettingsStore';
 import { launchStage } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
@@ -551,7 +548,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = gamepadToast.subscribe(() => {
+    const unsubPad = onControlsChange(() => {
       if (this.rescueSkipHint?.active) this.rescueSkipHint.setText(this.getRescueSkipLabel());
       if (this.councilSkipHint?.active) this.councilSkipHint.setText(this.getCouncilSkipLabel());
       if (this.completeCtaText?.active) this.completeCtaText.setText(this.getCompleteCtaLabel());

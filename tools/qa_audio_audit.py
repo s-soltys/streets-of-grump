@@ -18,6 +18,7 @@ Verifies ALL 21 tracks against BOTH:
 from __future__ import annotations
 
 import argparse
+from tempfile import TemporaryDirectory
 import json
 import math
 from pathlib import Path
@@ -28,11 +29,10 @@ from typing import Any, Dict, List, Tuple
 
 import numpy as np
 
-REPO_ROOT = Path("/home/antigravity/streets-of-grump")
+REPO_ROOT = Path(__file__).resolve().parents[1]
 AUDIO_DIR = REPO_ROOT / "public" / "assets" / "audio"
 MANIFEST_TS = REPO_ROOT / "src" / "audio" / "trackManifest.ts"
 TRACKS_TS = REPO_ROOT / "src" / "audio" / "tracks.ts"
-SCRATCH_DIR = Path("/tmp/w6b_music")
 
 SR = 44100
 
@@ -238,10 +238,9 @@ def measure_loop_seam_click_db(stereo: np.ndarray, loop_start_sec: float, loop_e
     return 20.0 * math.log10(max(1e-9, worst))
 
 
-def audit_symbolic() -> Tuple[bool, List[str]]:
+def audit_symbolic(scratch: Path) -> Tuple[bool, List[str]]:
     """Run strict symbolic musical rule check directly on compiled src/audio/tracks.ts."""
-    SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
-    bundle = SCRATCH_DIR / "tracks_qa_bundle.mjs"
+    bundle = scratch / "tracks_qa_bundle.mjs"
     esbuild = REPO_ROOT / "node_modules" / ".bin" / "esbuild"
     subprocess.run(
         [str(esbuild), str(TRACKS_TS), "--bundle", "--format=esm", f"--outfile={bundle}"],
@@ -250,7 +249,7 @@ def audit_symbolic() -> Tuple[bool, List[str]]:
         stderr=subprocess.PIPE,
     )
     js = f"""
-import('{bundle.as_posix()}').then(({{ TRACKS, MUSIC_TRACK_CATALOG }}) => {{
+import({json.dumps(bundle.as_uri())}).then(({{ TRACKS, MUSIC_TRACK_CATALOG }}) => {{
   const hzToMidi = (hz) => Math.round(69 + 12 * Math.log2(hz / 440));
   const pct = (a, p) => {{ if (!a.length) return 0; const s = [...a].sort((x,y)=>x-y); return s[Math.min(s.length-1, Math.floor(p/100*s.length))]; }};
   const issues = [];
@@ -319,11 +318,14 @@ import('{bundle.as_posix()}').then(({{ TRACKS, MUSIC_TRACK_CATALOG }}) => {{
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Streets of Grump Audio QA Hard Gate")
-    parser.add_argument("--tracks", nargs="*", help="Optional subset of track IDs to audit")
-    parser.add_argument("--json", action="store_true", help="Emit JSON summary to /tmp/w6b_music/qa_audio_report.json")
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--all", action="store_true", help="Audit all tracks (default)")
+    scope.add_argument("--tracks", nargs="+", help="Optional subset of track IDs to audit")
+    parser.add_argument("--json", type=Path, nargs="?", const=Path("qa_audio_report.json"), help="Write an optional report (default qa_audio_report.json)")
     args = parser.parse_args()
 
-    sym_ok, sym_issues = audit_symbolic()
+    with TemporaryDirectory(prefix="sog-audio-") as scratch:
+        sym_ok, sym_issues = audit_symbolic(Path(scratch))
     if sym_ok:
         print("[PASS] Symbolic Musical Audit (all 21 tracks obey Rules 1-5, 0 minor-2nd clashes, 100% ASCII)")
     else:
@@ -433,8 +435,8 @@ def main() -> int:
     )
 
     if args.json:
-        SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
-        (SCRATCH_DIR / "qa_audio_report.json").write_text(
+        args.json.parent.mkdir(parents=True, exist_ok=True)
+        args.json.write_text(
             json.dumps({"totalMiB": round(total_mib, 3), "tracks": report_rows, "failures": failures}, indent=2),
             encoding="utf-8",
         )

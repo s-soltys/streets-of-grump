@@ -11,18 +11,15 @@ import {
 } from '../config/display';
 import { CUTSCENES } from '../data/cutscenes';
 import { featureFlags } from '../systems/FeatureFlags';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
   PortraitTalkController,
   resolvePortraitAnimKey
 } from '../systems/PortraitTalkController';
-import {
-  applyRetroCameraFilters,
-  isSceneTransitioning,
-  playStageWipeIn,
-  settingsStore
-} from '../systems/SettingsStore';
+import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { isSceneTransitioning } from '../systems/SceneTransition';
+import { settingsStore } from '../systems/SettingsStore';
 import { advanceAfterCutscene } from '../systems/StageRouter';
 import type { CutsceneDef } from '../types/game';
 
@@ -83,7 +80,7 @@ export class CutsceneScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = gamepadToast.subscribe(() => {
+    const unsubPad = onControlsChange(() => {
       if (this.skipHint?.active) {
         this.skipHint.setText(this.getSkipHintLabel());
       }

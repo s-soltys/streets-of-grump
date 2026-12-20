@@ -1,5 +1,9 @@
 import type Phaser from 'phaser';
 import { CENTER_X, FONT_SMALL, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
+import { glyph, type PlayerSlot, type PromptAction } from './Controls';
+import { playerDevices } from './PlayerDevices';
+
+export type { PromptAction } from './Controls';
 
 /**
  * Plug-and-Play Controller Detection & Retro Arcade Toast System (v1.2).
@@ -10,16 +14,6 @@ import { CENTER_X, FONT_SMALL, GAME_WIDTH, STAGE_DEPTHS } from '../config/displa
  * - Renders a sleek, non-blocking top-center retro arcade toast at `STAGE_DEPTHS.OVERLAY`
  *   for 2.6 seconds whenever a controller connects or disconnects mid-game.
  */
-
-export type PromptAction =
-  | 'attack'
-  | 'jump'
-  | 'special'
-  | 'swap'
-  | 'throw'
-  | 'dodge'
-  | 'assist'
-  | 'pause';
 
 export interface GamepadConnectionEvent {
   connected: boolean;
@@ -40,28 +34,6 @@ const TOAST_SLIDE_OUT_MS = 220; // Total duration: 180 + 2200 + 220 = 2600ms (2.
 const TOAST_HIDDEN_Y = -24;
 const TOAST_VISIBLE_Y = 22;
 const TOAST_PANEL_H = 30;
-
-const KEYBOARD_GLYPHS: Readonly<Record<PromptAction, string>> = {
-  attack: 'Z/J',
-  jump: 'X/K',
-  special: 'C/L',
-  swap: 'Q/U',
-  throw: 'V/I',
-  dodge: 'SHIFT',
-  assist: 'E',
-  pause: 'ESC'
-};
-
-const GAMEPAD_GLYPHS: Readonly<Record<PromptAction, string>> = {
-  attack: 'X/B',
-  jump: 'A',
-  special: 'Y',
-  swap: 'LB',
-  throw: 'RB',
-  dodge: 'RT',
-  assist: 'LT',
-  pause: 'START'
-};
 
 const PAD_BRAND_PATTERNS: ReadonlyArray<{ pattern: RegExp; label: string }> = [
   { pattern: /gamepi|gpi\s*case|waveshare|retroflag|gpio|raspberry|rpi/i, label: 'GAMEPI PAD' },
@@ -410,9 +382,27 @@ export const gamepadToast = new GamepadToastManager();
  * Returns a concise, printable-ASCII button hint for the given combat/UI action,
  * automatically switching between keyboard (`'Z/J'`) and gamepad (`'X/B'`, `'A'`, `'LB'`) hints.
  */
+export function playerGlyph(action: PromptAction, slot: PlayerSlot): string {
+  return playerDevices.coop
+    ? glyph(action, Boolean(playerDevices.pad(slot)), slot)
+    : glyph(action, gamepadToast.isConnected());
+}
+
 export function formatPromptGlyph(action: PromptAction, useGamepad?: boolean): string {
-  const gamepadActive = useGamepad !== undefined ? useGamepad : gamepadToast.isConnected();
-  return gamepadActive ? GAMEPAD_GLYPHS[action] : KEYBOARD_GLYPHS[action];
+  if (useGamepad !== undefined) return glyph(action, useGamepad);
+  const first = playerGlyph(action, 0);
+  if (!playerDevices.coop) return first;
+  const second = playerGlyph(action, 1);
+  if (first === second) return first;
+  if (action === 'pause') return playerDevices.pad(0) || playerDevices.pad(1) ? 'ESC/START' : 'ESC';
+  return first.split('/')[0] + '/' + second.split('/')[0];
+}
+
+// A reconnect can change ownership without a browser gamepadconnected event.
+export function onControlsChange(refresh: () => void): () => void {
+  const unplug = gamepadToast.subscribe(refresh);
+  const reassign = playerDevices.subscribe(refresh);
+  return () => { unplug(); reassign(); };
 }
 
 if (import.meta.hot) {

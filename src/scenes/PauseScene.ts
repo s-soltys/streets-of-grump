@@ -1,3 +1,4 @@
+import { controlHelp } from '../systems/ControlHelp';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import {
@@ -10,9 +11,10 @@ import {
   GAME_WIDTH
 } from '../config/display';
 import { featureFlags } from '../systems/FeatureFlags';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
-import { applyRetroCameraFilters, settingsStore } from '../systems/SettingsStore';
+import { applyRetroCameraFilters } from '../systems/CameraEffects';
+import { settingsStore } from '../systems/SettingsStore';
 import { launchStage } from '../systems/StageRouter';
 import type { PauseSceneData, StageSceneKey } from '../types/game';
 
@@ -41,8 +43,6 @@ interface PauseRowItem {
  */
 export class PauseScene extends Phaser.Scene {
   private inputMgr!: InputManager;
-  private escKey: Phaser.Input.Keyboard.Key | null = null;
-  private enterKey: Phaser.Input.Keyboard.Key | null = null;
   private stageId = 'w1-1';
   private stageTitle = '';
   private parentSceneKey: StageSceneKey = 'StageScene';
@@ -93,23 +93,8 @@ export class PauseScene extends Phaser.Scene {
     this.setAudioMuffle(this.mode !== 'options');
   }
 
-  private isPauseTriggerHeld(): boolean {
-    if (this.escKey?.isDown || this.enterKey?.isDown) return true;
-    const pads = this.input.gamepad?.gamepads;
-    if (pads) {
-      for (const pad of pads) {
-        if (pad?.connected && pad.buttons?.[9]?.pressed) return true;
-      }
-    }
-    return false;
-  }
-
   public create(): void {
     this.inputMgr = new InputManager(this);
-    const kb = this.input.keyboard;
-    this.escKey = kb ? kb.addKey(Phaser.Input.Keyboard.KeyCodes.ESC, false, false) : null;
-    this.enterKey = kb ? kb.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER, false, false) : null;
-
     if (this.cameras?.main) applyRetroCameraFilters(this, { overlay: true });
     this.syncPauseAudioMuffle();
     this.playPauseSfx();
@@ -121,7 +106,7 @@ export class PauseScene extends Phaser.Scene {
     const unsubSettings = settingsStore.subscribe(onSync);
     const unsubFlags = featureFlags.subscribe(onSync);
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = gamepadToast.subscribe(() => {
+    const unsubPad = onControlsChange(() => {
       if (this.panelContainer?.active) this.rebuildPanel();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -228,31 +213,20 @@ export class PauseScene extends Phaser.Scene {
     }
 
     if (this.mode === 'controls') {
-      const padOn = gamepadToast.isConnected();
+      const help = controlHelp();
       const box = this.add.rectangle(CENTER_X, CENTER_Y, 438, 284, 0x0e1122, 0.97).setStrokeStyle(2, 0xf5b942);
       this.panelContainer.add(box);
 
       this.panelContainer.add([
         this.add.bitmapText(40, 56, FONT_MED, 'CONTROLS', 12).setOrigin(0, 0.5).setTint(0xffcf44),
         this.add
-          .bitmapText(440, 56, FONT_SMALL, padOn ? '[GAMEPAD / GAMEPI]' : '[KEYBOARD]', 8)
+          .bitmapText(440, 56, FONT_SMALL, help.header, 8)
           .setOrigin(1, 0.5)
-          .setTint(padOn ? 0x3be07e : 0x48e0f0),
+          .setTint(0x48e0f0),
         this.add.rectangle(CENTER_X, 68, 404, 1, 0x3b4466)
       ]);
 
-      const bindings: ReadonlyArray<readonly [string, string]> = [
-        ['MOVE / SPRINT', padOn ? 'D-PAD / STICK (2X FWD: SPRINT)' : 'WASD / ARROWS (2X FWD: SPRINT)'],
-        ['HIT / SHOOT / PICK', `${formatPromptGlyph('attack')} (HOLD: AUTO-FIRE IN RACES)`],
-        ['JUMP / VAULT', `${formatPromptGlyph('jump')} (VAULT LIGHTNING IN W3-R)`],
-        ['SPECIAL / TURBO', `${formatPromptGlyph('special')} (STAR METER / RACE TURBO)`],
-        ['DODGE ROLL', `${formatPromptGlyph('dodge')} OR 2X UP/DOWN`],
-        ['TAG ASSIST', `${formatPromptGlyph('assist')} (SUMMON PARTNER - 8S CD)`],
-        ['THROW / BACK-HIT', `${formatPromptGlyph('throw')} OR HIT+JUMP`],
-        ['SWAP HERO / PAUSE', `${formatPromptGlyph('swap')} SWAP   ${formatPromptGlyph('pause')} PAUSE`]
-      ];
-
-      bindings.forEach(([action, keys], idx) => {
+      help.rows.forEach(([action, keys], idx) => {
         const y = 84 + idx * 18;
         this.panelContainer.add([
           this.add.bitmapText(40, y, FONT_SMALL, action, 8).setOrigin(0, 0.5).setTint(0x9ca4c0),
@@ -267,11 +241,11 @@ export class PauseScene extends Phaser.Scene {
           .setOrigin(0.5)
           .setTint(0x48e0f0),
         this.add
-          .bitmapText(CENTER_X, 252, FONT_SMALL, 'STAR METER: COMBOS CHARGE SPECIALS WITH ZERO HP COST!', 8)
+          .bitmapText(CENTER_X, 252, FONT_SMALL, help.special, 8)
           .setOrigin(0.5)
           .setTint(0xffcf44),
         this.add
-          .bitmapText(CENTER_X, 266, FONT_SMALL, '2P CO-OP: P1 WASD+F/G/H   P2 ARROWS+NUM1/2/3', 8)
+          .bitmapText(CENTER_X, 266, FONT_SMALL, help.hint, 8)
           .setOrigin(0.5)
           .setTint(0xffa4c4)
       ]);
@@ -525,7 +499,7 @@ export class PauseScene extends Phaser.Scene {
 
     // Require ESC / Enter / Start release once after pausing so holding ESC never auto-unpauses!
     if (this.awaitRelease) {
-      if (this.guardMs <= 0 && !this.isPauseTriggerHeld()) {
+      if (this.guardMs <= 0 && !this.inputMgr.pauseHeld()) {
         this.awaitRelease = false;
       }
       this.upHeld = inp.moveY < 0;

@@ -100,9 +100,9 @@
             type="button"
             class="arcade-btn"
             aria-pressed="false"
-            title="Toggle audio mute"
+            title="Toggle music and sound effects"
           >
-            SFX: ON
+            AUDIO: ON
           </button>
           <button
             id="btn-fullscreen"
@@ -136,16 +136,13 @@
       <section class="screen-bezel" aria-label="Game screen">
         <div class="screen-viewport" id="screen-viewport">
           <div id="game-container"></div>
+          <div id="controller-notice" role="status" hidden></div>
           <div class="crt-overlay" id="crt-overlay" aria-hidden="true"></div>
         </div>
       </section>
 
       <footer class="cabinet-bar cabinet-bar--bottom">
-        <p class="footer-hint">
-          <span>1P: WASD/ARROWS · Z/J HIT · X/K JUMP · C/L SPEC · SHIFT ROLL · E ASSIST · Q SWAP · ESC PAUSE</span>
-          <span class="sep" aria-hidden="true">|</span>
-          <span>GAMEPAD / GAMEPI READY</span>
-        </p>
+        <p class="footer-hint"></p>
       </footer>
     </main>
 
@@ -165,9 +162,9 @@
               <div><dt>Move / Sprint</dt><dd>WASD or Arrows (2x Fwd Hold: Sprint)</dd></div>
               <div><dt>Hit / Shoot / Pick</dt><dd>Z, J or F (Hold: Auto-Fire in Races)</dd></div>
               <div><dt>Jump / Vault</dt><dd>X, K or G (Vault Lightning in W3-R)</dd></div>
-              <div><dt>Special / Turbo</dt><dd>C, L or H (Star Meter / Race Turbo)</dd></div>
+              <div><dt>Special / Turbo</dt><dd>C, L or H (<span data-super-cost>Star meter</span> / Race Turbo)</dd></div>
               <div><dt>Dodge Roll</dt><dd>Shift, B, or 2x Up / Down</dd></div>
-              <div><dt>Tag Assist</dt><dd>E (Summon Partner · 8s CD)</dd></div>
+              <div data-assist><dt>Tag Assist</dt><dd>E (Summon Partner · 8s CD)</dd></div>
               <div><dt>Throw / Back-Hit</dt><dd>V, I, T or Hit+Jump (Unarmed Back-Hit)</dd></div>
               <div><dt>Swap / Pause</dt><dd>Q, U, R, Tab (Swap) · Esc (Pause)</dd></div>
             </dl>
@@ -175,14 +172,15 @@
 
           <section class="control-card">
             <h2>2P CO-OP KEYS</h2>
-            <dl>
-              <div><dt>P1 Move / Act</dt><dd>WASD · F/Z Hit · G/X Jump · H/C Spec</dd></div>
-              <div><dt>P1 Roll / Assist</dt><dd>B or 2x W/S Roll · E Assist</dd></div>
-              <div><dt>P1 Throw / Swap</dt><dd>T/V Throw · R/Q/Tab Swap</dd></div>
-              <div><dt>P2 Move / Act</dt><dd>Arrows · Num1///J Hit · Num2/./K Jump</dd></div>
-              <div><dt>P2 Spec / Throw</dt><dd>Num3/,/L Spec · Num4/M/I Throw</dd></div>
-              <div><dt>P2 Roll / Assist</dt><dd>N/Num6/2x U-D Roll · O/Num5 Assist</dd></div>
-              <div><dt>P2 Swap / FF</dt><dd>Num0/Shift/U Swap · Friendly Fire in Options</dd></div>
+            <dl data-player-keys="1">
+              <div><dt>P1 Actions</dt><dd></dd></div>
+              <div><dt>P1 Defense</dt><dd></dd></div>
+              <div><dt>P1 Extras</dt><dd></dd></div>
+            </dl>
+            <dl data-player-keys="2">
+              <div><dt>P2 Actions</dt><dd></dd></div>
+              <div><dt>P2 Defense</dt><dd></dd></div>
+              <div><dt>P2 Extras</dt><dd></dd></div>
             </dl>
           </section>
 
@@ -193,7 +191,7 @@
               <div><dt>Hit / Shoot / Pick</dt><dd>X / West (or B)</dd></div>
               <div><dt>Jump / Vault</dt><dd>A / South</dd></div>
               <div><dt>Special / Turbo</dt><dd>Y / North</dd></div>
-              <div><dt>Dodge / Assist</dt><dd>RT or 2x U/D (Roll) · LT or LB+Hit (Assist)</dd></div>
+              <div><dt>Dodge / Assist</dt><dd>RT or 2x U/D (Roll)<span data-assist> · LT or LB+Hit (Assist)</span></dd></div>
               <div><dt>Throw / Swap</dt><dd>RB Throw (or Hit+Jump) · LB Swap</dd></div>
               <div><dt>Start / Pause</dt><dd>Start Button (In-Game Controls Card)</dd></div>
             </dl>
@@ -204,7 +202,7 @@
             <dl>
               <div><dt>Shooting Weapons</dt><dd>Synth Blaster, Berlin SMG &amp; Arcane Repeater: Hit fires!</dd></div>
               <div><dt>Multi-Throw Packs</dt><dd>Kunai Pack &amp; Irn-Bru Bombs: Hit throws · V/RB hurls melee!</dd></div>
-              <div><dt>Star Super &amp; Roll</dt><dd>Combos charge Star Specials · Roll gives i-frames + EVADE</dd></div>
+              <div><dt>Super &amp; Roll</dt><dd><span data-super-cost>Star meter</span> for Specials · Roll gives i-frames + EVADE</dd></div>
               <div><dt>Juggle &amp; Grapple</dt><dd>Wall-bounce foes for +300 · Walk in unarmed for knees/throw</dd></div>
               <div><dt>W2-R: Rift Highway</dt><dd>Jump Barriers, hit Boost Ramps for Rings &amp; Turbo Ram!</dd></div>
               <div><dt>W3-R: Spire Ascent</dt><dd>Vertical skyway: dodge pillars, Vault lightning &amp; Spread Orbs!</dd></div>

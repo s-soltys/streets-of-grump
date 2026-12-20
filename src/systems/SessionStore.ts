@@ -1,3 +1,4 @@
+import { RunResults } from './RunResults';
 import { FIGHTER_MAP, PLAYABLE_IDS } from '../data/characters';
 import { getTeamModifiers, type ComputedTeamModifiers, type StoryPhaseId } from '../data/storyArc';
 import type {
@@ -41,6 +42,7 @@ function createPlayerState(playerIndex: 0 | 1, active: boolean, lead: FighterId)
 
 class SessionStoreClass {
   public state: GameSessionState = this.makeInitialState(false, 'danny', 'brian', 'w1-1');
+  public results = new RunResults(this);
   private preBossCarryover: PreBossCarryover | null = null;
   private cachedMods: ComputedTeamModifiers | null = null;
   private cachedModsKey = '';
@@ -70,6 +72,7 @@ class SessionStoreClass {
 
   public startNewCampaign(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1'): void {
     this.state = this.makeInitialState(twoPlayer, p1Lead, p2Lead, stageId);
+    this.results = new RunResults(this);
     this.preBossCarryover = null;
     this.cachedMods = null;
     this.cachedModsKey = '';

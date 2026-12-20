@@ -3,17 +3,13 @@ import { fmSynth } from '../audio/fmSynth';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
 import { featureFlags } from '../systems/FeatureFlags';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
-import {
-  applyRetroCameraFilters,
-  isSceneTransitioning,
-  playStageWipeIn,
-  settingsStore,
-  transitionToScene
-} from '../systems/SettingsStore';
+import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
+import { settingsStore } from '../systems/SettingsStore';
 
 interface SparklerParticle {
   obj: Phaser.GameObjects.Rectangle;
@@ -64,8 +60,6 @@ const BIRTHDAY_TOASTS: ReadonlyArray<{ x: number; color: number; lines: readonly
     lines: ['ARIN: VIDEO GAME BOY!!', 'ARIN: BEST BDAY EVER!', 'ARIN: WE SAVED ALL 3!']
   }
 ];
-
-const GRADE_ORDER: Readonly<Record<ArcadeGrade, number>> = { C: 1, B: 2, A: 3, S: 4 };
 
 function getGradeColor(grade: ArcadeGrade): number {
   if (grade === 'S') return 0xffcf44;
@@ -130,7 +124,7 @@ export class EndingScene extends Phaser.Scene {
     });
     const unsubFlags = featureFlags.subscribe(() => this.syncSparklerVisibility());
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = gamepadToast.subscribe(() => {
+    const unsubPad = onControlsChange(() => {
       if (this.footerText?.active) {
         this.footerText.setText(this.getFooterLabel());
       }
@@ -183,19 +177,8 @@ export class EndingScene extends Phaser.Scene {
     const p1Score = p1.score;
     const isCoop = sessionStore.state.twoPlayer && p2.active;
     const p2Score = isCoop ? p2.score : 0;
-    const rankScore = isCoop ? Math.max(p1Score, p2Score) : p1Score;
-    const rank: ArcadeGrade = rankScore >= 50000 ? 'S' : rankScore >= 32000 ? 'A' : rankScore >= 18000 ? 'B' : 'C';
-
-    const leadHeroId = isCoop && p2Score > p1Score ? p2.activeFighter : p1.activeFighter;
-    const leadInitials = (FIGHTER_MAP[leadHeroId]?.shortName ?? 'PLR').slice(0, 3);
-    const runResult = progressStore.recordRunScore({
-      initials: leadInitials,
-      score: rankScore,
-      heroId: leadHeroId,
-      difficulty: settingsStore.get().difficulty,
-      worldReached: 3,
-      grade: rank
-    });
+    const runResult = sessionStore.results.finish(settingsStore.get().difficulty, 3);
+    const rank = runResult.grade;
 
     if (runResult.rank !== null) {
       const badgeColor = runResult.isTopScore ? 0xffcf44 : 0x3be07e;
@@ -245,24 +228,16 @@ export class EndingScene extends Phaser.Scene {
     this.uiContainer.add(this.add.rectangle(CENTER_X, 312, 434, 1, 0x3b4466));
 
     // Run Highlights Strip: MAX COMBO, STAGE RANK, HEROES
-    const stateExt = sessionStore.state as typeof sessionStore.state & { maxCombo?: number };
-    const maxCombo = typeof stateExt.maxCombo === 'number' && stateExt.maxCombo > 0 ? Math.floor(stateExt.maxCombo) : 0;
-    const stageBests = Object.values(progressStore.getState().stageBests);
-    let bestStageRank: ArcadeGrade = rank;
-    for (const rec of stageBests) {
-      if (GRADE_ORDER[rec.bestGrade] > GRADE_ORDER[bestStageRank]) {
-        bestStageRank = rec.bestGrade;
-      }
-    }
+    const { maxCombo, bestStageGrade } = sessionStore.results;
     const heroTriad = p1.team.map((m) => (FIGHTER_MAP[m.id]?.shortName ?? m.id.toUpperCase()).slice(0, 3)).join('/');
     const comboStr = maxCombo > 0 ? String(maxCombo) : '--';
 
     this.uiContainer.add([
       this.add.bitmapText(24, 321, FONT_SMALL, `MAX COMBO:${comboStr}`, 8).setOrigin(0, 0.5).setTint(0xffa4c4),
       this.add
-        .bitmapText(CENTER_X - 18, 321, FONT_SMALL, `STAGE RANK:${bestStageRank}`, 8)
+        .bitmapText(CENTER_X - 18, 321, FONT_SMALL, `STAGE RANK:${bestStageGrade ?? '--'}`, 8)
         .setOrigin(0.5)
-        .setTint(getGradeColor(bestStageRank)),
+        .setTint(bestStageGrade ? getGradeColor(bestStageGrade) : 0x9ca4c0),
       this.add.bitmapText(456, 321, FONT_SMALL, `HEROES:${heroTriad}`, 8).setOrigin(1, 0.5).setTint(0x3be07e)
     ]);
 

@@ -1,0 +1,87 @@
+import { readFile } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
+import assert from 'node:assert/strict';
+
+export async function openGame(browser, t, query = '') {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  t.after(async () => {
+    await page.close();
+    assert.deepEqual(errors, []);
+  });
+  const root = resolve('dist');
+  await page.route('https://cabinet.test/**', async route => {
+    const name = new URL(route.request().url()).pathname.slice(1) || 'index.html';
+    const file = resolve(root, name);
+    if (!file.startsWith(root + sep)) return route.abort();
+    if (/^assets\/main-.*\.js$/.test(name)) {
+      // Instrument only the response inside this browser. Published files
+      // contain no debug global or switches for controlling the simulation.
+      const source = await readFile(file, 'utf8');
+      const body = source.replace(/new (\w+)\.Game\(/, 'window.game=new $1.Game(');
+      assert.ok(body !== source, 'Could not locate game constructor');
+      return route.fulfill({ contentType: 'application/javascript', body });
+    }
+    return route.fulfill({ path: file });
+  });
+  await page.addInitScript(() => {
+    let seed = 8723;
+    Math.random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    window.pads = [null, null, null, null];
+    Object.defineProperty(navigator, 'getGamepads', { value: () => pads });
+    window.connect = index => {
+      const pad = {
+        index, id: 'Xbox ' + index, connected: true, mapping: 'standard', timestamp: 1,
+        axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }))
+      };
+      pads[index] = pad;
+      window.dispatchEvent(Object.assign(new Event('gamepadconnected'), { gamepad: pad }));
+    };
+    window.disconnect = index => {
+      const pad = pads[index];
+      pads[index] = null;
+      pad.connected = false;
+      window.dispatchEvent(Object.assign(new Event('gamepaddisconnected'), { gamepad: pad }));
+    };
+    window.button = (index, key, down) => {
+      pads[index].buttons[key] = { pressed: down, value: Number(down) };
+      pads[index].timestamp++;
+    };
+  });
+  await page.goto('https://cabinet.test/' + query);
+  await page.waitForFunction(() => window.game?.scene.getScenes(true).some(s => s.scene.key !== 'BootScene'));
+  await page.evaluate(() => {
+    game.loop.sleep();
+    let time = game.loop.time;
+    window.step = (frames = 1) => {
+      for (let i = 0; i < frames; i++) game.headlessStep(time += 1000 / 60, 1000 / 60);
+    };
+    window.current = () => game.scene.getScenes(true)[0];
+    window.tap = (index, key, frames = 4) => {
+      button(index, key, true);
+      step(2);
+      button(index, key, false);
+      step(frames);
+    };
+    step(40);
+  });
+  const advance = frames => page.evaluate(n => step(n), frames);
+  const scene = () => page.evaluate(() => current()?.scene.key);
+  const press = async (key, frames = 5) => {
+    await page.keyboard.down(key);
+    await advance(2);
+    await page.keyboard.up(key);
+    await advance(frames);
+  };
+  const selectCoop = async () => {
+    await press('ArrowDown');
+    await press('Enter', 36);
+    assert.equal(await scene(), 'CharacterSelectScene');
+    assert.equal(await page.evaluate(() => current().twoPlayer), true);
+  };
+  return { page, advance, scene, press, selectCoop };
+}

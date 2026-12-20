@@ -1039,11 +1039,11 @@ export class FighterController {
     const inp = polledInput ?? this.ctx.inputMgr.poll(fighter.playerIndex, sessionStore.state.twoPlayer, this.ctx.scene.time.now);
     if (fighter.state === 'victory') return;
 
-    // 2P Co-op: downed player waiting while partner fights can press Start/Attack to spend a continue independently!
+    // 2P Co-op: downed player waiting while partner fights can press Attack to spend a continue independently!
     if (this.ctx.isPlayerDownWaiting(fighter.playerIndex)) {
       fighter.sprite.setVisible(false);
       fighter.shadow.setVisible(false);
-      if (inp.justStart || inp.justAttack) {
+      if (inp.justAttack) {
         this.ctx.clearPlayerDownWaiting(fighter.playerIndex);
         sessionStore.continuePlayer(fighter.playerIndex);
         this.ctx.superMeter.refill(fighter.playerIndex);

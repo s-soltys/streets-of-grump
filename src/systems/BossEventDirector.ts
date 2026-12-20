@@ -8,7 +8,8 @@ import type { EnemyType, StageDef, WaveDef } from '../types/game';
 import type { CameraDirector } from './CameraDirector';
 import type { CombatSystem } from './CombatSystem';
 import { featureFlags } from './FeatureFlags';
-import { settingsStore, transitionToScene } from './SettingsStore';
+import { settingsStore } from './SettingsStore';
+import { transitionToScene } from './SceneTransition';
 
 /**
  * Modular Boss Choreography, Duo Coordination, Arcade Splash Cards & Dynamic Intensity Director (v3.0).

@@ -1,11 +1,13 @@
+import { SUPER_COST_CORVID, SUPER_METER_MAX } from '../systems/SuperMeterSystem';
 import Phaser from 'phaser';
 import { CENTER_X, FONT_MED, FONT_SMALL, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
 import { BanterOverlay } from '../systems/BanterOverlay';
 import { featureFlags } from '../systems/FeatureFlags';
-import { gamepadToast } from '../systems/GamepadToast';
+import { gamepadToast, onControlsChange, playerGlyph } from '../systems/GamepadToast';
 import { sessionStore } from '../systems/SessionStore';
-import { applyRetroCameraFilters, settingsStore } from '../systems/SettingsStore';
+import { applyRetroCameraFilters } from '../systems/CameraEffects';
+import { settingsStore } from '../systems/SettingsStore';
 import type {
   FighterId,
   HudBanterPayload,
@@ -302,7 +304,7 @@ export class HudScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, { overlay: true });
     });
     const unsubFlags = featureFlags.subscribe(() => this.syncOptionalMetersVisibility());
-    const unsubPad = gamepadToast.subscribe(() => this.syncControlGlyphs());
+    const unsubPad = onControlsChange(() => this.syncControlGlyphs());
     const detachToast = gamepadToast.attachToScene(this);
 
     // Top HUD strip (480x56, 0.88 opacity + crisp 1px lower border eliminates y=48..55 parallax bleed)
@@ -324,7 +326,7 @@ export class HudScene extends Phaser.Scene {
       .setStrokeStyle(1, 0x2f3a5c)
       .setVisible(false);
     this.p1SuperFill = this.add.rectangle(55, 39, 138, 4, 0x48e0f0).setOrigin(0, 0.5).setVisible(false);
-    this.p1SuperNotch = this.add.rectangle(Math.round(55 + 138 * 0.75), 39, 2, 6, 0xfacc15).setVisible(false);
+    this.p1SuperNotch = this.add.rectangle(Math.round(55 + 138 * SUPER_COST_CORVID / SUPER_METER_MAX), 39, 2, 6, 0xfacc15).setVisible(false);
     this.p1SuperBadgeBg = this.add
       .rectangle(204, 39, 18, 9, 0x261a08, 0.95)
       .setStrokeStyle(1, 0xffcf44)
@@ -377,7 +379,7 @@ export class HudScene extends Phaser.Scene {
       .setVisible(false);
     this.p2SuperFill = this.add.rectangle(GAME_WIDTH - 193, 39, 138, 4, 0x48e0f0).setOrigin(0, 0.5).setVisible(false);
     this.p2SuperNotch = this.add
-      .rectangle(Math.round(GAME_WIDTH - 193 + 138 * 0.75), 39, 2, 6, 0xfacc15)
+      .rectangle(Math.round(GAME_WIDTH - 193 + 138 * SUPER_COST_CORVID / SUPER_METER_MAX), 39, 2, 6, 0xfacc15)
       .setVisible(false);
     this.p2SuperBadgeBg = this.add
       .rectangle(GAME_WIDTH - 204, 39, 18, 9, 0x261a08, 0.95)
@@ -599,13 +601,10 @@ export class HudScene extends Phaser.Scene {
   }
 
   private syncControlGlyphs(): void {
-    const pad = gamepadToast.isConnected();
-    const swapGlyph = pad ? 'LB' : 'Q';
-    const assistGlyph = pad ? 'LT' : 'E';
-    this.p1SwapLbl?.setText(swapGlyph);
-    this.p2SwapLbl?.setText(swapGlyph);
-    this.p1AssistLbl?.setText(assistGlyph);
-    this.p2AssistLbl?.setText(assistGlyph);
+    this.p1SwapLbl?.setText(playerGlyph('swap', 0).split('/')[0]);
+    this.p2SwapLbl?.setText(playerGlyph('swap', 1).split('/')[0]);
+    this.p1AssistLbl?.setText(playerGlyph('assist', 0));
+    this.p2AssistLbl?.setText(playerGlyph('assist', 1));
   }
 
   private syncOptionalMetersVisibility(): void {
@@ -1049,7 +1048,7 @@ export class HudScene extends Phaser.Scene {
     const corvidActive = sessionStore.hasPhase('corvid_awakening');
     const isRace = this.stageMode === 'horizontal_race' || this.stageMode === 'vertical_race';
     const superModeOn = !isRace && featureFlags.isEnabled('superMeterMode');
-    const superThreshold = corvidActive ? 0.75 : 1;
+    const superThreshold = corvidActive ? SUPER_COST_CORVID / SUPER_METER_MAX : 1;
 
     if (corvidActive !== this.lastCorvidActive) {
       this.lastCorvidActive = corvidActive;

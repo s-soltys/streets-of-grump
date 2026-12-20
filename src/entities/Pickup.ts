@@ -3,7 +3,8 @@ import { fmSynth } from '../audio/fmSynth';
 import { FONT_SMALL, STAGE_DEPTHS } from '../config/display';
 import { ITEM_DEFS } from '../data/items';
 import { featureFlags } from '../systems/FeatureFlags';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { playerDevices } from '../systems/PlayerDevices';
+import { playerGlyph } from '../systems/GamepadToast';
 import type { ItemDef, ItemType } from '../types/game';
 
 export class PickupEntity {
@@ -97,18 +98,17 @@ export class PickupEntity {
     });
   }
 
-  private formatHintLabel(mode: 'PICK' | 'SWAP'): string {
-    const pad = gamepadToast.isConnected();
-    const rawGlyph = formatPromptGlyph(mode === 'SWAP' ? 'throw' : 'attack', pad);
+  private formatHintLabel(mode: 'PICK' | 'SWAP', slot: 0 | 1): string {
+    const rawGlyph = playerGlyph(mode === 'SWAP' ? 'throw' : 'attack', slot);
     const primary = rawGlyph.split('/')[0] || rawGlyph;
-    return `${mode} [${primary}]`;
+    return `${playerDevices.coop ? 'P' + (slot + 1) + ' ' : ''}${mode} [${primary}]`;
   }
 
   /** Displays or hides contextual device-aware PICK / SWAP micro-prompt when combatReadabilityHints is enabled. */
-  public setHint(mode: 'PICK' | 'SWAP' | null): void {
+  public setHint(mode: 'PICK' | 'SWAP' | null, slot: 0 | 1 = 0): void {
     const allowed = mode !== null && featureFlags.isEnabled('combatReadabilityHints') && this.canBePickedUp();
     const target = allowed ? mode : null;
-    const label = target ? this.formatHintLabel(target) : '';
+    const label = target ? this.formatHintLabel(target, slot) : '';
     if (target === this.currentHint && label === this.currentHintLabel) return;
     this.currentHint = target;
     this.currentHintLabel = label;

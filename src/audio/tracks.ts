@@ -338,7 +338,6 @@ const bar = (spec: string): NoteToken[] => {
 };
 
 const bars = (...lines: string[]): NoteToken[] => lines.flatMap(bar);
-const restBar = (n = 1): NoteToken[] => new Array<NoteToken>(n * 16).fill(null);
 
 const stabBar = (chord: string[], steps: number[], tieLen = 0): ChordToken[] => {
   const out: ChordToken[] = new Array(16).fill(null);

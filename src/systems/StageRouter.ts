@@ -1,8 +1,8 @@
 import type Phaser from 'phaser';
-import { getStageDef, WORLDS } from '../data/worlds';
+import { afterClear, afterCutscene } from './CampaignRoutes';
+import { getStageDef } from '../data/worlds';
 import type {
   CutsceneDef,
-  CutsceneNextScene,
   StageDef,
   StageInitData,
   StageMode,
@@ -10,7 +10,7 @@ import type {
 } from '../types/game';
 import { featureFlags } from './FeatureFlags';
 import { sessionStore } from './SessionStore';
-import { transitionToScene } from './SettingsStore';
+import { transitionToScene } from './SceneTransition';
 
 /**
  * Central v2.0 Multi-Mode Stage & Campaign Router.
@@ -112,14 +112,7 @@ export function advanceAfterCutscene(
   def: CutsceneDef,
   transitionMs = 200
 ): void {
-  let nextScene: CutsceneNextScene = def.nextScene;
-  let nextData: Record<string, unknown> = def.nextData;
-
-  if (def.conditionalNext && featureFlags.isEnabled(def.conditionalNext.flag)) {
-    nextScene = def.conditionalNext.whenTrue.nextScene;
-    nextData = def.conditionalNext.whenTrue.nextData;
-  }
-
+  const { nextScene, nextData } = afterCutscene(def, flag => featureFlags.isEnabled(flag));
   if (
     nextScene === 'StageScene' ||
     nextScene === 'StageRouter' ||
@@ -143,38 +136,11 @@ export function advanceAfterStageClear(fromScene: Phaser.Scene, clearedStageId: 
 
   if (stage.id === 'w2-3') {
     sessionStore.unlockStoryNode('berlin_dome_hanmas', 'hanma_respect');
-    transitionToScene(fromScene, 'CutsceneScene', { cutsceneId: 'berlin_hanma_exit' }, 200);
+  }
+  const { nextScene, nextData } = afterClear(stage, flag => featureFlags.isEnabled(flag));
+  if (nextScene === 'StageRouter' && typeof nextData.stageId === 'string') {
+    launchStage(fromScene, nextData.stageId, nextData, { transitionMs: 200, respectCampaignFlag: true });
     return;
   }
-
-  if (stage.id === 'w3-2') {
-    if (featureFlags.isEnabled('bonusVerticalStage')) {
-      transitionToScene(fromScene, 'CutsceneScene', { cutsceneId: 'spire_ascent_intro' }, 200);
-    } else {
-      launchStage(fromScene, 'w3-3', { stageId: 'w3-3' }, { transitionMs: 200 });
-    }
-    return;
-  }
-
-  if (stage.worldClearAfter && stage.worldClearAfter < WORLDS.length && stage.nextCutsceneId) {
-    transitionToScene(
-      fromScene,
-      'WorldMapScene',
-      { nextCutsceneId: stage.nextCutsceneId, clearedWorld: stage.worldClearAfter },
-      200
-    );
-    return;
-  }
-
-  if (stage.nextCutsceneId) {
-    transitionToScene(fromScene, 'CutsceneScene', { cutsceneId: stage.nextCutsceneId }, 200);
-    return;
-  }
-
-  if (stage.nextStageId) {
-    launchStage(fromScene, stage.nextStageId, { stageId: stage.nextStageId }, { transitionMs: 200, respectCampaignFlag: true });
-    return;
-  }
-
-  transitionToScene(fromScene, 'EndingScene', undefined, 220);
+  transitionToScene(fromScene, nextScene, nextData, nextScene === 'EndingScene' ? 220 : 200);
 }

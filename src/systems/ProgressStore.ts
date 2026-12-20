@@ -37,7 +37,7 @@ export const PROGRESS_STORAGE_KEY = 'streets-of-grump-progress-v1';
 
 const MAX_LEADERBOARD_ENTRIES = 5;
 
-const GRADE_RANK: Readonly<Record<ArcadeGrade, number>> = {
+export const GRADE_RANK: Readonly<Record<ArcadeGrade, number>> = {
   C: 1,
   B: 2,
   A: 3,

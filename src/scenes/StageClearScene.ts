@@ -5,16 +5,13 @@ import { FIGHTER_MAP } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
 import { featureFlags } from '../systems/FeatureFlags';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
-import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
+import type { ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
-import {
-  applyRetroCameraFilters,
-  isSceneTransitioning,
-  playStageWipeIn,
-  settingsStore
-} from '../systems/SettingsStore';
+import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { isSceneTransitioning } from '../systems/SceneTransition';
+import { settingsStore } from '../systems/SettingsStore';
 import { advanceAfterStageClear } from '../systems/StageRouter';
 import type { StageClearData } from '../types/game';
 
@@ -33,10 +30,8 @@ export class StageClearScene extends Phaser.Scene {
   private timeRem = 0;
   private hpRem = 0;
 
-  private p1StartScore = 0;
   private p1TargetScore = 0;
   private p1ShownScore = 0;
-  private p2StartScore = 0;
   private p2TargetScore = 0;
   private p2ShownScore = 0;
 
@@ -130,7 +125,7 @@ export class StageClearScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = gamepadToast.subscribe(() => {
+    const unsubPad = onControlsChange(() => {
       if (this.readyPrompt?.active) {
         this.readyPrompt.setText(this.getContinuePromptLabel());
       }
@@ -183,23 +178,12 @@ export class StageClearScene extends Phaser.Scene {
     }
 
     const totalAdd = this.clearBonus + this.timeBonus + this.hpBonus;
-    this.p1StartScore = p1.score;
-    sessionStore.addScore(0, totalAdd);
-    this.p1TargetScore = p1.score;
-    this.p1ShownScore = this.p1StartScore;
-
-    if (sessionStore.state.twoPlayer && p2.active) {
-      this.p2StartScore = p2.score;
-      sessionStore.addScore(1, totalAdd);
-      this.p2TargetScore = p2.score;
-      this.p2ShownScore = this.p2StartScore;
-    }
-
-    // Persist per-stage record (best score & best S/A/B/C grade) to arcade cartridge memory!
-    const worldNumber = Math.max(1, Math.min(3, stage.worldIndex + 1)) as 1 | 2 | 3;
-    const stageTotalScore = this.stageScore + totalAdd;
-    const bestRes = progressStore.recordStageClear(stage.id, worldNumber, stageTotalScore, this.gradeLetter);
-    this.isNewBest = bestRes.isNewBestScore || bestRes.isNewBestGrade;
+    const tally = sessionStore.results.clear(stage, this.stageScore, totalAdd, this.gradeLetter);
+    this.p1ShownScore = tally.p1Start;
+    this.p2ShownScore = tally.p2Start;
+    this.p1TargetScore = tally.p1Target;
+    this.p2TargetScore = tally.p2Target;
+    this.isNewBest = tally.newBest;
 
     this.add.bitmapText(162, 118, FONT_MED, 'CLEAR BONUS', 12).setTint(0xdbe2f4);
     this.clearValText = this.add

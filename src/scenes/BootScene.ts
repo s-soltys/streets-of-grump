@@ -34,7 +34,7 @@ import {
   SEAGULL_SHEET
 } from '../data/spriteFrames';
 import { sessionStore } from '../systems/SessionStore';
-import { applyRetroCameraFilters } from '../systems/SettingsStore';
+import { applyRetroCameraFilters } from '../systems/CameraEffects';
 import { launchStage } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
@@ -152,11 +152,14 @@ const STAGE_PARALLAX_KEYS = [
 ] as const;
 
 export class BootScene extends Phaser.Scene {
+  private failedAssets = new Set<string>();
+
   constructor() {
     super({ key: 'BootScene' });
   }
 
   public preload(): void {
+    this.failedAssets.clear();
     const barW = 240;
     const barH = 18;
     const border = this.add.rectangle(CENTER_X, CENTER_Y, barW, barH, 0x0b0c14);
@@ -166,7 +169,12 @@ export class BootScene extends Phaser.Scene {
       fill.width = Math.round((barW - 8) * v);
     });
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
-      console.warn(`[BootScene] Optional/missing asset failed to load: ${file.key} (${file.url})`);
+      // Animated portraits have static fallbacks, and foreground art is optional.
+      if ((file.key.startsWith('portrait-') && file.key.endsWith('-anim')) || file.key.startsWith('fg-')) {
+        console.warn(`[BootScene] Optional art unavailable: ${file.key}`);
+      } else {
+        this.failedAssets.add(file.key);
+      }
     });
 
     // Key art, cutscenes, world map & sanctuary (480x360 / 480x168)
@@ -305,6 +313,22 @@ export class BootScene extends Phaser.Scene {
   }
 
   public create(): void {
+    if (this.failedAssets.size) {
+      releaseInlineAssets();
+      // System text remains readable even when the bitmap font itself failed.
+      const names = [...this.failedAssets].slice(0, 3).join(', ');
+      this.add.rectangle(CENTER_X, CENTER_Y, 450, 160, 0x0b0c14).setStrokeStyle(2, 0xf5b942);
+      this.add.text(CENTER_X, CENTER_Y - 15, 'Could not load game assets\n' + names, {
+        fontFamily: 'monospace', fontSize: '14px', color: '#ffffff', align: 'center', wordWrap: { width: 410 }
+      }).setOrigin(0.5);
+      const retry = this.add.text(CENTER_X, CENTER_Y + 45, 'CLICK OR PRESS ENTER TO RETRY', {
+        fontFamily: 'monospace', fontSize: '15px', color: '#ffcf44'
+      }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      const reload = () => window.location.reload();
+      retry.once(Phaser.Input.Events.POINTER_DOWN, reload);
+      this.input.keyboard?.once('keydown-ENTER', reload);
+      return;
+    }
     this.createSoftShadowTexture();
     this.registerHeroAnimations();
     this.registerEnemyAnimations();

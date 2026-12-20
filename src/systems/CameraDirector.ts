@@ -63,6 +63,7 @@ export class CameraDirector implements StageBoundsProvider {
   private readonly leadOffsetX = 172;
   /** Playable player horizontal margin from screen/lock edges. */
   private readonly edgeMarginX = 24;
+  private coopEntryX: number | null = null;
 
   constructor(
     stageLength: number,
@@ -211,6 +212,22 @@ export class CameraDirector implements StageBoundsProvider {
       this.scrollX += (target - this.scrollX) * lerp;
     }
 
+    if (playerXs.length === 2) {
+      // Constrain the actual eased scroll, including boss pans and knockback.
+      // Lead is optional. Keeping both heroes in frame takes priority.
+      const left = Math.min(playerXs[0], playerXs[1]);
+      const right = Math.max(playerXs[0], playerXs[1]);
+      const lower = Math.max(0, right - this.viewWidth + this.edgeMarginX);
+      const upper = Math.min(this.stageLength - this.viewWidth, left - this.edgeMarginX);
+      this.scrollX = Math.max(lower, Math.min(upper, this.scrollX));
+      if (this.locked && this.coopEntryX !== null) {
+        this.coopEntryX = Math.min(this.lockMinX, this.coopEntryX + 180 * dtSec);
+        if (this.coopEntryX === this.lockMinX) this.coopEntryX = null;
+      }
+    } else {
+      this.coopEntryX = null;
+    }
+
     if (!this.locked && this.currentWaveIndex < this.waves.length) {
       const nextWave = this.waves[this.currentWaveIndex];
       const leadX = playerXs.length > 0 ? Math.max(...playerXs) : this.scrollX + this.leadOffsetX;
@@ -223,6 +240,8 @@ export class CameraDirector implements StageBoundsProvider {
           }
           return;
         }
+        // Bring a trailing teammate into the arena gradually instead of teleporting.
+        this.coopEntryX = playerXs.length === 2 ? Math.min(this.scrollX, nextWave.lockMinX) : null;
         this.startWave(nextWave);
       }
     }
@@ -238,6 +257,7 @@ export class CameraDirector implements StageBoundsProvider {
       const cleared = this.activeWave;
       this.activeWave = null;
       this.locked = false;
+      this.coopEntryX = null;
       this.currentWaveIndex += 1;
       this.cb.onWaveCleared(cleared);
 
@@ -251,14 +271,22 @@ export class CameraDirector implements StageBoundsProvider {
     }
   }
 
-  public getMinPlayerX(): number {
-    return (this.locked ? this.lockMinX : this.scrollX) + this.edgeMarginX;
+  public getMinPlayerX(partnerX?: number): number {
+    const min = (this.locked ? this.coopEntryX ?? this.lockMinX : this.scrollX) + this.edgeMarginX;
+    if (partnerX === undefined) return min;
+    return Math.max(min, Math.min(this.getMaxPlayerX(), partnerX - this.maxSeparation));
   }
 
-  public getMaxPlayerX(): number {
+  private get maxSeparation(): number {
+    return this.viewWidth - 2 * this.edgeMarginX;
+  }
+
+  public getMaxPlayerX(partnerX?: number): number {
     const rightEdge = this.locked
       ? this.lockMaxX
       : Math.min(this.stageLength, this.scrollX + this.viewWidth);
-    return rightEdge - this.edgeMarginX;
+    const max = rightEdge - this.edgeMarginX;
+    if (partnerX === undefined) return max;
+    return Math.min(max, Math.max(this.getMinPlayerX(), partnerX + this.maxSeparation));
   }
 }

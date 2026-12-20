@@ -688,7 +688,8 @@ export class EnemyEntity {
       onJkMeteor: (x: number, groundY: number) => void;
       onJkPhase2: (enemy: EnemyEntity) => void;
     },
-    realDtMs = dtMs
+    realDtMs = dtMs,
+    sharedView?: { readonly scrollX: number; readonly viewWidth: number }
   ): void {
     if (this.dead) return;
 
@@ -1295,8 +1296,11 @@ export class EnemyEntity {
     }
 
     const inMelee = absX <= this.def.attackRangeX && absY <= this.sizeProfile.meleeDepthToleranceY;
+    const ranged = this.def.role === 'caster' || this.def.role === 'boss_jk';
+    const visible = !sharedView ||
+      (this.worldX >= sharedView.scrollX && this.worldX <= sharedView.scrollX + sharedView.viewWidth);
     const inSpellRange =
-      (this.def.role === 'caster' || this.def.role === 'boss_jk') &&
+      ranged && visible &&
       absX >= 84 &&
       absX <= 280 &&
       absY <= 32;
@@ -1340,13 +1344,17 @@ export class EnemyEntity {
       return;
     }
 
-    const desiredOffset =
-      this.def.role === 'caster' || this.def.role === 'boss_jk'
-        ? 152
-        : Math.max(36, this.def.attackRangeX - 10);
+    const desiredOffset = ranged ? 152 : Math.max(36, this.def.attackRangeX - 10);
     const side = this.worldX >= target.worldX ? 1 : -1;
     const supportSpreadY = this.duoRole === 'support' ? (this.flankSign * 26) : 0;
-    this.moveToward(target.worldX + side * desiredOffset, target.groundY + supportSpreadY, this.duoRole === 'support' ? 0.78 : 1.0, dtSec);
+    let goalX = target.worldX + side * desiredOffset;
+    if (ranged && sharedView) {
+      // Opposite casters can otherwise keep retreating beyond both players'
+      // reach. Limit the walking goal, leaving throws and arena walls intact.
+      const { scrollX, viewWidth } = sharedView;
+      goalX = Math.max(scrollX + 18, Math.min(scrollX + viewWidth - 18, goalX));
+    }
+    this.moveToward(goalX, target.groundY + supportSpreadY, this.duoRole === 'support' ? 0.78 : 1.0, dtSec);
     this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 18, lockMaxX - 18);
   }
 

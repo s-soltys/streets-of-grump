@@ -23,31 +23,26 @@ import { PickupEntity } from '../entities/Pickup';
 import { ProjectileEntity } from '../entities/Projectile';
 import { PropEntity } from '../entities/Prop';
 import { SeagullEntity } from '../entities/SeagullEntity';
+import { BrawlerHud } from '../systems/BrawlerHud';
+import { StagePopups } from '../systems/StagePopups';
 import { BossEventDirector } from '../systems/BossEventDirector';
 import { CameraDirector } from '../systems/CameraDirector';
 import { CombatSystem } from '../systems/CombatSystem';
 import { featureFlags } from '../systems/FeatureFlags';
 import { FighterController } from '../systems/FighterController';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { playerGlyph, formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
-import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
-import {
-  applyRetroCameraFilters,
-  isSceneTransitioning,
-  playStageWipeIn,
-  settingsStore,
-  transitionToScene
-} from '../systems/SettingsStore';
+import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
+import { settingsStore } from '../systems/SettingsStore';
 import { StageParallaxRenderer } from '../systems/StageParallaxRenderer';
 import { SuperMeterSystem, type SuperGainKind } from '../systems/SuperMeterSystem';
-import { ASSIST_COOLDOWN_MS, TeamAssistSystem } from '../systems/TeamAssistSystem';
+import { TeamAssistSystem } from '../systems/TeamAssistSystem';
 import type {
   BikerSpawn,
   FighterId,
-  HudEnemySnapshot,
   HudInitData,
-  HudSnapshot,
   ItemType,
   PauseSceneData,
   StageDef,
@@ -147,7 +142,6 @@ export class StageScene extends Phaser.Scene {
   private startAtBoss = false;
   private sandboxHero: FighterId | null = null;
   private sandboxWeapon: WeaponType | null = null;
-  private runScoreRecorded = false;
 
   // Live Boss & Final-Enemy Defeat Sequence state machine (fixes #166 instant-freeze!)
   private defeatDramaMode: 'none' | 'normal_final' | 'boss_final' | 'victory_hold' = 'none';
@@ -170,9 +164,8 @@ export class StageScene extends Phaser.Scene {
   private continueAccum = 0;
   private continueOverlay!: Phaser.GameObjects.Container;
   private continueNumText!: Phaser.GameObjects.BitmapText;
+  private playerMarkers: Phaser.GameObjects.Container[] = [];
   private playerDownWaiting: [boolean, boolean] = [false, false];
-  private p1ScoreAtStart = 0;
-  private p2ScoreAtStart = 0;
 
   private stageStartBanterTimer: Phaser.Time.TimerEvent | null = null;
   private tipDelayTimer: Phaser.Time.TimerEvent | null = null;
@@ -184,9 +177,9 @@ export class StageScene extends Phaser.Scene {
 
   private corvidCameo: CorvidIdleCameo | null = null;
   private corvidCameoCooldownMs = 0;
-  private readonly recentPopups: Array<{ x: number; y: number; atMs: number }> = [];
+  private popups!: StagePopups;
 
-  // Reusable zero-GC hot-loop buffers, hoisted callbacks & HUD scratch objects
+  // Reusable zero-GC hot-loop buffers, and hoisted callbacks
   private readonly eligiblePool: { e: EnemyEntity; dist: number }[] = [];
   private readonly eligibleBuf: { e: EnemyEntity; dist: number }[] = [];
   private readonly activeAttackersBuf = new Set<EnemyEntity>();
@@ -199,43 +192,7 @@ export class StageScene extends Phaser.Scene {
   private readonly onBikerSmoke = (dx: number, dy: number): void => {
     this.combat.spawnFx('smoke', dx, dy);
   };
-  private readonly hudEnemyScratch: HudEnemySnapshot = {
-    name: '',
-    hp: 0,
-    maxHp: 1,
-    bars: 1,
-    isBoss: false,
-    hudKey: undefined,
-    superArmor: 0,
-    maxSuperArmor: 0,
-    armorActive: false
-  };
-  private readonly hudSnapScratch: HudSnapshot = {
-    stageNumber: 'W1-1',
-    timeLeft: 99,
-    showGo: false,
-    bossBanner: null,
-    bossTagline: undefined,
-    bossHudKey: undefined,
-    p1SwapReady: 1,
-    p2SwapReady: 1,
-    p1AssistReady: 1,
-    p2AssistReady: 1,
-    p1SuperMeter: 1,
-    p2SuperMeter: 1,
-    p1NeedStarPulse: false,
-    p2NeedStarPulse: false,
-    p1Weapon: null,
-    p2Weapon: null,
-    p1PortraitMood: 0,
-    p2PortraitMood: 0,
-    comboCount: 0,
-    comboTimerMs: 0,
-    comboRankLabel: undefined,
-    comboTimerRatio: 0,
-    banterDimAlpha: false,
-    lastEnemy: null
-  };
+  private hud!: BrawlerHud;
   private enemyAiCallbacks!: {
     onMeleeHit: (enemy: EnemyEntity, dmg: number, reachX: number, knock: boolean) => void;
     onCastProjectile: (enemy: EnemyEntity, spread?: boolean) => void;
@@ -260,7 +217,6 @@ export class StageScene extends Phaser.Scene {
     this.sandboxWeapon =
       parseValidWeapon(data?.weapon ?? data?.startWeapon) ??
       (allowUrlFallback ? parseValidWeapon(urlParams?.get('weapon')) : null);
-    this.runScoreRecorded = false;
     this.hitstopMs = 0;
     this.hitstopVictims.length = 0;
     this.shakeTimerMs = 0;
@@ -279,6 +235,7 @@ export class StageScene extends Phaser.Scene {
     this.continueMode = false;
     this.continueSeconds = 10;
     this.continueAccum = 0;
+    this.playerMarkers = [];
     this.playerDownWaiting = [false, false];
     this.lastHitEnemy = null;
     this.comboCount = 0;
@@ -291,8 +248,6 @@ export class StageScene extends Phaser.Scene {
     this.seagull = null;
     this.seagullTimerMs = 0;
     this.seagullCooldownMs = 4500;
-    this.p1ScoreAtStart = sessionStore.state.players[0].score;
-    this.p2ScoreAtStart = sessionStore.state.players[1].score;
     this.stageStartBanterTimer = null;
     this.tipDelayTimer = null;
     this.tipContainer = null;
@@ -304,7 +259,7 @@ export class StageScene extends Phaser.Scene {
     this.curbShadows = [];
     this.corvidCameo = null;
     this.corvidCameoCooldownMs = 0;
-    this.recentPopups.length = 0;
+    this.popups = new StagePopups(this);
   }
 
   private applyHitstop(ms: number): void {
@@ -319,7 +274,7 @@ export class StageScene extends Phaser.Scene {
       const f = this.fighters[playerIndex];
       if (f && !this.playerDownWaiting[playerIndex]) {
         fmSynth.sfx('pickup_score');
-        this.spawnPopup('STAR READY!', f.worldX, f.groundY - 94, 0xffcf44);
+        this.popups.show('STAR READY!', f.worldX, f.groundY - 94, 0xffcf44);
       }
     }
   }
@@ -353,7 +308,7 @@ export class StageScene extends Phaser.Scene {
     this.addSuperMeter(fighter.playerIndex, 'specialEvent');
     fmSynth.sfx('combo_rank');
     this.combat.spawnFx('shock_ring', fighter.worldX, fighter.groundY - 28, false, 0x48e0f0, fighter.groundY + 7, 0.72);
-    this.spawnPopup('EVADE! +150', fighter.worldX, fighter.groundY - 84, 0x48e0f0);
+    this.popups.show('EVADE! +150', fighter.worldX, fighter.groundY - 84, 0x48e0f0);
   }
 
   private handleConeTossEasterEgg(x: number, y: number, playerIndex: 0 | 1): void {
@@ -361,7 +316,7 @@ export class StageScene extends Phaser.Scene {
     this.coneEasterEggAwarded = true;
     this.combat.awardScoreAndCheck1Up(playerIndex, 500, x, y - 14);
     fmSynth.sfx('combo_rank');
-    this.spawnPopup('DUKE APPROVES! +500', x, y, 0xffcf44);
+    this.popups.show('DUKE APPROVES! +500', x, y, 0xffcf44);
   }
 
   private handleEnemyDefeatBurst(enemy: EnemyEntity, stage: number): void {
@@ -441,33 +396,9 @@ export class StageScene extends Phaser.Scene {
     }
   }
 
-  private recordGameOverRunScore(): void {
-    if (this.runScoreRecorded) return;
-    this.runScoreRecorded = true;
-    const p1 = sessionStore.state.players[0];
-    const p2 = sessionStore.state.players[1];
-    const isCoop = sessionStore.state.twoPlayer && p2.active;
-    const p1Score = p1.score;
-    const p2Score = isCoop ? p2.score : 0;
-    const rankScore = isCoop ? Math.max(p1Score, p2Score) : p1Score;
-    if (rankScore <= 0) return;
-    const grade: ArcadeGrade =
-      rankScore >= 50000 ? 'S' : rankScore >= 32000 ? 'A' : rankScore >= 18000 ? 'B' : 'C';
-    const leadHeroId = isCoop && p2Score > p1Score ? p2.activeFighter : p1.activeFighter;
-    const leadInitials = (FIGHTER_MAP[leadHeroId]?.shortName ?? 'PLR').slice(0, 3);
-    const worldReached = Math.max(1, Math.min(3, this.stageDef.worldIndex + 1));
-    progressStore.recordRunScore({
-      initials: leadInitials,
-      score: rankScore,
-      heroId: leadHeroId,
-      difficulty: settingsStore.get().difficulty,
-      worldReached,
-      grade
-    });
-  }
-
   private registerComboHit(playerIndex: 0 | 1, grantSuperMeter = true): void {
     this.comboCount += 1;
+    sessionStore.results.noteCombo(this.comboCount);
     this.comboTimerMs = 2400;
     this.comboLastPlayer = playerIndex;
     const rank = getComboRank(this.comboCount);
@@ -607,7 +538,7 @@ export class StageScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPadTip = gamepadToast.subscribe(() => {
+    const unsubPadTip = onControlsChange(() => {
       if (this.tipText?.active && this.activeTipBeat !== 0) {
         this.tipText.setText(this.getOnboardingTipLabel(this.activeTipBeat));
       }
@@ -694,7 +625,7 @@ export class StageScene extends Phaser.Scene {
       },
       addShake: (intensity, durationMs) => this.addShake(intensity, durationMs),
       triggerHitZoom: (scale, durationMs) => this.triggerHitZoom(scale, durationMs),
-      spawnPopup: (text, x, y, color) => this.spawnPopup(text, x, y, color),
+      spawnPopup: (text, x, y, color) => this.popups.show(text, x, y, color),
       onGroundImpact: (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy),
       onWallBounce: (wx, gy, wz, wallSide) => this.handleWallBounce(wx, gy, wz, wallSide),
       onJustEvade: (fighter) => this.handleJustEvade(fighter),
@@ -733,7 +664,7 @@ export class StageScene extends Phaser.Scene {
         this.lastHitEnemy = enemy;
         this.bossDirector.checkBossTriggers(enemy);
         if (killed && enemy.hp <= 0) {
-          this.spawnPopup(`+${enemy.def.scoreValue}`, enemy.worldX, enemy.groundY - enemy.sizeProfile.popupOffsetY, 0xffe066);
+          this.popups.show(`+${enemy.def.scoreValue}`, enemy.worldX, enemy.groundY - enemy.sizeProfile.popupOffsetY, 0xffe066);
           if (enemy.def.isFinalBoss) {
             this.clearEnemyHazardsOnFinalClear();
           }
@@ -745,7 +676,7 @@ export class StageScene extends Phaser.Scene {
         const cy = Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, groundY));
         this.pickups.push(new PickupEntity(this, item, cx, cy, true));
       },
-      onPopup: (text, x, y, color) => this.spawnPopup(text, x, y, color),
+      onPopup: (text, x, y, color) => this.popups.show(text, x, y, color),
       onBikerKnockOff: (biker) => {
         const dis = new EnemyEntity(this, biker.dismountType, biker.worldX, biker.groundY, settingsStore.get().difficulty);
         dis.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
@@ -768,7 +699,7 @@ export class StageScene extends Phaser.Scene {
             if (res.armorBroken) {
               fmSynth.sfx('armor_break');
               if (featureFlags.isEnabled('combatReadabilityHints')) {
-                this.spawnPopup('ARMOR BREAK!', en.worldX, en.groundY - en.sizeProfile.popupOffsetY, 0xfacc15);
+                this.popups.show('ARMOR BREAK!', en.worldX, en.groundY - en.sizeProfile.popupOffsetY, 0xfacc15);
               }
               this.addSuperMeter(playerIndex, 'specialEvent');
             } else {
@@ -778,13 +709,13 @@ export class StageScene extends Phaser.Scene {
             this.bossDirector.checkBossTriggers(en);
             if (res.killed && en.hp <= 0) {
               this.combat.awardScoreAndCheck1Up(playerIndex, en.def.scoreValue, en.worldX, en.groundY - 96);
-              this.spawnPopup(`+${en.def.scoreValue}`, en.worldX, en.groundY - en.sizeProfile.popupOffsetY, 0xffe066);
+              this.popups.show(`+${en.def.scoreValue}`, en.worldX, en.groundY - en.sizeProfile.popupOffsetY, 0xffe066);
               fmSynth.sfx('ko_groan');
               this.checkFinalDefeatDrama(en);
             }
           }
         }
-        this.spawnPopup('BOOM!', x, groundY - 68, 0xff8833);
+        this.popups.show('BOOM!', x, groundY - 68, 0xff8833);
       }
     });
 
@@ -804,7 +735,7 @@ export class StageScene extends Phaser.Scene {
         this.lastHitEnemy = enemy;
         this.bossDirector.checkBossTriggers(enemy);
         if (killed && enemy.hp <= 0) {
-          this.spawnPopup(`+${enemy.def.scoreValue}`, enemy.worldX, enemy.groundY - enemy.sizeProfile.popupOffsetY, 0xffe066);
+          this.popups.show(`+${enemy.def.scoreValue}`, enemy.worldX, enemy.groundY - enemy.sizeProfile.popupOffsetY, 0xffe066);
           if (enemy.def.isFinalBoss) this.clearEnemyHazardsOnFinalClear();
           this.checkFinalDefeatDrama(enemy);
         }
@@ -814,7 +745,7 @@ export class StageScene extends Phaser.Scene {
       onPlayerHitEvent: (pIdx, kind) => this.addSuperMeter(pIdx, kind),
       onHitstop: (ms) => this.applyHitstop(ms),
       onShake: (intensity, durationMs) => this.addShake(intensity, durationMs),
-      onPopup: (text, x, y, color) => this.spawnPopup(text, x, y, color),
+      onPopup: (text, x, y, color) => this.popups.show(text, x, y, color),
       onBanter: (assistId) => this.emitBanter('assist_call', assistId, assistId)
     });
 
@@ -847,7 +778,7 @@ export class StageScene extends Phaser.Scene {
       setHitstop: (ms) => this.applyHitstop(ms),
       registerComboHit: (pIdx, grantSuperMeter = true) => this.registerComboHit(pIdx, grantSuperMeter),
       handleFighterKO: (f) => this.handleFighterKO(f),
-      spawnPopup: (text, x, y, color) => this.spawnPopup(text, x, y, color),
+      spawnPopup: (text, x, y, color) => this.popups.show(text, x, y, color),
       spawnCorvidSurge: (f, fromSpecial = false) => this.spawnCorvidSurge(f, fromSpecial),
       emitBanter: (trigger, key, preferHeroId) => this.emitBanter(trigger, key, preferHeroId)
     });
@@ -938,6 +869,8 @@ export class StageScene extends Phaser.Scene {
     const carry = this.startAtBoss ? sessionStore.consumePreBossCarryover(this.stageDef.id) : null;
     if (carry) {
       this.timeLeft = Math.max(30, carry.timeLeft);
+    } else {
+      sessionStore.results.beginAttempt();
     }
 
     const startX = this.startAtBoss ? this.stageDef.waves[this.stageDef.waves.length - 1].lockMinX + 80 : 96;
@@ -991,6 +924,11 @@ export class StageScene extends Phaser.Scene {
       };
       f2.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
       this.fighters.push(f2);
+      this.playerMarkers = [0xffcf44, 0x48e0f0].map((color, i) => {
+        const panel = this.add.rectangle(0, 0, 22, 12, 0x070914, 0.9).setStrokeStyle(1, color);
+        const label = this.add.bitmapText(0, 0, FONT_SMALL, `${i + 1}P`, 8).setOrigin(0.5).setTint(color);
+        return this.add.container(0, 0, [panel, label]).setDepth(STAGE_DEPTHS.POPUP - 3).setVisible(false);
+      });
     }
 
     // Play stage music & pre-fetch boss MP3 tracks in background for zero-latency boss transitions (#187)
@@ -1004,6 +942,10 @@ export class StageScene extends Phaser.Scene {
 
     if (this.startAtBoss) this.cameraDirector.jumpToBossWave(this.stageDef.waves.length - 1);
 
+    this.hud = new BrawlerHud(
+      this.stageDef.stageNumber, this.fighters, this.playerDownWaiting, this.cameraDirector,
+      this.bossDirector, this.superMeter, this.needStarPulseMs
+    );
     this.buildOverlays();
     const hudInit: HudInitData = { sourceSceneKey: 'StageScene', mode: 'brawler' };
     this.scene.launch('HudScene', hudInit);
@@ -1030,17 +972,17 @@ export class StageScene extends Phaser.Scene {
   }
 
   private getOnboardingTipLabel(beat: 1 | 2): string {
-    const pad = gamepadToast.isConnected();
     if (beat === 1) {
-      const atk = formatPromptGlyph('attack', pad).split('/')[0];
-      const jmp = formatPromptGlyph('jump', pad).split('/')[0];
-      const sp = formatPromptGlyph('special', pad).split('/')[0];
-      const swp = formatPromptGlyph('swap', pad).split('/')[0];
+      const atk = formatPromptGlyph('attack');
+      const jmp = formatPromptGlyph('jump');
+      const sp = formatPromptGlyph('special');
+      const swp = formatPromptGlyph('swap');
       return `${atk}: HIT   ${jmp}: JUMP   ${sp}: SUPER   ${swp}: SWAP`;
     }
-    const roll = formatPromptGlyph('dodge', pad);
-    const assist = formatPromptGlyph('assist', pad);
-    return `${roll}: ROLL   ${assist}: ASSIST   2xFWD: SPRINT`;
+    const roll = formatPromptGlyph('dodge');
+    const assist = formatPromptGlyph('assist');
+    const assistTip = featureFlags.isEnabled('teamAssist') ? `${assist}: ASSIST   ` : '';
+    return `${roll}: ROLL   ${assistTip}2xFWD: SPRINT`;
   }
 
   private hideOnboardingTip(): void {
@@ -1230,49 +1172,23 @@ export class StageScene extends Phaser.Scene {
     this.bikers.push(biker);
   }
 
-  /** Spatial popup stagger prevents simultaneous labels from stacking on identical pixels (#163 Sec 3A #1). */
-  private spawnPopup(text: string, x: number, y: number, color: number): void {
-    const now = this.time.now;
-    let py = Math.round(y);
-    const px = Math.round(x);
-    for (let pass = 0; pass < 3; pass++) {
-      let overlap = false;
-      for (let i = 0; i < this.recentPopups.length; i++) {
-        const rp = this.recentPopups[i];
-        if (now - rp.atMs <= 140 && Math.abs(rp.x - px) <= 34 && Math.abs(rp.y - py) <= 18) {
-          overlap = true;
-          break;
-        }
-      }
-      if (!overlap) break;
-      py -= 12;
-    }
-    this.recentPopups.push({ x: px, y: py, atMs: now });
-    if (this.recentPopups.length > 10) this.recentPopups.shift();
-
-    const t = this.add
-      .bitmapText(px, py, FONT_SMALL, text, 8)
-      .setOrigin(0.5)
-      .setTint(color)
-      .setDepth(STAGE_DEPTHS.POPUP);
-    this.tweens.add({ targets: t, y: Math.round(py - 26), alpha: 0, duration: 640, onComplete: () => t.destroy() });
-  }
-
   private updatePickupHints(): void {
     for (let i = 0; i < this.pickups.length; i++) {
       const pk = this.pickups[i];
       if (pk.collected) continue;
       let hint: 'PICK' | 'SWAP' | null = null;
+      let slot: 0 | 1 = 0;
       for (let j = 0; j < this.fighters.length; j++) {
         const f = this.fighters[j];
         if (f.state === 'ko' || this.playerDownWaiting[f.playerIndex]) continue;
         // Unified 44x28 pickup hint & grab radius (#163 Sec 3B #1)
         if (Math.abs(pk.worldX - f.worldX) <= 44 && Math.abs(pk.groundY - f.groundY) <= 28) {
+          slot = f.playerIndex;
           hint = pk.def.kind === 'weapon' && f.equippedWeapon ? 'SWAP' : 'PICK';
           break;
         }
       }
-      pk.setHint(hint);
+      pk.setHint(hint, slot);
     }
   }
 
@@ -1379,7 +1295,7 @@ export class StageScene extends Phaser.Scene {
       fighter.swapTo(next);
       fighter.invulnMs = 1100;
       fighter.respawnBlinkMs = 1100;
-      this.spawnPopup(`${FIGHTER_MAP[next].shortName}!`, fighter.worldX, fighter.groundY - 84, 0xffcf44);
+      this.popups.show(`${FIGHTER_MAP[next].shortName}!`, fighter.worldX, fighter.groundY - 84, 0xffcf44);
       fmSynth.sfx('swap');
       this.emitBanter('hero_swap', next, next);
       return;
@@ -1397,7 +1313,7 @@ export class StageScene extends Phaser.Scene {
       fighter.swapTo(pState.team[0].id);
       fighter.invulnMs = 1800;
       fighter.respawnBlinkMs = 1800;
-      this.spawnPopup('TRY AGAIN!', fighter.worldX, fighter.groundY - 84, 0x48e0f0);
+      this.popups.show('TRY AGAIN!', fighter.worldX, fighter.groundY - 84, 0x48e0f0);
       return;
     }
 
@@ -1406,7 +1322,7 @@ export class StageScene extends Phaser.Scene {
     if (!allDown) {
       fighter.sprite.setVisible(false);
       fighter.shadow.setVisible(false);
-      this.spawnPopup('PRESS START!', fighter.worldX, fighter.groundY - 84, 0xff4c4c);
+      this.popups.show(`P${fighter.playerIndex + 1} ${playerGlyph('attack', fighter.playerIndex)}: REJOIN`, fighter.worldX, fighter.groundY - 84, 0xff4c4c);
       return;
     }
 
@@ -1428,7 +1344,7 @@ export class StageScene extends Phaser.Scene {
     const lead = this.fighters[0];
     const px = lead ? lead.worldX : this.cameraDirector.scrollX + CENTER_X;
     const py = lead ? lead.groundY - 96 : 168;
-    this.spawnPopup(wasBoss ? 'BOSS DEFEATED!' : 'STAGE CLEAR!', px, py, 0xffcf44);
+    this.popups.show(wasBoss ? 'BOSS DEFEATED!' : 'STAGE CLEAR!', px, py, 0xffcf44);
   }
 
   private clearHitstopVibration(): void {
@@ -1443,7 +1359,25 @@ export class StageScene extends Phaser.Scene {
     this.hitstopVictims.length = 0;
   }
 
+  private updatePlayerMarkers(): void {
+    if (!this.playerMarkers.length) return;
+    const [a, b] = this.fighters;
+    const distance = Math.abs(a.worldX - b.worldX);
+    const show = !this.playerDownWaiting[0] && !this.playerDownWaiting[1] &&
+      (distance < 96 || a.fighterId === b.fighterId);
+    for (let i = 0; i < 2; i++) {
+      const fighter = this.fighters[i];
+      const marker = this.playerMarkers[i].setVisible(show);
+      if (!show) continue;
+      const side = (a.worldX <= b.worldX) === (i === 0) ? -1 : 1;
+      const x = fighter.worldX + side * Math.max(0, (26 - distance) / 2);
+      const y = fighter.groundY - fighter.z - fighter.sizeProfile.popupOffsetY;
+      marker.setPosition(Math.round(x), Math.round(Math.max(66, y)));
+    }
+  }
+
   private applyCameraAndShake(dtMs: number): void {
+    this.updatePlayerMarkers();
     const sx = Math.round(this.cameraDirector.scrollX);
     let shakeOx = 0;
     let shakeOy = 0;
@@ -1492,7 +1426,7 @@ export class StageScene extends Phaser.Scene {
         if (res.armorBroken) {
           fmSynth.sfx('armor_break');
           if (featureFlags.isEnabled('combatReadabilityHints')) {
-            this.spawnPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
+            this.popups.show('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
           }
           this.bossDirector.onArmorBreak(en);
           this.triggerHitZoom(1.028, 115);
@@ -1502,12 +1436,12 @@ export class StageScene extends Phaser.Scene {
         } else if (res.armored) {
           fmSynth.sfx('armor_absorb');
           if (featureFlags.isEnabled('combatReadabilityHints')) {
-            this.spawnPopup('ARMOR!', en.worldX, popY, 0xf59e0b);
+            this.popups.show('ARMOR!', en.worldX, popY, 0xf59e0b);
           }
         } else if (res.poiseCounter) {
           fmSynth.sfx('armor_absorb');
           if (featureFlags.isEnabled('combatReadabilityHints')) {
-            this.spawnPopup('POISE!', en.worldX, popY, 0xfacc15);
+            this.popups.show('POISE!', en.worldX, popY, 0xfacc15);
           }
         } else {
           fmSynth.sfx('hit_heavy');
@@ -1523,7 +1457,7 @@ export class StageScene extends Phaser.Scene {
         this.bossDirector.checkBossTriggers(en);
         if (res.killed && en.hp <= 0) {
           this.combat.awardScoreAndCheck1Up(proj.playerIndex, en.def.scoreValue, en.worldX, en.groundY - 96);
-          this.spawnPopup(`+${en.def.scoreValue}`, en.worldX, popY, 0xffe066);
+          this.popups.show(`+${en.def.scoreValue}`, en.worldX, popY, 0xffe066);
           fmSynth.sfx('ko_groan');
           if (en.def.isFinalBoss) this.clearEnemyHazardsOnFinalClear();
           this.checkFinalDefeatDrama(en);
@@ -1545,7 +1479,7 @@ export class StageScene extends Phaser.Scene {
           fmSynth.sfx('hit_heavy');
           this.combat.spawnFx('hit_heavy', bk.worldX, bk.groundY - 38, proj.facing === -1);
           this.combat.awardScoreAndCheck1Up(proj.playerIndex, 600, bk.worldX, bk.groundY - 92);
-          this.spawnPopup('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
+          this.popups.show('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
           if (grantMeter) {
             this.addSuperMeter(proj.playerIndex, 'specialEvent');
           }
@@ -1571,7 +1505,7 @@ export class StageScene extends Phaser.Scene {
         this.seagull.scareAway();
         this.combat.awardScoreAndCheck1Up(proj.playerIndex, 500, this.seagull.worldX, this.seagull.groundY - 82);
         this.combat.spawnFx('hit_light', this.seagull.worldX, this.seagull.groundY - this.seagull.z);
-        this.spawnPopup('NOT MY HAGGIS! +500', this.seagull.worldX, this.seagull.groundY - 72, 0x38bdf8);
+        this.popups.show('NOT MY HAGGIS! +500', this.seagull.worldX, this.seagull.groundY - 72, 0x38bdf8);
         const cx = Math.max(this.cameraDirector.getMinPlayerX(), Math.min(this.cameraDirector.getMaxPlayerX(), this.seagull.worldX));
         const cy = Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, this.seagull.groundY));
         this.pickups.push(new PickupEntity(this, 'cassette', cx, cy, true));
@@ -1598,65 +1532,10 @@ export class StageScene extends Phaser.Scene {
   }
 
   private emitHudSnapshot(): void {
-    const p1F = this.fighters[0];
-    const p2F = this.fighters[1];
-    const swapCd = Math.max(1, sessionStore.getTeamModifiers().swapCooldownMs);
-    const rank = getComboRank(this.comboCount);
-    const camScrollX = this.cameraDirector.scrollX;
-    let banterDimAlpha = false;
-    for (let i = 0; i < this.fighters.length; i++) {
-      const f = this.fighters[i];
-      if (!this.playerDownWaiting[f.playerIndex] && f.worldX - camScrollX > 268 && f.groundY > 294) {
-        banterDimAlpha = true;
-        break;
-      }
-    }
-
-    const snap = this.hudSnapScratch;
-    snap.stageNumber = this.stageDef.stageNumber;
-    snap.timeLeft = this.timeLeft;
-    snap.showGo = this.cameraDirector.showGoArrow;
-    snap.bossBanner = this.bossDirector.bossBanner;
-    snap.bossTagline = this.bossDirector.bossBanner ? this.bossDirector.bossTagline : undefined;
-    snap.bossHudKey = this.bossDirector.bossBanner ? this.bossDirector.bossHudKey : undefined;
-    snap.p1SwapReady = p1F ? Math.max(0, Math.min(1, 1 - p1F.swapCooldownMs / swapCd)) : 1;
-    snap.p2SwapReady = p2F ? Math.max(0, Math.min(1, 1 - p2F.swapCooldownMs / swapCd)) : 1;
-    snap.p1AssistReady = p1F ? Math.max(0, Math.min(1, 1 - p1F.assistCooldownMs / ASSIST_COOLDOWN_MS)) : 1;
-    snap.p2AssistReady = p2F ? Math.max(0, Math.min(1, 1 - p2F.assistCooldownMs / ASSIST_COOLDOWN_MS)) : 1;
-    snap.p1SuperMeter = this.superMeter.getRatio(0);
-    snap.p2SuperMeter = this.superMeter.getRatio(1);
-    snap.p1NeedStarPulse = this.needStarPulseMs[0] > 0;
-    snap.p2NeedStarPulse = this.needStarPulseMs[1] > 0;
-    snap.p1Weapon = p1F ? p1F.getWeaponHudSnapshot() : null;
-    snap.p2Weapon = p2F ? p2F.getWeaponHudSnapshot() : null;
-    snap.p1PortraitMood = p1F ? p1F.getPortraitMood() : 0;
-    snap.p2PortraitMood = p2F ? p2F.getPortraitMood() : 0;
-    snap.comboCount = this.comboCount;
-    snap.comboTimerMs = this.comboTimerMs;
-    snap.comboRankLabel = rank.label || undefined;
-    snap.comboTimerRatio = this.comboTimerMs > 0 ? Math.max(0, Math.min(1, this.comboTimerMs / 2400)) : 0;
-    snap.banterDimAlpha = banterDimAlpha;
-
-    const showEnemy =
-      this.lastHitEnemy &&
-      !this.lastHitEnemy.dead &&
-      (this.lastHitEnemy.hp > 0 || (this.lastHitEnemy.def.isBoss && this.lastHitEnemy.state === 'dying'));
-    if (showEnemy && this.lastHitEnemy) {
-      const es = this.hudEnemyScratch;
-      es.name = this.lastHitEnemy.displayName;
-      es.hp = Math.max(0, this.lastHitEnemy.hp);
-      es.maxHp = this.lastHitEnemy.maxHp;
-      es.bars = this.lastHitEnemy.def.bars;
-      es.isBoss = this.lastHitEnemy.def.isBoss;
-      es.hudKey = this.lastHitEnemy.def.hudKey;
-      es.superArmor = this.lastHitEnemy.superArmor;
-      es.maxSuperArmor = this.lastHitEnemy.getMaxSuperArmor();
-      es.armorActive = this.lastHitEnemy.isSuperArmorActive();
-      snap.lastEnemy = es;
-    } else {
-      snap.lastEnemy = null;
-    }
-    this.events.emit('hud:update', snap);
+    const snapshot = this.hud.snapshot(
+      this.timeLeft, this.comboCount, this.comboTimerMs, getComboRank(this.comboCount).label, this.lastHitEnemy
+    );
+    this.events.emit('hud:update', snapshot);
   }
 
   private updateCurbPropShadows(): void {
@@ -1774,17 +1653,13 @@ export class StageScene extends Phaser.Scene {
       this.victoryHoldMs -= dtMs;
       if (this.victoryHoldMs <= 0) {
         this.scene.stop('HudScene');
-        const p1Delta = Math.max(0, sessionStore.state.players[0].score - this.p1ScoreAtStart);
-        const p2Delta = sessionStore.state.twoPlayer
-          ? Math.max(0, sessionStore.state.players[1].score - this.p2ScoreAtStart)
-          : 0;
         transitionToScene(
           this,
           'StageClearScene',
           {
             stageId: this.stageDef.id,
             timeLeft: Math.floor(this.timeLeft),
-            stageScore: Math.max(p1Delta, p2Delta)
+            stageScore: sessionStore.results.stageScore
           },
           240
         );
@@ -1834,7 +1709,7 @@ export class StageScene extends Phaser.Scene {
         return;
       }
       if (this.continueSeconds <= 0) {
-        this.recordGameOverRunScore();
+        sessionStore.results.finish(settingsStore.get().difficulty, this.stageDef.worldIndex + 1);
         this.scene.stop('HudScene');
         transitionToScene(this, 'TitleScene', undefined, 200);
       }
@@ -1893,8 +1768,8 @@ export class StageScene extends Phaser.Scene {
     }
 
     // Proper Phaser scene pause (ESC / Gamepad Start / P1-P2 Start; pauses BOTH HudScene & StageScene cleanly!)
-    const p1Pause = !this.playerDownWaiting[0] && Boolean(inp1.justPause);
-    const p2Pause = Boolean(inp2 && !this.playerDownWaiting[1] && inp2.justPause);
+    const p1Pause = inp1.justPause;
+    const p2Pause = inp2?.justPause;
     if (this.pauseGuardMs <= 0 && (this.inputMgr.isEscJustDown() || p1Pause || p2Pause)) {
       this.pauseGuardMs = 180;
       const data: PauseSceneData = {
@@ -1921,7 +1796,7 @@ export class StageScene extends Phaser.Scene {
           const px = hero ? hero.worldX : this.cameraDirector.scrollX + CENTER_X;
           const py = hero ? hero.groundY - 96 : 160;
           this.combat.awardScoreAndCheck1Up(this.comboLastPlayer, bonus, px, py - 14);
-          this.spawnPopup(`${rank.label} +${bonus}`, px, py, 0x48e0f0);
+          this.popups.show(`${rank.label} +${bonus}`, px, py, 0x48e0f0);
         }
         this.comboCount = 0;
         this.comboLastTier = 0;
@@ -1942,14 +1817,15 @@ export class StageScene extends Phaser.Scene {
     }
     this.bossDirector.updateBannerTimer(dtMs);
 
-    const minPX = this.cameraDirector.getMinPlayerX();
-    const maxPX = this.cameraDirector.getMaxPlayerX();
     for (let i = 0; i < this.fighters.length; i++) {
       const f = this.fighters[i];
       const fInp = f.playerIndex === 0 ? inp1 : (inp2 ?? undefined);
       this.fighterCtrl.handlePlayerControl(f, dtSec, dtMs, fInp);
       if (!this.playerDownWaiting[f.playerIndex]) {
-        f.updateVisuals(dtSec, dtMs, this.stageDef.walkMinY, this.stageDef.walkMaxY, minPX, maxPX);
+        const mate = this.fighters[1 - i];
+        const partnerX = mate && !this.playerDownWaiting[mate.playerIndex] ? mate.worldX : undefined;
+        f.updateVisuals(dtSec, dtMs, this.stageDef.walkMinY, this.stageDef.walkMaxY,
+          this.cameraDirector.getMinPlayerX(partnerX), this.cameraDirector.getMaxPlayerX(partnerX));
         this.combat.resolveFighterAttack(f, this.enemies, this.bikers, this.props, this.seagull);
         if (this.fighters.length === 2) {
           const partner = this.fighters[1 - i];
@@ -1989,7 +1865,7 @@ export class StageScene extends Phaser.Scene {
         const stole = this.seagull.update(dtSec);
         const tgt = this.seagull.targetPickup;
         if (stole && tgt && !tgt.collected) {
-          this.spawnPopup('YOINK!', tgt.worldX, tgt.groundY - 40, 0xffaa33);
+          this.popups.show('YOINK!', tgt.worldX, tgt.groundY - 40, 0xffaa33);
           tgt.destroy();
         }
         if (this.seagull.dead) this.seagull = null;
@@ -2100,6 +1976,8 @@ export class StageScene extends Phaser.Scene {
       }
     }
 
+    const sharedView = this.fighters.length === 2 && !this.playerDownWaiting[0] && !this.playerDownWaiting[1]
+      ? this.cameraDirector : undefined;
     for (let i = 0; i < this.enemies.length; i++) {
       const enemy = this.enemies[i];
       const target = this.pickNearestFighter(enemy.worldX, enemy.groundY);
@@ -2114,7 +1992,8 @@ export class StageScene extends Phaser.Scene {
         this.stageDef.walkMaxY,
         this.activeAttackersBuf.has(enemy),
         this.enemyAiCallbacks,
-        dtMs
+        dtMs,
+        sharedView
       );
     }
     this.currentAiTarget = null;
@@ -2134,6 +2013,8 @@ export class StageScene extends Phaser.Scene {
         this.magnetTargetsBuf[i].active = false;
       }
     }
+    const minPX = this.cameraDirector.getMinPlayerX();
+    const maxPX = this.cameraDirector.getMaxPlayerX();
     for (let i = 0; i < this.pickups.length; i++) {
       this.pickups[i].update(dtSec, dtMs, minPX, maxPX, this.magnetTargetsBuf);
     }

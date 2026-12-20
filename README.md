@@ -1,6 +1,8 @@
-# Streets of Grump: Rage of the Realms (v1.2 Modern-Retro)
+# Streets of Grump: Rage of the Realms (v3.0 Birthday Edition)
 
-A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 Worlds and 9 playable stages** against **Lord Conehead**, **Baki & Yujiro Hanma**, and satirical final villain **Empress J.K. Scowling**.
+A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 worlds, 9 brawls and 2 races** against **Lord Conehead**, **Baki & Yujiro Hanma**, and satirical final villain **Empress J.K. Scowling**.
+
+[Play locally](#play-locally) · [Couch co-op and controls](#controls) · [Verify a build](#verify-locally) · [Implementation progress](docs/IMPROVEMENT_PLAN.md#implementation-progress)
 
 ## Live Public Links (GitHub Pages)
 
@@ -10,7 +12,8 @@ A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling b
 
 > Source code stays private in `s-soltys/streets-of-grump`. Publish updates anytime with `bash tools/publish_pages.sh` (or enable `.github/workflows/deploy-pages.yml` if this repo is ever made public).
 
-## What's New in v1.2 (Modern-Retro Overhaul + Wave 3 Polish)
+<details>
+<summary>Archived v1.2 release notes (Modern-Retro Overhaul + Wave 3 Polish)</summary>
 
 - **Modern-Retro `480×360` Presentation, 16-Frame Bosses & 9 Animated Portraits:**
   - Crisp `480×360` internal 4:3 arcade canvas (`1.5×` over classic `320×240`, integer scales `2×` to `960×720` / `3×` to `1440×1080` and cleanly downscales via `Scale.FIT` on Raspberry Pi Zero 2 W / GamePi `320×240`).
@@ -38,18 +41,23 @@ A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling b
   - Browse all **28 animated sprite/world sheets** (auto-detecting 16-frame `4×4` bosses with `walk 6f` / `guard` / `roar`, Play/Pause, `PREV -1` / `STEP +1`, speed, zoom, Flip-X, Corvid Aura, sockets/hurtboxes, live **Held Weapon Preview**, 1:1 Size-Class Scale Strip, and **`TEST LIVE ->`** 1-click sandbox launch via `?stage=...&hero=...&weapon=...`), **Live 480×360 5-Layer Parallax Stage Composite Previewer** + **All 9 Live Animated Portrait Strips** with mood chips + full 85-asset Art gallery, **Music & SFX Jukebox** (live Modern/Classic A/B, **Combat Intensity 0/1/2** audition, Pause Muffle preview, 45 SFX, 32-bar spectrum), **Story Arc Timeline + Markdown Notebook**, and **Feature Flags + Arcade Records Panel**.
   - Strippable via `npm run build:prod` (`VITE_DISABLE_STUDIO=true`) and automatically omitted from single-file offline exports.
 
+</details>
+
 ## Documentation & Templates
 
+- [Game audit](docs/GAME_AUDIT.md) and [implementation plan](docs/IMPROVEMENT_PLAN.md) with co-op progress, evidence and remaining playtests.
 - [`docs/TEMPLATES.md`](docs/TEMPLATES.md) — Drop-in recipes for Heroes `#4–#6`, Giant `colossus` Bosses, Weapons, 5-Layer Parallax Stages, and Feature Flags.
 - [`story/CHARACTER_BIBLES.md`](story/CHARACTER_BIBLES.md) & [`story/STORY_ARC.md`](story/STORY_ARC.md) — Locked v1.2 visual briefs, palettes, size classes, and narrative/gameplay phases.
 - [`docs/PROPOSED_REFACTORS.md`](docs/PROPOSED_REFACTORS.md) — Scoped future architectural proposals.
 
 ## Play Locally
 
+Use Node.js 22 and npm. From an existing checkout, start with `npm ci`.
+
 ```bash
 git clone https://github.com/s-soltys/streets-of-grump.git
 cd streets-of-grump
-npm install
+npm ci
 npm run dev
 ```
 
@@ -65,19 +73,41 @@ npm run build:prod        # Production build WITHOUT /studio/
 npm run build:standalone  # Single-file offline HTML export (no /studio/)
 ```
 
-Outputs a lean self-contained single-file HTML bundle at `dist-standalone/streets-of-grump.html`.
+The standalone command runs a production build in a temporary directory, then writes `dist-standalone/streets-of-grump.html`. It leaves the web and Studio build in `dist/` intact.
+
+### Verify locally
+
+For the full check, use Python 3.12 with NumPy and Pillow, FFmpeg on your PATH and Playwright's Chromium headless shell. Run these setup commands after `npm ci`. On Linux, add `--with-deps` to the Playwright install command if browser libraries are missing.
+
+```bash
+python3 -m venv "$HOME/.venvs/streets-of-grump"
+source "$HOME/.venvs/streets-of-grump/bin/activate"
+python3 -m pip install numpy pillow
+npx playwright install chromium --only-shell
+npm run verify
+```
+
+`npm run verify` checks types, runs unit tests, builds the offline edition, checks assets and audio, builds the web game and Studio, then runs the Chromium tests. It never publishes. For a shorter loop, `npm test` runs the unit tests. Run `npm run test:game` after rebuilding both the standalone and web editions to test those files, including two scripted Normal co-op campaigns.
 
 ## Controls
 
-| Action | 1P Keyboard | 2P Co-Op (P1 / P2) | Gamepad / GamePi |
-|---|---|---|---|
-| Move | `WASD` or Arrows | `WASD` / Arrows | D-Pad / Left Stick |
-| Attack / Pickup | `Z` / `J` / `F` | `F` or `Z` / `Num1`, `/`, or `J` | `X` / `B` |
-| Jump | `X` / `K` / `G` | `G` or `X` / `Num2`, `.`, or `K` | `A` |
-| Special (costs HP) | `C` / `L` / `H` | `H` or `C` / `Num3`, `,`, or `L` | `Y` |
-| **Weapon Throw** | `V` / `I` / `T` (or `Atk+Jump`) | `T` or `V` / `Num4`, `M`, or `I` | `RB` (or `Atk+Jump`) |
-| **Swap Hero** | `Q` / `U` / `R` / `Tab` | `R`, `Q`, or `Tab` / `Num0`, `Shift`, or `U` | `LB` (or `RB` unarmed) |
-| Start / Pause | `Esc` (Pause) · `Enter` / `Space` | `Esc` / `Enter` | `Start` |
+Choose **2P Co-op** and join on character select. Press a button on each pad in player order. Each takes the first free slot. For a mixed setup, press a movement key on the keyboard side you want first. P1 uses WASD and P2 uses the arrows. The labels show who owns each slot.
+
+Confirm a hero with Attack or Start. The first player to lock a hero gets that starting pick. Use Jump to undo before both players are ready, or Back on the pad or Esc to exit. If a pad disconnects, the game waits for Start on a free pad or the missing player's keyboard key (`F` for P1, `J` for P2). Release controls to resume.
+
+| Action | Solo keyboard | P1 shared | P2 shared | Gamepad |
+|---|---|---|---|---|
+| Move | WASD or arrows | WASD | Arrows | D-pad or left stick |
+| Attack / pickup / fire | Z, J, F | F, Z | J, Num1, / | X or B |
+| Jump | X, K, G | G, X | K, Num2, . | A |
+| Special | C, L, H | H, C | L, Num3, comma | Y |
+| Throw | V, I, T | T, V | I, Num4, M | RB |
+| Swap | Q, U, R, Tab | Q, R, Tab | U, Num0, Shift | LB or RB when unarmed |
+| Roll | Shift, B | B | N, Num6 | RT |
+| Assist when enabled | E | E | O, Num5 | LT |
+| Start / pause | Enter, Space | Enter | Backspace | Start |
+
+Esc also pauses for either player. A downed co-op player presses Attack to rejoin when a continue is available. Specials use the star meter by default and cost HP in classic mode. Attack and Jump together also throw a weapon. Use Num Lock for the optional number pad bindings. Open **MOVES** for help without advancing the action.
 
 ## Raspberry Pi Zero 2 W / GamePi Setup
 

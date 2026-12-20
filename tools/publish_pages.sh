@@ -7,7 +7,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="${ROOT_DIR}/dist"
 
 echo "==> Building game and /studio/ subpath..."
-(cd "${ROOT_DIR}" && npm run build)
+(cd "${ROOT_DIR}" && npm run verify)
 touch "${DIST_DIR}/.nojekyll"
 
 TMP_DIR="$(mktemp -d)"

@@ -301,6 +301,10 @@ class FeatureFlagsStore {
     return { ...DEFAULT_FLAGS };
   }
 
+  public savedValue(key: FeatureFlagKey): boolean {
+    return this.saved[key];
+  }
+
   public hasUrlOverride(key: FeatureFlagKey): boolean {
     return this.sessionOverrides[key] !== undefined;
   }

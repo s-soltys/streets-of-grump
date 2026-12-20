@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import type { PlayerInputState } from '../types/game';
+import { COOP_MENU_KEYS, KEY_NAMES, PAD, SHARED_KEYS, SOLO_KEYS } from './Controls';
+import { connectedPads, playerDevices } from './PlayerDevices';
 import { featureFlags } from './FeatureFlags';
 
 interface PrevButtons {
@@ -71,8 +73,6 @@ const DODGE_DOUBLE_TAP_MS = 195;
 const BLITZ_WINDOW_MS = 220;
 const CHORD_WINDOW_MS = 60;
 
-const PREVENT_SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', ' ']);
-
 function makeEmptyInputState(): PlayerInputState {
   return {
     left: false,
@@ -131,14 +131,12 @@ function makeEmptyLatch(): HitstopLatch {
 }
 
 export class InputManager {
-  private scene: Phaser.Scene;
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
   private prev: [PrevButtons, PrevButtons];
   private chordReady: [boolean, boolean] = [false, false];
   private swapAttackChordReady: [boolean, boolean] = [false, false];
   private swapAttackChordFromSwap: [boolean, boolean] = [false, false];
   private justRbPressed: [boolean, boolean] = [false, false];
-  private controlsDialog: HTMLDialogElement | null = null;
 
   private readonly gpScratch: GamepadScratch = {
     left: false,
@@ -159,23 +157,11 @@ export class InputManager {
   private readonly hitstopLatch: [HitstopLatch, HitstopLatch] = [makeEmptyLatch(), makeEmptyLatch()];
 
   constructor(scene: Phaser.Scene) {
-    this.scene = scene;
-    this.controlsDialog =
-      typeof document !== 'undefined' ? (document.getElementById('controls-dialog') as HTMLDialogElement | null) : null;
-
     const kb = scene.input.keyboard;
-    const names = [
-      'W', 'A', 'S', 'D', 'E', 'B', 'N', 'O',
-      'F', 'G', 'H', 'R', 'T',
-      'Z', 'X', 'C', 'V', 'Q', 'U', 'I', 'J', 'K', 'L', 'M',
-      'UP', 'DOWN', 'LEFT', 'RIGHT',
-      'ENTER', 'SPACE', 'TAB', 'ESC', 'BACKSPACE',
-      'ONE', 'TWO', 'THREE', 'ZERO',
-      'NUMPAD_ONE', 'NUMPAD_TWO', 'NUMPAD_THREE', 'NUMPAD_FOUR', 'NUMPAD_FIVE', 'NUMPAD_SIX', 'NUMPAD_ZERO',
-      'FORWARD_SLASH', 'PERIOD', 'COMMA', 'SHIFT'
-    ];
     if (kb) {
-      for (const n of names) {
+      // Phaser must see keydown before preventDefault. DOM controls are isolated by CabinetPause.
+      kb.addCapture('UP,DOWN,LEFT,RIGHT,SPACE');
+      for (const n of KEY_NAMES) {
         const code = Phaser.Input.Keyboard.KeyCodes[n as keyof typeof Phaser.Input.Keyboard.KeyCodes];
         if (code !== undefined) {
           // Pass enableCapture=false so Phaser never globally hijacks TAB/ENTER/SPACE inside DOM dialogs/header buttons
@@ -184,28 +170,21 @@ export class InputManager {
       }
     }
 
-    // Scoped scroll-prevention ONLY when focus is outside interactive DOM controls & controls-dialog is closed
-    if (typeof window !== 'undefined') {
-      const onWindowKeyDown = (e: KeyboardEvent) => {
-        if (!PREVENT_SCROLL_KEYS.has(e.key) && !PREVENT_SCROLL_KEYS.has(e.code)) return;
-        if (this.controlsDialog?.open) return;
-        const active = document.activeElement;
-        if (active) {
-          const tag = active.tagName;
-          if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
-            return;
-          }
-          if (active.closest('dialog')) return;
-        }
-        e.preventDefault();
-      };
-      window.addEventListener('keydown', onWindowKeyDown);
-      scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-        window.removeEventListener('keydown', onWindowKeyDown);
-      });
-    }
-
     this.prev = [this.emptyPrev(), this.emptyPrev()];
+    playerDevices.suppressHeldButtons();
+    const reset = () => {
+      kb?.resetKeys();
+      playerDevices.suppressHeldButtons();
+      this.prev = [this.emptyPrev(), this.emptyPrev()];
+      this.clearLatch(0);
+      this.clearLatch(1);
+    };
+    scene.game.events.on('sog:reset-input', reset);
+    scene.events.on(Phaser.Scenes.Events.RESUME, reset);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      scene.events.off(Phaser.Scenes.Events.RESUME, reset);
+      scene.game.events.off('sog:reset-input', reset);
+    });
   }
 
   private emptyPrev(): PrevButtons {
@@ -241,47 +220,55 @@ export class InputManager {
     return Boolean(this.keys[name]?.isDown);
   }
 
-  private readGamepad(index: 0 | 1): GamepadScratch {
-    const out = this.gpScratch;
-    const pads = this.scene.input.gamepad?.gamepads;
-    const pad = pads?.[index];
-    if (!pad || !pad.connected) {
-      out.left = false;
-      out.right = false;
-      out.up = false;
-      out.down = false;
-      out.attack = false;
-      out.jump = false;
-      out.special = false;
-      out.swap = false;
-      out.throwBtn = false;
-      out.dodge = false;
-      out.assist = false;
-      out.rb = false;
-      out.start = false;
-      return out;
+  /** Allow leaving player select even before the first pad is claimed. */
+  public selectBackPressed(): boolean {
+    const back = PAD.back[0];
+    return this.isEscJustDown() || connectedPads().some(pad =>
+      pad?.connected && pad.buttons[back]?.pressed && !playerDevices.heldButtons(pad)?.has(back)
+    );
+  }
+
+  /** Reserve a keyboard side before assigning any simultaneous pad joins. */
+  public joinPlayers(): void {
+    for (const slot of [0, 1] as const) {
+      const keys = SHARED_KEYS[slot];
+      if (Object.values(keys).some(names => names.some(key => this.down(key)))) {
+        playerDevices.claimKeys(slot);
+      }
     }
-    const axisX = pad.axes[0]?.getValue() ?? 0;
-    const axisY = pad.axes[1]?.getValue() ?? 0;
-    const btn = (i: number) => Boolean(pad.buttons[i]?.pressed);
-    const rb = btn(5);
-    const lt = btn(6);
-    const rt = btn(7);
+    playerDevices.join(connectedPads());
+  }
+
+  private readGamepad(index: 0 | 1, perPlayer: boolean): GamepadScratch {
+    const out = this.gpScratch;
+    out.left = out.right = out.up = out.down = false;
+    out.attack = out.jump = out.special = out.swap = out.throwBtn = false;
+    out.dodge = out.assist = out.rb = out.start = false;
     const assistEnabled = featureFlags.isEnabled('teamAssist');
 
-    out.left = pad.left || btn(14) || axisX < -0.45;
-    out.right = pad.right || btn(15) || axisX > 0.45;
-    out.up = pad.up || btn(12) || axisY < -0.45;
-    out.down = pad.down || btn(13) || axisY > 0.45;
-    out.attack = btn(2) || btn(1); // X or B (SNES/GamePi/Xbox comfortable)
-    out.jump = btn(0);              // A / South
-    out.special = btn(3);           // Y / North
-    out.swap = btn(4);              // LB shoulder always swaps
-    out.throwBtn = rb;              // RB shoulder throws/grabs weapon
-    out.dodge = rt || (!assistEnabled && lt); // RT = Dodge Roll (LT falls back to Dodge if Team Assist is OFF)
-    out.assist = assistEnabled && lt;         // LT = Tag Assist Strike (LB+Attack chord also works on 4-button pads)
-    out.rb = rb;
-    out.start = btn(9);             // Start
+    for (const pad of connectedPads()) {
+      if (!pad?.connected) continue;
+      if (playerDevices.coop) {
+        const owner = playerDevices.owner(pad);
+        if (owner === undefined || (perPlayer && owner !== index)) continue;
+      } else if (index !== 0) continue;
+
+      const held = playerDevices.heldButtons(pad);
+      const btn = (i: number) => Boolean(pad.buttons[i]?.pressed && !held?.has(i));
+      out.left ||= btn(14) || pad.axes[0] < -0.45;
+      out.right ||= btn(15) || pad.axes[0] > 0.45;
+      out.up ||= btn(12) || pad.axes[1] < -0.45;
+      out.down ||= btn(13) || pad.axes[1] > 0.45;
+      out.attack ||= btn(PAD.attack[0]) || btn(1);
+      out.jump ||= btn(PAD.jump[0]);
+      out.special ||= btn(PAD.special[0]);
+      out.swap ||= btn(PAD.swap[0]);
+      out.throwBtn ||= btn(PAD.throw[0]);
+      out.rb = out.throwBtn;
+      out.dodge ||= btn(PAD.dodge[0]) || (!assistEnabled && btn(PAD.assist[0]));
+      out.assist ||= assistEnabled && btn(PAD.assist[0]);
+      out.start ||= btn(PAD.pause[0]);
+    }
     return out;
   }
 
@@ -308,104 +295,28 @@ export class InputManager {
   }
 
   private sampleInto(playerIndex: 0 | 1, twoPlayerMode: boolean, nowMs: number, out: PlayerInputState): void {
-    if (this.controlsDialog?.open) {
-      this.chordReady[playerIndex] = false;
-      this.swapAttackChordReady[playerIndex] = false;
-      this.swapAttackChordFromSwap[playerIndex] = false;
-      this.justRbPressed[playerIndex] = false;
-      this.prev[playerIndex].sprintDir = 0;
-      this.clearLatch(playerIndex);
-      out.left = false;
-      out.right = false;
-      out.up = false;
-      out.down = false;
-      out.attack = false;
-      out.justAttack = false;
-      out.jump = false;
-      out.justJump = false;
-      out.special = false;
-      out.justSpecial = false;
-      out.swap = false;
-      out.justSwap = false;
-      out.throwBtn = false;
-      out.justThrow = false;
-      out.dodge = false;
-      out.justDodge = false;
-      out.justDodgeButton = false;
-      out.dodgeDirX = 0;
-      out.dodgeDirY = 0;
-      out.sprinting = false;
-      out.sprintDir = 0;
-      out.assist = false;
-      out.justAssist = false;
-      out.justStart = false;
-      out.justPause = false;
-      out.justBlitzLeft = false;
-      out.justBlitzRight = false;
-      out.moveX = 0;
-      out.moveY = 0;
-      return;
-    }
-
-    const gp = this.readGamepad(playerIndex);
-    let left = gp.left;
-    let right = gp.right;
-    let up = gp.up;
-    let down = gp.down;
-    let attack = gp.attack;
-    let jump = gp.jump;
-    let special = gp.special;
-    let swap = gp.swap;
-    let throwBtn = gp.throwBtn;
-    let dodge = gp.dodge;
-    let assist = gp.assist;
-    let start = gp.start;
-    const esc = this.down('ESC');
-
-    if (playerIndex === 0) {
-      if (!twoPlayerMode) {
-        left = left || this.down('LEFT') || this.down('A');
-        right = right || this.down('RIGHT') || this.down('D');
-        up = up || this.down('UP') || this.down('W');
-        down = down || this.down('DOWN') || this.down('S');
-        attack = attack || this.down('Z') || this.down('J') || this.down('F');
-        jump = jump || this.down('X') || this.down('K') || this.down('G');
-        special = special || this.down('C') || this.down('L') || this.down('H');
-        swap = swap || this.down('Q') || this.down('U') || this.down('R') || this.down('TAB');
-        throwBtn = throwBtn || this.down('V') || this.down('I') || this.down('T');
-        dodge = dodge || this.down('SHIFT') || this.down('B');
-        assist = assist || this.down('E');
-        start = start || this.down('ENTER') || this.down('SPACE');
-      } else {
-        // 2P Co-op P1: keeps SHIFT free for P2 Swap!
-        left = left || this.down('A');
-        right = right || this.down('D');
-        up = up || this.down('W');
-        down = down || this.down('S');
-        attack = attack || this.down('F') || this.down('Z');
-        jump = jump || this.down('G') || this.down('X');
-        special = special || this.down('H') || this.down('C');
-        swap = swap || this.down('R') || this.down('Q') || this.down('TAB');
-        throwBtn = throwBtn || this.down('T') || this.down('V');
-        dodge = dodge || this.down('B');
-        assist = assist || this.down('E');
-        start = start || this.down('ENTER');
+    const gp = this.readGamepad(playerIndex, twoPlayerMode);
+    const keys = twoPlayerMode ? SHARED_KEYS[playerIndex] : playerDevices.coop ? COOP_MENU_KEYS : SOLO_KEYS;
+    const keyboard = twoPlayerMode ? !playerDevices.pad(playerIndex) : playerIndex === 0;
+    const held = (names: readonly string[]) => {
+      if (keyboard) {
+        for (const name of names) if (this.down(name)) return true;
       }
-    } else if (twoPlayerMode) {
-      left = left || this.down('LEFT');
-      right = right || this.down('RIGHT');
-      up = up || this.down('UP');
-      down = down || this.down('DOWN');
-      attack = attack || this.down('NUMPAD_ONE') || this.down('FORWARD_SLASH') || this.down('J');
-      jump = jump || this.down('NUMPAD_TWO') || this.down('PERIOD') || this.down('K');
-      special = special || this.down('NUMPAD_THREE') || this.down('COMMA') || this.down('L');
-      swap = swap || this.down('NUMPAD_ZERO') || this.down('SHIFT') || this.down('U');
-      throwBtn = throwBtn || this.down('NUMPAD_FOUR') || this.down('M') || this.down('I');
-      dodge = dodge || this.down('N') || this.down('NUMPAD_SIX');
-      assist = assist || this.down('O') || this.down('NUMPAD_FIVE');
-      // Keep NUMPAD_ZERO strictly as P2 Swap; bind P2 Start to Gamepad btn(9) or BACKSPACE!
-      start = start || this.down('BACKSPACE');
-    }
+      return false;
+    };
+    const left = gp.left || held(keys.left);
+    const right = gp.right || held(keys.right);
+    const up = gp.up || held(keys.up);
+    const down = gp.down || held(keys.down);
+    const attack = gp.attack || held(keys.attack);
+    const jump = gp.jump || held(keys.jump);
+    const special = gp.special || held(keys.special);
+    const swap = gp.swap || held(keys.swap);
+    const throwBtn = gp.throwBtn || held(keys.throw);
+    const dodge = gp.dodge || held(keys.dodge);
+    const assist = gp.assist || held(keys.assist);
+    const start = gp.start || held(keys.pause);
+    const esc = this.down('ESC');
 
     const moveX = (right ? 1 : 0) - (left ? 1 : 0);
     const moveY = (down ? 1 : 0) - (up ? 1 : 0);
@@ -711,6 +622,10 @@ export class InputManager {
   /** True when gamepad RB was tapped this tick (allows fallback to Swap Hero when unarmed). */
   public isGamepadRbJustDown(playerIndex: 0 | 1): boolean {
     return this.justRbPressed[playerIndex];
+  }
+
+  public pauseHeld(): boolean {
+    return this.prev.some(buttons => buttons.start || buttons.esc);
   }
 
   public isEscJustDown(): boolean {

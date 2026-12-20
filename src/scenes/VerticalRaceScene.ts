@@ -16,7 +16,7 @@ import { FIGHTER_MAP } from '../data/characters';
 import { HERO_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
 import { featureFlags } from '../systems/FeatureFlags';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { playerGlyph, formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
   RaceContinueController,
@@ -26,7 +26,6 @@ import {
   awardRaceScore,
   clamp,
   compactInPlace,
-  computeCoopStageScore,
   getRaceComboRank,
   isNotDead,
   isNotDone,
@@ -45,13 +44,9 @@ import {
   type RaceProjectileShape
 } from '../systems/RaceWeaponPatterns';
 import { sessionStore } from '../systems/SessionStore';
-import {
-  applyRetroCameraFilters,
-  isSceneTransitioning,
-  playStageWipeIn,
-  settingsStore,
-  transitionToScene
-} from '../systems/SettingsStore';
+import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
+import { settingsStore } from '../systems/SettingsStore';
 import type {
   FighterId,
   HudBanterPayload,
@@ -385,8 +380,6 @@ export class VerticalRaceScene extends Phaser.Scene {
   private displayedSpeedKmh = 193;
   private bossPhaseActive = false;
   private gatesCollected = 0;
-  private p1ScoreAtStart = 0;
-  private p2ScoreAtStart = 0;
   private startAtBoss = false;
   private sandboxHero: FighterId | null = null;
 
@@ -468,8 +461,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.displayedSpeedKmh = Math.round((this.scrollSpeedPx / 240) * 210);
     this.bossPhaseActive = false;
     this.gatesCollected = 0;
-    this.p1ScoreAtStart = sessionStore.state.players[0].score;
-    this.p2ScoreAtStart = sessionStore.state.players[1].score;
+    sessionStore.results.beginAttempt();
     this.hitstopMs = 0;
     this.shakeTimerMs = 0;
     this.shakeDurationMs = 0;
@@ -2069,8 +2061,8 @@ export class VerticalRaceScene extends Phaser.Scene {
     const inp2 = isCoop ? this.inputMgr.poll(1, true, this.time.now) : null;
 
     // 2. Pause Scene Trigger (honors justPause, pauses BOTH HudScene & VerticalRaceScene!)
-    const p1Pause = !this.skiffs[0]?.downWaiting && Boolean(inp1.justPause);
-    const p2Pause = Boolean(inp2 && !this.skiffs[1]?.downWaiting && inp2.justPause);
+    const p1Pause = inp1.justPause;
+    const p2Pause = inp2?.justPause;
     if (
       this.pauseGuardMs <= 0 &&
       this.stageClearDelayMs < 0 &&
@@ -2194,7 +2186,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         const clearData: StageClearData = {
           stageId: this.stageDef.id,
           timeLeft: Math.max(0, Math.round(this.escapeClearSec - this.raceTimeSec)),
-          stageScore: computeCoopStageScore(this.p1ScoreAtStart, this.p2ScoreAtStart, isCoop),
+          stageScore: sessionStore.results.stageScore,
           mode: 'vertical_race',
           extraBonusLabel: 'STAR GATES',
           extraBonusValue: this.gatesCollected * 250
@@ -3307,7 +3299,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         this.combatIntensity = 0;
         this.continueCtrl.open();
       } else {
-        this.spawnPopup(`P${skiff.playerIndex + 1} DOWN!`, skiff.x, skiff.y - 36, 0xff4c4c);
+        this.spawnPopup(`P${skiff.playerIndex + 1} ${playerGlyph('attack', skiff.playerIndex)}: REJOIN`, skiff.x, skiff.y - 36, 0xff4c4c);
       }
     }
   }
@@ -3349,6 +3341,7 @@ export class VerticalRaceScene extends Phaser.Scene {
 
   private registerComboHit(playerIndex: 0 | 1): void {
     this.comboCount += 1;
+    sessionStore.results.noteCombo(this.comboCount);
     this.comboTimerMs = 2400;
     this.comboLastPlayer = playerIndex;
     const rank = getRaceComboRank(this.comboCount);

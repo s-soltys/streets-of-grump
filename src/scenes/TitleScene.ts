@@ -1,3 +1,5 @@
+import { controlHelp } from '../systems/ControlHelp';
+import { playerDevices } from '../systems/PlayerDevices';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import {
@@ -12,16 +14,12 @@ import {
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { ALL_STAGES, WORLDS } from '../data/worlds';
 import { featureFlags } from '../systems/FeatureFlags';
-import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
-import {
-  applyRetroCameraFilters,
-  isSceneTransitioning,
-  playStageWipeIn,
-  settingsStore,
-  transitionToScene
-} from '../systems/SettingsStore';
+import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
+import { settingsStore } from '../systems/SettingsStore';
 
 type SubMode = 'main' | 'stage' | 'scores' | 'options' | 'controls';
 
@@ -91,6 +89,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   public create(): void {
+    playerDevices.begin(false);
     this.inputMgr = new InputManager(this);
     this.subMode = 'main';
     this.cursor = 0;
@@ -134,7 +133,7 @@ export class TitleScene extends Phaser.Scene {
     const unsubSettings = settingsStore.subscribe(onSync);
     const unsubFlags = featureFlags.subscribe(onSync);
     const unsubProgress = progressStore.subscribe(onProgress);
-    const unsubPad = gamepadToast.subscribe(onPadChange);
+    const unsubPad = onControlsChange(onPadChange);
     const detachToast = gamepadToast.attachToScene(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubSettings();
@@ -410,7 +409,7 @@ export class TitleScene extends Phaser.Scene {
             CENTER_X,
             compact ? 298 : 292,
             FONT_SMALL,
-            `LEFT/RIGHT: WORLD  ${formatPromptGlyph('attack')}: START  ${formatPromptGlyph('pause')}: BACK`,
+            `LEFT/RIGHT: WORLD  ${formatPromptGlyph('attack')}: START  ${formatPromptGlyph('jump')}/ESC: BACK`,
             8
           )
           .setOrigin(0.5)
@@ -527,7 +526,7 @@ export class TitleScene extends Phaser.Scene {
             CENTER_X,
             319,
             FONT_SMALL,
-            `${formatPromptGlyph('attack')}: SELECT  ${formatPromptGlyph('jump')}/${formatPromptGlyph('pause')}: BACK`,
+            `${formatPromptGlyph('attack')}: SELECT  ${formatPromptGlyph('jump')}/ESC: BACK`,
             8
           )
           .setOrigin(0.5)
@@ -695,7 +694,7 @@ export class TitleScene extends Phaser.Scene {
             CENTER_X,
             323,
             FONT_SMALL,
-            `LEFT/RIGHT: ADJUST  ${formatPromptGlyph('attack')}: TOGGLE  ${formatPromptGlyph('pause')}: BACK`,
+            `LEFT/RIGHT: ADJUST  ${formatPromptGlyph('attack')}: TOGGLE  ${formatPromptGlyph('jump')}/ESC: BACK`,
             8
           )
           .setOrigin(0.5)
@@ -708,28 +707,17 @@ export class TitleScene extends Phaser.Scene {
     const box = this.add.rectangle(CENTER_X, 225, 436, 216, 0x0b0d18, 0.97).setStrokeStyle(2, 0xf5b942);
     this.panelContainer.add(box);
 
-    const padOn = gamepadToast.isConnected();
+    const help = controlHelp();
     this.panelContainer.add([
       this.add.bitmapText(40, 130, FONT_MED, 'CONTROLS', 12).setOrigin(0, 0.5).setTint(0xffcf44),
       this.add
-        .bitmapText(440, 130, FONT_SMALL, padOn ? '[GAMEPAD / GAMEPI]' : '[KEYBOARD]', 8)
+        .bitmapText(440, 130, FONT_SMALL, help.header, 8)
         .setOrigin(1, 0.5)
-        .setTint(padOn ? 0x3be07e : 0x48e0f0),
+        .setTint(0x48e0f0),
       this.add.rectangle(CENTER_X, 140, 404, 1, 0x3b4466)
     ]);
 
-    const bindings: ReadonlyArray<readonly [string, string]> = [
-      ['MOVE / SPRINT', padOn ? 'D-PAD / STICK (2X FWD: SPRINT)' : 'WASD / ARROWS (2X FWD: SPRINT)'],
-      ['HIT / SHOOT / PICK', `${formatPromptGlyph('attack')} (HOLD: AUTO-FIRE IN RACES)`],
-      ['JUMP / VAULT', `${formatPromptGlyph('jump')} (VAULT LIGHTNING IN W3-R)`],
-      ['SPECIAL / TURBO', `${formatPromptGlyph('special')} (STAR METER / RACE TURBO)`],
-      ['DODGE ROLL', `${formatPromptGlyph('dodge')} OR 2X UP/DOWN`],
-      ['TAG ASSIST', `${formatPromptGlyph('assist')} (SUMMON BENCH PARTNER)`],
-      ['THROW / BACK-HIT', `${formatPromptGlyph('throw')} OR HIT+JUMP`],
-      ['SWAP HERO / PAUSE', `${formatPromptGlyph('swap')} SWAP   ${formatPromptGlyph('pause')} PAUSE`]
-    ];
-
-    bindings.forEach(([action, keys], idx) => {
+    help.rows.forEach(([action, keys], idx) => {
       const rowY = 152 + idx * 15;
       this.panelContainer.add([
         this.add.bitmapText(40, rowY, FONT_SMALL, action, 8).setOrigin(0, 0.5).setTint(0x9ca4c0),
@@ -744,7 +732,7 @@ export class TitleScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setTint(0x48e0f0),
       this.add
-        .bitmapText(CENTER_X, 295, FONT_SMALL, '2P CO-OP: P1 WASD+F/G/H   P2 ARROWS+NUM1/2/3', 8)
+        .bitmapText(CENTER_X, 295, FONT_SMALL, help.hint, 8)
         .setOrigin(0.5)
         .setTint(0xffa4c4)
     ]);

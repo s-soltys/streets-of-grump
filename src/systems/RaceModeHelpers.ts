@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
-import { FIGHTER_MAP } from '../data/characters';
 import type {
   FighterId,
   HudEnemySnapshot,
@@ -11,7 +10,6 @@ import type {
   StageDef
 } from '../types/game';
 import { formatPromptGlyph } from './GamepadToast';
-import { progressStore, type ArcadeGrade } from './ProgressStore';
 import { RACE_PHYSICS_CONFIG } from './RaceWeaponPatterns';
 import { sessionStore } from './SessionStore';
 import { settingsStore } from './SettingsStore';
@@ -21,7 +19,7 @@ import { settingsStore } from './SettingsStore';
  *
  * Consumed by both `HorizontalRaceScene` (W2-R) and `VerticalRaceScene` (W3-R):
  * - 1P/2P live driver swap (600ms CD), 5 HP/s bench gray-health regen, auto-tag-in on KO,
- *   life/1UP tracking, and independent 2P Co-op continue rejoin (justStart || justAttack).
+ *   life/1UP tracking, and independent 2P Co-op continue rejoin (justAttack).
  * - Fair alternating living-player target picker so bosses & drones target both P1 and P2.
  * - Shared Continue / GameOver overlay controller + arcade score recording.
  * - Zero-allocation reusable HudSnapshot + HudRaceSnapshot + combo rank builder.
@@ -148,14 +146,14 @@ export function tryDriverSwap(player: RacePlayerCommon): FighterId | null {
 
 /**
  * 2P Co-op independent continue rejoin: when a player is downed while their partner keeps
- * fighting, pressing Start or Attack spends a continue and immediately re-enters play!
+ * fighting, pressing Attack spends a continue and immediately re-enters play!
  */
 export function tryIndependentCoopRejoin(
   player: RacePlayerCommon,
   inp: PlayerInputState
 ): boolean {
   if (!player.downWaiting) return false;
-  if (!inp.justStart && !inp.justAttack) return false;
+  if (!inp.justAttack) return false;
   sessionStore.continuePlayer(player.playerIndex);
   player.downWaiting = false;
   player.fighterId = sessionStore.state.players[player.playerIndex].activeFighter;
@@ -236,19 +234,6 @@ export function awardRaceScore(playerIndex: 0 | 1, amount: number): boolean {
 }
 
 /**
- * Computes stage score delta across 1P or 2P Co-op (`Math.max(p1Delta, p2Delta)`).
- */
-export function computeCoopStageScore(
-  p1StartScore: number,
-  p2StartScore: number,
-  isCoop: boolean
-): number {
-  const p1Delta = Math.max(0, sessionStore.state.players[0].score - p1StartScore);
-  const p2Delta = isCoop ? Math.max(0, sessionStore.state.players[1].score - p2StartScore) : 0;
-  return Math.max(p1Delta, p2Delta);
-}
-
-/**
  * Picks a living player index using a round-robin cursor so bosses, turrets, gargoyles,
  * and drones target BOTH P1 and P2 fairly in 2P Co-op (zero allocations).
  */
@@ -276,41 +261,12 @@ export function pickLivingPlayer<T extends RacePlayerCommon>(
 }
 
 /**
- * Records a high score to `progressStore` on Game Over countdown expiration.
- */
-export function recordRaceGameOverScore(stageDef: StageDef): void {
-  const p1 = sessionStore.state.players[0];
-  const p2 = sessionStore.state.players[1];
-  const isCoop = sessionStore.state.twoPlayer && p2.active;
-  const p1Score = p1.score;
-  const p2Score = isCoop ? p2.score : 0;
-  const rankScore = isCoop ? Math.max(p1Score, p2Score) : p1Score;
-  if (rankScore <= 0) return;
-
-  const grade: ArcadeGrade =
-    rankScore >= 50000 ? 'S' : rankScore >= 32000 ? 'A' : rankScore >= 18000 ? 'B' : 'C';
-  const leadHeroId = isCoop && p2Score > p1Score ? p2.activeFighter : p1.activeFighter;
-  const leadInitials = (FIGHTER_MAP[leadHeroId]?.shortName ?? 'PLR').slice(0, 3);
-  const worldReached = Math.max(1, Math.min(3, stageDef.worldIndex + 1));
-
-  progressStore.recordRunScore({
-    initials: leadInitials,
-    score: rankScore,
-    heroId: leadHeroId,
-    difficulty: settingsStore.get().difficulty,
-    worldReached,
-    grade
-  });
-}
-
-/**
  * Shared Continue / Game Over overlay controller for horizontal & vertical racing modes.
  */
 export class RaceContinueController {
   public active = false;
   private seconds = 10;
   private accumMs = 0;
-  private runScoreRecorded = false;
   private overlay: Phaser.GameObjects.Container | null = null;
   private numText: Phaser.GameObjects.BitmapText | null = null;
 
@@ -318,7 +274,6 @@ export class RaceContinueController {
     this.active = false;
     this.seconds = 10;
     this.accumMs = 0;
-    this.runScoreRecorded = false;
     this.overlay = null;
     this.numText = null;
   }
@@ -376,10 +331,7 @@ export class RaceContinueController {
     }
 
     if (this.seconds <= 0) {
-      if (!this.runScoreRecorded) {
-        this.runScoreRecorded = true;
-        recordRaceGameOverScore(stageDef);
-      }
+      sessionStore.results.finish(settingsStore.get().difficulty, stageDef.worldIndex + 1);
       this.active = false;
       return 'gameover';
     }
