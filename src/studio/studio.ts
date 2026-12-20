@@ -61,6 +61,12 @@ import {
 } from '../systems/PortraitTalkController';
 import { progressStore } from '../systems/ProgressStore';
 import { settingsStore } from '../systems/SettingsStore';
+import {
+  CHARACTER_PORTRAIT_MAP,
+  createCharacterInspector,
+  getCharacterFeedbackCounts,
+  type InspectorCharacterSpec
+} from './characterInspector';
 import type {
   EnemyType,
   EntitySizeClass,
@@ -1622,6 +1628,53 @@ function initCharactersTab(): void {
   const cards: AnimatedCard[] = [];
   const cardById = new Map<string, AnimatedCard>();
   const heroLiveLinks: HeroSandboxLinkRef[] = [];
+  const fbSummaryById = new Map<string, HTMLElement>();
+
+  const toInspectorSpec = (spec: ResolvedSpriteSpec): InspectorCharacterSpec => {
+    const loadedCard = cardById.get(spec.id);
+    const anims: InspectorCharacterSpec['animations'] = {};
+    for (const [k, frames] of Object.entries(spec.animations)) {
+      anims[k] = {
+        frames,
+        fps: 8,
+        loop: true
+      };
+    }
+    return {
+      id: spec.id,
+      name: spec.name,
+      roleLabel: spec.roleLabel,
+      worldTag: spec.worldTag,
+      category: spec.category,
+      path: loadedCard?.img.src || `../assets/sprites/${spec.textureKey}.png`,
+      cols: spec.cols,
+      rows: spec.rows,
+      frameWidth: spec.frameWidth,
+      frameHeight: spec.frameHeight,
+      animations: anims,
+      animLabels: spec.animLabels,
+      defaultAnim: spec.defaultAnim
+    };
+  };
+
+  const syncCardFeedbackBadge = (charId: string) => {
+    const el = fbSummaryById.get(charId);
+    if (!el) return;
+    const { approved, needsChange } = getCharacterFeedbackCounts(charId);
+    if (approved === 0 && needsChange === 0) {
+      el.textContent = CHARACTER_PORTRAIT_MAP[charId] ? 'Anims + portrait ready' : 'All anims view';
+      return;
+    }
+    const parts: string[] = [];
+    if (approved > 0) parts.push(`<span class="fb-ok">OK ${approved}</span>`);
+    if (needsChange > 0) parts.push(`<span class="fb-chg">CHG ${needsChange}</span>`);
+    el.innerHTML = parts.join(' · ');
+  };
+
+  const inspector = createCharacterInspector(
+    () => allSpecs.map(toInspectorSpec),
+    (charId) => syncCardFeedbackBadge(charId)
+  );
 
   const syncHeroLiveLinks = () => {
     const stageId = getSelectedSandboxStageId();
@@ -1796,6 +1849,10 @@ function initCharactersTab(): void {
       </div>
       <div class="char-stage"></div>
       <div class="anim-pills"></div>
+      <div class="char-inspect-bar">
+        <span class="char-fb-summary"></span>
+        <button type="button" class="studio-btn char-inspect-btn" title="View all animations &amp; portrait in parallel and save feedback">INSPECT ALL</button>
+      </div>
       ${
         spec.category === 'hero'
           ? `<div class="hero-sandbox-bar">
@@ -1833,6 +1890,12 @@ function initCharactersTab(): void {
     const metaEl = el.querySelector<HTMLElement>('.char-meta')!;
     const pillsWrap = el.querySelector<HTMLElement>('.anim-pills')!;
     const flipBtn = el.querySelector<HTMLButtonElement>('.card-flip-btn')!;
+    const inspectBtn = el.querySelector<HTMLButtonElement>('.char-inspect-btn')!;
+    const fbSummaryEl = el.querySelector<HTMLElement>('.char-fb-summary')!;
+    fbSummaryById.set(spec.id, fbSummaryEl);
+    syncCardFeedbackBadge(spec.id);
+    inspectBtn.addEventListener('click', () => inspector.open(spec.id));
+    canvas.addEventListener('click', () => inspector.open(spec.id));
 
     if (spec.category === 'hero') {
       const link = el.querySelector<HTMLAnchorElement>('.hero-test-live-btn');

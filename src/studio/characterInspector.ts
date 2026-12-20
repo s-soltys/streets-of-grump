@@ -1,0 +1,871 @@
+/**
+ * Character Animation Inspector & Feedback Review Drawer for Dev Studio.
+ *
+ * - Displays ALL animations of a selected character playing in parallel with
+ *   global & per-clip playback controls (Play/Pause, Prev/Next frame, Speed, Zoom, Flip X).
+ * - Toggles individual animations on/off to focus your review.
+ * - Combines the character's 4-frame animated speaking portrait (when available),
+ *   showing both the live speaking/blink loop (via PortraitTalkController) and all
+ *   4 individual frames side-by-side plus a Shout/Death Glare/Roar (f3) preview toggle.
+ * - Persists Approve / Needs Change verdicts and notes to localStorage per character.
+ * - Generates a pre-filled GitHub Issue URL (and Copy Markdown button) for
+ *   `s-soltys/streets-of-grump` with structured review feedback.
+ */
+
+import { PortraitTalkController } from '../systems/PortraitTalkController';
+
+const FEEDBACK_STORAGE_KEY = 'streets-of-grump-studio-feedback-v1';
+const GITHUB_REPO_SLUG = 's-soltys/streets-of-grump';
+const MAX_ISSUE_URL_BODY_CHARS = 5500;
+
+export type FeedbackVerdict = 'approved' | 'needs_change';
+
+export interface FeedbackEntry {
+  verdict?: FeedbackVerdict;
+  note?: string;
+  updatedAt: string;
+}
+
+export type CharacterFeedbackMap = Record<string, FeedbackEntry>;
+type AllFeedbackStore = Record<string, CharacterFeedbackMap>;
+
+export interface InspectorPortraitMeta {
+  portraitKey: string;
+  animPath: string;
+  fallbackPath: string;
+  moodLabels: readonly [string, string, string, string];
+  sampleLine: string;
+}
+
+export interface InspectorCharacterSpec {
+  id: string;
+  name: string;
+  roleLabel: string;
+  worldTag: string;
+  category: string;
+  path: string;
+  cols: number;
+  rows: number;
+  frameWidth: number;
+  frameHeight: number;
+  animations: Record<string, { frames: readonly number[]; fps: number; loop?: boolean }>;
+  animLabels?: Record<string, string>;
+  defaultAnim: string;
+}
+
+export const CHARACTER_PORTRAIT_MAP: Readonly<Record<string, InspectorPortraitMeta>> = {
+  danny: {
+    portraitKey: 'portrait-danny',
+    animPath: '../assets/art/portrait-danny-anim.png',
+    fallbackPath: '../assets/art/portrait-danny.png',
+    moodLabels: ['NEUTRAL (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'BATTLE SHOUT (f3)'],
+    sampleLine: 'TIME TO KICK BUTT AND ROCK GLASGOW! READY, BRIAN?'
+  },
+  brian: {
+    portraitKey: 'portrait-brian',
+    animPath: '../assets/art/portrait-brian-anim.png',
+    fallbackPath: '../assets/art/portrait-brian.png',
+    moodLabels: ['NEUTRAL (f0)', 'HALF-LID (f1)', 'CALM BLINK (f2)', 'DEATH GLARE (f3)'],
+    sampleLine: '... (SILENT, CALM, LETHAL. EYES NEVER LEAVE THE TARGET.)'
+  },
+  arin: {
+    portraitKey: 'portrait-arin',
+    animPath: '../assets/art/portrait-arin-anim.png',
+    fallbackPath: '../assets/art/portrait-arin.png',
+    moodLabels: ['NEUTRAL (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'GRUMP RAGE (f3)'],
+    sampleLine: 'OH COME ON! MY CHIN IS NOT THAT POWERFUL... OKAY MAYBE!'
+  },
+  conehead: {
+    portraitKey: 'portrait-boss_cone',
+    animPath: '../assets/art/portrait-boss-conehead-anim.png',
+    fallbackPath: '../assets/art/portrait-boss_cone.png',
+    moodLabels: ['STERN SCOWL (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'CONE LIGHTNING (f3)'],
+    sampleLine: 'NONE SHALL CROSS THE TRAFFIC CONE OF GLASGOW!'
+  },
+  sven: {
+    portraitKey: 'portrait-boss_sven',
+    animPath: '../assets/art/portrait-boss-sven-anim.png',
+    fallbackPath: '../assets/art/portrait-boss_sven.png',
+    moodLabels: ['STOIC FROWN (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'CLUB STROBE (f3)'],
+    sampleLine: 'TONIGHT... NOT EVEN ON THE LIST. GO HOME.'
+  },
+  baki: {
+    portraitKey: 'portrait-boss_baki',
+    animPath: '../assets/art/portrait-boss-baki-anim.png',
+    fallbackPath: '../assets/art/portrait-boss_baki.png',
+    moodLabels: ['STOIC STARE (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'DEMON-BRAIN (f3)'],
+    sampleLine: 'INTERESTING... YOUR STANCE HAS ZERO WASTED MOTION.'
+  },
+  yujiro: {
+    portraitKey: 'portrait-boss_yujiro',
+    animPath: '../assets/art/portrait-boss-yujiro-anim.png',
+    fallbackPath: '../assets/art/portrait-boss_yujiro.png',
+    moodLabels: ['OGRE SMIRK (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'CRIMSON ROAR (f3)'],
+    sampleLine: 'KUKUKU... SHOW ME IF YOU CAN SURVIVE THE OGRE!'
+  },
+  jk: {
+    portraitKey: 'portrait-jk',
+    animPath: '../assets/art/portrait-boss-jk-anim.png',
+    fallbackPath: '../assets/art/portrait-jk.png',
+    moodLabels: ['PURSED SCOWL (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'ARCANE ROAR (f3)'],
+    sampleLine: 'I SHALL RETCON YOUR ENTIRE SOUNDTRACK INTO CANON!'
+  },
+  corvid_elder: {
+    portraitKey: 'portrait-corvid_elder',
+    animPath: '../assets/art/portrait-corvid-elder-anim.png',
+    fallbackPath: '../assets/art/portrait-corvid_elder.png',
+    moodLabels: ['SERENE BEAK (f0)', '2px HINGE (f1)', '5px HINGE (f2)', 'PROPHECY (f3)'],
+    sampleLine: 'SEVENTEEN WINGS REMEMBER THE SONG OF THE RIFT.'
+  }
+};
+
+function loadAllFeedback(): AllFeedbackStore {
+  try {
+    const raw = window.localStorage.getItem(FEEDBACK_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as AllFeedbackStore) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAllFeedback(store: AllFeedbackStore): void {
+  try {
+    window.localStorage.setItem(FEEDBACK_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getCharacterFeedbackCounts(charId: string): { approved: number; needsChange: number; notes: number } {
+  const store = loadAllFeedback();
+  const map = store[charId] ?? {};
+  let approved = 0;
+  let needsChange = 0;
+  let notes = 0;
+  for (const entry of Object.values(map)) {
+    if (entry.verdict === 'approved') approved += 1;
+    else if (entry.verdict === 'needs_change') needsChange += 1;
+    if (entry.note && entry.note.trim().length > 0) notes += 1;
+  }
+  return { approved, needsChange, notes };
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildFeedbackMarkdown(
+  spec: InspectorCharacterSpec,
+  charMap: CharacterFeedbackMap,
+  portraitMeta?: InspectorPortraitMeta
+): string {
+  const animKeys = Object.keys(spec.animations);
+  const needsChange: Array<{ label: string; key: string; note: string }> = [];
+  const approved: Array<{ label: string; key: string; note: string }> = [];
+  const notedOnly: Array<{ label: string; key: string; note: string }> = [];
+
+  const allItems: Array<{ key: string; label: string }> = animKeys.map((k) => ({
+    key: `anim:${k}`,
+    label: `${spec.animLabels?.[k] ?? k} (\`${k}\`)`
+  }));
+  if (portraitMeta) {
+    allItems.push({ key: 'portrait:speaking', label: 'Speaking Portrait Loop (`0->1->2->1->0`)' });
+    for (let f = 0; f < 4; f++) {
+      allItems.push({ key: `portrait:f${f}`, label: `Portrait Frame: ${portraitMeta.moodLabels[f]}` });
+    }
+  }
+
+  for (const item of allItems) {
+    const entry = charMap[item.key];
+    if (!entry) continue;
+    const note = (entry.note ?? '').trim();
+    if (entry.verdict === 'needs_change') needsChange.push({ ...item, note });
+    else if (entry.verdict === 'approved') approved.push({ ...item, note });
+    else if (note.length > 0) notedOnly.push({ ...item, note });
+  }
+
+  const lines: string[] = [
+    `## Animation & Portrait Review: ${spec.name}`,
+    '',
+    `- **Character ID:** \`${spec.id}\``,
+    `- **Category:** \`${spec.category}\` (${spec.roleLabel} · ${spec.worldTag})`,
+    `- **Sprite Sheet:** \`${spec.path.replace(/^\.\.\//, 'public/')}\` (${spec.cols}×${spec.rows} grid, ${spec.frameWidth}×${spec.frameHeight}px cells)`,
+  ];
+  if (portraitMeta) {
+    lines.push(`- **Portrait Sheet:** \`${portraitMeta.animPath.replace(/^\.\.\//, 'public/')}\` (4×1 of 96×96px)`);
+  }
+  lines.push(
+    `- **Summary:** ${approved.length} approved · ${needsChange.length} needs change · ${allItems.length - approved.length - needsChange.length} unreviewed`,
+    ''
+  );
+
+  if (needsChange.length > 0) {
+    lines.push('### Needs Change');
+    for (const item of needsChange) {
+      lines.push(`- [ ] **${item.label}**${item.note ? ` — ${item.note}` : ''}`);
+    }
+    lines.push('');
+  }
+  if (notedOnly.length > 0) {
+    lines.push('### Notes');
+    for (const item of notedOnly) {
+      lines.push(`- **${item.label}** — ${item.note}`);
+    }
+    lines.push('');
+  }
+  if (approved.length > 0) {
+    lines.push('### Approved');
+    for (const item of approved) {
+      lines.push(`- [x] ${item.label}${item.note ? ` — ${item.note}` : ''}`);
+    }
+    lines.push('');
+  }
+  if (needsChange.length === 0 && approved.length === 0 && notedOnly.length === 0) {
+    lines.push('_No verdicts recorded yet. Add your feedback below._', '');
+  }
+
+  lines.push('---', '_Generated from Streets of Grump Dev Studio Character Inspector._');
+  return lines.join('\n');
+}
+
+export interface InspectorController {
+  open(charId: string): void;
+  close(): void;
+}
+
+interface ClipRuntime {
+  key: string;
+  label: string;
+  frames: readonly number[];
+  fps: number;
+  loop: boolean;
+  step: number;
+  accumMs: number;
+  paused: boolean;
+  hiddenByToggle: boolean;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  readout: HTMLElement;
+  tile: HTMLElement;
+  toggleChip: HTMLButtonElement;
+}
+
+export function createCharacterInspector(
+  getSpecs: () => InspectorCharacterSpec[],
+  onFeedbackChange?: (charId: string) => void
+): InspectorController {
+  const modal = document.createElement('dialog');
+  modal.id = 'char-inspector-modal';
+  modal.className = 'inspector-modal';
+  modal.setAttribute('aria-label', 'Character Animation Inspector');
+  modal.innerHTML = `
+    <div class="inspector-shell">
+      <header class="inspector-head">
+        <div class="inspector-title-wrap">
+          <button type="button" class="studio-btn" id="insp-prev-char" title="Previous character">&lt; PREV</button>
+          <div>
+            <h2 id="insp-char-name">CHARACTER</h2>
+            <p class="studio-subtitle" id="insp-char-meta"></p>
+          </div>
+          <button type="button" class="studio-btn" id="insp-next-char" title="Next character">NEXT &gt;</button>
+        </div>
+        <div class="inspector-head-actions">
+          <span class="inspector-summary-pill" id="insp-summary-pill">0 approved · 0 changes</span>
+          <button type="button" class="studio-btn" id="insp-copy-md">COPY MARKDOWN</button>
+          <a class="studio-btn studio-btn--primary" id="insp-open-issue" href="#" target="_blank" rel="noopener">OPEN GITHUB ISSUE</a>
+          <button type="button" class="studio-btn" id="insp-clear-fb" title="Clear saved feedback for this character">CLEAR</button>
+          <button type="button" class="studio-btn" id="insp-close" aria-label="Close inspector">CLOSE [ESC]</button>
+        </div>
+      </header>
+
+      <div class="inspector-toolbar">
+        <div class="controls-row">
+          <button type="button" class="studio-btn" id="insp-play-toggle" aria-pressed="true">PLAYING</button>
+          <label class="ctrl-label" for="insp-speed">
+            SPEED
+            <select id="insp-speed">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="1.5">1.5x</option>
+            </select>
+          </label>
+          <label class="ctrl-label" for="insp-zoom">
+            ZOOM
+            <select id="insp-zoom">
+              <option value="1">1x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2" selected>2x</option>
+              <option value="3">3x</option>
+            </select>
+          </label>
+          <button type="button" class="studio-btn" id="insp-flip-x" aria-pressed="false">FLIP X</button>
+          <button type="button" class="studio-btn" id="insp-grid" aria-pressed="true">GRID</button>
+          <button type="button" class="studio-btn" id="insp-show-all">SHOW ALL CLIPS</button>
+          <span class="studio-subtitle" id="insp-status-msg"></span>
+        </div>
+        <div class="chip-row" id="insp-clip-toggles" role="group" aria-label="Toggle visible animations"></div>
+      </div>
+
+      <div class="inspector-body">
+        <section class="inspector-portraits" id="insp-portrait-section" hidden></section>
+        <section class="inspector-clips-wrap">
+          <div class="inspector-section-head">
+            <h3 class="section-heading" style="margin:0;">ALL ANIMATIONS (PARALLEL VIEW)</h3>
+            <span class="studio-subtitle">Click a chip above to toggle visibility · Review each clip &amp; save feedback</span>
+          </div>
+          <div class="inspector-clips-grid" id="insp-clips-grid"></div>
+        </section>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const prevCharBtn = modal.querySelector<HTMLButtonElement>('#insp-prev-char')!;
+  const nextCharBtn = modal.querySelector<HTMLButtonElement>('#insp-next-char')!;
+  const nameEl = modal.querySelector<HTMLElement>('#insp-char-name')!;
+  const metaEl = modal.querySelector<HTMLElement>('#insp-char-meta')!;
+  const summaryPill = modal.querySelector<HTMLElement>('#insp-summary-pill')!;
+  const copyMdBtn = modal.querySelector<HTMLButtonElement>('#insp-copy-md')!;
+  const openIssueLink = modal.querySelector<HTMLAnchorElement>('#insp-open-issue')!;
+  const clearFbBtn = modal.querySelector<HTMLButtonElement>('#insp-clear-fb')!;
+  const closeBtn = modal.querySelector<HTMLButtonElement>('#insp-close')!;
+  const playBtn = modal.querySelector<HTMLButtonElement>('#insp-play-toggle')!;
+  const speedSel = modal.querySelector<HTMLSelectElement>('#insp-speed')!;
+  const zoomSel = modal.querySelector<HTMLSelectElement>('#insp-zoom')!;
+  const flipBtn = modal.querySelector<HTMLButtonElement>('#insp-flip-x')!;
+  const gridBtn = modal.querySelector<HTMLButtonElement>('#insp-grid')!;
+  const showAllBtn = modal.querySelector<HTMLButtonElement>('#insp-show-all')!;
+  const statusEl = modal.querySelector<HTMLElement>('#insp-status-msg')!;
+  const togglesWrap = modal.querySelector<HTMLElement>('#insp-clip-toggles')!;
+  const portraitSection = modal.querySelector<HTMLElement>('#insp-portrait-section')!;
+  const clipsGrid = modal.querySelector<HTMLElement>('#insp-clips-grid')!;
+
+  let currentSpec: InspectorCharacterSpec | null = null;
+  let currentPortraitMeta: InspectorPortraitMeta | undefined;
+  let spriteImg: HTMLImageElement | null = null;
+  let portraitAnimImg: HTMLImageElement | null = null;
+  let portraitFallbackImg: HTMLImageElement | null = null;
+  let portraitSpeakingCanvas: HTMLCanvasElement | null = null;
+  let portraitSpeakingCtx: CanvasRenderingContext2D | null = null;
+  let portraitSpeakingReadout: HTMLElement | null = null;
+  let portraitShoutForced = false;
+  const talkCtrl = new PortraitTalkController();
+  let talkIdleMs = 0;
+
+  let clips: ClipRuntime[] = [];
+  let globalPlaying = true;
+  let speed = 1;
+  let zoom = 2;
+  let flipX = false;
+  let showGrid = true;
+  let rafId: number | null = null;
+  let lastTs = performance.now();
+
+  const feedbackStore = loadAllFeedback();
+
+  const getCharMap = (charId: string): CharacterFeedbackMap => {
+    if (!feedbackStore[charId]) feedbackStore[charId] = {};
+    return feedbackStore[charId];
+  };
+
+  const setFeedback = (charId: string, itemKey: string, patch: { verdict?: FeedbackVerdict | null; note?: string }) => {
+    const map = getCharMap(charId);
+    const prev = map[itemKey] ?? { updatedAt: new Date().toISOString() };
+    const next: FeedbackEntry = { ...prev, updatedAt: new Date().toISOString() };
+    if (patch.verdict === null) delete next.verdict;
+    else if (patch.verdict !== undefined) next.verdict = patch.verdict;
+    if (patch.note !== undefined) next.note = patch.note;
+
+    if (!next.verdict && (!next.note || next.note.trim() === '')) {
+      delete map[itemKey];
+    } else {
+      map[itemKey] = next;
+    }
+    saveAllFeedback(feedbackStore);
+    syncSummaryAndIssueLink();
+    onFeedbackChange?.(charId);
+  };
+
+  const syncSummaryAndIssueLink = () => {
+    if (!currentSpec) return;
+    const counts = getCharacterFeedbackCounts(currentSpec.id);
+    summaryPill.textContent = `${counts.approved} approved · ${counts.needsChange} changes${counts.notes > 0 ? ` · ${counts.notes} notes` : ''}`;
+
+    const md = buildFeedbackMarkdown(currentSpec, getCharMap(currentSpec.id), currentPortraitMeta);
+    const truncated =
+      md.length > MAX_ISSUE_URL_BODY_CHARS
+        ? `${md.slice(0, MAX_ISSUE_URL_BODY_CHARS)}\n\n_(Truncated — click COPY MARKDOWN in Studio for full feedback.)_`
+        : md;
+    const title = `[Studio Review] ${currentSpec.name} (${currentSpec.id}) — ${counts.needsChange > 0 ? `${counts.needsChange} animation change(s)` : 'review feedback'}`;
+    openIssueLink.href = `https://github.com/${GITHUB_REPO_SLUG}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(truncated)}&labels=${encodeURIComponent('art,studio-feedback')}`;
+  };
+
+  const attachFeedbackControls = (parent: HTMLElement, charId: string, itemKey: string, label: string) => {
+    const map = getCharMap(charId);
+    const entry = map[itemKey];
+
+    const wrap = document.createElement('div');
+    wrap.className = 'insp-fb-bar';
+    wrap.innerHTML = `
+      <div class="insp-fb-btns">
+        <button type="button" class="insp-fb-btn insp-fb-approve${entry?.verdict === 'approved' ? ' is-active' : ''}" aria-pressed="${entry?.verdict === 'approved'}" title="Approve ${escapeHtml(label)}">APPROVE</button>
+        <button type="button" class="insp-fb-btn insp-fb-change${entry?.verdict === 'needs_change' ? ' is-active' : ''}" aria-pressed="${entry?.verdict === 'needs_change'}" title="Request changes for ${escapeHtml(label)}">CHANGE</button>
+      </div>
+      <textarea class="insp-fb-note" rows="2" placeholder="Optional feedback note..." aria-label="Feedback note for ${escapeHtml(label)}">${escapeHtml(entry?.note ?? '')}</textarea>
+    `;
+
+    const approveBtn = wrap.querySelector<HTMLButtonElement>('.insp-fb-approve')!;
+    const changeBtn = wrap.querySelector<HTMLButtonElement>('.insp-fb-change')!;
+    const noteEl = wrap.querySelector<HTMLTextAreaElement>('.insp-fb-note')!;
+    const cardRoot = parent.closest('.insp-clip-tile, .insp-portrait-card') as HTMLElement | null;
+
+    const syncCardState = () => {
+      const cur = getCharMap(charId)[itemKey];
+      const isApp = cur?.verdict === 'approved';
+      const isChg = cur?.verdict === 'needs_change';
+      approveBtn.classList.toggle('is-active', isApp);
+      approveBtn.setAttribute('aria-pressed', String(isApp));
+      changeBtn.classList.toggle('is-active', isChg);
+      changeBtn.setAttribute('aria-pressed', String(isChg));
+      cardRoot?.classList.toggle('is-approved', isApp);
+      cardRoot?.classList.toggle('is-needs-change', isChg);
+    };
+
+    approveBtn.addEventListener('click', () => {
+      const cur = getCharMap(charId)[itemKey]?.verdict;
+      setFeedback(charId, itemKey, { verdict: cur === 'approved' ? null : 'approved' });
+      syncCardState();
+    });
+    changeBtn.addEventListener('click', () => {
+      const cur = getCharMap(charId)[itemKey]?.verdict;
+      setFeedback(charId, itemKey, { verdict: cur === 'needs_change' ? null : 'needs_change' });
+      syncCardState();
+      if (getCharMap(charId)[itemKey]?.verdict === 'needs_change') noteEl.focus();
+    });
+    noteEl.addEventListener('input', () => {
+      setFeedback(charId, itemKey, { note: noteEl.value });
+      syncCardState();
+    });
+
+    parent.appendChild(wrap);
+    syncCardState();
+  };
+
+  const syncZoomSizes = () => {
+    if (!currentSpec) return;
+    const { frameWidth, frameHeight } = currentSpec;
+    const effZoom = frameWidth <= 24 ? Math.max(zoom * 2, 4) : frameWidth <= 64 ? Math.max(zoom, 2) : zoom;
+    for (const c of clips) {
+      c.canvas.width = frameWidth;
+      c.canvas.height = frameHeight;
+      c.canvas.style.width = `${Math.round(frameWidth * effZoom)}px`;
+      c.canvas.style.height = `${Math.round(frameHeight * effZoom)}px`;
+    }
+  };
+
+  const drawFrame = (
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    cols: number,
+    fw: number,
+    fh: number,
+    frameIdx: number,
+    mirror: boolean,
+    grid: boolean
+  ) => {
+    ctx.clearRect(0, 0, fw, fh);
+    if (grid) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(Math.floor(fw / 2) + 0.5, 0);
+      ctx.lineTo(Math.floor(fw / 2) + 0.5, fh);
+      ctx.moveTo(0, fh - 6 + 0.5);
+      ctx.lineTo(fw, fh - 6 + 0.5);
+      ctx.stroke();
+    }
+    const sx = (frameIdx % cols) * fw;
+    const sy = Math.floor(frameIdx / cols) * fh;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (mirror) {
+      ctx.translate(fw, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(img, sx, sy, fw, fh, 0, 0, fw, fh);
+    ctx.restore();
+  };
+
+  const renderPortraitSection = (spec: InspectorCharacterSpec) => {
+    portraitSection.innerHTML = '';
+    portraitSpeakingCanvas = null;
+    portraitSpeakingCtx = null;
+    portraitSpeakingReadout = null;
+    portraitAnimImg = null;
+    portraitFallbackImg = null;
+    portraitShoutForced = false;
+
+    const pMeta = CHARACTER_PORTRAIT_MAP[spec.id];
+    currentPortraitMeta = pMeta;
+    if (!pMeta) {
+      portraitSection.hidden = true;
+      return;
+    }
+
+    portraitSection.hidden = false;
+    portraitSection.innerHTML = `
+      <div class="inspector-section-head">
+        <h3 class="section-heading" style="margin:0;">PORTRAITS &amp; SPEAKING ANIMATION (96×96 · 4 FRAMES)</h3>
+        <button type="button" class="studio-btn portrait-shout-btn" id="insp-shout-toggle" aria-pressed="false">PREVIEW f3 SHOUT / GLARE</button>
+      </div>
+      <div class="insp-portrait-row"></div>
+    `;
+
+    const row = portraitSection.querySelector<HTMLElement>('.insp-portrait-row')!;
+    const shoutBtn = portraitSection.querySelector<HTMLButtonElement>('#insp-shout-toggle')!;
+    shoutBtn.addEventListener('click', () => {
+      portraitShoutForced = !portraitShoutForced;
+      shoutBtn.setAttribute('aria-pressed', String(portraitShoutForced));
+    });
+
+    const animImg = new Image();
+    const fbImg = new Image();
+    portraitAnimImg = animImg;
+    portraitFallbackImg = fbImg;
+
+    // 1. Live speaking portrait card
+    const speakCard = document.createElement('article');
+    speakCard.className = 'insp-portrait-card insp-portrait-card--live';
+    speakCard.innerHTML = `
+      <div class="insp-clip-head">
+        <strong>SPEAKING LOOP</strong>
+        <span class="frame-readout" id="insp-speak-readout">f0</span>
+      </div>
+      <div class="insp-portrait-stage"></div>
+    `;
+    const speakCanvas = document.createElement('canvas');
+    speakCanvas.width = 96;
+    speakCanvas.height = 96;
+    speakCanvas.style.width = '144px';
+    speakCanvas.style.height = '144px';
+    const speakCtx = speakCanvas.getContext('2d')!;
+    speakCtx.imageSmoothingEnabled = false;
+    speakCard.querySelector('.insp-portrait-stage')!.appendChild(speakCanvas);
+    portraitSpeakingCanvas = speakCanvas;
+    portraitSpeakingCtx = speakCtx;
+    portraitSpeakingReadout = speakCard.querySelector<HTMLElement>('#insp-speak-readout')!;
+    attachFeedbackControls(speakCard, spec.id, 'portrait:speaking', 'Speaking Loop');
+    row.appendChild(speakCard);
+
+    // 2. All 4 individual frames side-by-side
+    const frameCanvases: Array<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; fi: number }> = [];
+    for (let fi = 0; fi < 4; fi++) {
+      const fCard = document.createElement('article');
+      fCard.className = 'insp-portrait-card';
+      fCard.innerHTML = `
+        <div class="insp-clip-head">
+          <strong>${escapeHtml(pMeta.moodLabels[fi])}</strong>
+        </div>
+        <div class="insp-portrait-stage"></div>
+      `;
+      const fc = document.createElement('canvas');
+      fc.width = 96;
+      fc.height = 96;
+      fc.style.width = '96px';
+      fc.style.height = '96px';
+      const fctx = fc.getContext('2d')!;
+      fctx.imageSmoothingEnabled = false;
+      fCard.querySelector('.insp-portrait-stage')!.appendChild(fc);
+      attachFeedbackControls(fCard, spec.id, `portrait:f${fi}`, pMeta.moodLabels[fi]);
+      row.appendChild(fCard);
+      frameCanvases.push({ canvas: fc, ctx: fctx, fi });
+    }
+
+    const drawStaticFrames = () => {
+      const useAnim = animImg.complete && animImg.naturalWidth >= 384;
+      const useFb = fbImg.complete && fbImg.naturalWidth > 0;
+      for (const { ctx, fi } of frameCanvases) {
+        ctx.clearRect(0, 0, 96, 96);
+        if (useAnim) {
+          ctx.drawImage(animImg, fi * 96, 0, 96, 96, 0, 0, 96, 96);
+        } else if (useFb && fi === 0) {
+          ctx.drawImage(fbImg, 0, 0, 96, 96);
+        }
+      }
+    };
+
+    animImg.addEventListener('load', drawStaticFrames);
+    fbImg.addEventListener('load', drawStaticFrames);
+    animImg.src = pMeta.animPath;
+    fbImg.src = pMeta.fallbackPath;
+
+    talkCtrl.startLine(pMeta.portraitKey, pMeta.sampleLine, 0);
+    talkIdleMs = 0;
+  };
+
+  const renderCharacter = (spec: InspectorCharacterSpec) => {
+    currentSpec = spec;
+    nameEl.textContent = spec.name;
+    metaEl.textContent = `${spec.roleLabel} · ${spec.worldTag} · ${spec.frameWidth}×${spec.frameHeight}px · ${Object.keys(spec.animations).length} animations`;
+    statusEl.textContent = '';
+
+    spriteImg = new Image();
+    spriteImg.src = spec.path;
+
+    renderPortraitSection(spec);
+
+    togglesWrap.innerHTML = '';
+    clipsGrid.innerHTML = '';
+    clips = [];
+
+    for (const [key, anim] of Object.entries(spec.animations)) {
+      const label = spec.animLabels?.[key] ?? key;
+
+      const toggleChip = document.createElement('button');
+      toggleChip.type = 'button';
+      toggleChip.className = 'chip is-active';
+      toggleChip.setAttribute('aria-pressed', 'true');
+      toggleChip.textContent = `${label} (${anim.frames.length}f)`;
+      togglesWrap.appendChild(toggleChip);
+
+      const tile = document.createElement('article');
+      tile.className = 'insp-clip-tile';
+      tile.innerHTML = `
+        <div class="insp-clip-head">
+          <div>
+            <strong>${escapeHtml(label)}</strong>
+            <span class="insp-clip-sub">${escapeHtml(key)} · ${anim.fps} fps · ${anim.frames.length}f</span>
+          </div>
+          <div class="insp-clip-ctrl">
+            <button type="button" class="anim-pill insp-step-prev" title="Previous frame">-1</button>
+            <button type="button" class="anim-pill insp-clip-pause" aria-pressed="false" title="Pause/resume this clip">II</button>
+            <button type="button" class="anim-pill insp-step-next" title="Next frame">+1</button>
+          </div>
+        </div>
+        <div class="insp-clip-stage"></div>
+        <div class="insp-clip-meta">
+          <span class="frame-readout">f${anim.frames[0] ?? 0}</span>
+        </div>
+      `;
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d')!;
+      ctx.imageSmoothingEnabled = false;
+      tile.querySelector('.insp-clip-stage')!.appendChild(canvas);
+
+      const readout = tile.querySelector<HTMLElement>('.frame-readout')!;
+      const pauseBtn = tile.querySelector<HTMLButtonElement>('.insp-clip-pause')!;
+      const prevBtn = tile.querySelector<HTMLButtonElement>('.insp-step-prev')!;
+      const nextBtn = tile.querySelector<HTMLButtonElement>('.insp-step-next')!;
+
+      const runtime: ClipRuntime = {
+        key,
+        label,
+        frames: anim.frames,
+        fps: anim.fps || 8,
+        loop: anim.loop !== false,
+        step: 0,
+        accumMs: 0,
+        paused: false,
+        hiddenByToggle: false,
+        canvas,
+        ctx,
+        readout,
+        tile,
+        toggleChip
+      };
+
+      toggleChip.addEventListener('click', () => {
+        runtime.hiddenByToggle = !runtime.hiddenByToggle;
+        tile.hidden = runtime.hiddenByToggle;
+        toggleChip.classList.toggle('is-active', !runtime.hiddenByToggle);
+        toggleChip.setAttribute('aria-pressed', String(!runtime.hiddenByToggle));
+      });
+
+      pauseBtn.addEventListener('click', () => {
+        runtime.paused = !runtime.paused;
+        pauseBtn.setAttribute('aria-pressed', String(runtime.paused));
+        pauseBtn.textContent = runtime.paused ? '>' : 'II';
+      });
+      prevBtn.addEventListener('click', () => {
+        runtime.paused = true;
+        pauseBtn.setAttribute('aria-pressed', 'true');
+        pauseBtn.textContent = '>';
+        runtime.step = (runtime.step - 1 + runtime.frames.length) % runtime.frames.length;
+      });
+      nextBtn.addEventListener('click', () => {
+        runtime.paused = true;
+        pauseBtn.setAttribute('aria-pressed', 'true');
+        pauseBtn.textContent = '>';
+        runtime.step = (runtime.step + 1) % runtime.frames.length;
+      });
+
+      attachFeedbackControls(tile, spec.id, `anim:${key}`, label);
+      clipsGrid.appendChild(tile);
+      clips.push(runtime);
+    }
+
+    syncZoomSizes();
+    syncSummaryAndIssueLink();
+  };
+
+  const tick = (ts: number) => {
+    rafId = null;
+    if (!modal.open || !currentSpec) return;
+    const dtMs = Math.min(50, Math.max(0, ts - lastTs));
+    lastTs = ts;
+
+    // 1. Draw all animation clips in parallel
+    const ready = spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0;
+    for (const c of clips) {
+      if (c.hiddenByToggle) continue;
+      if (globalPlaying && !c.paused && c.frames.length > 1) {
+        const frameMs = 1000 / Math.max(1, c.fps * speed);
+        c.accumMs += dtMs;
+        while (c.accumMs >= frameMs) {
+          c.accumMs -= frameMs;
+          c.step = (c.step + 1) % c.frames.length;
+        }
+      }
+      const frameIdx = c.frames[c.step] ?? 0;
+      c.readout.textContent = `${c.step + 1}/${c.frames.length} · cell f${frameIdx}`;
+      if (ready && spriteImg) {
+        drawFrame(
+          c.ctx,
+          spriteImg,
+          currentSpec.cols,
+          currentSpec.frameWidth,
+          currentSpec.frameHeight,
+          frameIdx,
+          flipX,
+          showGrid
+        );
+      }
+    }
+
+    // 2. Draw live speaking portrait loop
+    if (portraitSpeakingCanvas && portraitSpeakingCtx && currentPortraitMeta) {
+      const useAnim = portraitAnimImg && portraitAnimImg.complete && portraitAnimImg.naturalWidth >= 384;
+      const useFb = portraitFallbackImg && portraitFallbackImg.complete && portraitFallbackImg.naturalWidth > 0;
+      let frame = 0;
+      if (portraitShoutForced) {
+        frame = 3;
+      } else if (globalPlaying) {
+        frame = talkCtrl.updateTimed(dtMs * speed, currentPortraitMeta.sampleLine);
+        talkIdleMs += dtMs * speed;
+        if (talkIdleMs >= 3200) {
+          talkIdleMs = 0;
+          talkCtrl.startLine(currentPortraitMeta.portraitKey, currentPortraitMeta.sampleLine, 0);
+        }
+      }
+      portraitSpeakingCtx.clearRect(0, 0, 96, 96);
+      if (useAnim && portraitAnimImg) {
+        portraitSpeakingCtx.drawImage(portraitAnimImg, frame * 96, 0, 96, 96, 0, 0, 96, 96);
+      } else if (useFb && portraitFallbackImg) {
+        portraitSpeakingCtx.drawImage(portraitFallbackImg, 0, 0, 96, 96);
+      }
+      if (portraitSpeakingReadout) {
+        portraitSpeakingReadout.textContent = portraitShoutForced ? 'SHOUT f3' : `TALK f${frame}`;
+      }
+    }
+
+    rafId = requestAnimationFrame(tick);
+  };
+
+  const ensureLoop = () => {
+    if (rafId === null && modal.open) {
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(tick);
+    }
+  };
+
+  const stepCharacter = (delta: number) => {
+    const specs = getSpecs();
+    if (!currentSpec || specs.length === 0) return;
+    const idx = specs.findIndex((s) => s.id === currentSpec!.id);
+    const nextIdx = (idx + delta + specs.length) % specs.length;
+    renderCharacter(specs[nextIdx]);
+  };
+
+  prevCharBtn.addEventListener('click', () => stepCharacter(-1));
+  nextCharBtn.addEventListener('click', () => stepCharacter(1));
+  closeBtn.addEventListener('click', () => modal.close());
+  modal.addEventListener('close', () => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  });
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.close();
+  });
+
+  playBtn.addEventListener('click', () => {
+    globalPlaying = !globalPlaying;
+    playBtn.setAttribute('aria-pressed', String(globalPlaying));
+    playBtn.textContent = globalPlaying ? 'PLAYING' : 'PAUSED';
+  });
+  speedSel.addEventListener('change', () => {
+    speed = Number(speedSel.value) || 1;
+  });
+  zoomSel.addEventListener('change', () => {
+    zoom = Number(zoomSel.value) || 2;
+    syncZoomSizes();
+  });
+  flipBtn.addEventListener('click', () => {
+    flipX = !flipX;
+    flipBtn.setAttribute('aria-pressed', String(flipX));
+  });
+  gridBtn.addEventListener('click', () => {
+    showGrid = !showGrid;
+    gridBtn.setAttribute('aria-pressed', String(showGrid));
+  });
+  showAllBtn.addEventListener('click', () => {
+    for (const c of clips) {
+      c.hiddenByToggle = false;
+      c.tile.hidden = false;
+      c.toggleChip.classList.add('is-active');
+      c.toggleChip.setAttribute('aria-pressed', 'true');
+    }
+  });
+
+  copyMdBtn.addEventListener('click', async () => {
+    if (!currentSpec) return;
+    const md = buildFeedbackMarkdown(currentSpec, getCharMap(currentSpec.id), currentPortraitMeta);
+    try {
+      await navigator.clipboard.writeText(md);
+      statusEl.textContent = 'Copied feedback Markdown to clipboard!';
+    } catch {
+      statusEl.textContent = 'Clipboard unavailable — use Open GitHub Issue.';
+    }
+  });
+
+  clearFbBtn.addEventListener('click', () => {
+    if (!currentSpec) return;
+    delete feedbackStore[currentSpec.id];
+    saveAllFeedback(feedbackStore);
+    renderCharacter(currentSpec);
+    onFeedbackChange?.(currentSpec.id);
+    statusEl.textContent = 'Cleared saved feedback for this character.';
+  });
+
+  return {
+    open(charId: string) {
+      const specs = getSpecs();
+      const spec = specs.find((s) => s.id === charId);
+      if (!spec) return;
+      renderCharacter(spec);
+      if (!modal.open) modal.showModal();
+      ensureLoop();
+    },
+    close() {
+      if (modal.open) modal.close();
+    }
+  };
+}
