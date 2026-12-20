@@ -11,7 +11,6 @@ import {
 } from '../config/display';
 import { FIGHTER_MAP, PLAYABLE_IDS } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
-import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
@@ -949,8 +948,8 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.add.image(CENTER_X, CENTER_Y, 'bg-corvid-sanctuary').setDisplaySize(GAME_WIDTH, GAME_HEIGHT)
     );
 
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
-    if (featureFlags.isEnabled('enhancedAtmosphere')) {
+    const piPerf = false;
+    if (true) {
       const starCount = piPerf ? 6 : 14;
       for (let i = 0; i < starCount; i++) {
         const star = this.add.rectangle(
@@ -1090,7 +1089,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     const takeoffRank = new Map<number, number>();
     takeoffOrder.forEach((entry, rank) => takeoffRank.set(entry.idx, rank));
 
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const piPerf = false;
     const staggerMs = piPerf ? 92 : 52;
 
     slots.forEach((slot, i) => {
@@ -1828,7 +1827,7 @@ export class CorvidRitualScene extends Phaser.Scene {
 
     // 7. Rising iridescent violet & gold feather shower throughout the climax
     if (this.textures.exists('corvid-fx')) {
-      const featherCount = featureFlags.isEnabled('piPerformanceMode') ? 10 : 20;
+      const featherCount = false ? 10 : 20;
       for (let i = 0; i < featherCount; i++) {
         this.trackTimer(260 + i * 95, () => {
           if (this.phase !== 'ritual' || !this.actorLayer?.active) return;
@@ -1873,7 +1872,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.trackTween({ targets: r.shadow, alpha: 0, duration: 220 });
 
     // Small perch feather burst on launch (non-Pi mode for crisp performance)
-    if (!featureFlags.isEnabled('piPerformanceMode') && this.textures.exists('corvid-fx')) {
+    if (!false && this.textures.exists('corvid-fx')) {
       const f = this.trackEphemeralFx(
         this.add
           .sprite(startX, startY + 6, 'corvid-fx', 0)
@@ -1979,7 +1978,7 @@ export class CorvidRitualScene extends Phaser.Scene {
 
   private spawnHeroOrbitFeathers(): void {
     if (this.heroOrbitFeathers.length > 0 || !this.textures.exists('corvid-fx')) return;
-    const perHero = featureFlags.isEnabled('piPerformanceMode') ? 2 : 3;
+    const perHero = false ? 2 : 3;
     this.sanctuaryHeroes.forEach((_hero, hi) => {
       for (let f = 0; f < perHero; f++) {
         const sp = this.add

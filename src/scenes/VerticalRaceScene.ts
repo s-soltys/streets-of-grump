@@ -15,7 +15,6 @@ import { pickBanterPayload } from '../data/banter';
 import { FIGHTER_MAP } from '../data/characters';
 import { HERO_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
-import { featureFlags } from '../systems/FeatureFlags';
 import { playerGlyph, formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
@@ -541,11 +540,6 @@ export class VerticalRaceScene extends Phaser.Scene {
       const c = this.cameras?.main;
       if (c) applyRetroCameraFilters(this, c);
     });
-    const unsubFlags = featureFlags.subscribe((_flags, changedKey) => {
-      if (!changedKey || changedKey === 'piPerformanceMode') {
-        this.rebuildSpeedStreaks();
-      }
-    });
     const detachToast = gamepadToast.attachToScene(this);
     const onResume = () => {
       this.pauseGuardMs = 180;
@@ -554,7 +548,6 @@ export class VerticalRaceScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubSettings();
-      unsubFlags();
       detachToast();
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.cleanupSceneResources();
@@ -586,7 +579,7 @@ export class VerticalRaceScene extends Phaser.Scene {
 
     if (!this.startAtBoss) {
       this.showStageIntroCard();
-      if (featureFlags.isEnabled('combatReadabilityHints')) {
+      if (true) {
         this.showControlHintPill();
       }
     }
@@ -699,7 +692,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   }
 
   private emitBanter(payload: HudBanterPayload | null): void {
-    if (!payload || !featureFlags.isEnabled('inStageBanter')) return;
+    if (!payload || !true) return;
     this.events.emit('hud:banter', payload);
   }
 
@@ -774,7 +767,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     }
     this.speedStreaks.length = 0;
 
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const piPerf = false;
     const count = piPerf ? 6 : 14;
     const palette = [0x48e0f0, 0xc084fc, 0xffcf44, 0x38bdf8];
 
@@ -2532,7 +2525,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   }
 
   private firePlayerWeapon(skiff: PlayerSkiff): void {
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const piPerf = false;
     if (piPerf && this.projectiles.length >= 28) return;
 
     const pattern = getRaceWeaponPattern(skiff.fighterId);
@@ -3036,7 +3029,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       en.sprite.setTint(0xffffff);
       en.sprite.setTintMode(Phaser.TintModes.FILL);
     }
-    if (featureFlags.isEnabled('damageNumbers')) {
+    if (true) {
       this.damageBatcher.add(en.id, dmg, en.x, en.y - 22, 0xffffff, this.onFlushDamageNumber);
     }
     this.registerComboHit(playerIndex);
@@ -3158,7 +3151,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         }
         this.safeSfx('hit_light');
         this.spawnSparks(pr.x, pr.y, 0xffcf44, 3);
-        if (featureFlags.isEnabled('damageNumbers')) {
+        if (true) {
           this.damageBatcher.add(-999, pr.damage, pr.x, pr.y - 16, 0xffe066, this.onFlushDamageNumber);
         }
         this.registerComboHit(pr.playerIndex);
@@ -3401,7 +3394,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   }
 
   private spawnSparks(x: number, y: number, color: number, count: number): void {
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const piPerf = false;
     const cap = piPerf ? 12 : 36;
     const toSpawn = piPerf ? Math.min(count, 3) : count;
 
@@ -3483,7 +3476,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   }
 
   private triggerHitZoom(scale: number, durationMs: number): void {
-    if (!featureFlags.isEnabled('dynamicHitZoom') || featureFlags.isEnabled('piPerformanceMode')) return;
+    if (!true || false) return;
     const cam = this.cameras?.main;
     if (!cam) return;
     const now = this.time.now;

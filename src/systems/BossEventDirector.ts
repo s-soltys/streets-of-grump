@@ -7,7 +7,6 @@ import type { FighterEntity } from '../entities/Fighter';
 import type { EnemyType, StageDef, WaveDef } from '../types/game';
 import type { CameraDirector } from './CameraDirector';
 import type { CombatSystem } from './CombatSystem';
-import { featureFlags } from './FeatureFlags';
 import { settingsStore } from './SettingsStore';
 import { transitionToScene } from './SceneTransition';
 
@@ -155,7 +154,7 @@ export class BossEventDirector {
   }
 
   private showBossSplashCard(bossType: EnemyType, displayName: string, epithet: string): void {
-    if (!featureFlags.isEnabled('bossIntroCards') || featureFlags.isEnabled('piPerformanceMode')) return;
+    if (!true || false) return;
     const animKey = SPLASH_BOSS_PORTRAIT_ANIM[bossType];
     if (!animKey) return;
 

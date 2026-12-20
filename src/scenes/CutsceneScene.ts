@@ -10,7 +10,6 @@ import {
   PORTRAIT_SIZE
 } from '../config/display';
 import { CUTSCENES } from '../data/cutscenes';
-import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
@@ -270,7 +269,7 @@ export class CutsceneScene extends Phaser.Scene {
     if (this.guardMs > 0) this.guardMs = Math.max(0, this.guardMs - dtMs);
 
     // Subtle Ken Burns breathing drift on storyboard panel (enhancedAtmosphere + non-Pi)
-    if (featureFlags.isEnabled('enhancedAtmosphere') && !featureFlags.isEnabled('piPerformanceMode')) {
+    if (true && !false) {
       this.panelImage.x = PANEL_BASE_X + Math.sin(this.elapsedSec * 0.45) * 2.5;
       this.panelImage.y = PANEL_BASE_Y + Math.cos(this.elapsedSec * 0.35) * 1.2;
     } else {

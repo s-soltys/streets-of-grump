@@ -1,4 +1,3 @@
-import type { FeatureFlagKey } from '../systems/FeatureFlags';
 
 export type FighterId = 'danny' | 'brian' | 'arin';
 export type RosterSlotId = FighterId | 'slot4' | 'slot5' | 'slot6';
@@ -623,8 +622,6 @@ export interface StageDef {
   mode?: StageMode;
   /** Short ASCII badge shown in Stage Select & /studio/ (e.g. 'RACE', 'SHMUP', 'COLOSSUS'). */
   modeBadge?: string;
-  /** Optional feature flag gating campaign auto-insertion (always playable in Stage Select & /studio/). */
-  campaignFeatureFlag?: FeatureFlagKey;
   skipToCutsceneId?: string;
   skipToStageId?: string;
   length: number;
@@ -694,19 +691,12 @@ export interface CutsceneDef {
   lines: CutsceneLine[];
   nextScene: CutsceneNextScene;
   nextData: Record<string, unknown>;
-  /** Optional feature-flag branch overriding nextScene/nextData when flag is enabled. */
-  conditionalNext?: {
-    flag: FeatureFlagKey;
-    whenTrue: {
-      nextScene: CutsceneNextScene;
-      nextData: Record<string, unknown>;
-    };
-  };
 }
 
 export interface GameSettings {
   crt: boolean;
   vdpQuantize: boolean;
+  friendlyFire: boolean;
   muted: boolean;
   musicVol: number;
   sfxVol: number;

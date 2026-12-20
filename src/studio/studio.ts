@@ -55,17 +55,12 @@ import { CHARACTER_BRIEFS, STORY_NODES, STORY_PHASES, type CharacterBrief } from
 import { resolveWeaponRigTransform, type WeaponRigTransform } from '../data/weaponSockets';
 import { WORLDS } from '../data/worlds';
 import {
-  FEATURE_FLAG_CATALOG,
-  featureFlags,
-  type FeatureFlagKey,
-  type FeatureFlagMeta
-} from '../systems/FeatureFlags';
-import {
   isBlinkOnlyPortrait,
   PortraitTalkController,
   type PortraitFrame
 } from '../systems/PortraitTalkController';
 import { progressStore } from '../systems/ProgressStore';
+import { settingsStore } from '../systems/SettingsStore';
 import type {
   EnemyType,
   EntitySizeClass,
@@ -73,9 +68,6 @@ import type {
   ParallaxLayerSpec,
   StageDef
 } from '../types/game';
-
-// Apply any session `?ff=...` overrides passed directly to /studio/
-featureFlags.applyUrlOverrides();
 
 function escapeHtml(text: string): string {
   return text
@@ -213,14 +205,9 @@ reducedMotionQuery.addEventListener('change', (e) => {
   for (const fn of reducedMotionListeners) fn(e.matches);
 });
 
-function buildGameHref(baseQuery: string, forceIncludeAllIfDefault = false): string {
+function buildGameHref(baseQuery: string, _forceIncludeAllIfDefault = false): string {
   const cleanBase = baseQuery.replace(/^\?/, '');
-  const diffVal = featureFlags.toQueryValue(false);
-  const ffVal = diffVal || (forceIncludeAllIfDefault ? featureFlags.toQueryValue(true) : '');
-  if (!cleanBase && !ffVal) return '../';
-  if (!ffVal) return `../?${cleanBase}`;
-  if (!cleanBase) return `../?ff=${ffVal}`;
-  return `../?${cleanBase}&ff=${ffVal}`;
+  return cleanBase ? `../?${cleanBase}` : '../';
 }
 
 function syncAllGameLinks(): void {
@@ -240,8 +227,8 @@ function setChipGroupActive(container: HTMLElement, activeBtn: HTMLButtonElement
 
 function syncVisualStylePreview(): void {
   const studioMain = document.getElementById('studio-main');
-  const softContours = featureFlags.isEnabled('softTintedOutlines');
-  const modernColor = featureFlags.isEnabled('modernColorDepth');
+  const softContours = true;
+  const modernColor = true;
   if (studioMain) {
     studioMain.dataset.softContours = String(softContours);
     studioMain.dataset.modernColor = String(modernColor);
@@ -2062,12 +2049,12 @@ function initCharactersTab(): void {
     gridBtn.setAttribute('aria-pressed', String(showGrid));
     markCharDirty();
   });
-  softContoursBtn.addEventListener('click', () => {
-    featureFlags.toggle('softTintedOutlines');
-  });
-  modernColorBtn.addEventListener('click', () => {
-    featureFlags.toggle('modernColorDepth');
-  });
+  softContoursBtn.disabled = true;
+  softContoursBtn.setAttribute('aria-pressed', 'true');
+  softContoursBtn.textContent = 'SOFT CONTOURS: ON';
+  modernColorBtn.disabled = true;
+  modernColorBtn.setAttribute('aria-pressed', 'true');
+  modernColorBtn.textContent = 'MODERN COLOR: ON';
 
   // Keyboard shortcuts for Tab 1: `[` Prev, `]` Next, `Space` Play/Pause
   window.addEventListener('keydown', (e) => {
@@ -4410,7 +4397,7 @@ function initAudioTab(): void {
   sfxHeading.textContent = `SFX SOUNDBOARD (${SFX_CATALOG.length})`;
   nowSub.textContent = `${MUSIC_TRACK_CATALOG.length} studio-mastered 96kbps MP3s (${totalMp3MiB} MiB, up to ${maxBars} bars / ${maxSteps} steps) + Warm Web Audio v3 fallback · ${SFX_CATALOG.length} dual-mode SFX`;
 
-  let currentMixModern = featureFlags.isEnabled('modernAudioMix');
+  let currentMixModern = true;
   let pauseMuffled = false;
   let combatIntensity: CombatIntensityLevel = fmSynth.getCombatIntensity();
   let audioRafId: number | null = null;
@@ -4490,7 +4477,6 @@ function initAudioTab(): void {
   const setAudioMix = (modern: boolean) => {
     fmSynth.unlock();
     fmSynth.setModernMix(modern);
-    featureFlags.set('modernAudioMix', modern);
     syncMixUi(modern);
   };
 
@@ -4509,10 +4495,6 @@ function initAudioTab(): void {
     setPauseMuffle(!pauseMuffled);
   });
 
-  featureFlags.subscribeKey('modernAudioMix', (enabled) => {
-    fmSynth.setModernMix(enabled);
-    syncMixUi(enabled);
-  });
 
   const bins = new Uint8Array(32);
   const peaks = new Float32Array(32);
@@ -4677,7 +4659,7 @@ function initAudioTab(): void {
     btn.addEventListener('click', () => {
       fmSynth.unlock();
       fmSynth.setMuted(false);
-      fmSynth.setModernMix(featureFlags.isEnabled('modernAudioMix'));
+      fmSynth.setModernMix(true);
       fmSynth.setMusicVolume(Number(volSlider.value));
       fmSynth.setPausedMuffle(pauseMuffled);
       fmSynth.playTrack(t.id);
@@ -4756,7 +4738,7 @@ function initAudioTab(): void {
     btn.addEventListener('click', () => {
       fmSynth.unlock();
       fmSynth.setMuted(false);
-      fmSynth.setModernMix(featureFlags.isEnabled('modernAudioMix'));
+      fmSynth.setModernMix(true);
       fmSynth.sfx(sfx.id);
       wakeAudioVisuals(1600);
     });
@@ -4902,18 +4884,8 @@ function initStoryTab(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 5: Feature Flags Control Panel (19 Flags · Pi Zero 2 W Preset · ?ff= Share)
+// Tab 5: Game Settings (Feature flags productized; 2P Friendly Fire lives in SettingsStore)
 // ---------------------------------------------------------------------------
-
-const WAVE6_V3_FLAGS = new Set<FeatureFlagKey>(['bossIntroCards']);
-const WAVE5_V21_FLAGS = new Set<FeatureFlagKey>(['bonusVerticalStage']);
-
-const WAVE4_V2_FLAGS = new Set<FeatureFlagKey>([
-  'bonusRaceStage',
-  'inStageBanter',
-  'teamAssist',
-  'superMeterMode'
-]);
 
 function initFlagsTab(): void {
   const grid = document.getElementById('flags-grid')!;
@@ -4926,161 +4898,61 @@ function initFlagsTab(): void {
   const statusEl = document.getElementById('flags-status')!;
   const tabBadge = document.getElementById('tab-flags-badge')!;
 
-  const nativeSwitchSupported = 'switch' in HTMLInputElement.prototype;
-  const allChip = filterWrap.querySelector<HTMLButtonElement>('[data-filter="all"]');
-  if (allChip) allChip.textContent = `All (${FEATURE_FLAG_CATALOG.length})`;
+  filterWrap.style.display = 'none';
+  piPresetBtn.style.display = 'none';
+  copyBtn.style.display = 'none';
+  queryPreview.textContent = 'All feature flags have been productized (Pi Perf Mode removed).';
+  launchLink.href = '../';
 
-  interface FlagRowRefs {
-    meta: FeatureFlagMeta;
-    card: HTMLElement;
-    input: HTMLInputElement;
-    stateText: HTMLElement;
-    modBadge: HTMLElement;
-    urlBadge: HTMLElement;
-  }
-
-  const rows = new Map<FeatureFlagKey, FlagRowRefs>();
-
-  for (const meta of FEATURE_FLAG_CATALOG) {
-    const card = document.createElement('article');
-    card.className = `flag-card${meta.experimental ? ' is-experimental' : ''}`;
-    card.dataset.category = meta.category;
-
-    const switchId = `flag-switch-${meta.key}`;
-    const enabled = featureFlags.isEnabled(meta.key);
-    const isV3Flag = WAVE6_V3_FLAGS.has(meta.key);
-    const isV21Flag = WAVE5_V21_FLAGS.has(meta.key);
-    const isV2Flag = WAVE4_V2_FLAGS.has(meta.key);
-    const verBadgeHtml = isV3Flag
-      ? '<span class="tag tag--v3">V3.0</span>'
-      : isV21Flag
-        ? '<span class="tag tag--v21">V2.1</span>'
-        : isV2Flag
-          ? '<span class="tag tag--v2">V2.0</span>'
-          : '';
-
-    card.innerHTML = `
-      <div class="flag-card-top">
-        <div>
-          <h3>${escapeHtml(meta.label)}</h3>
-          <code class="flag-key">${escapeHtml(meta.key)}</code>
-        </div>
-        <label class="flag-switch-label" for="${switchId}">
-          <span class="flag-state-text${enabled ? ' is-on' : ''}">${enabled ? 'ON' : 'OFF'}</span>
-          <input
-            type="checkbox"
-            id="${switchId}"
-            switch
-            ${enabled ? 'checked' : ''}
-            aria-label="Toggle ${escapeHtml(meta.label)}"
-          />
-        </label>
+  const card = document.createElement('article');
+  card.className = 'flag-card';
+  const enabled = settingsStore.get().friendlyFire;
+  card.innerHTML = `
+    <div class="flag-card-top">
+      <div>
+        <h3>2P FRIENDLY FIRE</h3>
+        <code class="flag-key">settings.friendlyFire</code>
       </div>
-      <p class="flag-desc">${escapeHtml(meta.description)}</p>
-      <div class="flag-badges">
-        <span class="tag tag--${meta.category}">${meta.category}</span>
-        ${verBadgeHtml}
-        <span class="tag tag--enemy">DEFAULT: ${meta.defaultValue ? 'ON' : 'OFF'}</span>
-        ${meta.experimental ? '<span class="tag tag--exp">EXPERIMENTAL</span>' : ''}
-        <span class="tag tag--bars flag-mod-badge" hidden>MODIFIED</span>
-        <span class="tag tag--new flag-url-badge" hidden>URL OVERRIDE</span>
-      </div>
-    `;
-
-    const input = card.querySelector<HTMLInputElement>(`#${switchId}`)!;
-    const stateText = card.querySelector<HTMLElement>('.flag-state-text')!;
-    const modBadge = card.querySelector<HTMLElement>('.flag-mod-badge')!;
-    const urlBadge = card.querySelector<HTMLElement>('.flag-url-badge')!;
-
-    if (!nativeSwitchSupported) {
-      input.classList.add('flag-switch--fallback');
-      input.setAttribute('role', 'switch');
-      input.setAttribute('aria-checked', String(enabled));
-    }
-
-    input.addEventListener('change', () => {
-      featureFlags.set(meta.key, input.checked);
-      statusEl.textContent = `${meta.key} -> ${input.checked ? 'ON' : 'OFF'} (saved to localStorage)`;
-    });
-
-    grid.appendChild(card);
-    rows.set(meta.key, { meta, card, input, stateText, modBadge, urlBadge });
-  }
-
-  const syncFlagsUi = () => {
-    let modifiedCount = 0;
-    for (const { meta, card, input, stateText, modBadge, urlBadge } of rows.values()) {
-      const enabled = featureFlags.isEnabled(meta.key);
-      const isModified = enabled !== meta.defaultValue;
-      const isUrlOverride = featureFlags.hasUrlOverride(meta.key);
-      if (isModified) modifiedCount += 1;
-
-      input.checked = enabled;
-      if (!nativeSwitchSupported) {
-        input.setAttribute('aria-checked', String(enabled));
-      }
-      stateText.textContent = enabled ? 'ON' : 'OFF';
-      stateText.classList.toggle('is-on', enabled);
-      card.classList.toggle('is-modified', isModified);
-      modBadge.hidden = !isModified;
-      urlBadge.hidden = !isUrlOverride;
-    }
-
-    const piPresetActive =
-      featureFlags.isEnabled('piPerformanceMode') &&
-      !featureFlags.isEnabled('dynamicHitZoom') &&
-      !featureFlags.isEnabled('foregroundParallax');
-    piPresetBtn.setAttribute('aria-pressed', String(piPresetActive));
-
-    tabBadge.hidden = modifiedCount === 0;
-    tabBadge.textContent = String(modifiedCount);
-
-    const launchHref = buildGameHref('', true);
-    launchLink.href = launchHref;
-    const diffQs = featureFlags.toQueryString(false);
-    queryPreview.textContent = diffQs
-      ? `${diffQs} (${modifiedCount} modified from default)`
-      : `${featureFlags.toQueryString(true)} (all defaults)`;
-
-    syncVisualStylePreview();
-    syncAllGameLinks();
+      <label class="flag-switch-label" for="setting-switch-friendly-fire">
+        <span class="flag-state-text${enabled ? ' is-on' : ''}">${enabled ? 'ON' : 'OFF'}</span>
+        <input
+          type="checkbox"
+          id="setting-switch-friendly-fire"
+          switch
+          ${enabled ? 'checked' : ''}
+          aria-label="Toggle 2P Friendly Fire"
+        />
+      </label>
+    </div>
+    <p class="flag-desc">Classic arcade 2P Co-Op friendly fire (players can accidentally strike or knock down each other).</p>
+    <div class="flag-badges">
+      <span class="tag tag--combat">settings</span>
+      <span class="tag tag--enemy">DEFAULT: OFF</span>
+    </div>
+  `;
+  const input = card.querySelector<HTMLInputElement>('#setting-switch-friendly-fire')!;
+  const stateText = card.querySelector<HTMLElement>('.flag-state-text')!;
+  const syncUi = () => {
+    const on = settingsStore.get().friendlyFire;
+    input.checked = on;
+    stateText.textContent = on ? 'ON' : 'OFF';
+    stateText.classList.toggle('is-on', on);
+    tabBadge.hidden = !on;
+    tabBadge.textContent = on ? '1' : '0';
   };
-
-  syncFlagsUi();
-  featureFlags.subscribe(() => syncFlagsUi());
-
-  filterWrap.addEventListener('click', (e) => {
-    const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
-    if (!chip) return;
-    const f = chip.dataset.filter ?? 'all';
-    setChipGroupActive(filterWrap, chip);
-    for (const { meta, card } of rows.values()) {
-      card.style.display = f === 'all' || meta.category === f ? '' : 'none';
-    }
+  input.addEventListener('change', () => {
+    settingsStore.update({ friendlyFire: input.checked });
+    statusEl.textContent = `settings.friendlyFire -> ${input.checked ? 'ON' : 'OFF'} (saved to localStorage)`;
   });
-
-  piPresetBtn.addEventListener('click', () => {
-    featureFlags.set('piPerformanceMode', true);
-    featureFlags.set('dynamicHitZoom', false);
-    featureFlags.set('foregroundParallax', false);
-    statusEl.textContent =
-      'Applied Pi Zero 2 W Preset (piPerformanceMode: ON, dynamicHitZoom: OFF, foregroundParallax: OFF).';
-  });
-
   resetBtn.addEventListener('click', () => {
-    featureFlags.resetAll();
-    statusEl.textContent = `All ${FEATURE_FLAG_CATALOG.length} feature flags reset to defaults.`;
+    settingsStore.update({ friendlyFire: false });
+    statusEl.textContent = '2P Friendly Fire reset to OFF.';
   });
-
-  copyBtn.addEventListener('click', async () => {
-    const shareUrl = new URL(buildGameHref('', true), window.location.href).toString();
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      statusEl.textContent = `Copied URL: ${shareUrl}`;
-    } catch {
-      statusEl.textContent = shareUrl;
-    }
-  });
+  grid.appendChild(card);
+  syncUi();
+  settingsStore.subscribe(syncUi);
+  syncVisualStylePreview();
+  syncAllGameLinks();
 }
 
 // ---------------------------------------------------------------------------

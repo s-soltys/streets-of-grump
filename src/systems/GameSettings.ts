@@ -3,6 +3,7 @@ import type { GameSettings } from '../types/game';
 export const DEFAULT_SETTINGS: GameSettings = {
   crt: true,
   vdpQuantize: false,
+  friendlyFire: false,
   muted: false,
   musicVol: 0.36,
   sfxVol: 0.65,
@@ -16,6 +17,7 @@ export function parseSettings(raw: unknown): GameSettings {
   return {
     crt: typeof values.crt === 'boolean' ? values.crt : DEFAULT_SETTINGS.crt,
     vdpQuantize: typeof values.vdpQuantize === 'boolean' ? values.vdpQuantize : DEFAULT_SETTINGS.vdpQuantize,
+    friendlyFire: typeof values.friendlyFire === 'boolean' ? values.friendlyFire : DEFAULT_SETTINGS.friendlyFire,
     muted: typeof values.muted === 'boolean' ? values.muted : DEFAULT_SETTINGS.muted,
     musicVol: volume(values.musicVol, DEFAULT_SETTINGS.musicVol),
     sfxVol: volume(values.sfxVol, DEFAULT_SETTINGS.sfxVol),

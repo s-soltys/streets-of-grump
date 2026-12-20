@@ -44,25 +44,20 @@ test('older cabinet records survive corrupt neighbors and missing defaults', () 
   assert.equal(progressStore.getStageBest('bad'), null);
 });
 
-test('cutscene and clear destinations resolve for all four legacy race flag combinations', () => {
+test('cutscene and clear destinations resolve with bonus race stages always enabled', () => {
   assert.equal(ALL_STAGES.length, 11);
   const stage = id => ALL_STAGES.find(s => s.id === id);
-  for (const bonusRaceStage of [true, false]) {
-    for (const bonusVerticalStage of [true, false]) {
-      const flags = key => ({ bonusRaceStage, bonusVerticalStage })[key];
-      const exit = afterCutscene(CUTSCENES.berlin_hanma_exit, flags);
-      assert.equal(exit.nextScene, bonusRaceStage ? 'CutsceneScene' : 'WorldMapScene');
-      const airship = afterClear(stage('w3-2'), flags);
-      assert.equal(airship.nextData.cutsceneId ?? airship.nextData.stageId,
-        bonusVerticalStage ? 'spire_ascent_intro' : 'w3-3');
-      for (const { nextData: data } of [
-        ...ALL_STAGES.map(s => afterClear(s, flags)),
-        ...Object.values(CUTSCENES).map(c => afterCutscene(c, flags))
-      ]) {
-        if (data.stageId) assert.ok(stage(data.stageId), data.stageId);
-        if (data.cutsceneId || data.nextCutsceneId) assert.ok(CUTSCENES[data.cutsceneId ?? data.nextCutsceneId]);
-      }
-    }
+  const exit = afterCutscene(CUTSCENES.berlin_hanma_exit);
+  assert.equal(exit.nextScene, 'CutsceneScene');
+  assert.equal(exit.nextData.cutsceneId, 'rift_highway_intro');
+  const airship = afterClear(stage('w3-2'));
+  assert.equal(airship.nextData.cutsceneId, 'spire_ascent_intro');
+  for (const { nextData: data } of [
+    ...ALL_STAGES.map(s => afterClear(s)),
+    ...Object.values(CUTSCENES).map(c => afterCutscene(c))
+  ]) {
+    if (data.stageId) assert.ok(stage(data.stageId), data.stageId);
+    if (data.cutsceneId || data.nextCutsceneId) assert.ok(CUTSCENES[data.cutsceneId ?? data.nextCutsceneId]);
   }
 });
 

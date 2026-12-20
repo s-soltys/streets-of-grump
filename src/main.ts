@@ -14,13 +14,9 @@ import { StageScene } from './scenes/StageScene';
 import { TitleScene } from './scenes/TitleScene';
 import { VerticalRaceScene } from './scenes/VerticalRaceScene';
 import { WorldMapScene } from './scenes/WorldMapScene';
-import { featureFlags } from './systems/FeatureFlags';
 import { wireCabinetControls } from './systems/CabinetControls';
 
 declare const __STUDIO_ENABLED__: boolean;
-
-// Apply session-only ?ff=... feature flag overrides before scene boot
-featureFlags.applyUrlOverrides();
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,

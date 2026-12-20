@@ -1,5 +1,4 @@
 import type Phaser from 'phaser';
-import { featureFlags } from './FeatureFlags';
 
 /**
  * 4-Frame Calm Portrait Contract (`384x96` = 4x1 of `96x96`):
@@ -29,7 +28,6 @@ const BRIAN_BLINK_SPAN_MS = 2000; // 5.5..7.5s
 const BRIAN_BLINK_TOTAL_MS = 200; // 45ms half -> 110ms closed -> 45ms half -> open
 
 export function resolvePortraitAnimKey(scene: Phaser.Scene, portraitKey: string): string | null {
-  if (!featureFlags.isEnabled('animatedPortraits')) return null;
   const animKey = PORTRAIT_ANIM_MAP[portraitKey] ?? `${portraitKey}-anim`;
   return scene.textures.exists(animKey) ? animKey : null;
 }

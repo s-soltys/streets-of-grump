@@ -9,7 +9,6 @@ import { PickupEntity } from '../entities/Pickup';
 import { ProjectileEntity } from '../entities/Projectile';
 import type { FighterId, PlayerInputState, StageBoundsProvider, StageDef, WeaponType } from '../types/game';
 import type { CombatSystem } from './CombatSystem';
-import { featureFlags } from './FeatureFlags';
 import type { InputManager } from './InputManager';
 import { sessionStore } from './SessionStore';
 import type { SuperMeterSystem } from './SuperMeterSystem';
@@ -72,7 +71,7 @@ export class FighterController {
       if (!this.ctx.superMeter.spend(fighter.playerIndex)) {
         fmSynth.sfx('menu_move');
         this.ctx.onNeedStar?.(fighter.playerIndex);
-        if (featureFlags.isEnabled('combatReadabilityHints')) {
+        if (true) {
           this.ctx.spawnPopup('NEED STAR!', fighter.worldX, fighter.groundY - 84, 0x48e0f0);
         }
         return false;
@@ -767,7 +766,7 @@ export class FighterController {
       );
 
       // Brian Shadow Iaido crimson dash echoes
-      if (fighter.fighterId === 'brian' && !featureFlags.isEnabled('piPerformanceMode')) {
+      if (fighter.fighterId === 'brian' && !false) {
         for (let g = 1; g <= 2; g++) {
           this.ctx.scene.time.delayedCall(g * 55, () => {
             if (!fighter.sprite.active) return;
@@ -794,7 +793,7 @@ export class FighterController {
       });
     }
 
-    if (sessionStore.getTeamModifiers().corvidAura && !featureFlags.isEnabled('piPerformanceMode')) {
+    if (sessionStore.getTeamModifiers().corvidAura && !false) {
       const blitzFrame = HERO_FRAMES.blitz[HERO_FRAMES.blitz.length - 1];
       for (let g = 1; g <= 3; g++) {
         this.ctx.scene.time.delayedCall(g * 45, () => {
@@ -898,7 +897,7 @@ export class FighterController {
     this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
 
     // Capture outgoing hero pose for 2-ghost dash-back trail (#169 Sec 3 #2)
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const piPerf = false;
     const oldTex = fighter.def.textureKey;
     const oldFrame = fighter.sprite.frame?.name ?? HERO_FRAMES.idle[0];
     const oldAccent = fighter.def.accentColor;
@@ -1310,7 +1309,7 @@ export class FighterController {
         fighter.vx = pushDir * 72;
         fighter.playAnim('hurt', false);
         fmSynth.sfx('whoosh');
-        if (featureFlags.isEnabled('combatReadabilityHints')) {
+        if (true) {
           this.ctx.spawnPopup('BROKE FREE!', target.worldX, target.groundY - target.sizeProfile.popupOffsetY, 0xffcf44);
         }
         return;

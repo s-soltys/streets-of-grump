@@ -3,7 +3,6 @@ import { fmSynth } from '../audio/fmSynth';
 import { GAME_VERSION_LABEL } from '../config/display';
 import { wireCabinetPause } from './CabinetPause';
 import { SHARED_KEYS, type PromptAction } from './Controls';
-import { featureFlags } from './FeatureFlags';
 import { gamepadToast, onControlsChange, playerGlyph } from './GamepadToast';
 import { playerDevices } from './PlayerDevices';
 import { settingsStore } from './SettingsStore';
@@ -38,7 +37,7 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
   let retryAudio = false;
   function syncUi(): void {
     const s = settingsStore.get();
-    const classic = s.vdpQuantize || !featureFlags.isEnabled('modernColorDepth');
+    const classic = s.vdpQuantize;
     crt.setAttribute('aria-pressed', String(s.crt));
     crt.textContent = s.crt ? 'CRT: ON' : 'CRT: OFF';
     document.getElementById('crt-overlay')?.classList.toggle('is-off', !s.crt);
@@ -46,19 +45,17 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
     vdp.textContent = classic ? '9-BIT: ON' : '9-BIT: OFF';
     audio.setAttribute('aria-pressed', String(!s.muted));
     audio.textContent = s.muted ? 'AUDIO: OFF' : retryAudio ? 'AUDIO: RETRY' : 'AUDIO: ON';
-    const superMode = featureFlags.isEnabled('superMeterMode');
-    const assist = featureFlags.isEnabled('teamAssist');
     document.querySelectorAll<HTMLElement>('[data-super-cost]').forEach(el => {
-      el.textContent = superMode ? 'Star meter' : 'Costs HP';
+      el.textContent = 'Star meter';
     });
-    document.querySelectorAll<HTMLElement>('[data-assist]').forEach(el => { el.hidden = !assist; });
+    document.querySelectorAll<HTMLElement>('[data-assist]').forEach(el => { el.hidden = false; });
     document.querySelectorAll<HTMLElement>('[data-player-keys]').forEach(el => {
       const slot = el.dataset.playerKeys === '1' ? 0 : 1;
       const keys = SHARED_KEYS[slot];
       const move = slot === 0 ? 'WASD' : 'Arrows';
       const lines = [
         `${move} / ${keys.attack[0]} Hit / ${keys.jump[0]} Jump / ${keys.special[0]} Special`,
-        `${keys.dodge[0]} Roll` + (assist ? ` / ${keys.assist[0]} Assist` : ''),
+        `${keys.dodge[0]} Roll / ${keys.assist[0]} Assist`,
         `${keys.throw[0]} Throw / ${keys.swap[0]} Swap / ${keys.pause[0]} Pause`
       ];
       el.querySelectorAll('dd').forEach((value, i) => { value.textContent = lines[i]; });
@@ -73,7 +70,7 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
       : `${move} / ${playerGlyph('attack', 0)} HIT / ${playerGlyph('jump', 0)} JUMP / ${playerGlyph('special', 0)} SPEC / ${playerGlyph('dodge', 0)} ROLL / ${playerGlyph('swap', 0)} SWAP / ${playerGlyph('pause', 0)} PAUSE`;
   }
 
-  const unsubscribe = [settingsStore.subscribe(syncUi), featureFlags.subscribe(syncUi), onControlsChange(syncUi)];
+  const unsubscribe = [settingsStore.subscribe(syncUi), onControlsChange(syncUi)];
   syncUi();
   let audioTimer = 0;
   function unlock(): void {

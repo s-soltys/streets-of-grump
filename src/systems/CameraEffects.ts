@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { featureFlags } from './FeatureFlags';
 import { settingsStore } from './SettingsStore';
 
 export interface RetroFilterOptions {
@@ -57,16 +56,10 @@ export function applyRetroCameraFilters(
   }
 
   const s = settingsStore.get();
-  const piPerf = featureFlags.isEnabled('piPerformanceMode');
   const isOverlay = Boolean(opts?.overlay);
-  const wantQuantize = !piPerf && !isOverlay && (s.vdpQuantize || !featureFlags.isEnabled('modernColorDepth'));
-  const wantClassicContrast = !piPerf && !isOverlay && !featureFlags.isEnabled('softTintedOutlines');
-  const wantBarrel = !piPerf && !isOverlay && s.crt;
-
-  if (piPerf && handles.wipe) {
-    ext.remove(handles.wipe, true);
-    handles.wipe = undefined;
-  }
+  const wantQuantize = !isOverlay && s.vdpQuantize;
+  const wantClassicContrast = false;
+  const wantBarrel = !isOverlay && s.crt;
 
   // 1. Classic 9-bit Sega Genesis VDP Quantization (primary scenes only; alpha steps=256 avoids binary alpha dithering)
   if (wantQuantize) {
@@ -112,7 +105,7 @@ export function applyRetroCameraFilters(
  * partial wipe can never freeze stuck on `camera.filters.external`.
  */
 export function playStageWipeIn(scene: Phaser.Scene, camera: Phaser.Cameras.Scene2D.Camera, durationMs = 360): void {
-  if (scene.renderer.type === Phaser.WEBGL && !featureFlags.isEnabled('piPerformanceMode')) {
+  if (scene.renderer.type === Phaser.WEBGL) {
     const ext = camera.filters?.external;
     if (ext && typeof ext.addWipe === 'function') {
       let handles = cameraFilterMap.get(camera);

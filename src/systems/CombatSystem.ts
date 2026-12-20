@@ -1,3 +1,4 @@
+import { settingsStore } from './SettingsStore';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { FONT_SMALL, STAGE_DEPTHS } from '../config/display';
@@ -10,7 +11,6 @@ import type { ProjectileEntity } from '../entities/Projectile';
 import type { PropEntity } from '../entities/Prop';
 import type { SeagullEntity } from '../entities/SeagullEntity';
 import type { ItemType, WeaponType } from '../types/game';
-import { featureFlags } from './FeatureFlags';
 import { sessionStore } from './SessionStore';
 
 export interface CombatCallbacks {
@@ -67,7 +67,7 @@ export class CombatSystem {
     scale = 1
   ): void {
     const isDebris = animName === 'debris_wood' || animName === 'debris_glass' || animName === 'debris_crystal';
-    if (isDebris && !featureFlags.isEnabled('hitSparksAndTrails')) return;
+    if (isDebris && !true) return;
 
     const singleFrame = SINGLE_FRAME_FX[animName];
     if (singleFrame !== undefined) {
@@ -144,8 +144,8 @@ export class CombatSystem {
 
   /** Directional impact sparks & material shatter shards (gated by hitSparksAndTrails & capped for Pi perf). */
   public spawnImpactSparks(x: number, y: number, dir: 1 | -1, color: number, count = 5, burst = false): void {
-    if (!featureFlags.isEnabled('hitSparksAndTrails')) return;
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    if (!true) return;
+    const piPerf = false;
     const maxConcurrent = piPerf ? 6 : 16;
     const available = Math.max(0, maxConcurrent - this.activeSparks);
     if (available <= 0) return;
@@ -179,14 +179,14 @@ export class CombatSystem {
   }
 
   private maybeHitZoom(scale: number, durationMs: number): void {
-    if (featureFlags.isEnabled('dynamicHitZoom')) {
+    if (true) {
       this.cb.onHitZoom?.(scale, durationMs);
     }
   }
 
   /** Softened light damage numbers (0xe2e8f0, alpha 0.88, 460ms, +-7px X jitter) vs bold gold crits (#163 Sec 3A #1). */
   public showDamageNumber(dmg: number, x: number, y: number, crit = false): void {
-    if (!featureFlags.isEnabled('damageNumbers')) return;
+    if (!true) return;
     const jitterX = Math.round((Math.random() * 2 - 1) * 7);
     const t = this.scene.add
       .bitmapText(Math.round(x + jitterX), Math.round(y), FONT_SMALL, crit ? `${dmg}!` : `${dmg}`, 8)
@@ -340,7 +340,7 @@ export class CombatSystem {
           this.spawnFx('hit_light', fxX, fxY, hitDir === -1, 0xf59e0b, enemy.groundY + 8, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xf59e0b, 4);
           fmSynth.sfx('armor_absorb');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.cb.onPopup('ARMOR!', enemy.worldX, popY, 0xf59e0b);
           }
           this.showDamageNumber(dmg, fxX, fxY - 12);
@@ -353,7 +353,7 @@ export class CombatSystem {
           this.spawnFx('hit_light', fxX, fxY, hitDir === -1, 0xfacc15, enemy.groundY + 9, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xf59e0b, 6, true);
           fmSynth.sfx('armor_absorb');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.cb.onPopup('POISE!', enemy.worldX, popY, 0xfacc15);
           }
           this.showDamageNumber(dmg, fxX, fxY - 12);
@@ -368,7 +368,7 @@ export class CombatSystem {
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, 0xfacc15, enemy.groundY + 10, sp.hitFlashScale * 1.15);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xfacc15, 7, true);
           fmSynth.sfx('armor_break');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
           }
           if (enemy.def.type === 'conehead') {
@@ -451,7 +451,7 @@ export class CombatSystem {
           if (fighter.state === 'back_attack' && fighter.backAttackScoreCooldownMs <= 0) {
             fighter.backAttackScoreCooldownMs = 450;
             this.awardScoreAndCheck1Up(fighter.playerIndex, 100, enemy.worldX, popY - 12);
-            if (featureFlags.isEnabled('combatReadabilityHints')) {
+            if (true) {
               this.cb.onPopup('BACK HIT! +100', enemy.worldX, popY, 0xffcf44);
             }
           }
@@ -567,7 +567,7 @@ export class CombatSystem {
 
   /** Optional Streets of Rage 2 2P Co-op friendly-fire toggle (opt-in Feature Flag, exempts radial escape saves). */
   public resolveCoopFriendlyFire(attacker: FighterEntity, partner: FighterEntity): boolean {
-    if (!featureFlags.isEnabled('coopFriendlyFire')) return false;
+    if (!settingsStore.get().friendlyFire) return false;
     const hb = attacker.activeHitbox;
     if (!hb || !attacker.isHitboxActiveNow() || attacker.hitTargets.has(partner)) return false;
     if (attacker.state === 'special_def') return false;
@@ -647,12 +647,12 @@ export class CombatSystem {
         this.showDamageNumber(effDmg, en.worldX, fxY - 12, true);
         if (res.armorBroken) {
           fmSynth.sfx('armor_break');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
           }
           this.maybeHitZoom(1.028, 115);
           this.cb.onArmorBreak?.(en, proj.playerIndex);
-        } else if (res.poiseCounter && featureFlags.isEnabled('combatReadabilityHints')) {
+        } else if (res.poiseCounter && true) {
           this.cb.onPopup('POISE!', en.worldX, popY, 0xfacc15);
         }
         this.cb.onSuperMeterDelta?.(proj.playerIndex, 3);
@@ -794,19 +794,19 @@ export class CombatSystem {
 
         if (res.armorBroken) {
           fmSynth.sfx('armor_break');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
           }
           this.maybeHitZoom(1.028, 115);
           this.cb.onArmorBreak?.(en, proj.playerIndex);
         } else if (res.armored) {
           fmSynth.sfx('armor_absorb');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.cb.onPopup('ARMOR!', en.worldX, popY, 0xf59e0b);
           }
         } else if (res.poiseCounter) {
           fmSynth.sfx('armor_absorb');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.cb.onPopup('POISE!', en.worldX, popY, 0xfacc15);
           }
         } else {
@@ -955,7 +955,7 @@ export class CombatSystem {
         }
         if (res.armorBroken) {
           fmSynth.sfx('armor_break');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
           }
           this.maybeHitZoom(1.028, 115);
@@ -963,7 +963,7 @@ export class CombatSystem {
           this.cb.onPlayerHitEvent?.(proj.playerIndex, 'specialEvent');
         } else if (res.armored) {
           fmSynth.sfx('armor_absorb');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.cb.onPopup('ARMOR!', enemy.worldX, popY, 0xf59e0b);
           }
         } else {
@@ -1060,7 +1060,7 @@ export class CombatSystem {
           this.cb.onShake(2.6, 120);
           if (res.armorBroken) {
             fmSynth.sfx('armor_break');
-            if (featureFlags.isEnabled('combatReadabilityHints')) {
+            if (true) {
               this.cb.onPopup('ARMOR BREAK!', other.worldX, other.groundY - sp.popupOffsetY, 0xfacc15);
             }
             this.cb.onArmorBreak?.(other, thrown.throwOwner);

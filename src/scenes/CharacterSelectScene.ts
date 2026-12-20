@@ -11,7 +11,6 @@ import {
 } from '../config/display';
 import { FIGHTER_MAP, PLAYABLE_IDS, ROSTER_SLOTS } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
-import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast, playerGlyph, onControlsChange } from '../systems/GamepadToast';
 import { PAD, SHARED_KEYS } from '../systems/Controls';
 import { playerDevices } from '../systems/PlayerDevices';
@@ -288,7 +287,7 @@ export class CharacterSelectScene extends Phaser.Scene {
   }
 
   private refreshPortraitFrames(): void {
-    const useAnim = featureFlags.isEnabled('animatedPortraits');
+    const useAnim = true;
     const blinkCycle = this.time.now % 5600;
 
     this.slotPortraits.forEach((entry, i) => {
@@ -400,7 +399,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       return `P${slot + 1} ${playerDevices.label(slot)}  ${move}  ${key}:${action}`;
     };
     const line1 = this.twoPlayer ? playerLine(0, this.p1Locked) : `${formatPromptGlyph('attack')}:HIT/SHOOT  ${formatPromptGlyph('jump')}:JUMP  ${formatPromptGlyph('special')}:SUPER`;
-    const assist = featureFlags.isEnabled('teamAssist') ? `${formatPromptGlyph('assist')}:ASSIST ` : '';
+    const assist = true ? `${formatPromptGlyph('assist')}:ASSIST ` : '';
     const line2 = this.twoPlayer ? playerLine(1, this.p2Locked) :
       `${formatPromptGlyph('swap')}:SWAP ${assist}${formatPromptGlyph('dodge')}:ROLL ${formatPromptGlyph('throw')}:THROW`;
     this.detailContainer.add([

@@ -1,15 +1,12 @@
-import { featureFlags } from './FeatureFlags';
 import { sessionStore } from './SessionStore';
 
 /**
- * Pure TypeScript Star Super Meter System (v2.0 — gated by `superMeterMode`).
+ * Pure TypeScript Star Super Meter System.
  *
  * - Per-player 0..100 charge (starts each stage at 100 = 1 Star ready).
  * - Fills on combat hits, heavy cleaves, wall juggles, armor breaks, just-evades,
  *   combo tier-ups, score pickups, and taking light damage.
- * - When `superMeterMode` is ON, Specials spend meter (100, or 75 with `corvid_awakening`)
- *   instead of draining HP (and work cleanly even at 1 HP!).
- * - When `superMeterMode` is OFF, classic SoR2 HP-cost Specials remain active.
+ * - Specials spend meter (100, or 75 with `corvid_awakening`) instead of draining HP.
  */
 
 export const SUPER_METER_MAX = 100;
@@ -41,7 +38,7 @@ export class SuperMeterSystem {
   }
 
   public isModeEnabled(): boolean {
-    return featureFlags.isEnabled('superMeterMode');
+    return true;
   }
 
   public getCost(): number {

@@ -121,15 +121,8 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
       { speaker: 'NARRATOR', portraitKey: 'portrait-boss_yujiro', side: 'right', accentColor: 0xef4444, style: 'baki_narrator', text: 'YES, THE TWO STRONGEST CREATURES ON EARTH DEFINITELY MEANT TO GET LAUNCHED BY A TRAFFIC CONE.' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'DID THEY JUST... BACKFLIP THROUGH THE CONCRETE CEILING?! ...ANYWAY, NEXT RIFT!' }
     ],
-    nextScene: 'WorldMapScene',
-    nextData: { nextCutsceneId: 'fantasy_intro', clearedWorld: 2 },
-    conditionalNext: {
-      flag: 'bonusRaceStage',
-      whenTrue: {
-        nextScene: 'CutsceneScene',
-        nextData: { cutsceneId: 'rift_highway_intro' }
-      }
-    }
+    nextScene: 'CutsceneScene',
+    nextData: { cutsceneId: 'rift_highway_intro' }
   },
   rift_highway_intro: {
     id: 'rift_highway_intro',

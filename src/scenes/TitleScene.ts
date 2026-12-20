@@ -13,7 +13,6 @@ import {
 } from '../config/display';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { ALL_STAGES, WORLDS } from '../data/worlds';
-import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
@@ -131,13 +130,11 @@ export class TitleScene extends Phaser.Scene {
     };
 
     const unsubSettings = settingsStore.subscribe(onSync);
-    const unsubFlags = featureFlags.subscribe(onSync);
     const unsubProgress = progressStore.subscribe(onProgress);
     const unsubPad = onControlsChange(onPadChange);
     const detachToast = gamepadToast.attachToScene(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubSettings();
-      unsubFlags();
       unsubProgress();
       unsubPad();
       detachToast();
@@ -261,8 +258,8 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private syncRainVisibility(): void {
-    const showAtmo = featureFlags.isEnabled('enhancedAtmosphere');
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const showAtmo = true;
+    const piPerf = false;
     for (const drop of this.rainDrops) {
       drop.rect.setVisible(showAtmo && (!piPerf || drop.isPrimary));
     }
@@ -544,10 +541,8 @@ export class TitleScene extends Phaser.Scene {
       );
 
       const s = settingsStore.get();
-      const modernAudio = featureFlags.isEnabled('modernAudioMix');
-      const vdpOn = s.vdpQuantize || !featureFlags.isEnabled('modernColorDepth');
-      const friendlyFire = featureFlags.isEnabled('coopFriendlyFire');
-      const piPerf = featureFlags.isEnabled('piPerformanceMode');
+      const vdpOn = s.vdpQuantize;
+      const friendlyFire = s.friendlyFire;
       const justReset = this.time.now < this.defaultsFlashUntil;
 
       const rows: Array<{
@@ -564,14 +559,6 @@ export class TitleScene extends Phaser.Scene {
           normalColor: 0xdbe2f4,
           selectedColor: 0xffcf44,
           valueNormalColor: s.difficulty === 'hard' ? 0xf97316 : 0x48e0f0,
-          valueSelectedColor: 0xffcf44
-        },
-        {
-          label: 'AUDIO MIX',
-          value: modernAudio ? 'MODERN' : 'CLASSIC 16B',
-          normalColor: 0xdbe2f4,
-          selectedColor: 0xffcf44,
-          valueNormalColor: modernAudio ? 0x3be07e : 0x48e0f0,
           valueSelectedColor: 0xffcf44
         },
         {
@@ -612,14 +599,6 @@ export class TitleScene extends Phaser.Scene {
           normalColor: 0xdbe2f4,
           selectedColor: 0xffcf44,
           valueNormalColor: friendlyFire ? 0xf97316 : 0x7c86a8,
-          valueSelectedColor: 0xffcf44
-        },
-        {
-          label: 'PI PERF MODE',
-          value: piPerf ? 'ON' : 'OFF',
-          normalColor: 0xdbe2f4,
-          selectedColor: 0xffcf44,
-          valueNormalColor: piPerf ? 0x3be07e : 0x7c86a8,
           valueSelectedColor: 0xffcf44
         },
         {
@@ -777,29 +756,24 @@ export class TitleScene extends Phaser.Scene {
     if (this.cursor === 0) {
       settingsStore.setDifficulty(s.difficulty === 'normal' ? 'hard' : 'normal');
     } else if (this.cursor === 1) {
-      featureFlags.toggle('modernAudioMix');
-    } else if (this.cursor === 2) {
       const next = Math.max(0, Math.min(1, Math.round((s.musicVol + dir * 0.1) * 10) / 10));
       settingsStore.update({ musicVol: next, muted: next === 0 && s.sfxVol === 0 ? s.muted : false });
-    } else if (this.cursor === 3) {
+    } else if (this.cursor === 2) {
       const next = Math.max(0, Math.min(1, Math.round((s.sfxVol + dir * 0.1) * 10) / 10));
       settingsStore.update({ sfxVol: next, muted: next === 0 && s.musicVol === 0 ? s.muted : false });
-    } else if (this.cursor === 4) {
+    } else if (this.cursor === 3) {
       settingsStore.update({ crt: !s.crt });
-    } else if (this.cursor === 5) {
+    } else if (this.cursor === 4) {
       settingsStore.update({ vdpQuantize: !s.vdpQuantize });
+    } else if (this.cursor === 5) {
+      settingsStore.update({ friendlyFire: !s.friendlyFire });
     } else if (this.cursor === 6) {
-      featureFlags.toggle('coopFriendlyFire');
-    } else if (this.cursor === 7) {
-      featureFlags.toggle('piPerformanceMode');
-    } else if (this.cursor === 8) {
       this.subMode = 'controls';
       this.cursor = 0;
       this.rebuildSubPanel();
-    } else if (this.cursor === 9) {
+    } else if (this.cursor === 7) {
       this.defaultsFlashUntil = this.time.now + 1200;
       settingsStore.resetDefaults();
-      featureFlags.resetAll();
       this.rebuildSubPanel();
     } else {
       this.subMode = 'main';
@@ -810,8 +784,8 @@ export class TitleScene extends Phaser.Scene {
 
   public update(_time: number, delta: number): void {
     const dt = Math.min(delta, 50) / 1000;
-    const showAtmo = featureFlags.isEnabled('enhancedAtmosphere');
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const showAtmo = true;
+    const piPerf = false;
     if (showAtmo) {
       for (const drop of this.rainDrops) {
         if (piPerf && !drop.isPrimary) continue;

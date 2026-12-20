@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
 import { PARALLAX_BANDS } from '../data/stageTemplates';
-import { featureFlags } from './FeatureFlags';
 import type { AmbientPresetId, ParallaxLayerSpec, StageVisualTemplate } from '../types/game';
 
 interface WeatherParticle {
@@ -159,30 +158,14 @@ export class StageParallaxRenderer {
     this.roadBaseY = visuals.road.y;
     this.fgBaseY = visuals.foreground?.y ?? PARALLAX_BANDS.FOREGROUND.y;
 
-    this.fgEnabled = featureFlags.isEnabled('foregroundParallax');
-    this.atmoEnabled = featureFlags.isEnabled('enhancedAtmosphere');
-    this.piPerfMode = featureFlags.isEnabled('piPerformanceMode');
+    this.fgEnabled = true;
+    this.atmoEnabled = true;
+    this.piPerfMode = false;
 
     this.buildParallaxLayers(fallbackKeys);
     this.buildCurbShadow();
     this.buildAtmosphere(visuals.ambientPreset);
     this.applyFlagVisibility();
-
-    this.unsubscribers.push(
-      featureFlags.subscribeKey('foregroundParallax', (enabled) => {
-        this.fgEnabled = enabled;
-        this.applyFlagVisibility();
-      }),
-      featureFlags.subscribeKey('enhancedAtmosphere', (enabled) => {
-        this.atmoEnabled = enabled;
-        this.resetDynamicAtmosphereState();
-        this.applyFlagVisibility();
-      }),
-      featureFlags.subscribeKey('piPerformanceMode', (enabled) => {
-        this.piPerfMode = enabled;
-        this.applyFlagVisibility();
-      })
-    );
   }
 
   private resolveTextureKey(primary: string, ...fallbacks: Array<string | undefined>): string | null {
@@ -915,30 +898,6 @@ export class StageParallaxRenderer {
         }
         break;
       }
-    }
-  }
-
-  private resetDynamicAtmosphereState(): void {
-    this.trainActive = false;
-    this.trainCycleTimer = 1.6;
-    this.trainX = GAME_WIDTH + 60;
-    this.subwaySweepTimer = 2.0;
-    this.subwaySweepX = -150;
-    this.lightningFlashAlpha = 0;
-    this.lightningCooldownSec = 3.2;
-
-    if (this.skyFlashOverlay) this.skyFlashOverlay.setAlpha(0);
-    if (this.farTile) this.farTile.y = this.farBaseY;
-    if (this.skyTile) this.skyTile.y = this.skyBaseY;
-    if (this.midDynamicTrain) this.midDynamicTrain.setVisible(false);
-    if (this.trainHeadlight) this.trainHeadlight.setVisible(false);
-    if (this.trainFloorWash) this.trainFloorWash.setVisible(false);
-    for (const part of this.subwaySweepParts) {
-      part.obj.setVisible(false);
-    }
-    for (const bulb of this.crowdFlashbulbs) {
-      bulb.alpha = 0;
-      bulb.obj.setAlpha(0);
     }
   }
 

@@ -8,7 +8,6 @@ import type {
   StageMode,
   StageSceneKey
 } from '../types/game';
-import { featureFlags } from './FeatureFlags';
 import { sessionStore } from './SessionStore';
 import { transitionToScene } from './SceneTransition';
 
@@ -16,8 +15,7 @@ import { transitionToScene } from './SceneTransition';
  * Central v2.0 Multi-Mode Stage & Campaign Router.
  *
  * Maps `StageMode` -> Phaser Scene Key and centralizes campaign transitions
- * (`bonusRaceStage` / `bonusVerticalStage` gating, `WorldMapScene` handoffs,
- * `CutsceneDef.conditionalNext`, and `PauseScene` restart routing) so zero
+ * (`WorldMapScene` handoffs and `PauseScene` restart routing) so zero
  * individual scenes duplicate mode switches.
  */
 
@@ -50,8 +48,6 @@ export function resolveStageSceneKey(
 export interface LaunchStageOptions {
   /** Fade duration in ms; pass 0 for immediate `scene.start(...)` (BootScene deep links & PauseScene restart). */
   transitionMs?: number;
-  /** Honor `stage.campaignFeatureFlag` skip routing when advancing linearly in campaign (default false). */
-  respectCampaignFlag?: boolean;
 }
 
 /**
@@ -68,30 +64,6 @@ export function launchStage(
   const stage = typeof stageOrId === 'string' ? getStageDef(stageOrId) : stageOrId;
   const transitionMs = options.transitionMs ?? 200;
 
-  if (
-    options.respectCampaignFlag &&
-    stage.campaignFeatureFlag &&
-    !featureFlags.isEnabled(stage.campaignFeatureFlag)
-  ) {
-    if (stage.skipToCutsceneId) {
-      if (transitionMs <= 0) {
-        fromScene.scene.start('CutsceneScene', { cutsceneId: stage.skipToCutsceneId });
-      } else {
-        transitionToScene(fromScene, 'CutsceneScene', { cutsceneId: stage.skipToCutsceneId }, transitionMs);
-      }
-      return;
-    }
-    if (stage.skipToStageId) {
-      launchStage(
-        fromScene,
-        stage.skipToStageId,
-        { stageId: stage.skipToStageId },
-        { ...options, respectCampaignFlag: false }
-      );
-      return;
-    }
-  }
-
   sessionStore.state.currentStageId = stage.id;
   const targetKey = resolveStageSceneKey(stage, fromScene.scene);
   const payload: StageInitData = { ...initData, stageId: stage.id };
@@ -104,15 +76,14 @@ export function launchStage(
 }
 
 /**
- * Resolves a CutsceneDef's destination, applying `conditionalNext` when its
- * feature flag is active and delegating stage destinations to `launchStage`.
+ * Resolves a CutsceneDef's destination, delegating stage destinations to `launchStage`.
  */
 export function advanceAfterCutscene(
   fromScene: Phaser.Scene,
   def: CutsceneDef,
   transitionMs = 200
 ): void {
-  const { nextScene, nextData } = afterCutscene(def, flag => featureFlags.isEnabled(flag));
+  const { nextScene, nextData } = afterCutscene(def);
   if (
     nextScene === 'StageScene' ||
     nextScene === 'StageRouter' ||
@@ -137,9 +108,9 @@ export function advanceAfterStageClear(fromScene: Phaser.Scene, clearedStageId: 
   if (stage.id === 'w2-3') {
     sessionStore.unlockStoryNode('berlin_dome_hanmas', 'hanma_respect');
   }
-  const { nextScene, nextData } = afterClear(stage, flag => featureFlags.isEnabled(flag));
+  const { nextScene, nextData } = afterClear(stage);
   if (nextScene === 'StageRouter' && typeof nextData.stageId === 'string') {
-    launchStage(fromScene, nextData.stageId, nextData, { transitionMs: 200, respectCampaignFlag: true });
+    launchStage(fromScene, nextData.stageId, nextData, { transitionMs: 200 });
     return;
   }
   transitionToScene(fromScene, nextScene, nextData, nextScene === 'EndingScene' ? 220 : 200);

@@ -3,7 +3,6 @@ import Phaser from 'phaser';
 import { CENTER_X, FONT_MED, FONT_SMALL, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
 import { BanterOverlay } from '../systems/BanterOverlay';
-import { featureFlags } from '../systems/FeatureFlags';
 import { gamepadToast, onControlsChange, playerGlyph } from '../systems/GamepadToast';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters } from '../systems/CameraEffects';
@@ -303,7 +302,6 @@ export class HudScene extends Phaser.Scene {
     const unsub = settingsStore.subscribe(() => {
       if (this.cameras?.main) applyRetroCameraFilters(this, { overlay: true });
     });
-    const unsubFlags = featureFlags.subscribe(() => this.syncOptionalMetersVisibility());
     const unsubPad = onControlsChange(() => this.syncControlGlyphs());
     const detachToast = gamepadToast.attachToScene(this);
 
@@ -584,7 +582,6 @@ export class HudScene extends Phaser.Scene {
     sourceScene?.events?.on('hud:banter', onBanter);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubFlags();
       unsubPad();
       detachToast();
       sourceScene?.events?.off('hud:update', onHud);
@@ -609,9 +606,9 @@ export class HudScene extends Phaser.Scene {
 
   private syncOptionalMetersVisibility(): void {
     const isRace = this.stageMode === 'horizontal_race' || this.stageMode === 'vertical_race';
-    const showSuper = !isRace && featureFlags.isEnabled('superMeterMode');
+    const showSuper = !isRace && true;
     const showNotch = showSuper && sessionStore.hasPhase('corvid_awakening');
-    const showAssist = !isRace && featureFlags.isEnabled('teamAssist');
+    const showAssist = !isRace && true;
 
     this.p1SuperBack?.setVisible(showSuper);
     this.p1SuperFill?.setVisible(showSuper);
@@ -765,7 +762,7 @@ export class HudScene extends Phaser.Scene {
     comboCount: number
   ): void {
     const animKey = `portrait-${fighterId}-anim`;
-    if (featureFlags.isEnabled('animatedPortraits') && this.textures.exists(animKey)) {
+    if (true && this.textures.exists(animKey)) {
       const has4f = this.textures.get(animKey).frameTotal - 1 >= 4;
       const shoutFrame = has4f ? 3 : 2;
       let frame = 0;
@@ -875,7 +872,7 @@ export class HudScene extends Phaser.Scene {
     staticSize = 36
   ): void {
     const animKey = BOSS_HUD_TO_ANIM[hudKey];
-    if (featureFlags.isEnabled('animatedPortraits') && animKey && this.textures.exists(animKey)) {
+    if (true && animKey && this.textures.exists(animKey)) {
       const has4f = this.textures.get(animKey).frameTotal - 1 >= 4;
       const frame = roar ? (has4f ? 3 : 2) : 0;
       if (img.texture.key !== animKey || Number(img.frame.name) !== frame) {
@@ -948,7 +945,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private spawnStyleRankSparkles(color: number): void {
-    if (featureFlags.isEnabled('piPerformanceMode')) return;
+    if (false) return;
     const cx = GAME_WIDTH - 124;
     const cy = 133;
     const offsets: Array<[number, number]> = [
@@ -1047,7 +1044,7 @@ export class HudScene extends Phaser.Scene {
     const p1Mem = sessionStore.getMember(0, p1.activeFighter);
     const corvidActive = sessionStore.hasPhase('corvid_awakening');
     const isRace = this.stageMode === 'horizontal_race' || this.stageMode === 'vertical_race';
-    const superModeOn = !isRace && featureFlags.isEnabled('superMeterMode');
+    const superModeOn = !isRace && true;
     const superThreshold = corvidActive ? SUPER_COST_CORVID / SUPER_METER_MAX : 1;
 
     if (corvidActive !== this.lastCorvidActive) {
@@ -1104,7 +1101,7 @@ export class HudScene extends Phaser.Scene {
       this.p1SwapLbl.setTint(p1Ready ? 0x3be07e : 0x7c86a8);
     }
 
-    if (!isRace && featureFlags.isEnabled('teamAssist')) {
+    if (!isRace && true) {
       const a1 = Math.max(0, Math.min(1, snap.p1AssistReady ?? 1));
       const a1W = Math.round(18 * a1);
       if (this.lastP1AssistW !== a1W) {
@@ -1190,7 +1187,7 @@ export class HudScene extends Phaser.Scene {
         this.p2SwapLbl.setTint(p2Ready ? 0x3be07e : 0x7c86a8);
       }
 
-      if (!isRace && featureFlags.isEnabled('teamAssist')) {
+      if (!isRace && true) {
         const a2 = Math.max(0, Math.min(1, snap.p2AssistReady ?? 1));
         const a2W = Math.round(18 * a2);
         if (this.lastP2AssistW !== a2W) {

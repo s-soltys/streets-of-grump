@@ -28,7 +28,6 @@ import { StagePopups } from '../systems/StagePopups';
 import { BossEventDirector } from '../systems/BossEventDirector';
 import { CameraDirector } from '../systems/CameraDirector';
 import { CombatSystem } from '../systems/CombatSystem';
-import { featureFlags } from '../systems/FeatureFlags';
 import { FighterController } from '../systems/FighterController';
 import { playerGlyph, formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
@@ -286,7 +285,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private handleGroundImpact(x: number, groundY: number, heavy: boolean): void {
-    if (featureFlags.isEnabled('hitSparksAndTrails')) {
+    if (true) {
       this.combat.spawnFx('dust_puff', x, groundY - 2, false, undefined, groundY - 0.3, heavy ? 1.05 : 0.55);
     }
     fmSynth.sfx('land_thud');
@@ -386,7 +385,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private emitBanter(trigger: BanterTrigger, key?: string, preferHeroId?: FighterId): void {
-    if (!featureFlags.isEnabled('inStageBanter')) return;
+    if (!true) return;
     if (this.defeatDramaMode !== 'none' || this.continueMode || this.bossDirector?.scriptedDefeatTriggered) return;
     const leadHero = preferHeroId ?? this.fighters[0]?.fighterId;
     const payload = pickBanterPayload(trigger, key, leadHero);
@@ -698,7 +697,7 @@ export class StageScene extends Phaser.Scene {
             this.combat.showDamageNumber(boomDmg, en.worldX, en.groundY + en.sizeProfile.hitFxOffsetY - 12, true);
             if (res.armorBroken) {
               fmSynth.sfx('armor_break');
-              if (featureFlags.isEnabled('combatReadabilityHints')) {
+              if (true) {
                 this.popups.show('ARMOR BREAK!', en.worldX, en.groundY - en.sizeProfile.popupOffsetY, 0xfacc15);
               }
               this.addSuperMeter(playerIndex, 'specialEvent');
@@ -981,7 +980,7 @@ export class StageScene extends Phaser.Scene {
     }
     const roll = formatPromptGlyph('dodge');
     const assist = formatPromptGlyph('assist');
-    const assistTip = featureFlags.isEnabled('teamAssist') ? `${assist}: ASSIST   ` : '';
+    const assistTip = true ? `${assist}: ASSIST   ` : '';
     return `${roll}: ROLL   ${assistTip}2xFWD: SPRINT`;
   }
 
@@ -997,7 +996,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private showOnboardingTip(beat: 1 | 2, durationMs: number): void {
-    if (!featureFlags.isEnabled('combatReadabilityHints')) return;
+    if (!true) return;
     this.hideOnboardingTip();
     this.activeTipBeat = beat;
     const label = this.getOnboardingTipLabel(beat);
@@ -1078,7 +1077,7 @@ export class StageScene extends Phaser.Scene {
 
   /** Smooth 350ms-cooldown hit-zoom; never hard-snaps cam.zoom mid-yoyo (#163 Sec 3A #2). */
   private triggerHitZoom(scale: number, durationMs: number): void {
-    if (!featureFlags.isEnabled('dynamicHitZoom') || featureFlags.isEnabled('piPerformanceMode')) return;
+    if (!true || false) return;
     const cam = this.cameras?.main;
     if (!cam) return;
     const now = this.time.now;
@@ -1199,7 +1198,7 @@ export class StageScene extends Phaser.Scene {
     }
     if (
       !sessionStore.hasPhase('corvid_awakening') ||
-      featureFlags.isEnabled('piPerformanceMode') ||
+      false ||
       !this.textures.exists('corvid')
     ) {
       return;
@@ -1425,7 +1424,7 @@ export class StageScene extends Phaser.Scene {
         this.combat.spawnImpactSparks(en.worldX, fxY, proj.facing, 0xffe066, 5);
         if (res.armorBroken) {
           fmSynth.sfx('armor_break');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.popups.show('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
           }
           this.bossDirector.onArmorBreak(en);
@@ -1435,12 +1434,12 @@ export class StageScene extends Phaser.Scene {
           }
         } else if (res.armored) {
           fmSynth.sfx('armor_absorb');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.popups.show('ARMOR!', en.worldX, popY, 0xf59e0b);
           }
         } else if (res.poiseCounter) {
           fmSynth.sfx('armor_absorb');
-          if (featureFlags.isEnabled('combatReadabilityHints')) {
+          if (true) {
             this.popups.show('POISE!', en.worldX, popY, 0xfacc15);
           }
         } else {

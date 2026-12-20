@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { WORLDS } from '../data/worlds';
-import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
@@ -258,7 +257,7 @@ export class WorldMapScene extends Phaser.Scene {
       const by = inv * inv * this.fromPos.y + 2 * inv * u * this.ctrlPos.y + u * u * this.toPos.y;
       this.traveler.setPosition(Math.round(bx), Math.round(by));
 
-      if (!featureFlags.isEnabled('piPerformanceMode')) {
+      if (!false) {
         this.trailAccum += dtMs;
         if (this.trailAccum >= 75) {
           this.trailAccum = 0;

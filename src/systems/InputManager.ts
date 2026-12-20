@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import type { PlayerInputState } from '../types/game';
 import { COOP_MENU_KEYS, KEY_NAMES, PAD, SHARED_KEYS, SOLO_KEYS } from './Controls';
 import { connectedPads, playerDevices } from './PlayerDevices';
-import { featureFlags } from './FeatureFlags';
 
 interface PrevButtons {
   left: boolean;
@@ -244,7 +243,7 @@ export class InputManager {
     out.left = out.right = out.up = out.down = false;
     out.attack = out.jump = out.special = out.swap = out.throwBtn = false;
     out.dodge = out.assist = out.rb = out.start = false;
-    const assistEnabled = featureFlags.isEnabled('teamAssist');
+    const assistEnabled = true;
 
     for (const pad of connectedPads()) {
       if (!pad?.connected) continue;
@@ -445,7 +444,7 @@ export class InputManager {
     // 60ms Swap + Attack chord (LB + Attack on 4-button handhelds / keyboards) -> Tag Assist Strike
     // Track whether justSwap was pressed so FighterController cleanly falls back to Hero Swap if Assist is on cooldown!
     const swapAttackChord =
-      featureFlags.isEnabled('teamAssist') &&
+      true &&
       ((justSwap && justAttack) ||
         (justSwap && attack && nowMs - p.lastAttackAt <= CHORD_WINDOW_MS) ||
         (justAttack && swap && nowMs - p.lastSwapAt <= CHORD_WINDOW_MS));

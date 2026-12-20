@@ -17,7 +17,6 @@ import {
   type WeaponRigInput,
   type WeaponRigTransform
 } from '../data/weaponSockets';
-import { featureFlags } from '../systems/FeatureFlags';
 import { sessionStore } from '../systems/SessionStore';
 import type {
   EntitySizeProfile,
@@ -639,7 +638,7 @@ export class FighterEntity {
     // Ejecting spinning brass casings for Berlin SMG (capped & disabled in Pi Perf Mode)
     if (
       rp?.casingColor &&
-      !featureFlags.isEnabled('piPerformanceMode') &&
+      !false &&
       this.activeCasings.length < 8 &&
       this.scene.textures.exists('fx-weapons')
     ) {
@@ -827,7 +826,7 @@ export class FighterEntity {
     mode: 'forehand' | 'backhand' | 'cleave' | 'blitz' | 'jump',
     slashColor: number
   ): void {
-    const modernTrails = featureFlags.isEnabled('hitSparksAndTrails') && !featureFlags.isEnabled('piPerformanceMode');
+    const modernTrails = true && !false;
     const gfx = this.scene.add.graphics();
     gfx.setDepth(this.groundY + 7);
 
@@ -951,7 +950,7 @@ export class FighterEntity {
 
   private spawnWeaponEcho(wx: number, wy: number, worldAngleDeg: number, slashColor: number): void {
     if (!this.weaponSprite || !this.equippedWeapon) return;
-    if (!featureFlags.isEnabled('hitSparksAndTrails') || featureFlags.isEnabled('piPerformanceMode')) return;
+    if (!true || false) return;
     const echo = this.scene.add.sprite(wx, wy, 'held-weapons', this.weaponSprite.frame.name);
     echo.setOrigin(this.weaponSprite.originX, this.weaponSprite.originY);
     echo.setFlipX(this.weaponSprite.flipX);
@@ -968,7 +967,7 @@ export class FighterEntity {
   }
 
   public spawnFootDust(scale = 0.55): void {
-    if (!featureFlags.isEnabled('hitSparksAndTrails') || featureFlags.isEnabled('piPerformanceMode')) return;
+    if (!true || false) return;
     const dx = Math.round(this.worldX - this.facing * 10);
     const dy = Math.round(this.groundY - 2);
     if (this.scene.textures.exists('fx')) {
@@ -1004,7 +1003,7 @@ export class FighterEntity {
   }
 
   private spawnDodgeAfterimage(): void {
-    if (featureFlags.isEnabled('piPerformanceMode') || !this.sprite?.active) return;
+    if (false || !this.sprite?.active) return;
     const ghost = this.scene.add.sprite(
       this.sprite.x,
       this.sprite.y,
@@ -1468,7 +1467,7 @@ export class FighterEntity {
     const auraOn = sessionStore.getTeamModifiers().corvidAura && this.state !== 'ko';
     this.corvidRing.setVisible(auraOn);
     if (auraOn) {
-      const piPerf = featureFlags.isEnabled('piPerformanceMode');
+      const piPerf = false;
       const t = this.scene.time.now * 0.004;
       this.corvidRing.setPosition(rx, ry + 2);
       this.corvidRing.setScale(0.95 + Math.sin(t * 2.2) * 0.08, 0.92 + Math.cos(t * 2.2) * 0.1);

@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { FONT_SMALL, GAME_WIDTH } from '../config/display';
 import type { HudBanterPayload } from '../types/game';
-import { featureFlags } from './FeatureFlags';
 import { PortraitTalkController, resolvePortraitAnimKey } from './PortraitTalkController';
 
 /**
@@ -47,7 +46,6 @@ export class BanterOverlay {
   private bossBannerBlocking = false;
   private dimmed = false;
   private visibleActive = false;
-  private readonly unsubFlag: () => void;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -76,9 +74,6 @@ export class BanterOverlay {
     this.container.add([this.bg, this.portBorder, this.portrait, this.speakerText, this.bodyText]);
 
     this.scene.events.on(Phaser.Scenes.Events.UPDATE, this.onSceneUpdate, this);
-    this.unsubFlag = featureFlags.subscribeKey('inStageBanter', (enabled) => {
-      if (!enabled) this.hideImmediately();
-    });
   }
 
   public setBossBannerActive(active: boolean): void {
@@ -97,7 +92,6 @@ export class BanterOverlay {
   }
 
   public show(payload: HudBanterPayload): boolean {
-    if (!featureFlags.isEnabled('inStageBanter')) return false;
     if (this.bossBannerBlocking) return false;
     if (!this.scene.sys || !this.scene.scene?.isActive()) return false;
 
@@ -156,7 +150,7 @@ export class BanterOverlay {
     if (!this.visibleActive || !this.portrait.active || !this.activePayload) return;
 
     const animKey = this.activeAnimKey;
-    if (animKey && featureFlags.isEnabled('animatedPortraits') && this.scene.textures.exists(animKey)) {
+    if (animKey && this.scene.textures.exists(animKey)) {
       const frame = this.portraitTalk.updateTimed(Math.min(delta, 50), this.activeText);
       if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== frame) {
         this.portrait.setTexture(animKey, frame).setDisplaySize(32, 32);
@@ -219,7 +213,6 @@ export class BanterOverlay {
 
   public destroy(): void {
     this.scene.events.off(Phaser.Scenes.Events.UPDATE, this.onSceneUpdate, this);
-    this.unsubFlag();
     this.clearTimers();
     this.activePayload = null;
     this.activeAnimKey = null;

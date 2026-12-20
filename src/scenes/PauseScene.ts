@@ -10,7 +10,6 @@ import {
   GAME_VERSION_LABEL,
   GAME_WIDTH
 } from '../config/display';
-import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { applyRetroCameraFilters } from '../systems/CameraEffects';
@@ -104,7 +103,6 @@ export class PauseScene extends Phaser.Scene {
       if (this.mode === 'options') this.rebuildPanel();
     };
     const unsubSettings = settingsStore.subscribe(onSync);
-    const unsubFlags = featureFlags.subscribe(onSync);
     const detachToast = gamepadToast.attachToScene(this);
     const unsubPad = onControlsChange(() => {
       if (this.panelContainer?.active) this.rebuildPanel();
@@ -112,7 +110,6 @@ export class PauseScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.setAudioMuffle(false);
       unsubSettings();
-      unsubFlags();
       unsubPad();
       detachToast();
     });
@@ -280,12 +277,10 @@ export class PauseScene extends Phaser.Scene {
       return;
     }
 
-    // Retail Pause OPTIONS (clean 2-column alignment, surfacing 2P FRIENDLY FIRE + PI PERF MODE)
+    // Retail Pause OPTIONS (clean 2-column alignment, surfacing 2P FRIENDLY FIRE setting)
     const s = settingsStore.get();
-    const modernAudio = featureFlags.isEnabled('modernAudioMix');
-    const vdpOn = s.vdpQuantize || !featureFlags.isEnabled('modernColorDepth');
-    const friendlyFire = featureFlags.isEnabled('coopFriendlyFire');
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const vdpOn = s.vdpQuantize;
+    const friendlyFire = s.friendlyFire;
 
     const rows: Array<{
       label: string;
@@ -295,14 +290,6 @@ export class PauseScene extends Phaser.Scene {
       valueNormalColor: number;
       valueSelectedColor: number;
     }> = [
-      {
-        label: 'AUDIO MIX',
-        value: modernAudio ? 'MODERN' : 'CLASSIC 16B',
-        normalColor: 0xdbe2f4,
-        selectedColor: 0xffcf44,
-        valueNormalColor: modernAudio ? 0x3be07e : 0x48e0f0,
-        valueSelectedColor: 0xffcf44
-      },
       {
         label: 'AUDIO',
         value: s.muted ? 'MUTED' : 'ON',
@@ -349,14 +336,6 @@ export class PauseScene extends Phaser.Scene {
         normalColor: 0xdbe2f4,
         selectedColor: 0xffcf44,
         valueNormalColor: friendlyFire ? 0xf97316 : 0x7c86a8,
-        valueSelectedColor: 0xffcf44
-      },
-      {
-        label: 'PI PERF MODE',
-        value: piPerf ? 'ON' : 'OFF',
-        normalColor: 0xdbe2f4,
-        selectedColor: 0xffcf44,
-        valueNormalColor: piPerf ? 0x3be07e : 0x7c86a8,
         valueSelectedColor: 0xffcf44
       },
       {
@@ -461,24 +440,20 @@ export class PauseScene extends Phaser.Scene {
     const s = settingsStore.get();
     fmSynth.sfx('menu_select');
     if (this.cursor === 0) {
-      featureFlags.toggle('modernAudioMix');
-    } else if (this.cursor === 1) {
       settingsStore.update({ muted: !s.muted });
-    } else if (this.cursor === 2) {
+    } else if (this.cursor === 1) {
       const next = Math.max(0, Math.min(1, Math.round((s.musicVol + dir * 0.1) * 10) / 10));
       settingsStore.update({ musicVol: next, muted: next === 0 && s.sfxVol === 0 ? s.muted : false });
-    } else if (this.cursor === 3) {
+    } else if (this.cursor === 2) {
       const next = Math.max(0, Math.min(1, Math.round((s.sfxVol + dir * 0.1) * 10) / 10));
       settingsStore.update({ sfxVol: next, muted: next === 0 && s.musicVol === 0 ? s.muted : false });
-    } else if (this.cursor === 4) {
+    } else if (this.cursor === 3) {
       settingsStore.update({ crt: !s.crt });
-    } else if (this.cursor === 5) {
+    } else if (this.cursor === 4) {
       settingsStore.update({ vdpQuantize: !s.vdpQuantize });
+    } else if (this.cursor === 5) {
+      settingsStore.update({ friendlyFire: !s.friendlyFire });
     } else if (this.cursor === 6) {
-      featureFlags.toggle('coopFriendlyFire');
-    } else if (this.cursor === 7) {
-      featureFlags.toggle('piPerformanceMode');
-    } else if (this.cursor === 8) {
       settingsStore.setDifficulty(s.difficulty === 'normal' ? 'hard' : 'normal');
     } else {
       this.mode = 'main';

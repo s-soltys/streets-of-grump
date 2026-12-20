@@ -4,7 +4,6 @@ import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } fro
 import { FIGHTER_MAP } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
-import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import type { ArcadeGrade } from '../systems/ProgressStore';
@@ -291,7 +290,7 @@ export class StageClearScene extends Phaser.Scene {
       duration: 240,
       ease: 'Back.easeOut'
     });
-    if (!featureFlags.isEnabled('piPerformanceMode')) {
+    if (!false) {
       for (let i = 0; i < 8; i++) {
         const ang = (i / 8) * Math.PI * 2;
         const spark = this.add.rectangle(88, 130, 3, 3, i % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.95);

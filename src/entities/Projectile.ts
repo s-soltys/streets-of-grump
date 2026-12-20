@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { ITEM_DEFS, getWeaponTiming } from '../data/items';
 import { FX_FRAMES, FX_WEAPON_FRAMES, HELD_WEAPON_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
-import { featureFlags } from '../systems/FeatureFlags';
 import type { ProjectileKind, ProjectileOwner, WeaponSfxKey, WeaponType } from '../types/game';
 
 export type { ProjectileKind, ProjectileOwner };
@@ -302,7 +301,7 @@ export class ProjectileEntity {
     if (
       (this.kind === 'thrown_weapon' || (this.kind === 'kunai' && this.isRangedWeapon)) &&
       this.targetGroundY !== undefined &&
-      featureFlags.isEnabled('weaponThrowAssist')
+      true
     ) {
       const clampedTarget = Phaser.Math.Clamp(this.targetGroundY, this.initialGroundY - 22, this.initialGroundY + 22);
       const diffY = clampedTarget - this.groundY;

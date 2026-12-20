@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
-import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
@@ -122,7 +121,6 @@ export class EndingScene extends Phaser.Scene {
     const unsub = settingsStore.subscribe(() => {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
-    const unsubFlags = featureFlags.subscribe(() => this.syncSparklerVisibility());
     const detachToast = gamepadToast.attachToScene(this);
     const unsubPad = onControlsChange(() => {
       if (this.footerText?.active) {
@@ -131,7 +129,6 @@ export class EndingScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubFlags();
       unsubPad();
       detachToast();
       if (this.creditsTimer) {
@@ -397,7 +394,7 @@ export class EndingScene extends Phaser.Scene {
   }
 
   private spawnFirework(x: number, y: number, interactive: boolean): void {
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const piPerf = false;
     const maxParticles = piPerf ? 48 : 130;
     const burstCount = piPerf ? 8 : 16;
     const confettiCount = piPerf ? 3 : 7;
@@ -542,8 +539,8 @@ export class EndingScene extends Phaser.Scene {
   }
 
   private syncSparklerVisibility(): void {
-    const show = featureFlags.isEnabled('enhancedAtmosphere');
-    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const show = true;
+    const piPerf = false;
     for (const sp of this.sparklers) {
       sp.obj.setVisible(show && (!piPerf || sp.isPrimary));
     }
@@ -553,8 +550,8 @@ export class EndingScene extends Phaser.Scene {
     const dtSec = Math.min(delta, 50) / 1000;
     this.elapsedSec += dtSec;
 
-    if (featureFlags.isEnabled('enhancedAtmosphere')) {
-      const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    if (true) {
+      const piPerf = false;
       for (const sp of this.sparklers) {
         if (piPerf && !sp.isPrimary) continue;
         sp.obj.x += (sp.vx + Math.sin(this.elapsedSec * 2.2 + sp.phase) * 10) * dtSec;
@@ -598,7 +595,7 @@ export class EndingScene extends Phaser.Scene {
       const cy = c.baseY + Math.sin(this.elapsedSec * 4.2 + c.phase) * 12;
       c.container.setPosition(Math.round(c.x), Math.round(cy));
 
-      if (!featureFlags.isEnabled('piPerformanceMode')) {
+      if (!false) {
         c.glintAccum += dtSec;
         if (c.glintAccum >= 0.065) {
           c.glintAccum = 0;
