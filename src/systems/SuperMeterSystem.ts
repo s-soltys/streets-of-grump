@@ -17,12 +17,12 @@ export const SUPER_COST_BASE = 100;
 export const SUPER_COST_CORVID = 75;
 
 export const SUPER_GAIN = {
-  lightHit: 4,
-  heavyHit: 7,
-  specialEvent: 12, // wall juggle, dismount, armor break, just-evade
-  damageTaken: 6,
-  comboTier: 10,
-  scorePickup: 15
+  lightHit: 5,
+  heavyHit: 9,
+  specialEvent: 15, // wall juggle, dismount, armor break, just-evade
+  damageTaken: 10,
+  comboTier: 12,
+  scorePickup: 20
 } as const;
 
 export type SuperGainKind = keyof typeof SUPER_GAIN;
@@ -58,6 +58,11 @@ export class SuperMeterSystem {
 
   public canSpend(playerIndex: 0 | 1): boolean {
     return this.meters[playerIndex] >= this.getCost();
+  }
+
+  public didCrossReadyThreshold(prevValue: number, nextValue: number): boolean {
+    const cost = this.getCost();
+    return prevValue < cost && nextValue >= cost;
   }
 
   public add(playerIndex: 0 | 1, amountOrKind: number | SuperGainKind): number {

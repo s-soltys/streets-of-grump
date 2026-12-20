@@ -1,6 +1,6 @@
-# Streets of Grump (v1.2) — Scalable Content Templates
+# Streets of Grump (v3.0) — Scalable Content Templates
 
-This guide documents the **data-driven templates** built into Streets of Grump (`480×360` modern-retro canvas) so new **Playable Heroes (#4–#6)**, **Variable-Size Enemies & Giant `colossus` Bosses**, **Weapons**, **5-Layer Parallax Stages (Worlds 4+)**, and **Feature Flags** drop in cleanly with minimal or zero engine code edits.
+This guide documents the **data-driven v3.0 templates** built into *Streets of Grump* (`480×360` modern-retro canvas) so new **Playable Heroes (`#4–#6`)**, **16-Frame Variable-Size Enemies & Giant `colossus` Bosses**, **12+ 4-Archetype Melee/Ranged/Thrown Weapons**, **5-Layer Parallax & Multi-Mode Stages (`World 4+`)**, **Studio MP3 Tracks**, and **Feature Flags** drop in cleanly with minimal or zero engine code edits.
 
 ---
 
@@ -8,27 +8,33 @@ This guide documents the **data-driven templates** built into Streets of Grump (
 
 `BootScene`, `CharacterSelectScene`, `CorvidRitualScene`, `SessionStore`, and `/studio/` all iterate unlocked heroes dynamically from `ROSTER_SLOTS`.
 
-### Step 1 — Art Asset Contract (`120×120` 32-Frame Sheet + Portraits)
-All heroes share the **`HERO_SHEET`** (`960×480` PNG = `8×4` grid of `120×120` cells, `footAnchorY: 114`, target body height `86–92px` for `standard` or `98–106px` for `heavy`):
+### Step 1 — v3.0 Art Asset Contract (`120×120` 64-Frame Sheet, 4-Frame Calm Portrait & Hand-Clasp Row)
+All unlocked heroes share the **`HERO_V3_SHEET`** (`960×960` PNG = `8×8` grid of `120×120` cells, `footAnchorY: 114`, target body height `86–92px` for `standard` or `98–106px` for `heavy`, strictly `< 1024px` per axis):
 
 | Row | Frames | Contents |
 |---|---|---|
-| **Row 0** | `0..7` | **8-frame true stride walk cycle** (`0` Contact-L, `1` Down-L, `2` Passing-L, `3` Up-L, `4` Contact-R opposite leg, `5` Down-R, `6` Passing-R, `7` Up-R; draw heel-to-heel stride `~36–40px` matching `strideCyclePx: 70–84`) |
-| **Row 1** | `8..15` | `8` idle_0, `9` idle_inhale, `10` idle_exhale, `11` jump_rise, `12` jump_fall, `13` jump_kick, `14` pickup kneel, `15` hurt |
+| **Row 0** | `0..7` | Primary 8 frames of the **10-frame 3/4 opposite-leg walk cycle** (`walk = [0..7, 29, 30]`, `adjFullIoU` in `[0.58..0.84]`, `halfFullMax <= 0.79`, `torsoRet >= 0.85`, grounded `footY` spread `<= 1px`, `headX` wobble `<= 1.5px`) |
+| **Row 1** | `8..15` | `8` idle_0, `9` idle_inhale, `10` idle_exhale, `11` jump_rise, `12` jump_fall, `13` jump_kick, `14` pickup kneel, `15` hurt_light |
 | **Row 2** | `16..23` | `16` attack_windup, `17` jab1, `18` jab2, `19` heavy_windup, `20` finisher, `21` blitz, `22` weapon_windup, `23` weapon_cleave |
-| **Row 3** | `24..31` | `24` special_def, `25` special_off, `26` throw/grapple, `27` knockdown, `28` victory, `29..31` reserved |
+| **Row 3** | `24..31` | `24` special_def, `25` special_off, `26` grapple/throw, `27` knockdown, `28` victory, `29..30` walk frames 9–10, `31` idle_3 settle (`I0 != I3 >= 100px`, `Idle4 footSpan <= 3px`) |
+| **Row 4** | `32..39` | `32` jump_takeoff, `33` jump_apex, `34..39` **6-frame dynamic sprint** (`headX <= 2.5px`) |
+| **Row 5** | `40..47` | `40..43` **4-frame tactical dodge roll** (`D1 / f41 bbox_h >= 40px`), `44` finisher_mid, `45` finisher_follow, `46` weapon_mid, `47` special_def_alt (`|h24 - h47| <= 12px`) |
+| **Row 6** | `48..55` | `48` jab1_smear & `50` jab2_smear (top-layer CPS-2 smears `>= 35px`), `49` attack_recover, `51` unarmed `back_attack`, `52` hurt_heavy, `53` special_off_alt, `54` throw_release, `55` victory_alt |
+| **Row 7** | `56..63` | **v3.0 Dedicated Weapon Mastery:** `56` `weapon_idle_ready`, `57` `weapon_heavy_rest` (shoulder/hip rest; optional `behindBody`), `58` `weapon_aim`, `59` `weapon_fire_recoil`, `60` `weapon_throw_windup`, `61` `weapon_throw_release`, `62..63` `weapon_special_1..2` |
 
 Required files:
-- `public/assets/sprites/hero-<id>.png` — `960×480` RGBA (`8×4` of `120×120`)
+- `public/assets/sprites/hero-<id>.png` — `960×960` RGBA (`8×8` of `120×120`, auto-detected by `BootScene.ts` via `frameTotal - 1 >= 64`; graceful fallbacks exist for 56f/32f during WIP)
 - `public/assets/art/portrait-<id>.png` — `96×96` RGB/RGBA (static portrait)
-- `public/assets/art/portrait-<id>-anim.png` — `288×96` RGBA (`3×1` of `96×96`: `0` neutral, `1` blink/talk, `2` battle shout)
+- `public/assets/art/portrait-<id>-anim.png` — **`384×96` RGB** (`4×1` of `96×96`: `0` neutral closed, `1` half-open talk / half-lid blink, `2` natural open talk / calm blink, `3` dramatic battle shout / glare; `outROI_MAD == 0.00` on BOTH `f1` & `f2` via `tools/stabilize_portraits.py`)
 - `public/assets/art/hud-<id>.png` — `36×36` RGB/RGBA (classic HUD icon)
+- `public/assets/sprites/hand-clasps.png` — `64×96` RGBA (`4×6` of `16×16`: 4 grip styles `0:melee_closed, 1:heavy_twohand, 2:gun_trigger, 3:throw_pinch` × 6 hero rows; **rows 3–5 are already pre-reserved for future Heroes `#4–#6`!**)
 
-Generate source sheets on solid `#FF00FF` magenta (`sprite_<id>_a`, `sprite_<id>_b`, `sprite_<id>_walk_a`, `sprite_<id>_walk_b`, `sprite_<id>_actions`) plus `portrait_<id>` and `portrait_<id>_anim`, register `<id>` in `tools/extract_ai_sprites.py`, and run:
+Generate source sheets guided by `tools/generate_pose_guides.py`, register `<id>` in `tools/extract_ai_sprites.py` (gating `ignore_red_cloth = False` if the hero wears red/maroon primary garments!), and run:
 ```bash
 python3 tools/extract_ai_sprites.py
+python3 tools/stabilize_portraits.py
 ```
-`extract_ai_sprites.py` automatically handles CC segmentation (zero bleed), 3-ring magenta despill, upper-torso centroid X-locking (zero walk wobble), selective hue-tinted sel-out contours + dark-fighter rim lift, and auto-measures multi-frame fist sockets (`walkFrames[8]`, `idle`, `jab`, `cross`, `weaponWindup`, `weaponCleave`, `blitz`, `jump`) into `src/data/weaponSockets.ts`.
+`extract_ai_sprites.py` automatically handles CC segmentation, 3-ring magenta despill, upper-torso centroid X-locking, `sel-out` contours + dark-fighter rim lift, and auto-emits all **64/64 `byFrame` NEAR-hand sockets** (verified `alpha > 0` by Gate 2) into `src/data/weaponSockets.ts`.
 
 ### Step 2 — Register Hero Data
 1. Add the new ID to `FighterId` in `src/types/game.ts`:
@@ -67,33 +73,38 @@ python3 tools/extract_ai_sprites.py
      victoryLine: 'VICTORY!'
    }
    ```
-3. Add a matching entry to `PORTRAIT_IDS` in `src/scenes/BootScene.ts` (for static `portrait-*` / `hud-*` preload — hero sheet & `portrait-*-anim` load automatically from `ROSTER_SLOTS`!) and add a `CharacterBrief` in `src/data/storyArc.ts` + `story/CHARACTER_BIBLES.md` for `/studio/` preview.
+3. Add a matching entry to `PORTRAIT_IDS` in `src/scenes/BootScene.ts` (static `portrait-*` / `hud-*` preload — `hero-<id>.png` and `portrait-<id>-anim.png` preload automatically from `ROSTER_SLOTS`!), assign `handClaspRow: 3` (or `4`/`5`) in `src/data/weaponSockets.ts`, and add a `CharacterBrief` in `src/data/storyArc.ts` + `story/CHARACTER_BIBLES.md` for `/studio/` preview.
 
 ---
 
-## 2. Adding a New Enemy, Heavy, Large Boss, or Giant `colossus` Boss
+## 2. Adding a New 16-Frame Enemy, Boss, 6-Frame Biker, or Giant `colossus` Boss
 
 All spritesheet dimensions, ground shadows, hurtbox radii, Z-depth tolerances, knockback resistance, super armor, popup heights, and stride coupling resolve automatically from **`src/data/entitySizes.ts`** via `resolveEntitySize(def)`.
 
-### Unified Size-Class Table (`480×360`)
-| `sizeClass` | Sheet (`4×2` 8f / `4×4` 16f Boss) | Cell | `footAnchorY` | Target Height | Hurtbox (`RX × DY × HZ`) | Shadow (`W×H`) | `knockbackResist` | `superArmorHits` | Example Entities |
+### Unified Size-Class Table (`480×360` — v3.0 16-Frame `4×4` Standard)
+| `sizeClass` | Sheet (`4×4` 16f v3.0) | Cell | `footAnchorY` | Target Height | Hurtbox (`RX × DY × HZ`) | Shadow (`W×H`) | `knockbackResist` | `superArmorHits` | Example Entities |
 |---|---|---|---|---|---|---|---|---|---|
-| `standard` | `480×240` (`4×2`) | `120×120` | `114` | `82–91 px` | `22 × 16 × 78` | `38×10` | `0.00` | `0` | Corner, Subcrawl, Spati, Raver, BlackMage |
-| `heavy` | `576×288` (`4×2`) / `576×576` (`4×4` 16f) | `144×144` | `136` | `98–106 px` | `30 × 20 × 94` | `50×13` | `0.35` | `1` | Docker, Darknut, Auld Jock (8f), **Baki Hanma (16f)** |
-| `large_boss` | `640×320` (`4×2`) / `640×640` (`4×4` 16f) | `160×160` | `152` | `120–136 px` | `38 × 26 × 118` | `64×16` | `0.65` | `2` | **Conehead, Sven, Yujiro Hanma, J.K. Scowling (all 16f)** |
-| `colossus` | `832×416` (`4×2`) / `832×832` (`4×4` 16f) | `208×208` | `198` | `160–186 px` | `54 × 34 × 156` | `96×22` | `0.90` | `3` | **Future Giant Bosses (Mech / Kaiju / Dragon)** |
+| `standard` | `480×480` (`4×4` 16f) | `120×120` | `114` | `82–91 px` | `22 × 16 × 78` | `38×10` | `0.00` | `0` | Corner, Subcrawl, Spati, Raver, ArtGoth, BlackMage (all 16f) |
+| `heavy` | `576×576` (`4×4` 16f) | `144×144` | `136` | `98–106 px` | `30 × 20 × 94` | `50×13` | `0.35` | `1` | Docker, Darknut, Auld Jock, **Baki Hanma** (all 16f) |
+| `large_boss` | `640×640` (`4×4` 16f) | `160×160` | `152` | `120–136 px` | `38 × 26 × 118` | `64×16` | `0.65` | `2` | **Conehead, Sven, Yujiro Hanma, J.K. Scowling** (all 16f) |
+| `colossus` | `832×832` (`4×4` 16f) | `208×208` | `198` | `160–186 px` | `54 × 34 × 156` | `96×22` | `0.90` | `3` | **Future Giant Bosses (Mech / Kaiju / Dragon)** |
+| `biker` | `864×120` (`6×1` 6f) | `144×120` | `114` | `88–92 px` | `34 × 18 × 72` | `68×14` | `0.50` | `1` | **Glasgow E-Biker, U8 Scooter, War-Boar Rider** (all 6f) |
 
-### Extended 16-Frame `4×4` Boss Sheet Contract (`BOSS_EXTENDED_FRAMES` — Wave 3)
-Any boss spritesheet authored as a `4×4` 16-frame grid (`frameTotal - 1 >= 16`) is **auto-detected** by `BootScene` and `/studio/` (while 8-frame grunts and minibosses like `miniboss-jock` stay safely on `ENEMY_FRAMES`):
-- **Rows 0–1 (`0..7`):** Standard 8-pose layout (`0` idle, `1..3` fallback walk, `4` attack1, `5` attack2, `6` hurt, `7` knockdown).
-- **Row 2 (`8..13`):** **6-frame opposite-stride walk cycle** (`walk` @ `10 fps`; `EnemyEntity` dynamically reads the walk animation frame count to lock `timeScale` 1:1 to `strideCyclePx` with zero skating).
-- **Row 3 (`14..15`):** `14` **bespoke Guard stance** (set `guardFrame: 14` in `ENEMY_DEFS`), `15` **dramatic Battle Roar / Phase Transform** (triggered via `enemy.playRoar()` on boss intro flourish, Poise Counter bursts, J.K. Phase 2, and Yujiro `OGRE UNLEASHED!`).
-- **Animated Portrait (`288×96` = `3×1` of `96×96`):** All 9 speakers (`3 Heroes + 5 Bosses + Elder Corvid`) ship `portrait-*-anim.png` strips (`0` neutral, `1` talk/blink, `2` roar/fury), rendered live in `CutsceneScene`, `HudScene` (Boss Warning Strip + Boss HUD), `CorvidRitualScene`, and `/studio/`.
+### v3.0 16-Frame `4×4` Enemy & Boss Contracts (`ENEMY_EXTENDED_FRAMES` & `BOSS_EXTENDED_FRAMES`)
+Both layouts are auto-detected by `BootScene.ts` and `/studio/` via `tools/extract_enemy_boss_v3.py`:
+- **Regular Enemies & Minibosses (`ENEMY_EXTENDED_FRAMES`, `enemy-*.png` & `miniboss-jock.png`):**
+  - `0` idle_0, `1` feet-locked breathing `idle_2` (`idle: [0, 1]`), `2` braced `guard` stance, `3` ready alt-idle, `4` attack1, `5` attack2, `6` hurt, `7` knockdown.
+  - **Rows 2–3 (`8..15`):** Full **8-frame 3/4 opposite-leg walk cycle** (`halfLegIoU <= 0.68`, `torsoRet >= 0.84`, `footSpread <= 1px`, `headX <= 1.5px`; hover glide allowed on `enemy-blackmage`).
+- **Flagship Bosses (`BOSS_EXTENDED_FRAMES`, `boss-*.png`):**
+  - `0` idle_0, `3` breathing `idle_2` (`idle: [0, 3]`), `4` attack1, `5` attack2, `6` hurt, `7` knockdown, `14` bespoke `guard`, `15` dramatic Battle `roar` / Phase Transform.
+  - **8-Frame 3/4 Walk (`[8, 9, 10, 11, 12, 13, 1, 2]`):** Opposite-leg bipedal walk (`halfLegIoU <= 0.68`, `torsoRet >= 0.84`, `footSpread <= 1px`; hover glide allowed on `boss-jk`).
+- **6-Frame Mounted Bikers (`BIKER_SHEET`, `864×120` = `6×1` of `144×120`):**
+  - `0..3` smooth **4-frame ride cycle** (`footSpread <= 1px`, `headX <= 1.5px`), `4` attack / brake wheelie, `5` hurt / dismount skid.
+- **Calm 4-Frame Animated Portrait (`384×96` = `4×1` of `96×96`):** All 9 speakers (`3 Heroes + 5 Bosses + Elder Corvid`) ship `portrait-*-anim.png` strips (`0` neutral, `1` half-open, `2` open-talk, `3` dramatic shout/prophecy; `outROI_MAD == 0.00`), driven by `PortraitTalkController` across `CutsceneScene`, `HudScene`, `BanterOverlay`, `CorvidRitualScene`, and `/studio/`.
 
-### Drop-In Recipe for a Giant `colossus` Boss (8-Frame or Extended 16-Frame)
-1. Generate an 8-pose (`4×2`) AI master sheet on `#FF00FF` following `ENEMY_FRAMES`, or extend it to `4×4` (16 frames) with `tools/extract_boss_walks.py` (`8..13` 6f opposite walk, `14` Guard, `15` Roar), plus `portrait-boss_<id>.png` (`96×96`), optional `portrait-boss-<id>-anim.png` (`288×96`), and `hud-boss_<id>.png` (`36×36`).
-2. Add it to `tools/extract_ai_sprites.py` with `size_class="colossus"` (extracts to `832×416` 8f or `832×832` 16f, `208×208` cells, `footAnchorY=198`, target height `~172px`).
-3. Add the key to `EnemyType` in `src/types/game.ts`, then register in `src/data/enemies.ts`:
+### Drop-In Recipe for a Giant `colossus` Boss (16-Frame `4×4`)
+1. Generate a 16-frame (`4×4`, `832×832`, `208×208` cells, `footAnchorY=198`, target height `~172px`) sheet following `BOSS_EXTENDED_FRAMES` via `tools/extract_enemy_boss_v3.py`, plus `portrait-boss_<id>.png` (`96×96`), `portrait-boss-<id>-anim.png` (`384×96` via `tools/stabilize_portraits.py`), and `hud-boss_<id>.png` (`36×36`).
+2. Add the key to `EnemyType` in `src/types/game.ts`, then register in `src/data/enemies.ts`:
    ```ts
    giant_mech: {
      type: 'giant_mech',
@@ -104,7 +115,6 @@ Any boss spritesheet authored as a `4×4` 16-frame grid (`frameTotal - 1 >= 16`)
      hudKey: 'hud-boss_giant_mech',
      sizeClass: 'colossus',
      sizeOverride: {
-       // Optional fine-tuning on top of ENTITY_SIZE_PROFILES.colossus
        hurtboxRadiusX: 58,
        shadowWidth: 104,
        knockbackResist: 0.92
@@ -123,52 +133,68 @@ Any boss spritesheet authored as a `4×4` 16-frame grid (`frameTotal - 1 >= 16`)
      isBoss: true,
      canBeGrappled: false,
      canBlock: true,
-     guardFrame: 14, // 14 for 4x4 16-frame extended bosses (0 or 5 for 8-frame sheets)
-     role: 'boss_yujiro' // reuse existing slam/charge boss AI or add a new role
+     guardFrame: 14, // 14 for 4x4 16-frame extended bosses
+     role: 'boss_yujiro'
    }
    ```
-   `BootScene` automatically preloads `boss-giant_mech.png` at `208×208` and auto-registers 6f `walk`, `guard`, and `roar` if `4×4`; `EnemyEntity` spawns its `104×22` feathered `shadow-soft` contact shadow and 3-hit Super Armor; and `CombatSystem` scales hitboxes (`+58px` outer reach) and impact sparks (`1.85×`) with **zero engine edits**.
+   `BootScene` automatically preloads `boss-giant_mech.png` at `208×208` and auto-registers 8f `walk`, 2f `idle`, `guard`, and `roar`; `EnemyEntity` spawns its `104×22` feathered `shadow-soft` contact shadow and 3-hit Super Armor; and `CombatSystem` scales hitboxes (`+58px` outer reach) and impact sparks (`1.85×`) with **zero engine edits**.
 
 ---
 
-## 3. Adding a New Weapon (Weapon Combat 2.0)
+## 3. Adding a New Weapon (Weapon Combat 3.0 & 4-Archetype 3-Layer Rig)
 
-Every weapon automatically inherits a full 3-hit combo (`weapon_swing_1..3`), `weapon_blitz`, `weapon_jump`, deliberate `weapon_throw` (with bounce-back durability recovery or final-hit shatter), HUD durability badge, and smooth interpolated fist-socket swing curves.
+v3.0 expands the arsenal to **12 weapons** (`ALL_WEAPON_IDS` in `src/data/items.ts`: 7 melee + 5 ranged/thrown) driven by one shared pure-TS solver **`resolveWeaponRigTransform()`** in `src/data/weaponSockets.ts` (used identically by `Fighter.ts` and `/studio/` Tab 1!) and 3-layer depth occlusion (`behindBody` -> Hero sprite -> foreground `hand-clasps.png`).
 
-### Step 1 — Art Contract
-- **Floor pickup icon:** append frame to `public/assets/sprites/items.png` (`36×36` cell) and add index to `ITEM_FRAMES` in `src/data/spriteFrames.ts`.
-- **Held combat sprite:** append frame to `public/assets/sprites/held-weapons.png` (`60×60` cell, drawn at **45° bottom-left handle -> top-right tip** with the fist grip anchored strictly at pixel **`(12, 48)`**) and add index to `HELD_WEAPON_FRAMES`.
-- Run `python3 tools/extract_world_assets.py` (which auto-locks the handle cluster onto `(12, 48)`).
+### The 4 Grip Archetypes (`WeaponGripArchetype`)
+| Archetype | Clasp Style (`hand-clasps.png` col) | Examples | Rig Behavior |
+|---|---|---|---|
+| `melee_light` | `0` (`melee_closed`) | `cone_bat`, `lead_pipe`, `club_mate`, `ubahn_baton`, `hero_sword` | 45° diagonal hold, 3-hit swing arc, blitz & jump slash |
+| `melee_heavy` | `1` (`heavy_twohand`) | `buster_blade` | Dedicated `f57` shoulder/hip rest (`behindBody` on Arin), heavy overhead cleave |
+| `ranged_gun` | `2` (`gun_trigger`) | `synth_blaster`, `berlin_smg`, `arcane_repeater` | Horizontal 0° barrel hold, `f58` aim + `f59` fire recoil, muzzle flash & bolt spawn at exact `(muzzleX, muzzleY)`, ammo & burst fire |
+| `thrown_pack` | `3` (`throw_pinch`) | `kunai`, `kunai_pack`, `irnbru_bombs` | Pinch hold, `f60->f61` throw windup/release, stacked ammo throws (or bouncing AOE fizz-grenade arc!) |
 
-### Step 2 — Register Weapon Profile
-Add the weapon ID to `ItemType` and `WeaponType` in `src/types/game.ts`, then add its data-driven `WeaponCombatProfile` to `src/data/items.ts`:
+### Step 1 — Art Contract (`tools/extract_world_assets.py`)
+- **Floor pickup icon:** append cell to `public/assets/sprites/items.png` (`648×36`, `18×1` of `36×36`) and add index to `ITEM_FRAMES`.
+- **Held combat sprite:** append cell to `public/assets/sprites/held-weapons.png` (`720×60`, `12×1` of `60×60`) and record its exact measured `(gripX, gripY)` handle anchor and `(muzzleX, muzzleY)` tip/barrel pixel in `ITEM_DEFS`.
+- **Ranged / Thrown FX:** reuse or append frames in `public/assets/sprites/fx-weapons.png` (`288×96`, `6×2` of `48×48`: muzzles, bolts, brass casing, fizz-bomb, splash, spinning kunai).
+- Run `python3 tools/extract_world_assets.py` (enforces `0` empty cells, `0.00%` chroma, `0` stray islands `<= 8px`).
+
+### Step 2 — Register Weapon Profile (`src/data/items.ts`)
+Add the weapon ID to `ALL_WEAPON_IDS` / `ITEM_DEFS` with its `gripArchetype`, `(gripX, gripY)`, `(muzzleX, muzzleY)`, and either `weaponProfile` (melee), `rangedProfile` (guns), or `thrownProfile` (projectiles/grenades):
 ```ts
-electric_guitar: {
-  type: 'electric_guitar',
-  frame: ITEM_FRAMES.electric_guitar,
-  heldFrame: HELD_WEAPON_FRAMES.electric_guitar,
-  label: 'STAR GUITAR',
+synth_blaster: {
+  type: 'synth_blaster',
+  frame: ITEM_FRAMES.synth_blaster,
+  heldFrame: HELD_WEAPON_FRAMES.synth_blaster,
+  label: 'SYNTH BLASTER',
   kind: 'weapon',
-  value: 26,          // base bonus damage
-  durability: 9,      // max swings (max 1 deducted per swing; 0 on props)
-  rangeBonus: 44,     // added to base reachX
+  value: 20,
+  durability: 14, // ammo count
+  rangeBonus: 0,
   slashColor: 0x38bdf8,
-  weaponClass: 'heavy', // 'light' | 'medium' | 'heavy' (sets swing/hitstop/throw timings)
-  weaponProfile: {
-    weaponClass: 'heavy',
-    speedMult: 0.90,
-    throwMult: 1.50,
-    depthBonus: 8,         // extra Z-lane cleave width
-    shatterOnLastHit: true, // optional: +50% crit + shatter burst on final hit/throw!
-    // ammoThrow: true,     // optional: like kunai, throws 1 unit while keeping stack equipped
-    // guardBreakBonus: 1.15,
-    slashStyle: 'heavy_arc', // 'blade_flick'|'blunt_snap'|'blunt_arc'|'neon_streak'|'blade_cleave'|'heavy_arc'|'greatsword_cleave'
-    sfxSwing: 'weapon_cleave',
-    sfxHit: 'weapon_hit_metal'
+  weaponClass: 'light',
+  gripArchetype: 'ranged_gun',
+  gripX: 16,
+  gripY: 40,
+  muzzleX: 54,
+  muzzleY: 22,
+  rangedProfile: {
+    ammo: 14,
+    fireRateMs: 220,
+    burstCount: 1,
+    projectileSpeed: 460,
+    damage: 20,
+    spreadDeg: 2,
+    pierce: false,
+    recoilPx: 4,
+    muzzleFrame: FX_WEAPON_FRAMES.muzzle_star,
+    boltFrame: FX_WEAPON_FRAMES.bolt_laser,
+    sfxFire: 'gun_laser',
+    sfxEmpty: 'gun_empty_click'
   }
 }
 ```
-Drop `{ type: 'electric_guitar', x: ..., groundY: ... }` into any stage's `pickups` or `props[].drop` in `src/data/worlds.ts` — HUD icon, durability pips, slash arcs, and SFX work automatically!
+Drop `{ type: 'synth_blaster', x: ..., groundY: ... }` into any stage's `pickups` or `props[].drop` in `src/data/worlds.ts` — HUD icon, ammo counter, 3-layer hand-clasp rig, muzzle flash, brass/bolt FX, and Dev Studio Tab 1 inspector work automatically!
 
 ---
 
@@ -196,7 +222,7 @@ Add the texture keys to `STAGE_PARALLAX_KEYS` in `src/scenes/BootScene.ts` (and 
      midgroundKey: 'mid-tokyo-arcade',
      roadKey: 'road-tokyo',
      foregroundKey: 'fg-tokyo-poles',
-     ambientPreset: 'berlin_kotti_night', // reuse an existing ambient FX preset or add a new AmbientPresetId
+     ambientPreset: 'berlin_kotti_night',
      skyDriftSpeedX: 9,
      curbShadowAlpha: 0.34
    });
@@ -243,26 +269,28 @@ All exploratory visual, combat, stage, audio, and performance toggles live in **
    ```
 3. Test instantly without touching saved preferences via URL query param:
    - `/?ff=myNewFlag:1` or `/?ff=+myNewFlag,-foregroundParallax`
-   - `/?ff=reset` clears persisted `localStorage` overrides back to v1.2 defaults.
+   - `/?ff=reset` clears persisted `localStorage` overrides back to v3.0 defaults.
 
 ---
 
-## 6. Wave 3 & v2.0 Arcade Systems, Studio Live Sandbox & Quality Harness
+## 6. v3.0 Arcade Systems, Hybrid Studio Audio & Live Sandbox
 
 - **Studio 1-Click Live Combat & Race Sandbox (`?stage=&hero=&weapon=`):**
-  - Any stage (including `W2-R: RIFT HIGHWAY`!) launches directly via `BootScene -> StageRouter`:
-    - `/?stage=w2-3&hero=brian&weapon=buster_blade&boss=1&corvid=1`
-    - `/?stage=w2-r&hero=danny&boss=1` (jumps directly to the Retcon Pursuit Turret chase climax!)
-  - Valid heroes: `danny | brian | arin`. Valid starting weapons: `cone_bat | lead_pipe | kunai | club_mate | ubahn_baton | hero_sword | buster_blade`.
-- **v2.0 56-Frame High-Fidelity Hero Sheet (`HERO_HD_SHEET`, `960×840`, `8×7` of `120×120`):**
-  - Preserves legacy anchor slots `0..28` verbatim while expanding to a true opposite-leg **10-frame 3/4 walk** (`0..7, 29, 30`), **4-frame breathing idle** (`8, 9, 10, 31`), **4-frame physics jump arc** (`32, 11, 33, 12`), **6-frame dynamic sprint** (`34..39`), **4-frame tactical dodge roll** (`40..43`), **smeared 4-frame combos & weapon sweeps** (`44..50`), and **unarmed back-attack** (`51`).
-  - Auto-detected in `BootScene.ts` via `tex.frameTotal - 1 >= 56` (32-frame heroes receive automatic safe fallback animations for `sprint`, `dodge`, and `back_attack`).
-- **v2.0 Metal Slug Live-Band Audio Engine (`19` Tracks, `56` SFX):**
-  - 16-bar (256-step) `A -> A2 -> B -> C (Solo/Bridge)` arrangements with 4 persistent shared DSP buses (`guitarLeadAmpBus`, `guitarRhythmAmpBus`, `hornBus`, `rotaryBus`), composable phrase articulations (`! ? ~ ^ v '`), and `modernAudioMix` live A/B toggle to classic dry 16-bit FM.
+  - Any stage (including `W2-R: RIFT HIGHWAY` and `W3-R: RETCON SPIRE ASCENT`!) launches directly via `BootScene -> StageRouter`:
+    - `/?stage=w2-3&hero=brian&weapon=berlin_smg&boss=1&corvid=1`
+    - `/?stage=w3-r&hero=danny&boss=1&corvid=1`
+  - Valid heroes: `danny | brian | arin`. Valid starting weapons (`ALL_WEAPON_IDS`, 12 total): `cone_bat | lead_pipe | kunai | club_mate | ubahn_baton | hero_sword | buster_blade | synth_blaster | berlin_smg | arcane_repeater | kunai_pack | irnbru_bombs`.
+- **v3.0 64-Frame Hero Sheets (`HERO_V3_SHEET`, `960×960`, `8×8`) + 16f Enemies/Bosses + 6f Bikers:**
+  - All 3 heroes ship `960×960` 64-frame sheets with Row 7 dedicated weapon stances (`56..63`), 64/64 `weaponSockets.ts` NEAR-hand coordinates (`alpha > 0`), and foreground `hand-clasps.png` occlusion.
+  - All 5 flagship bosses (`boss-*.png`), all 8 regular enemies (`enemy-*.png`) + `miniboss-jock.png` ship 16-frame `4×4` sheets with 8-frame 3/4 walks, and all 3 bikers (`biker-*.png`) ship 6-frame `864×120` sheets.
+- **v3.0 Hybrid Studio-Rendered MP3 + Rebuilt Warm Web Audio Engine (`21` Tracks, `65` SFX):**
+  - Web / GitHub Pages / Pi Zero 2 W lazy-stream 21 studio-mastered 96kbps VBR MP3s (`public/assets/audio/*.mp3`, `6.03 MiB`, sample-exact `loopStartSec`/`loopEndSec` in `src/audio/trackManifest.ts`, 2-track decoded LRU `< 9 MB` RAM, 180ms equal-power crossfades).
+  - Offline single-file HTML (`npm run build:standalone`) deliberately excludes `assets/audio/*.mp3` (keeping `dist-standalone/streets-of-grump.html` cleanly `< 15.0 MiB`) and seamlessly runs the rebuilt Warm Web Audio v3 engine (band-limited `PeriodicWave` analog oscillators + anti-fatigue velvet master EQ), with click-free live A/B toggle to Classic 16-Bit YM2612 FM (`modernAudioMix`).
+  - `65` dual-mode SFX including 5 new v3.0 weapon SFX (`gun_laser`, `gun_smg`, `gun_arcane`, `grenade_bounce`, `gun_empty_click`).
+- **19 Runtime Feature Flags (`FeatureFlags.ts`):**
+  - `17` default ON (including `bossIntroCards`, `superMeterMode`, `bonusRaceStage`, `bonusVerticalStage`, `inStageBanter`, `teamAssist`) and `2` default OFF (`coopFriendlyFire`, `piPerformanceMode`).
 - **Persistent Arcade Cartridge Memory (`ProgressStore.ts`) & Plug-and-Play Controller Toast (`GamepadToast.ts`):**
-  - Works uniformly across both `'brawler'` and `'horizontal_race'` modes (`S/A/B/C` per-stage grades + Top-5 cabinet leaderboard).
-- **17 Runtime Feature Flags (`FeatureFlags.ts`):**
-  - v2.0 adds `bonusRaceStage` (`stage`, default `true`), `inStageBanter` (`stage`, default `true`), `teamAssist` (`combat`, default `true`), and `superMeterMode` (`combat`, default `false`, `[EXP]`).
+  - Works uniformly across `'brawler'`, `'horizontal_race'`, and `'vertical_race'` modes (`S/A/B/C` per-stage grades + Top-5 cabinet leaderboard).
 
 ---
 

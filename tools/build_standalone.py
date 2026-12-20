@@ -4,8 +4,12 @@ Bundle the compiled dist/ folder into a single self-contained HTML file
 (dist-standalone/streets-of-grump.html) with all JS, CSS, PNG art, sprites,
 and BMFont XML embedded inline so it can be downloaded and played offline.
 
-Excludes /studio/-only assets (such as _qa_preview.png and unused backdrops)
-to keep the offline single-file build lean.
+Excludes:
+  - /studio/-only assets (such as _qa_preview.png and unused backdrops)
+  - assets/audio/*.mp3 (Option C Hybrid Audio): web / GitHub Pages / Pi Zero 2 W
+    stream all 21 studio-rendered 96kbps MP3s on demand, while the offline
+    single-file HTML stays cleanly < 15.0 MiB and automatically runs the rebuilt
+    Warm Web Audio v3 engine with zero external dependencies.
 """
 
 from pathlib import Path
@@ -32,7 +36,14 @@ ALLOWED_BG_ASSETS = {
 }
 
 
+def is_excluded_studio_audio(rel: str, name: str) -> bool:
+    """Exclude assets/audio/*.mp3 from single-file Base64 embedding (Option C)."""
+    return rel.startswith("assets/audio/") or name.lower().endswith(".mp3")
+
+
 def should_exclude(rel: str, name: str) -> bool:
+    if is_excluded_studio_audio(rel, name):
+        return True
     if rel in STANDALONE_EXCLUDE_REL or name.startswith("_"):
         return True
     if rel.startswith("assets/art/bg-") and name not in ALLOWED_BG_ASSETS:
@@ -63,10 +74,13 @@ def main():
 
     html = re.sub(r'<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"[^>]*/?>', replace_css, index_html)
 
-    # Collect runtime assets under dist/assets/{art,sprites,font}
+    # Collect runtime assets under dist/assets/{art,sprites,font} and explicitly account for excluded audio MP3s
     manifest = {}
-    skipped = 0
-    for sub in ["art", "sprites", "font"]:
+    skipped_studio = 0
+    excluded_audio_count = 0
+    excluded_audio_bytes = 0
+
+    for sub in ["art", "sprites", "font", "audio"]:
         folder = DIST / "assets" / sub
         if not folder.exists():
             continue
@@ -74,11 +88,26 @@ def main():
             if not f.is_file():
                 continue
             rel = f.relative_to(DIST).as_posix()
+            if is_excluded_studio_audio(rel, f.name):
+                excluded_audio_count += 1
+                excluded_audio_bytes += f.stat().st_size
+                continue
             if should_exclude(rel, f.name):
-                skipped += 1
+                skipped_studio += 1
                 continue
             b64 = base64.b64encode(f.read_bytes()).decode("ascii")
             manifest[rel] = {"mime": mime_for(f), "b64": b64}
+
+    assert not any(k.startswith("assets/audio/") or k.endswith(".mp3") for k in manifest), (
+        "Studio MP3 assets must never be embedded into standalone HTML!"
+    )
+
+    if excluded_audio_count > 0:
+        audio_mib = excluded_audio_bytes / (1024 * 1024)
+        print(
+            f"excluded {excluded_audio_count} studio MP3s ({audio_mib:.2f} MiB) -> "
+            f"offline HTML uses Warm Web Audio v3 automatically"
+        )
 
     manifest_script = f"<script>window.__SOG_INLINE_ASSETS__ = {json.dumps(manifest)};</script>\n"
 
@@ -93,9 +122,13 @@ def main():
     html = re.sub(r'<script[^>]+type="module"[^>]+src="([^"]+)"[^>]*></script>', replace_js, html)
 
     OUT_FILE.write_text(html, encoding="utf-8")
-    size_mb = OUT_FILE.stat().st_size / (1024 * 1024)
-    print(f"Wrote {OUT_FILE} ({size_mb:.2f} MB, {len(manifest)} embedded assets, {skipped} studio-only skipped)")
+    size_mib = OUT_FILE.stat().st_size / (1024 * 1024)
+    print(
+        f"Wrote {OUT_FILE} ({size_mib:.2f} MiB, {len(manifest)} embedded assets, "
+        f"{skipped_studio} studio-only skipped, {excluded_audio_count} studio MP3s excluded)"
+    )
 
 
 if __name__ == "__main__":
     main()
+

@@ -53,7 +53,8 @@ export type FighterState =
   | 'weapon_swing_3'
   | 'weapon_blitz'
   | 'weapon_jump'
-  | 'weapon_throw';
+  | 'weapon_throw'
+  | 'weapon_shoot';
 
 export type ProjectileOwner = 'player' | 'enemy';
 export type ProjectileKind =
@@ -63,7 +64,11 @@ export type ProjectileKind =
   | 'retcon_bolt'
   | 'kunai'
   | 'corvid_swoop'
-  | 'thrown_weapon';
+  | 'thrown_weapon'
+  | 'bolt_laser'
+  | 'bolt_smg'
+  | 'bolt_arcane'
+  | 'grenade_lob';
 
 export type EnemyType =
   | 'corner'
@@ -96,7 +101,12 @@ export type ItemType =
   | 'club_mate'
   | 'ubahn_baton'
   | 'hero_sword'
-  | 'buster_blade';
+  | 'buster_blade'
+  | 'synth_blaster'
+  | 'berlin_smg'
+  | 'arcane_repeater'
+  | 'kunai_pack'
+  | 'irnbru_bombs';
 
 export type WeaponType =
   | 'cone_bat'
@@ -105,9 +115,16 @@ export type WeaponType =
   | 'club_mate'
   | 'ubahn_baton'
   | 'hero_sword'
-  | 'buster_blade';
+  | 'buster_blade'
+  | 'synth_blaster'
+  | 'berlin_smg'
+  | 'arcane_repeater'
+  | 'kunai_pack'
+  | 'irnbru_bombs';
 
 export type WeaponClass = 'light' | 'medium' | 'heavy';
+
+export type WeaponGripArchetype = 'melee_light' | 'melee_heavy' | 'ranged_gun' | 'thrown_pack';
 
 export type SlashStyle =
   | 'blade_flick'
@@ -130,7 +147,12 @@ export type WeaponSfxKey =
   | 'weapon_hit_metal'
   | 'weapon_hit_blade'
   | 'weapon_break'
-  | 'prop_glass_smash';
+  | 'prop_glass_smash'
+  | 'gun_laser'
+  | 'gun_smg'
+  | 'gun_arcane'
+  | 'grenade_bounce'
+  | 'gun_empty_click';
 
 export interface WeaponCombatProfile {
   weaponClass: WeaponClass;
@@ -142,6 +164,25 @@ export interface WeaponCombatProfile {
   guardBreakBonus?: number;
   slashStyle: SlashStyle;
   sfxSwing: WeaponSfxKey;
+  sfxHit: WeaponSfxKey;
+}
+
+export interface RangedWeaponProfile {
+  cadenceMs: number;
+  projectileKind: 'bolt_laser' | 'bolt_smg' | 'bolt_arcane' | 'kunai' | 'grenade_lob';
+  projectileSpeed: number;
+  burstCount?: number;
+  pierceCount?: number;
+  aoeRadiusX?: number;
+  aoeRadiusY?: number;
+  bossDamageMult: number;
+  armorDamage: number;
+  canBreakBlock: boolean;
+  recoilPx: number;
+  casingColor?: number;
+  muzzleFrame?: number;
+  projectileFrame?: number;
+  sfxFire: WeaponSfxKey;
   sfxHit: WeaponSfxKey;
 }
 
@@ -298,6 +339,12 @@ export interface ItemDef {
   slashColor?: number;
   weaponClass?: WeaponClass;
   weaponProfile?: WeaponCombatProfile;
+  gripArchetype?: WeaponGripArchetype;
+  gripX?: number;
+  gripY?: number;
+  muzzleX?: number;
+  muzzleY?: number;
+  rangedProfile?: RangedWeaponProfile;
 }
 
 export interface PropSpawn {
@@ -673,6 +720,10 @@ export interface HudWeaponSnapshot {
   uses: number;
   maxUses: number;
   slashColor: number;
+  gripArchetype?: WeaponGripArchetype;
+  weaponAmmo?: number;
+  weaponMaxAmmo?: number;
+  weaponIsRanged?: boolean;
 }
 
 export interface HudEnemySnapshot {
@@ -720,6 +771,8 @@ export interface HudSnapshot {
   p2AssistReady?: number;
   p1SuperMeter?: number;
   p2SuperMeter?: number;
+  p1NeedStarPulse?: boolean;
+  p2NeedStarPulse?: boolean;
   p1Weapon?: HudWeaponSnapshot | null;
   p2Weapon?: HudWeaponSnapshot | null;
   p1PortraitMood?: 0 | 1 | 2;

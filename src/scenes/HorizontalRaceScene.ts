@@ -20,6 +20,7 @@ import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
   RaceContinueController,
+  RaceDamageBatcher,
   RaceHudSnapshotBuilder,
   applyRacePlayerDamage,
   awardRaceScore,
@@ -82,10 +83,18 @@ const PLAYER_MAX_X = 290;
 const PLAYER_MIN_Y = 204;
 const PLAYER_MAX_Y = 336;
 const PLAYER_VX_MAX = 210;
-const PLAYER_VY_MAX = 225;
+const PLAYER_VY_MAX = 240;
 
-const WARNING_X = 462;
-const WARNING_DURATION_MS = 550;
+const TURBO_SCROLL_BOOST_PX = 115;
+const RAMP_LAUNCH_VZ = 500;
+const GRAVITY_Z = 1000;
+const PICKUP_SPEED_PX = 185;
+const MAGNET_RADIUS_PX = 52;
+const BOSS_LASER_TELEGRAPH_MS = 1050;
+const HIT_ZOOM_COOLDOWN_MS = 350;
+
+const WARNING_X = 450;
+const WARNING_DURATION_MS = 900;
 const SPAWN_X = 516;
 const DESPAWN_LEFT_X = -96;
 const DESPAWN_RIGHT_X = 544;
@@ -114,8 +123,8 @@ const BOSS_MINE_PATTERNS: ReadonlyArray<readonly number[]> = [
 const DEFAULT_RACE_CONFIG: HorizontalRaceConfig = {
   trackLength: 28000,
   durationSec: 62,
-  baseScrollSpeed: 440,
-  turboScrollSpeed: 660,
+  baseScrollSpeed: 285,
+  turboScrollSpeed: 400,
   laneYs: DEFAULT_LANE_YS,
   walkMinY: PLAYER_MIN_Y,
   walkMaxY: PLAYER_MAX_Y,
@@ -150,6 +159,7 @@ interface PlayerBike {
   turboActiveMs: number;
   turboInvulnMs: number;
   invulnMs: number;
+  graceInvulnMs: number;
   swapCooldownMs: number;
   hurtMoodMs: number;
   rideAnimMs: number;
@@ -199,6 +209,7 @@ interface RaceObstacle {
   visual: Phaser.GameObjects.GameObject;
   sprite: Phaser.GameObjects.Sprite | null;
   shadow: Phaser.GameObjects.GameObject | null;
+  halo: Phaser.GameObjects.GameObject | null;
   hitPlayerMask: number;
 }
 
@@ -250,6 +261,7 @@ interface RaceEnemy {
   visual: Phaser.GameObjects.GameObject;
   sprite: Phaser.GameObjects.Sprite | null;
   shadow: Phaser.GameObjects.GameObject | null;
+  halo: Phaser.GameObjects.GameObject | null;
   lockGlint: Phaser.GameObjects.Arc | null;
 }
 
@@ -294,6 +306,7 @@ interface PursuitBoss {
   visual: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Sprite | null;
   shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
+  halo: Phaser.GameObjects.Ellipse;
 }
 
 interface SpeedLine {
@@ -361,8 +374,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private nextArcId = 1;
   private arcRingStreaks = new Map<number, number>();
   private raceTimeSec = 0;
-  private scrollSpeedPx = 440;
-  private displayedSpeedKmh = 185;
+  private scrollSpeedPx = 265;
+  private displayedSpeedKmh = 172;
   private riftCrossfade = 0;
   private bossPhaseActive = false;
   private ringsCollected = 0;
@@ -374,11 +387,20 @@ export class HorizontalRaceScene extends Phaser.Scene {
   // Juice, HUD & Audio state
   private readonly hudBuilder = new RaceHudSnapshotBuilder();
   private readonly continueCtrl = new RaceContinueController();
+  private readonly damageBatcher = new RaceDamageBatcher(8, 220, 10);
+  private readonly onFlushDamageNumber = (sum: number, x: number, y: number, color: number): void => {
+    this.spawnPopup(String(sum), x, y, color, 420);
+  };
   private hitstopMs = 0;
   private shakeTimerMs = 0;
   private shakeDurationMs = 0;
   private shakeIntensity = 0;
   private hitZoomTween: Phaser.Tweens.Tween | null = null;
+  private lastHitZoomAtMs = -1000;
+  private clearSlowMoMs = 0;
+  private bossDefeatShudderMs = 0;
+  private bossBaseDefeatX = 0;
+  private bossBaseDefeatY = 0;
   private combatIntensity: CombatIntensityLevel = 0;
   private bossBanner: string | null = null;
   private bossTagline: string | undefined;
@@ -446,8 +468,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.hitSetPool.length = 0;
     this.targetCursor.next = 0;
     this.raceTimeSec = 0;
-    this.scrollSpeedPx = this.raceConfig.baseScrollSpeed;
-    this.displayedSpeedKmh = 185;
+    this.scrollSpeedPx = this.getScheduledBaseScrollSpeed(0);
+    this.displayedSpeedKmh = Math.round((this.scrollSpeedPx / 285) * 185);
     this.riftCrossfade = 0;
     this.lastRiftOverlayColor = 0x7c3aed;
     this.bossPhaseActive = false;
@@ -459,6 +481,11 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.shakeDurationMs = 0;
     this.shakeIntensity = 0;
     this.hitZoomTween = null;
+    this.lastHitZoomAtMs = -1000;
+    this.clearSlowMoMs = 0;
+    this.bossDefeatShudderMs = 0;
+    this.bossBaseDefeatX = 0;
+    this.bossBaseDefeatY = 0;
     this.combatIntensity = 0;
     this.bossBanner = null;
     this.bossTagline = undefined;
@@ -466,6 +493,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.bossBannerMs = 0;
     this.hudBuilder.clearEnemy();
     this.continueCtrl.reset();
+    this.damageBatcher.reset();
     this.lastHudEnemyTimerMs = 0;
     this.comboCount = 0;
     this.comboTimerMs = 0;
@@ -553,8 +581,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     if (this.startAtBoss) {
       this.raceTimeSec = this.bossWarnSec - 0.15;
       this.riftCrossfade = 1.0;
-      this.scrollSpeedPx = 620;
-      this.displayedSpeedKmh = 260;
+      this.scrollSpeedPx = 360;
+      this.displayedSpeedKmh = Math.round((360 / 285) * 185);
       for (let i = 0; i < this.schedule.length; i++) {
         if (this.schedule[i].atSec < this.bossWarnSec - 0.2) {
           this.schedule[i].fired = true;
@@ -667,6 +695,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.arcRingStreaks.clear();
     this.hudBuilder.clearEnemy();
     this.continueCtrl.reset();
+    this.damageBatcher.reset();
 
     this.scene.stop('HudScene');
   }
@@ -758,6 +787,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
     // 3. Glowing 5-Lane Highway Deck (y = 198..360)
     const hasCustomRoad = this.textures.exists(this.raceConfig.roadKey);
+    const hasRiftRoad = hasCustomRoad || this.textures.exists('road-rift-highway');
     const roadKey = hasCustomRoad
       ? this.raceConfig.roadKey
       : this.textures.exists('road-rift-highway')
@@ -768,10 +798,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.roadTile = this.add
         .tileSprite(0, 198, GAME_WIDTH, 162, roadKey)
         .setOrigin(0, 0)
+        .setTint(0x8890b0)
         .setDepth(STAGE_DEPTHS.ROAD);
-      if (!hasCustomRoad && roadKey !== 'road-rift-highway') {
-        this.roadTile.setTint(0xb5a6f5);
-      }
     } else {
       this.add
         .rectangle(CENTER_X, 279, GAME_WIDTH, 162, 0x16182c)
@@ -789,15 +817,16 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.add.rectangle(CENTER_X, 353, GAME_WIDTH, 3, 0xc084fc, 0.8).setDepth(STAGE_DEPTHS.ROAD_FX);
     this.add.rectangle(CENTER_X, 356, GAME_WIDTH, 2, 0x48e0f0, 0.65).setDepth(STAGE_DEPTHS.ROAD_FX);
 
-    // Crisp glowing lane dividers between the 5 lanes (subtle when real road loaded, brighter on fallback)
-    const dashAlpha = hasCustomRoad || this.textures.exists('road-rift-highway') ? 0.22 : 0.48;
-    for (let li = 0; li < this.laneYs.length - 1; li++) {
-      const divY = Math.round((this.laneYs[li] + this.laneYs[li + 1]) * 0.5);
-      for (let d = 0; d < 8; d++) {
-        const dash = this.add
-          .rectangle(d * 68 + 20, divY, 26, 2, li % 2 === 0 ? 0x48e0f0 : 0xc084fc, dashAlpha)
-          .setDepth(STAGE_DEPTHS.ROAD_FX);
-        this.roadFallbackDashes.push(dash);
+    // Disable fallback dashes (alpha = 0) whenever custom road-rift-highway is loaded to eliminate asphalt noise
+    if (!hasRiftRoad) {
+      for (let li = 0; li < this.laneYs.length - 1; li++) {
+        const divY = Math.round((this.laneYs[li] + this.laneYs[li + 1]) * 0.5);
+        for (let d = 0; d < 8; d++) {
+          const dash = this.add
+            .rectangle(d * 68 + 20, divY, 26, 2, li % 2 === 0 ? 0x48e0f0 : 0xc084fc, 0.42)
+            .setDepth(STAGE_DEPTHS.ROAD_FX);
+          this.roadFallbackDashes.push(dash);
+        }
       }
     }
   }
@@ -812,17 +841,25 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const count = piPerf ? 6 : 16;
     const palette = [0x48e0f0, 0xc084fc, 0xffcf44, 0xf472b6];
 
+    // Keep speedlines strictly in sky band (y=60..190) + outer guardrails (y=196..199 / y=354..358)
+    // with ZERO lines crossing the 5 playable road lanes (y=200..353)!
+    const skyCount = Math.ceil(count * 0.65);
     for (let i = 0; i < count; i++) {
-      const inSky = i < Math.floor(count * 0.45);
-      const y = inSky ? 62 + Math.random() * 126 : 204 + Math.random() * 144;
-      const len = 18 + Math.random() * 34;
+      const inSky = i < skyCount;
+      const topRail = i % 2 === 0;
+      const y = inSky
+        ? 60 + Math.random() * 130
+        : topRail
+          ? 196 + Math.random() * 3
+          : 354 + Math.random() * 4;
+      const len = 22 + Math.random() * 36;
       const color = palette[i % palette.length];
       const rect = this.add
-        .rectangle(Math.random() * GAME_WIDTH, y, len, inSky ? 1 : 2, color, inSky ? 0.34 : 0.24)
+        .rectangle(Math.random() * GAME_WIDTH, y, len, inSky ? 1 : 2, color, inSky ? 0.36 : 0.44)
         .setDepth(inSky ? STAGE_DEPTHS.SKY_FX : STAGE_DEPTHS.ROAD_FX + 1);
       this.speedLines.push({
         rect,
-        speedMult: inSky ? 0.65 + Math.random() * 0.55 : 1.15 + Math.random() * 0.55,
+        speedMult: 1.4 + Math.random() * 0.8,
         baseLen: len
       });
     }
@@ -954,7 +991,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       turboCharge: 1.0,
       turboActiveMs: 0,
       turboInvulnMs: 0,
-      invulnMs: 600,
+      invulnMs: 0,
+      graceInvulnMs: 600,
       swapCooldownMs: 0,
       hurtMoodMs: 0,
       rideAnimMs: 0,
@@ -1021,7 +1059,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.emitBanter(pickBanterPayload('stage_start', 'w2-r'));
     });
     add(2.0, () => {
-      this.spawnRampAndRingArc(lane(2), lane(3), 4, false);
+      this.warnAndSpawnRampAndRingArc(lane(2), lane(3), 4, false);
     });
 
     // --- 5-18s: Act 1 - Concrete Roadblocks, Rival Spell-Bikers, First Rift Barrier ---
@@ -1055,10 +1093,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.triggerRiftBreachFlash();
     });
     add(18.5, () => {
-      this.spawnRampAndRingArc(lane(1), lane(2), 5, true);
+      this.warnAndSpawnRampAndRingArc(lane(1), lane(2), 5, true);
     });
     add(20.7, () => {
-      this.spawnRampAndRingArc(lane(2), lane(3), 5, true);
+      this.warnAndSpawnRampAndRingArc(lane(2), lane(3), 5, true);
     });
 
     // --- 22-40s: Act 2 Rift Tunnel - Mixed Barriers, Drones, 3-Biker V-Formation, Mid Heal ---
@@ -1090,7 +1128,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.spawnPopup('IRN-BRU AHEAD!', 390, this.laneYs[lane(2)] - 26, 0x3be07e);
     });
     add(36.0, () => {
-      this.spawnRampAndRingArc(lane(1), lane(3), 4, true);
+      this.warnAndSpawnRampAndRingArc(lane(1), lane(3), 4, true);
       this.trackTimer(900, () => {
         this.warnAndSpawnBiker(lane(0));
         this.warnAndSpawnDrone(lane(4));
@@ -1148,27 +1186,60 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
   // ==================== RIGHT-EDGE LANE WARNINGS & SPAWNERS ====================
 
-  private addLaneWarning(lanes: number[], label: string, color: number, onExpire: () => void): void {
+  private addLaneWarning(
+    lanes: number[],
+    label: string,
+    color: number,
+    onExpire: () => void,
+    durationMs = WARNING_DURATION_MS
+  ): void {
     const container = this.add.container(0, 0).setDepth(STAGE_DEPTHS.BANNER - 10);
+    const badgeW = label.length > 2 ? 42 : 20;
+    const railW = 110;
+    const railX = WARNING_X - badgeW * 0.5 - railW * 0.5 - 2;
     for (let i = 0; i < lanes.length; i++) {
       const ly = this.laneYs[clamp(lanes[i], 0, this.laneYs.length - 1)];
+      // 110px translucent pulsing lane-preview rail extending inward from right edge
+      const railBg = this.add
+        .rectangle(railX, ly - 6, railW, 18, color, 0.18)
+        .setStrokeStyle(1, color, 0.45);
+      const railLine = this.add.rectangle(railX, ly - 6, railW - 6, 2, color, 0.55);
       const badge = this.add
-        .rectangle(WARNING_X, ly - 10, label.length > 2 ? 42 : 20, 18, 0x16050c, 0.9)
+        .rectangle(WARNING_X, ly - 6, badgeW, 18, 0x16050c, 0.92)
         .setStrokeStyle(1, color);
       const txt = this.add
-        .bitmapText(WARNING_X, ly - 10, FONT_SMALL, label, 8)
+        .bitmapText(WARNING_X, ly - 6, FONT_SMALL, label, 8)
         .setOrigin(0.5)
         .setTint(color);
-      container.add([badge, txt]);
+      container.add([railBg, railLine, badge, txt]);
     }
     this.warnings.push({
       lanes,
-      remainingMs: WARNING_DURATION_MS,
-      totalMs: WARNING_DURATION_MS,
+      remainingMs: durationMs,
+      totalMs: durationMs,
       container,
       onExpire,
       done: false
     });
+  }
+
+  private warnAndSpawnRampAndRingArc(
+    laneStart: number,
+    laneEnd: number,
+    ringCount: number,
+    withRiftChasm: boolean
+  ): void {
+    const lanes: number[] = [];
+    for (let l = laneStart; l <= laneEnd; l++) lanes.push(l);
+    this.addLaneWarning(
+      lanes,
+      '>>>',
+      0x3be07e,
+      () => {
+        this.spawnRampAndRingArc(laneStart, laneEnd, ringCount, withRiftChasm);
+      },
+      500
+    );
   }
 
   private warnAndSpawnRoadblock(laneIdx: number): void {
@@ -1182,6 +1253,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const shadow = this.hasSoftShadow
       ? this.add.image(SPAWN_X, y + 6, 'shadow-soft').setDisplaySize(44, 12).setAlpha(0.7).setDepth(y - 2)
       : this.add.ellipse(SPAWN_X, y + 6, 42, 10, 0x05050a, 0.5).setDepth(y - 2);
+    const halo = this.add
+      .ellipse(SPAWN_X, y + 4, 46, 15, 0xffcf44, 0.24)
+      .setStrokeStyle(1.5, 0xffcf44, 0.85)
+      .setDepth(y - 1);
 
     let visual: Phaser.GameObjects.GameObject;
     let sprite: Phaser.GameObjects.Sprite | null = null;
@@ -1221,6 +1296,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual,
       sprite,
       shadow,
+      halo,
       hitPlayerMask: 0
     });
   }
@@ -1281,6 +1357,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual: cont,
       sprite: null,
       shadow: null,
+      halo: null,
       hitPlayerMask: 0
     });
   }
@@ -1295,8 +1372,13 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const botY = this.laneYs[laneEnd];
     const midY = (topY + botY) * 0.5;
     const spanH = botY - topY + 24;
+    const v = this.getScheduledBaseScrollSpeed(this.raceTimeSec);
 
-    // 1. Boost Ramp
+    // 1. Boost Ramp + emerald-cyan friendly ground halo
+    const rampHalo = this.add
+      .ellipse(SPAWN_X, midY + 2, 54, spanH + 10, 0x3be07e, 0.22)
+      .setStrokeStyle(2, 0x48e0f0, 0.88)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 3);
     const rampCont = this.add.container(SPAWN_X, midY).setDepth(STAGE_DEPTHS.ROAD_FX + 4);
     if (this.hasRaceHazards) {
       for (let l = laneStart; l <= laneEnd; l++) {
@@ -1334,13 +1416,14 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual: rampCont,
       sprite: null,
       shadow: null,
+      halo: rampHalo,
       hitPlayerMask: 0
     });
 
-    // 2. Optional Rift Chasm directly behind the Boost Ramp (jump over it!)
+    // 2. Optional Rift Chasm dynamically coupled to current scroll speed v (+128..158px landing margin!)
     if (withRiftChasm) {
-      const chasmX = SPAWN_X + 150;
-      const chasmW = 148;
+      const chasmW = Math.round(v * 0.36);
+      const chasmX = SPAWN_X + Math.round(v * 0.34);
       const chasmCont = this.add.container(chasmX, midY).setDepth(STAGE_DEPTHS.ROAD_FX + 2);
       const voidRect = this.add
         .rectangle(0, 0, chasmW, spanH + 8, 0x070312, 0.95)
@@ -1368,17 +1451,19 @@ export class HorizontalRaceScene extends Phaser.Scene {
         visual: chasmCont,
         sprite: null,
         shadow: null,
+        halo: null,
         hitPlayerMask: 0
       });
     }
 
-    // 3. High-altitude Golden Star Ring arc aligned with Boost Ramp parabola (vz=510, g=1080)!
+    // 3. Golden Star Ring arc dynamically coupled to RAMP_LAUNCH_VZ=500, GRAVITY_Z=1000 (airTime=1.00s)!
     const arcId = this.nextArcId++;
     this.arcRingStreaks.set(arcId, 0);
     for (let i = 0; i < ringCount; i++) {
-      const t = ringCount === 1 ? 0.5 : (i + 0.5) / ringCount;
-      const rx = SPAWN_X + 68 + i * 68;
-      const rz = Math.round(48 + Math.sin(t * Math.PI) * 70);
+      const frac = ringCount === 1 ? 0.5 : (i + 0.5) / ringCount;
+      const t = 0.18 + (0.84 - 0.18) * frac;
+      const rx = SPAWN_X + Math.round(v * t);
+      const rz = Math.max(36, Math.round(RAMP_LAUNCH_VZ * t - 0.5 * GRAVITY_Z * t * t));
       this.spawnStarRing(rx, midY, rz, arcId);
     }
   }
@@ -1466,6 +1551,15 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const shadow = this.hasSoftShadow
       ? this.add.image(SPAWN_X, y + 6, 'shadow-soft').setDisplaySize(50, 14).setAlpha(0.72).setDepth(y - 2)
       : this.add.ellipse(SPAWN_X, y + 6, 46, 12, 0x05050a, 0.55).setDepth(y - 2);
+    const halo = this.add
+      .ellipse(SPAWN_X, y + 5, 54, 16, 0xff4c4c, 0.24)
+      .setStrokeStyle(1.5, 0xffcf44, 0.88)
+      .setDepth(y - 1);
+    const lockGlint = this.add
+      .circle(SPAWN_X - 20, y - 12, 6, 0xffcf44, 0.92)
+      .setStrokeStyle(1, 0xff4c4c)
+      .setDepth(y + 15)
+      .setVisible(false);
 
     let visual: Phaser.GameObjects.GameObject;
     let sprite: Phaser.GameObjects.Sprite | null = null;
@@ -1500,7 +1594,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       x: SPAWN_X,
       y,
       z: 0,
-      vx: -175,
+      vx: -135,
       vy: 0,
       baseY: clamp(y, this.laneYs[1], this.laneYs[3]),
       weavePhase: Math.random() * Math.PI * 2,
@@ -1509,8 +1603,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       hp: 24,
       maxHp: 24,
       scoreValue: 350,
-      fireTimerMs: 950,
-      chargeMs: 0,
+      fireTimerMs: 650,
+      chargeMs: 300,
       hasFired: false,
       flashMs: 0,
       animMs: 0,
@@ -1519,7 +1613,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual,
       sprite,
       shadow,
-      lockGlint: null
+      halo,
+      lockGlint
     });
   }
 
@@ -1533,6 +1628,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const y = this.laneYs[laneIdx];
     const hoverZ = 26;
     const shadow = this.add.ellipse(SPAWN_X, y + 6, 26, 8, 0x05050a, 0.42).setDepth(y - 2);
+    const halo = this.add
+      .ellipse(SPAWN_X, y + 5, 34, 11, 0xff4c4c, 0.24)
+      .setStrokeStyle(1.5, 0xff4c4c, 0.85)
+      .setDepth(y - 1);
     const lockGlint = this.add
       .circle(SPAWN_X - 12, y - hoverZ - 12, 7, 0xff4c4c, 0.9)
       .setDepth(y + 15)
@@ -1562,7 +1661,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       x: SPAWN_X,
       y,
       z: hoverZ,
-      vx: -230,
+      vx: -185,
       vy: 0,
       baseY: y,
       weavePhase: Math.random() * Math.PI * 2,
@@ -1581,6 +1680,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual,
       sprite,
       shadow,
+      halo,
       lockGlint
     });
   }
@@ -1588,6 +1688,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private spawnRiftMine(startX: number, startY: number, targetLaneIdx: number): void {
     const ty = this.laneYs[clamp(targetLaneIdx, 0, this.laneYs.length - 1)];
     const shadow = this.add.ellipse(startX, ty + 6, 22, 8, 0x05050a, 0.45).setDepth(ty - 2);
+    const halo = this.add
+      .ellipse(startX, ty + 5, 30, 10, 0xff4c4c, 0.24)
+      .setStrokeStyle(1.5, 0xffcf44, 0.88)
+      .setDepth(ty - 1);
 
     let visual: Phaser.GameObjects.GameObject;
     let sprite: Phaser.GameObjects.Sprite | null = null;
@@ -1612,7 +1716,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       x: startX,
       y: startY,
       z: 36,
-      vx: -245,
+      vx: -175,
       vy: (ty - startY) * 2.2,
       baseY: ty,
       weavePhase: 0,
@@ -1631,6 +1735,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual,
       sprite,
       shadow,
+      halo,
       lockGlint: null
     });
   }
@@ -1651,6 +1756,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const shadow = this.hasSoftShadow
       ? this.add.image(startX, startY + 14, 'shadow-soft').setDisplaySize(90, 24).setAlpha(0.72).setDepth(startY - 2)
       : this.add.ellipse(startX, startY + 14, 86, 20, 0x05050a, 0.52).setDepth(startY - 2);
+    const halo = this.add
+      .ellipse(startX, startY + 12, 96, 24, 0xff4c4c, 0.22)
+      .setStrokeStyle(2, 0xffcf44, 0.85)
+      .setDepth(startY - 1);
 
     const visual = this.add.container(startX, startY - 26).setDepth(startY + 14);
     let sprite: Phaser.GameObjects.Sprite | null = null;
@@ -1696,7 +1805,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       laserHitMask: 0,
       visual,
       sprite,
-      shadow
+      shadow,
+      halo
     };
 
     this.hudBuilder.setEnemy(
@@ -1742,6 +1852,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     b.visual.setDepth(b.y + 14);
     b.shadow.setPosition(Math.round(b.x), Math.round(b.y + 12));
     b.shadow.setDepth(b.y - 2);
+    b.halo.setPosition(Math.round(b.x), Math.round(b.y + 11));
+    b.halo.setDepth(b.y - 1);
 
     if (b.sprite && this.hasRaceHazards) {
       const firing = b.attackState === 'laser_fire' || b.attackState === 'mine_volley';
@@ -1754,6 +1866,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.setMusicIntensity(2);
       this.safeSfx('boss_transform');
       this.addShake(3.8, 260);
+      this.triggerHitZoom(1.04, 150);
       this.spawnPopup('TURRET OVERDRIVE!', b.x - 44, b.y - 62, 0xf472b6);
       this.warnAndSpawnDrone(0);
       this.trackTimer(350, () => this.warnAndSpawnDrone(4));
@@ -1776,7 +1889,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         b.laserLanes[1] = l0 + 1;
         b.targetY = (this.laneYs[l0] + this.laneYs[l0 + 1]) * 0.5;
         b.attackState = 'laser_telegraph';
-        b.attackTimerMs = 750;
+        b.attackTimerMs = BOSS_LASER_TELEGRAPH_MS;
         b.laserHitMask = 0;
         this.buildBossLaserVisuals(b, false);
         this.safeSfx('boss_alert');
@@ -1796,7 +1909,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         }
       }
     } else if (b.attackState === 'laser_telegraph') {
-      const windupProgress = clamp(1 - b.attackTimerMs / 750, 0, 1);
+      const windupProgress = clamp(1 - b.attackTimerMs / BOSS_LASER_TELEGRAPH_MS, 0, 1);
       const bandScaleY = 0.45 + 0.55 * windupProgress;
       for (let bi = 0; bi < b.laserTelegraphBands.length; bi++) {
         b.laserTelegraphBands[bi].setScale(1, bandScaleY);
@@ -1817,10 +1930,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
         const bike = this.bikes[i];
         const pBit = 1 << bike.playerIndex;
         if (bike.downWaiting || (b.laserHitMask & pBit) !== 0) continue;
-        if (bike.turboInvulnMs > 0 || bike.invulnMs > 0) continue;
+        if (bike.turboInvulnMs > 0 || bike.invulnMs > 0 || bike.graceInvulnMs > 0) continue;
         for (let li = 0; li < b.laserLanes.length; li++) {
           const ly = this.laneYs[b.laserLanes[li]];
-          if (Math.abs(bike.y - ly) <= 16 && bike.x < b.x - 16) {
+          if (Math.abs(bike.y - ly) <= 13 && bike.x < b.x - 16) {
             b.laserHitMask |= pBit;
             this.damagePlayerBike(bike, 16);
             break;
@@ -1895,8 +2008,18 @@ export class HorizontalRaceScene extends Phaser.Scene {
     if (!b || b.defeated || b.escaped) return;
     b.defeated = true;
     b.hp = 0;
+    this.damageBatcher.flushAll(this.onFlushDamageNumber);
+    this.hudBuilder.setEnemy(
+      this.raceConfig.bossName || 'RETCON TURRET',
+      0,
+      b.maxHp,
+      2,
+      true,
+      this.raceConfig.bossHudKey ?? 'hud-jk'
+    );
     this.clearBossLaserVisuals(b);
     this.clearAllEnemyHazards();
+    this.fadeOutRemainingRoadProps();
 
     this.awardScore(killerPlayerIndex, 4000, b.x - 32, b.y - 54);
     if (this.bikes.length > 1) {
@@ -1904,27 +2027,61 @@ export class HorizontalRaceScene extends Phaser.Scene {
       sessionStore.addScore(other, 2000);
     }
     this.spawnPopup('+4000 BOSS BONUS!', CENTER_X, 146, 0xffcf44);
-    this.triggerHitZoom(1.045, 160);
+    this.triggerHitZoom(1.04, 170);
     this.hitstopMs = 85;
-    this.addShake(5.0, 420);
+    this.addShake(5.0, 520);
+    this.safeSfx('explosion');
 
-    // Firework chain explosions across the destroyed gunship!
-    for (let i = 0; i < 6; i++) {
-      this.trackTimer(i * 150, () => {
-        const ex = b.x + (Math.random() - 0.5) * 64;
-        const ey = b.y - 24 + (Math.random() - 0.5) * 44;
+    // Dramatic 0.45s 0.38x slow-mo shatter-shudder (+-4px shake + white flash bursts)
+    this.clearSlowMoMs = 450;
+    this.bossDefeatShudderMs = 850;
+    this.bossBaseDefeatX = b.visual.x;
+    this.bossBaseDefeatY = b.visual.y;
+
+    const burstDelays = [120, 280, 440, 620, 740];
+    for (let i = 0; i < burstDelays.length; i++) {
+      this.trackTimer(burstDelays[i], () => {
+        const ex = this.bossBaseDefeatX + (Math.random() - 0.5) * 64;
+        const ey = this.bossBaseDefeatY + (Math.random() - 0.5) * 44;
         this.safeSfx('explosion');
-        this.spawnFx('hit_heavy', ex, ey, 0xffcf44, 1.25);
-        this.spawnSparks(ex, ey, 0xffcf44, 6);
+        this.spawnFx('hit_heavy', ex, ey, i % 2 === 0 ? 0xffffff : 0xffcf44, 1.25);
+        this.spawnSparks(ex, ey, i % 2 === 0 ? 0xffffff : 0xffcf44, 7);
+        this.addShake(3.6, 160);
       });
     }
 
-    this.trackTween({
-      targets: [b.visual, b.shadow],
-      alpha: 0,
-      y: '+=24',
-      duration: 950,
-      ease: 'Quad.easeIn'
+    // Huge final shock_ring explosion & collapse at t = 850ms!
+    this.trackTimer(850, () => {
+      this.bossDefeatShudderMs = 0;
+      b.visual.setPosition(Math.round(this.bossBaseDefeatX), Math.round(this.bossBaseDefeatY));
+      if (b.sprite) {
+        b.sprite.clearTint();
+        b.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
+      }
+      this.safeSfx('explosion');
+      this.safeSfx('boss_transform');
+      this.addShake(5.4, 360);
+      this.spawnFx('shock_ring', this.bossBaseDefeatX, this.bossBaseDefeatY, 0xffcf44, 2.2);
+      this.spawnFx('shock_ring', this.bossBaseDefeatX, this.bossBaseDefeatY, 0xe879f9, 1.65);
+      this.spawnFx('hit_heavy', this.bossBaseDefeatX, this.bossBaseDefeatY, 0xffffff, 1.6);
+      this.spawnSparks(this.bossBaseDefeatX, this.bossBaseDefeatY, 0xffcf44, 14);
+      const flash = this.add
+        .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0xffffff, 0.45)
+        .setDepth(STAGE_DEPTHS.OVERLAY - 4);
+      this.trackTween({
+        targets: flash,
+        alpha: 0,
+        duration: 260,
+        ease: 'Quad.easeOut',
+        onComplete: () => flash.destroy()
+      });
+      this.trackTween({
+        targets: [b.visual, b.shadow, b.halo],
+        alpha: 0,
+        y: '+=24',
+        duration: 280,
+        ease: 'Quad.easeIn'
+      });
     });
 
     this.beginStageClearSequence(true);
@@ -1937,14 +2094,16 @@ export class HorizontalRaceScene extends Phaser.Scene {
       b.escaped = true;
       this.clearBossLaserVisuals(b);
       this.trackTween({
-        targets: [b.visual, b.shadow],
+        targets: [b.visual, b.shadow, b.halo],
         x: '+=120',
         alpha: 0,
         duration: 700,
         ease: 'Quad.easeIn'
       });
     }
+    this.damageBatcher.flushAll(this.onFlushDamageNumber);
     this.clearAllEnemyHazards();
+    this.fadeOutRemainingRoadProps();
 
     // Fantasy Portal erupts on right edge!
     const portal = this.add
@@ -1971,17 +2130,75 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private beginStageClearSequence(killedBoss: boolean): void {
-    this.stageClearDelayMs = 2400;
+    this.stageClearDelayMs = killedBoss ? 2650 : 2400;
     this.setMusicIntensity(0);
-    fmSynth.playTrack('stage_clear');
+    if (killedBoss) {
+      // Delay stage_clear fanfare by 650ms so boss shatter explosions ring out first!
+      this.trackTimer(650, () => {
+        fmSynth.playTrack('stage_clear');
+      });
+    } else {
+      fmSynth.playTrack('stage_clear');
+    }
     this.bossBanner = killedBoss ? 'GUNSHIP DESTROYED!' : 'PORTAL BREACHED!';
     this.bossTagline = 'WELCOME TO FANTASY REALM';
     this.bossHudKey = undefined;
-    this.bossBannerMs = 950;
+    this.bossBannerMs = killedBoss ? 1250 : 950;
     // Delay wave_clear banter until after bossBanner clears so HudScene never wipes it
-    this.trackTimer(1020, () => {
+    this.trackTimer(killedBoss ? 1320 : 1020, () => {
       this.emitBanter(pickBanterPayload('wave_clear', undefined, this.bikes[0]?.fighterId ?? 'danny'));
     });
+  }
+
+  private fadeOutRemainingRoadProps(): void {
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const ob = this.obstacles[i];
+      if (ob.dead) continue;
+      const targets: Phaser.GameObjects.GameObject[] = [ob.visual];
+      if (ob.shadow) targets.push(ob.shadow);
+      if (ob.halo) targets.push(ob.halo);
+      this.trackTween({
+        targets,
+        alpha: 0,
+        duration: 300,
+        ease: 'Quad.easeOut',
+        onComplete: () => this.destroyObstacle(ob)
+      });
+    }
+    for (let i = 0; i < this.starRings.length; i++) {
+      const r = this.starRings[i];
+      if (r.dead) continue;
+      this.trackTween({
+        targets: [r.visual, r.shadow],
+        alpha: 0,
+        duration: 300,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (!r.dead) {
+            r.dead = true;
+            r.visual.destroy();
+            r.shadow.destroy();
+          }
+        }
+      });
+    }
+    for (let i = 0; i < this.pickups.length; i++) {
+      const pk = this.pickups[i];
+      if (pk.dead) continue;
+      this.trackTween({
+        targets: [pk.container, pk.shadow],
+        alpha: 0,
+        duration: 300,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (!pk.dead) {
+            pk.dead = true;
+            pk.container.destroy(true);
+            pk.shadow.destroy();
+          }
+        }
+      });
+    }
   }
 
   private clearAllEnemyHazards(): void {
@@ -2059,9 +2276,20 @@ export class HorizontalRaceScene extends Phaser.Scene {
       return;
     }
 
-    // 4. Stage Clear Transition Celebration
+    // 4. Stage Clear Transition Celebration (live shake decay + boss slow-mo shatter + obstacle scroll-off!)
     if (this.stageClearDelayMs > 0) {
       this.stageClearDelayMs -= dtMs;
+      this.updateCameraShake(dtMs);
+      this.damageBatcher.update(dtMs, this.onFlushDamageNumber);
+
+      let simScale = 1;
+      if (this.clearSlowMoMs > 0) {
+        this.clearSlowMoMs = Math.max(0, this.clearSlowMoMs - dtMs);
+        simScale = 0.38;
+      }
+      const simDtMs = dtMs * simScale;
+      const simDtSec = dtSec * simScale;
+
       if (this.bossBannerMs > 0) {
         this.bossBannerMs -= dtMs;
         if (this.bossBannerMs <= 0) {
@@ -2070,13 +2298,69 @@ export class HorizontalRaceScene extends Phaser.Scene {
           this.bossHudKey = undefined;
         }
       }
-      this.updateParallaxAndSpeedlines(dtSec, this.scrollSpeedPx * 1.15);
-      this.updateSparks(dtSec, dtMs);
+
+      // Boss shatter-shudder (+-4px rapid shake + white flash bursts) until t=850ms final blast
+      if (this.boss && this.boss.defeated && this.bossDefeatShudderMs > 0) {
+        this.bossDefeatShudderMs = Math.max(0, this.bossDefeatShudderMs - dtMs);
+        const sx = Math.round((Math.random() * 2 - 1) * 4);
+        const sy = Math.round((Math.random() * 2 - 1) * 4);
+        this.boss.visual.setPosition(
+          Math.round(this.bossBaseDefeatX + sx),
+          Math.round(this.bossBaseDefeatY + sy)
+        );
+        if (this.boss.sprite) {
+          const flashOn = Math.floor(this.bossDefeatShudderMs / 65) % 2 === 0;
+          if (flashOn) {
+            this.boss.sprite.setTint(0xffffff);
+            this.boss.sprite.setTintMode(Phaser.TintModes.FILL);
+          } else {
+            this.boss.sprite.clearTint();
+            this.boss.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
+          }
+        }
+      }
+
+      const clearScrollSpeed = this.scrollSpeedPx * 1.15;
+      this.updateParallaxAndSpeedlines(simDtSec, clearScrollSpeed);
+
+      // Keep remaining fading road props scrolling cleanly off road (zero frozen obstacles!)
+      const clearDx = clearScrollSpeed * simDtSec;
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const ob = this.obstacles[i];
+        if (ob.dead) continue;
+        ob.x -= clearDx;
+        if (ob.visual instanceof Phaser.GameObjects.Container || ob.visual instanceof Phaser.GameObjects.Sprite) {
+          ob.visual.x = Math.round(ob.x);
+        }
+        if (ob.shadow && 'x' in ob.shadow) (ob.shadow as Phaser.GameObjects.Image).x = Math.round(ob.x);
+        if (ob.halo && 'x' in ob.halo) (ob.halo as Phaser.GameObjects.Ellipse).x = Math.round(ob.x);
+        if (ob.x < DESPAWN_LEFT_X - ob.halfW) this.destroyObstacle(ob);
+      }
+      compactInPlace(this.obstacles, isNotDead);
+
+      for (let i = 0; i < this.starRings.length; i++) {
+        const r = this.starRings[i];
+        if (r.dead) continue;
+        r.x -= clearDx;
+        if (r.sprite) r.sprite.x = Math.round(r.x);
+        else if (r.visual instanceof Phaser.GameObjects.Container) r.visual.x = Math.round(r.x);
+        r.shadow.x = Math.round(r.x);
+      }
+      for (let i = 0; i < this.pickups.length; i++) {
+        const pk = this.pickups[i];
+        if (pk.dead) continue;
+        pk.x -= PICKUP_SPEED_PX * simDtSec;
+        pk.container.x = Math.round(pk.x);
+        pk.shadow.x = Math.round(pk.x);
+      }
+
+      this.updateSparks(simDtSec, simDtMs);
       for (let i = 0; i < this.bikes.length; i++) {
         const bk = this.bikes[i];
         if (!bk.downWaiting) {
-          bk.x = Math.min(430, bk.x + 155 * dtSec);
-          bk.rideAnimMs += dtMs;
+          const advanceRate = this.bossDefeatShudderMs > 0 ? 45 : 165;
+          bk.x = Math.min(430, bk.x + advanceRate * simDtSec);
+          bk.rideAnimMs += simDtMs;
           this.syncBikeVisualTransform(bk);
         }
       }
@@ -2138,9 +2422,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
         break;
       }
     }
-    const targetScroll = anyTurbo ? baseSpeed + RACE_TURBO_CONFIG.scrollBoostPx : baseSpeed;
+    const targetScroll = anyTurbo ? baseSpeed + TURBO_SCROLL_BOOST_PX : baseSpeed;
     this.scrollSpeedPx += (targetScroll - this.scrollSpeedPx) * Math.min(1, 6.5 * dtSec);
-    const targetKmh = (this.scrollSpeedPx / 440) * 185;
+    const targetKmh = (this.scrollSpeedPx / 285) * 185;
     this.displayedSpeedKmh += (targetKmh - this.displayedSpeedKmh) * Math.min(1, 5.5 * dtSec);
 
     // Crossfade horizon 18s -> 41s
@@ -2178,26 +2462,27 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.updatePursuitBoss(dtSec, dtMs);
     this.updateProjectiles(dtSec, dtMs);
     this.updateSparks(dtSec, dtMs);
+    this.damageBatcher.update(dtMs, this.onFlushDamageNumber);
     this.updateCameraShake(dtMs);
     this.syncDynamicAudioIntensity();
     this.emitHudSnapshot();
   }
 
   private getScheduledBaseScrollSpeed(tSec: number): number {
-    if (tSec < 5) return 440;
-    if (tSec < 18) return 460;
-    if (tSec < 22) return 520;
-    if (tSec < 40) return 540;
-    return 620;
+    if (tSec < 5) return 265;
+    if (tSec < 18) return 285;
+    if (tSec < 22) return 315;
+    if (tSec < 40) return 330;
+    return 360;
   }
 
   private updateParallaxAndSpeedlines(dtSec: number, roadPxPerSec: number): void {
-    this.skyTile.tilePositionX += roadPxPerSec * 0.08 * dtSec;
+    this.skyTile.tilePositionX += roadPxPerSec * 0.16 * dtSec;
     if (this.farBerlinTile && this.farBerlinTile.alpha > 0.01) {
-      this.farBerlinTile.tilePositionX += roadPxPerSec * 0.2 * dtSec;
+      this.farBerlinTile.tilePositionX += roadPxPerSec * 0.34 * dtSec;
     }
     if (this.farFantasyTile && this.farFantasyTile.alpha > 0.01) {
-      this.farFantasyTile.tilePositionX += roadPxPerSec * 0.18 * dtSec;
+      this.farFantasyTile.tilePositionX += roadPxPerSec * 0.34 * dtSec;
     }
     this.roadTile.tilePositionX += roadPxPerSec * dtSec;
 
@@ -2207,7 +2492,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       if (d.x < -30) d.x += 544;
     }
 
-    const boostScale = clamp(roadPxPerSec / 440, 1, 1.8);
+    const boostScale = clamp(roadPxPerSec / 285, 1, 1.8);
     for (let i = 0; i < this.speedLines.length; i++) {
       const sl = this.speedLines[i];
       sl.rect.x -= roadPxPerSec * sl.speedMult * dtSec;
@@ -2223,7 +2508,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
       const w = this.warnings[i];
       if (w.done) continue;
       w.remainingMs -= dtMs;
-      w.container.setVisible(Math.floor(w.remainingMs / 75) % 2 === 0);
+      const elapsed = w.totalMs - w.remainingMs;
+      const pulse = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(elapsed * 0.024));
+      w.container.setAlpha(pulse);
       if (w.remainingMs <= 0) {
         w.done = true;
         w.container.destroy(true);
@@ -2265,6 +2552,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     if (bike.fireCooldownMs > 0) bike.fireCooldownMs = Math.max(0, bike.fireCooldownMs - dtMs);
     if (bike.swapCooldownMs > 0) bike.swapCooldownMs = Math.max(0, bike.swapCooldownMs - dtMs);
     if (bike.invulnMs > 0) bike.invulnMs = Math.max(0, bike.invulnMs - dtMs);
+    if (bike.graceInvulnMs > 0) bike.graceInvulnMs = Math.max(0, bike.graceInvulnMs - dtMs);
     if (bike.hurtMoodMs > 0) bike.hurtMoodMs = Math.max(0, bike.hurtMoodMs - dtMs);
     if (bike.turboInvulnMs > 0) bike.turboInvulnMs = Math.max(0, bike.turboInvulnMs - dtMs);
 
@@ -2301,10 +2589,20 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.firePlayerWeapon(bike);
     }
 
-    // 5. Smooth 2D steering + Turbo surge velocity
+    // 5. Normalized 2D steering with light accel smoothing + Turbo surge velocity
+    let mx = inp.moveX;
+    let my = inp.moveY;
+    const mag = Math.hypot(mx, my);
+    if (mag > 1) {
+      mx /= mag;
+      my /= mag;
+    }
     const surgeVx = bike.turboActiveMs > 0 ? RACE_TURBO_CONFIG.surgeVelocityPx : 0;
-    bike.vx = inp.moveX * PLAYER_VX_MAX + surgeVx;
-    bike.vy = inp.moveY * PLAYER_VY_MAX;
+    const targetVx = mx * PLAYER_VX_MAX + surgeVx;
+    const targetVy = my * PLAYER_VY_MAX;
+    const accelAlpha = Math.min(1, 20 * dtSec);
+    bike.vx += (targetVx - bike.vx) * accelAlpha;
+    bike.vy += (targetVy - bike.vy) * accelAlpha;
 
     const minX = this.raceConfig.playerMinX ?? PLAYER_MIN_X;
     const maxX = this.raceConfig.playerMaxX ?? PLAYER_MAX_X;
@@ -2314,10 +2612,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
     bike.x = clamp(bike.x + bike.vx * dtSec, minX, maxX);
     bike.y = clamp(bike.y + bike.vy * dtSec, minY, maxY);
 
-    // 6. Z-axis gravity & landing
+    // 6. Z-axis gravity & landing (coupled with RAMP_LAUNCH_VZ=500, GRAVITY_Z=1000 -> 1.00s airTime!)
     if (bike.z > 0 || bike.vz > 0) {
       bike.z += bike.vz * dtSec;
-      bike.vz -= RACE_PHYSICS_CONFIG.gravityZ * dtSec;
+      bike.vz -= GRAVITY_Z * dtSec;
       if (bike.z <= 0) {
         bike.z = 0;
         bike.vz = 0;
@@ -2332,7 +2630,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     }
 
     // 7. Smooth vertical banking tilt (+-7 deg) or jump wheelie (-14 deg)
-    const targetBank = bike.z > 6 ? -14 : inp.moveY * 7;
+    const targetBank = bike.z > 6 ? -14 : my * 7;
     bike.bankAngle += (targetBank - bike.bankAngle) * Math.min(1, 14 * dtSec);
 
     this.syncBikeVisualTransform(bike);
@@ -2480,9 +2778,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
   private fireEnemyBolt(x: number, y: number, z: number, vx: number, vy: number, damage: number): void {
     const cont = this.add.container(x, y - z - 12).setDepth(y + 14);
-    const outer = this.add.circle(0, 0, 6, 0xc084fc, 0.85).setStrokeStyle(1, 0xfdf4ff);
-    const core = this.add.circle(0, 0, 3, 0xff4c4c);
-    cont.add([outer, core]);
+    const rim = this.add.circle(0, 0, 7.5, 0x090514, 0.96);
+    const outer = this.add.circle(0, 0, 5.5, 0xff4c4c, 0.95).setStrokeStyle(1, 0xffcf44, 0.9);
+    const core = this.add.circle(0, 0, 3.5, 0xffffff, 1);
+    cont.add([rim, outer, core]);
 
     this.projectiles.push({
       owner: 'enemy',
@@ -2495,7 +2794,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       damage,
       piercing: false,
       radius: 7,
-      lifeMs: 2400,
+      lifeMs: 2800,
       dead: false,
       hitIds: null,
       visual: cont
@@ -2526,18 +2825,23 @@ export class HorizontalRaceScene extends Phaser.Scene {
       if (ob.shadow && 'x' in ob.shadow) {
         (ob.shadow as Phaser.GameObjects.Image).x = Math.round(ob.x);
       }
+      if (ob.halo && 'x' in ob.halo) {
+        (ob.halo as Phaser.GameObjects.Ellipse).x = Math.round(ob.x);
+      }
 
       if (ob.x < DESPAWN_LEFT_X - ob.halfW) {
         this.destroyObstacle(ob);
         continue;
       }
 
-      // Check interactions with living player bikes
+      // Check interactions with living player bikes (generous ramp pad, shrunk damage hurtboxes!)
+      const padX = ob.kind === 'boost_ramp' ? 18 : 12;
+      const padY = ob.kind === 'boost_ramp' ? 10 : 6;
       for (let bi = 0; bi < this.bikes.length; bi++) {
         const bike = this.bikes[bi];
         if (bike.downWaiting) continue;
-        const inX = Math.abs(bike.x - ob.x) <= ob.halfW + 18;
-        const inY = Math.abs(bike.y - ob.y) <= ob.halfH + 8;
+        const inX = Math.abs(bike.x - ob.x) <= ob.halfW + padX;
+        const inY = Math.abs(bike.y - ob.y) <= ob.halfH + padY;
         if (!inX || !inY) continue;
         const pBit = 1 << bike.playerIndex;
 
@@ -2545,16 +2849,22 @@ export class HorizontalRaceScene extends Phaser.Scene {
           // Trigger Boost Ramp up to z < 48 whenever vz <= 0 (plus ground/early-hop z < 26)
           if ((bike.z < 26 || (bike.z < 48 && bike.vz <= 0)) && (ob.hitPlayerMask & pBit) === 0) {
             ob.hitPlayerMask |= pBit;
-            bike.vz = RACE_PHYSICS_CONFIG.rampLaunchVz;
+            bike.vz = RAMP_LAUNCH_VZ;
             bike.z = Math.max(bike.z, 4);
             bike.rampLaunched = true;
-            bike.invulnMs = Math.max(bike.invulnMs, 750);
+            bike.graceInvulnMs = Math.max(bike.graceInvulnMs, 950);
             this.safeSfx('ramp_jump');
             this.spawnFx('shock_ring', bike.x, bike.y - 6, 0xffcf44, 1.0);
             this.spawnPopup('BOOST LAUNCH!', bike.x, bike.y - 44, 0xffcf44);
           }
         } else if (ob.kind === 'rift_chasm') {
-          if (bike.z < ob.heightZ && bike.turboInvulnMs <= 0 && bike.invulnMs <= 0 && (ob.hitPlayerMask & pBit) === 0) {
+          if (
+            bike.z < ob.heightZ &&
+            bike.turboInvulnMs <= 0 &&
+            bike.invulnMs <= 0 &&
+            bike.graceInvulnMs <= 0 &&
+            (ob.hitPlayerMask & pBit) === 0
+          ) {
             ob.hitPlayerMask |= pBit;
             bike.vz = 260;
             this.damagePlayerBike(bike, 14);
@@ -2592,7 +2902,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
             this.spawnPopup('RAM KILL! +400', ob.x, ob.y - 42, 0xffcf44);
             this.registerComboHit(bike.playerIndex);
             this.addShake(2.6, 110);
-            this.triggerHitZoom(1.028, 95);
             this.destroyObstacle(ob);
             break;
           } else if ((ob.hitPlayerMask & pBit) === 0) {
@@ -2611,10 +2920,12 @@ export class HorizontalRaceScene extends Phaser.Scene {
     ob.dead = true;
     ob.visual.destroy();
     ob.shadow?.destroy();
+    ob.halo?.destroy();
   }
 
   private updateStarRings(dtSec: number, dtMs: number): void {
     const moveDx = this.scrollSpeedPx * dtSec;
+    const magnetPull = Math.min(1, 8.5 * dtSec);
 
     for (let i = 0; i < this.starRings.length; i++) {
       const r = this.starRings[i];
@@ -2622,14 +2933,33 @@ export class HorizontalRaceScene extends Phaser.Scene {
       r.x -= moveDx;
       r.animMs += dtMs;
 
+      // Gentle 52px arcade magnet glide toward nearest living player bike
+      let magnetBike: PlayerBike | null = null;
+      let bestDist = MAGNET_RADIUS_PX;
+      for (let bi = 0; bi < this.bikes.length; bi++) {
+        const bk = this.bikes[bi];
+        if (bk.downWaiting) continue;
+        if (Math.abs(bk.z - r.z) > 56) continue;
+        const d = Math.hypot(bk.x - r.x, bk.y - r.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          magnetBike = bk;
+        }
+      }
+      if (magnetBike) {
+        r.x += (magnetBike.x - r.x) * magnetPull;
+        r.y += (magnetBike.y - r.y) * magnetPull;
+        r.z += (magnetBike.z - r.z) * magnetPull;
+      }
+
       if (r.sprite && this.hasRaceHazards) {
         r.sprite.setFrame(Math.floor(r.animMs / 120) % 2 === 0 ? 3 : 4);
-        r.sprite.x = Math.round(r.x);
+        r.sprite.setPosition(Math.round(r.x), Math.round(r.y - r.z - 12));
       } else if (r.visual instanceof Phaser.GameObjects.Container) {
-        r.visual.x = Math.round(r.x);
+        r.visual.setPosition(Math.round(r.x), Math.round(r.y - r.z - 12));
         r.visual.setScale(0.85 + 0.15 * Math.sin(r.animMs * 0.014), 1);
       }
-      r.shadow.x = Math.round(r.x);
+      r.shadow.setPosition(Math.round(r.x), Math.round(r.y + 6));
 
       if (r.x < DESPAWN_LEFT_X) {
         r.dead = true;
@@ -2644,7 +2974,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         const dx = Math.abs(bike.x - r.x);
         const dy = Math.abs(bike.y - r.y);
         const dz = Math.abs(bike.z - r.z);
-        if (dx <= 26 && dy <= 28 && dz <= 36) {
+        if (dx <= 34 && dy <= 34 && dz <= 46) {
           r.collected = true;
           r.dead = true;
           r.visual.destroy();
@@ -2669,13 +2999,32 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private updatePickups(dtSec: number, dtMs: number): void {
-    const moveDx = this.scrollSpeedPx * 0.52 * dtSec;
+    const moveDx = PICKUP_SPEED_PX * dtSec;
+    const magnetPull = Math.min(1, 8.5 * dtSec);
 
     for (let i = 0; i < this.pickups.length; i++) {
       const pk = this.pickups[i];
       if (pk.dead) continue;
       pk.x -= moveDx;
       pk.bobPhase += dtMs * 0.008;
+
+      // Gentle 52px arcade magnet glide toward nearest living player bike
+      let magnetBike: PlayerBike | null = null;
+      let bestDist = MAGNET_RADIUS_PX;
+      for (let bi = 0; bi < this.bikes.length; bi++) {
+        const bk = this.bikes[bi];
+        if (bk.downWaiting || bk.z >= 56) continue;
+        const d = Math.hypot(bk.x - pk.x, bk.y - pk.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          magnetBike = bk;
+        }
+      }
+      if (magnetBike) {
+        pk.x += (magnetBike.x - pk.x) * magnetPull;
+        pk.y += (magnetBike.y - pk.y) * magnetPull;
+      }
+
       pk.container.setPosition(Math.round(pk.x), Math.round(pk.y - 12 + Math.sin(pk.bobPhase) * 4));
       pk.shadow.setPosition(Math.round(pk.x), Math.round(pk.y + 6));
 
@@ -2689,7 +3038,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       for (let bi = 0; bi < this.bikes.length; bi++) {
         const bike = this.bikes[bi];
         if (bike.downWaiting) continue;
-        if (Math.abs(bike.x - pk.x) <= 28 && Math.abs(bike.y - pk.y) <= 24 && bike.z < 42) {
+        if (Math.abs(bike.x - pk.x) <= 36 && Math.abs(bike.y - pk.y) <= 34 && bike.z < 48) {
           pk.dead = true;
           pk.container.destroy(true);
           pk.shadow.destroy();
@@ -2740,12 +3089,21 @@ export class HorizontalRaceScene extends Phaser.Scene {
         if (en.sprite && this.hasRaceHazards) {
           en.sprite.setFrame(Math.floor(en.animMs / 100) % 2 === 0 ? 5 : 6);
         }
-        if (!en.hasFired && en.x <= 410) {
-          en.fireTimerMs -= dtMs;
-          if (en.fireTimerMs <= 0) {
+        if (!en.hasFired && en.x <= 420) {
+          if (en.fireTimerMs > 0) {
+            en.fireTimerMs -= dtMs;
+          } else if (en.chargeMs > 0) {
+            en.chargeMs -= dtMs;
+            if (en.lockGlint) {
+              en.lockGlint.setVisible(Math.floor(en.animMs / 60) % 2 === 0);
+              en.lockGlint.setPosition(Math.round(en.x - 20), Math.round(en.y - 12));
+              en.lockGlint.setDepth(en.y + 15);
+            }
+          } else {
             en.hasFired = true;
+            en.lockGlint?.setVisible(false);
             this.safeSfx('rift_laser');
-            this.fireEnemyBolt(en.x - 20, en.y, 4, -275, 0, 12);
+            this.fireEnemyBolt(en.x - 20, en.y, 4, -215, 0, 12);
           }
         }
       } else if (en.kind === 'rift_drone') {
@@ -2754,7 +3112,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
           if (en.x <= 405) {
             en.x = 405;
             en.state = 'engage';
-            en.chargeMs = 620;
+            en.chargeMs = 850;
           }
         } else if (en.state === 'engage') {
           en.weavePhase += en.weaveSpeed * dtSec;
@@ -2765,7 +3123,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
             en.lockGlint.setPosition(Math.round(en.x - 14), Math.round(en.y - en.z - 10));
           }
           if (en.sprite && this.hasRaceHazards) {
-            en.sprite.setFrame(en.chargeMs < 320 ? 8 : 7);
+            en.sprite.setFrame(en.chargeMs < 400 ? 8 : 7);
           }
           if (en.chargeMs <= 0) {
             en.lockGlint?.setVisible(false);
@@ -2773,11 +3131,11 @@ export class HorizontalRaceScene extends Phaser.Scene {
             const dx = (target ? target.x : 110) - en.x;
             const dy = (target ? target.y : en.y) - en.y;
             const dist = Math.max(1, Math.hypot(dx, dy));
-            const speed = 295;
+            const speed = 215;
             this.safeSfx('rift_laser');
             this.fireEnemyBolt(en.x - 16, en.y, 12, (dx / dist) * speed, (dy / dist) * speed, 13);
             en.state = 'retreat';
-            en.vx = -290;
+            en.vx = -220;
           }
         } else {
           en.x += en.vx * dtSec;
@@ -2800,20 +3158,26 @@ export class HorizontalRaceScene extends Phaser.Scene {
         (en.shadow as Phaser.GameObjects.Image).setPosition(Math.round(en.x), Math.round(en.y + 6));
         (en.shadow as Phaser.GameObjects.Image).setDepth(en.y - 2);
       }
+      if (en.halo && 'setPosition' in en.halo) {
+        (en.halo as Phaser.GameObjects.Ellipse).setPosition(Math.round(en.x), Math.round(en.y + 5));
+        (en.halo as Phaser.GameObjects.Ellipse).setDepth(en.y - 1);
+      }
 
       if (en.x < DESPAWN_LEFT_X) {
         this.destroyEnemy(en);
         continue;
       }
 
-      // Contact collision against player bikes (Turbo Ram Shield smashes for RAM KILL! +400!)
+      // Contact collision against player bikes (generous Turbo Ram prow, forgiving damage hurtbox!)
       for (let bi = 0; bi < this.bikes.length; bi++) {
         const bike = this.bikes[bi];
         if (bike.downWaiting) continue;
         const dx = Math.abs(bike.x - en.x);
         const dy = Math.abs(bike.y - en.y);
         const dz = Math.abs(bike.z - en.z);
-        if (dx <= 30 && dy <= 18 && dz <= 32) {
+        const hitDx = bike.turboActiveMs > 0 ? 30 : 22;
+        const hitDy = bike.turboActiveMs > 0 ? 18 : 14;
+        if (dx <= hitDx && dy <= hitDy && dz <= 32) {
           if (bike.turboActiveMs > 0) {
             this.killEnemy(en, bike.playerIndex, true);
             break;
@@ -2841,7 +3205,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       en.sprite.setTintMode(Phaser.TintModes.FILL);
     }
     if (featureFlags.isEnabled('damageNumbers')) {
-      this.spawnPopup(String(dmg), en.x, en.y - en.z - 28, 0xffffff);
+      this.damageBatcher.add(en.id, dmg, en.x, en.y - en.z - 28, 0xffffff, this.onFlushDamageNumber);
     }
     this.registerComboHit(playerIndex);
 
@@ -2857,6 +3221,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     }
 
     if (en.hp <= 0) {
+      this.damageBatcher.flushTarget(en.id, this.onFlushDamageNumber);
       this.killEnemy(en, playerIndex, false);
     } else {
       this.safeSfx('hit_light');
@@ -2874,7 +3239,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
     if (viaRam) {
       this.spawnPopup(`RAM KILL! +${pts}`, en.x, en.y - en.z - 42, 0xffcf44);
       this.addShake(2.6, 110);
-      this.triggerHitZoom(1.03, 95);
       this.registerComboHit(playerIndex);
     } else {
       this.spawnPopup(`+${pts}`, en.x, en.y - en.z - 34, 0xffe066);
@@ -2894,6 +3258,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     en.dead = true;
     en.visual.destroy();
     en.shadow?.destroy();
+    en.halo?.destroy();
     en.lockGlint?.destroy();
   }
 
@@ -2959,10 +3324,11 @@ export class HorizontalRaceScene extends Phaser.Scene {
         this.safeSfx('hit_light');
         this.spawnSparks(pr.x, pr.y - pr.z - 12, 0xffcf44, 3);
         if (featureFlags.isEnabled('damageNumbers')) {
-          this.spawnPopup(String(pr.damage), pr.x, pr.y - 36, 0xffe066);
+          this.damageBatcher.add(-999, pr.damage, pr.x, pr.y - 36, 0xffe066, this.onFlushDamageNumber);
         }
         this.registerComboHit(pr.playerIndex);
         if (b.hp <= 0) {
+          this.damageBatcher.flushTarget(-999, this.onFlushDamageNumber);
           this.defeatPursuitBoss(pr.playerIndex);
         }
         if (!pr.piercing) {
@@ -3022,9 +3388,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
     for (let i = 0; i < this.bikes.length; i++) {
       const bike = this.bikes[i];
       if (bike.downWaiting) continue;
-      if (Math.abs(pr.x - bike.x) <= 22 && Math.abs(pr.y - bike.y) <= 16 && Math.abs(pr.z - bike.z) <= 28) {
+      if (Math.abs(pr.x - bike.x) <= 16 && Math.abs(pr.y - bike.y) <= 12 && Math.abs(pr.z - bike.z) <= 28) {
         this.destroyProjectile(pr);
-        if (bike.turboInvulnMs <= 0 && bike.invulnMs <= 0) {
+        if (bike.turboInvulnMs <= 0 && bike.invulnMs <= 0 && bike.graceInvulnMs <= 0) {
           this.damagePlayerBike(bike, pr.damage);
         } else {
           this.spawnSparks(pr.x, pr.y - 12, 0x48e0f0, 4);
@@ -3037,7 +3403,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
   // ==================== DAMAGE, LIVES, CONTINUE & GAME OVER ====================
 
   private damagePlayerBike(bike: PlayerBike, dmg: number): void {
-    if (bike.invulnMs > 0 || bike.turboInvulnMs > 0 || bike.downWaiting) return;
+    if (bike.invulnMs > 0 || bike.graceInvulnMs > 0 || bike.turboInvulnMs > 0 || bike.downWaiting) return;
 
     this.safeSfx('hit_heavy');
     this.spawnFx('hit_heavy', bike.x, bike.y - bike.z - 16, 0xff4c4c, 0.9);
@@ -3210,7 +3576,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     compactInPlace(this.sparks, isSparkAlive);
   }
 
-  private spawnPopup(text: string, x: number, y: number, color = 0xffcf44): void {
+  private spawnPopup(text: string, x: number, y: number, color = 0xffcf44, durationMs = 680): void {
     const cx = clamp(Math.round(x), 54, GAME_WIDTH - 54);
     const cy = clamp(Math.round(y), 68, GAME_HEIGHT - 24);
     const label = this.add
@@ -3222,7 +3588,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       targets: label,
       y: cy - 22,
       alpha: 0,
-      duration: 680,
+      duration: durationMs,
       ease: 'Quad.easeOut',
       onComplete: () => label.destroy()
     });
@@ -3256,9 +3622,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
     if (!featureFlags.isEnabled('dynamicHitZoom') || featureFlags.isEnabled('piPerformanceMode')) return;
     const cam = this.cameras?.main;
     if (!cam) return;
-    this.hitZoomTween?.stop();
-    this.hitZoomTween = null;
-    cam.setZoom(1);
+    const now = this.time.now;
+    if (this.hitZoomTween || now - this.lastHitZoomAtMs < HIT_ZOOM_COOLDOWN_MS) return;
+    this.lastHitZoomAtMs = now;
     this.hitZoomTween = this.tweens.add({
       targets: cam,
       zoom: scale,
@@ -3350,7 +3716,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const snap = this.hudBuilder.build(
       this.stageDef.stageNumber,
       Math.max(0, Math.ceil(this.escapeClearSec - this.raceTimeSec)),
-      this.raceTimeSec < 2.2 && !this.startAtBoss,
+      this.raceTimeSec >= 2.05 && this.raceTimeSec < 3.6 && !this.startAtBoss,
       this.bossBanner,
       this.bossTagline,
       this.bossHudKey,

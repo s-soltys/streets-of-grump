@@ -4,6 +4,7 @@ import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } fro
 import { FIGHTER_MAP } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
+import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
@@ -149,7 +150,8 @@ export class StageClearScene extends Phaser.Scene {
     this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x0b0e1e);
     this.add.rectangle(CENTER_X, CENTER_Y, 440, 308, 0x10142a).setStrokeStyle(2, 0xf5b942);
     this.add.bitmapText(CENTER_X, 50, FONT_SMALL, 'STAGE CLEAR!', 24).setOrigin(0.5).setTint(0xffcf44);
-    this.add.bitmapText(CENTER_X, 82, FONT_MED, `${stage.stageNumber} - ${stage.title}`, 12).setOrigin(0.5).setTint(0x48e0f0);
+    this.add.bitmapText(CENTER_X, 80, FONT_MED, `${stage.stageNumber} - ${stage.title}`, 12).setOrigin(0.5).setTint(0x48e0f0);
+    this.add.rectangle(CENTER_X, 94, 404, 1, 0x2f3858);
 
     const p1 = sessionStore.state.players[0];
     const p2 = sessionStore.state.players[1];
@@ -158,22 +160,22 @@ export class StageClearScene extends Phaser.Scene {
 
     if (sessionStore.state.twoPlayer && p2.active) {
       const hero2Def = FIGHTER_MAP[p2.activeFighter];
-      this.addGroundedShadow(64, 240, 44, 12);
-      this.addGroundedShadow(116, 246, 44, 12);
+      this.addGroundedShadow(64, 244, 44, 12);
+      this.addGroundedShadow(116, 250, 44, 12);
       const h1 = this.add
-        .sprite(64, 239, heroDef.textureKey, HERO_FRAMES.victory[0])
+        .sprite(64, 243, heroDef.textureKey, HERO_FRAMES.victory[0])
         .setOrigin(0.5, footOriginY)
         .setScale(0.86);
       const h2 = this.add
-        .sprite(116, 245, hero2Def.textureKey, HERO_FRAMES.victory[0])
+        .sprite(116, 249, hero2Def.textureKey, HERO_FRAMES.victory[0])
         .setOrigin(0.5, footOriginY)
         .setScale(0.86);
       if (this.anims.exists(`${heroDef.textureKey}:victory`)) h1.play(`${heroDef.textureKey}:victory`);
       if (this.anims.exists(`${hero2Def.textureKey}:victory`)) h2.play(`${hero2Def.textureKey}:victory`);
     } else {
-      this.addGroundedShadow(88, 243, 56, 14);
+      this.addGroundedShadow(88, 246, 56, 14);
       const hero = this.add
-        .sprite(88, 242, heroDef.textureKey, HERO_FRAMES.victory[0])
+        .sprite(88, 245, heroDef.textureKey, HERO_FRAMES.victory[0])
         .setOrigin(0.5, footOriginY);
       if (this.anims.exists(`${heroDef.textureKey}:victory`)) {
         hero.play(`${heroDef.textureKey}:victory`);
@@ -233,7 +235,7 @@ export class StageClearScene extends Phaser.Scene {
         .setTint(0x48e0f0);
     }
 
-    // Stamp-in arcade Stage Grade Badge (S / A / B / C) revealed once tally completes
+    // Stamp-in arcade Stage Grade Badge (S / A / B / C) cleanly positioned above hero head
     const gradeColor =
       this.gradeLetter === 'S'
         ? 0xffcf44
@@ -242,15 +244,15 @@ export class StageClearScene extends Phaser.Scene {
           : this.gradeLetter === 'B'
             ? 0x48e0f0
             : 0xf97316;
-    this.rankBadge = this.add.container(88, 134).setVisible(false);
-    const badgeBg = this.add.rectangle(0, 0, 56, 42, 0x0b0d18, 0.96).setStrokeStyle(2, gradeColor);
-    const badgeLbl = this.add.bitmapText(0, -13, FONT_SMALL, 'RANK', 8).setOrigin(0.5).setTint(0x9ca4c0);
+    this.rankBadge = this.add.container(88, 130).setVisible(false);
+    const badgeBg = this.add.rectangle(0, 0, 56, 40, 0x0b0d18, 0.96).setStrokeStyle(2, gradeColor);
+    const badgeLbl = this.add.bitmapText(0, -12, FONT_SMALL, 'RANK', 8).setOrigin(0.5).setTint(0x9ca4c0);
     const badgeVal = this.add.bitmapText(0, 6, FONT_SMALL, this.gradeLetter, 24).setOrigin(0.5).setTint(gradeColor);
     this.rankBadge.add([badgeBg, badgeLbl, badgeVal]);
 
     if (this.isNewBest) {
       this.newBestBadge = this.add.container(88, 102).setVisible(false);
-      const nbBg = this.add.rectangle(0, 0, 84, 16, 0x221604, 0.96).setStrokeStyle(1, 0xffcf44);
+      const nbBg = this.add.rectangle(0, 0, 84, 15, 0x221604, 0.96).setStrokeStyle(1, 0xffcf44);
       const nbTxt = this.add.bitmapText(0, 0, FONT_SMALL, 'NEW BEST!', 8).setOrigin(0.5).setTint(0xffcf44);
       this.newBestBadge.add([nbBg, nbTxt]);
     }
@@ -305,6 +307,24 @@ export class StageClearScene extends Phaser.Scene {
       duration: 240,
       ease: 'Back.easeOut'
     });
+    if (!featureFlags.isEnabled('piPerformanceMode')) {
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const spark = this.add.rectangle(88, 130, 3, 3, i % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.95);
+        this.tweens.add({
+          targets: spark,
+          x: 88 + Math.cos(ang) * 34,
+          y: 130 + Math.sin(ang) * 26,
+          alpha: 0,
+          scale: 0.25,
+          duration: 380,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            if (spark.active) spark.destroy();
+          }
+        });
+      }
+    }
     if (this.newBestBadge) {
       this.newBestBadge.setVisible(true).setScale(1.6).setAlpha(0);
       this.tweens.add({
@@ -394,7 +414,8 @@ export class StageClearScene extends Phaser.Scene {
     if (this.guardMs > 0 || isSceneTransitioning(this)) return;
 
     const inp = this.inputMgr.poll(0, false, this.time.now);
-    if (inp.justAttack || inp.justStart) {
+    const escJustDown = this.inputMgr.isEscJustDown() || Boolean(inp.justPause && !inp.justStart);
+    if (inp.justAttack || inp.justStart || inp.justJump || escJustDown) {
       if (!this.ready) {
         this.finishTallyImmediately();
       } else {

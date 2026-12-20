@@ -124,6 +124,10 @@ class SettingsStoreClass {
     this.update({ difficulty });
   }
 
+  public resetDefaults(): void {
+    this.update({ ...DEFAULT_SETTINGS });
+  }
+
   public subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => {
@@ -230,7 +234,7 @@ export function applyRetroCameraFilters(
   // 3. Subtle CRT Barrel Curvature (WebGL primary scenes only, removed cleanly when CRT or Pi Perf is toggled)
   if (wantBarrel) {
     if (!handles.barrel && typeof ext.addBarrel === 'function') {
-      handles.barrel = ext.addBarrel(1.018);
+      handles.barrel = ext.addBarrel(1.008);
     }
     if (handles.barrel) handles.barrel.active = true;
   } else if (handles.barrel) {
@@ -296,9 +300,18 @@ export function isSceneTransitioning(scene: Phaser.Scene): boolean {
   return transitioningScenes.has(scene);
 }
 
+const SCENE_DEFAULT_TRACK: Readonly<Record<string, string>> = {
+  TitleScene: 'title',
+  CharacterSelectScene: 'select',
+  WorldMapScene: 'select',
+  StageClearScene: 'stage_clear',
+  EndingScene: 'victory_ending'
+};
+
 /**
  * Smooth input-locked retro fade-out transition (180-200ms) before starting `targetKey`.
- * Guards against duplicate triggers while fading and restores input state cleanly on shutdown.
+ * Fades out active music over 180ms when transitioning between scenes with different tracks,
+ * guards against duplicate triggers while fading, and restores input state cleanly on shutdown.
  */
 export function transitionToScene(
   scene: Phaser.Scene,
@@ -315,6 +328,12 @@ export function transitionToScene(
 
   transitioningScenes.add(scene);
   if (scene.input) scene.input.enabled = false;
+
+  const currentTrack = fmSynth.getCurrentTrack();
+  const expectedTargetTrack = SCENE_DEFAULT_TRACK[targetKey];
+  if (currentTrack && expectedTargetTrack !== currentTrack) {
+    (fmSynth as { fadeOutMusic?: (ms: number) => void }).fadeOutMusic?.(Math.min(180, durationMs));
+  }
 
   const release = () => {
     transitioningScenes.delete(scene);

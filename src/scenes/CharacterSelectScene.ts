@@ -32,7 +32,13 @@ interface SelectInitData {
 
 const GRID_START_X = 60;
 const GRID_STEP_X = 106;
-const GRID_ROW_Y = [108, 214] as const;
+const PORTRAIT_ROW_Y = 106;
+
+const SYNERGY_ROLES: ReadonlyArray<{ id: FighterId; label: string; color: number }> = [
+  { id: 'danny', label: 'DANNY  ALL-ROUNDER + GLAM BLAST', color: 0x3fa9f5 },
+  { id: 'brian', label: 'BRIAN  SPEEDSTER + DEATH GLARE', color: 0xe63946 },
+  { id: 'arin', label: 'ARIN   HEAVY HIT + CHIN SHOCK', color: 0xf59e0b }
+];
 
 export class CharacterSelectScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -48,9 +54,13 @@ export class CharacterSelectScene extends Phaser.Scene {
   private p2PreviewToggle = false;
 
   private slotFrames: Phaser.GameObjects.Rectangle[] = [];
-  private slotPortraits: Array<{ id: FighterId; img: Phaser.GameObjects.Image } | null> = [];
-  private p1Tag!: Phaser.GameObjects.BitmapText;
-  private p2Tag!: Phaser.GameObjects.BitmapText;
+  private slotPortraits: Array<{ id: FighterId; img: Phaser.GameObjects.Image }> = [];
+  private p1Badge!: Phaser.GameObjects.Container;
+  private p1BadgeBg!: Phaser.GameObjects.Rectangle;
+  private p1BadgeTxt!: Phaser.GameObjects.BitmapText;
+  private p2Badge!: Phaser.GameObjects.Container;
+  private p2BadgeBg!: Phaser.GameObjects.Rectangle;
+  private p2BadgeTxt!: Phaser.GameObjects.BitmapText;
   private detailContainer!: Phaser.GameObjects.Container;
   private previewSprite!: Phaser.GameObjects.Sprite;
   private previewSpriteP2: Phaser.GameObjects.Sprite | null = null;
@@ -104,60 +114,67 @@ export class CharacterSelectScene extends Phaser.Scene {
       this.add.rectangle(CENTER_X, y, GAME_WIDTH, 1, 0x1a2244, 0.7);
     }
 
-    this.add.bitmapText(CENTER_X, 20, FONT_SMALL, 'PLAYER SELECT', 24).setOrigin(0.5).setTint(0xffcf44);
-    this.add.bitmapText(CENTER_X, 44, FONT_MED, 'SWAP BETWEEN ALL 3 ANYTIME!', 12).setOrigin(0.5).setTint(0x48e0f0);
+    this.add.bitmapText(CENTER_X, 18, FONT_SMALL, 'PLAYER SELECT', 24).setOrigin(0.5).setTint(0xffcf44);
+    this.add.bitmapText(CENTER_X, 38, FONT_MED, 'SWAP BETWEEN ALL 3 ANYTIME!', 12).setOrigin(0.5).setTint(0x48e0f0);
 
-    // 6-slot SoR2 grid (100x100 frames holding 1:1 native 96x96 portraits!)
-    ROSTER_SLOTS.forEach((slot, i) => {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
-      const sx = GRID_START_X + col * GRID_STEP_X;
-      const sy = GRID_ROW_Y[row];
+    // 3 unlocked playable hero portrait cards (100x100 frames holding 1:1 native 96x96 portraits)
+    const unlockedSlots = ROSTER_SLOTS.filter((slot) => slot.unlocked);
+    unlockedSlots.forEach((slot, i) => {
+      const sx = GRID_START_X + i * GRID_STEP_X;
+      const sy = PORTRAIT_ROW_Y;
 
-      const frame = this.add.rectangle(sx, sy, PORTRAIT_SIZE + 4, PORTRAIT_SIZE + 4, slot.unlocked ? 0x182038 : 0x111421);
-      frame.setStrokeStyle(2, slot.unlocked ? 0x4b5882 : 0x2a3048);
+      const frame = this.add.rectangle(sx, sy, PORTRAIT_SIZE + 4, PORTRAIT_SIZE + 4, 0x182038).setDepth(2);
+      frame.setStrokeStyle(2, 0x4b5882);
       this.slotFrames.push(frame);
 
-      if (slot.unlocked) {
-        const img = this.add
-          .image(sx, sy, slot.portraitKey)
-          .setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE)
-          .setInteractive({ useHandCursor: true });
+      const img = this.add
+        .image(sx, sy, slot.portraitKey)
+        .setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE)
+        .setDepth(3)
+        .setInteractive({ useHandCursor: true });
 
-        img.on(Phaser.Input.Events.POINTER_OVER, () => {
-          if (this.p1Locked || this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
-          if (this.p1Idx !== i) {
-            this.p1Idx = i;
-            fmSynth.sfx('menu_move');
-            this.refreshView(true, false);
-          }
-        });
+      img.on(Phaser.Input.Events.POINTER_OVER, () => {
+        if (this.p1Locked || this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
+        if (this.p1Idx !== i) {
+          this.p1Idx = i;
+          fmSynth.sfx('menu_move');
+          this.refreshView(true, false);
+        }
+      });
 
-        img.on(Phaser.Input.Events.POINTER_DOWN, () => {
-          if (this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
-          fmSynth.unlock();
-          if (this.p1Idx === i) {
-            this.lockPlayer1();
-          } else {
-            this.p1Idx = i;
-            fmSynth.sfx('menu_move');
-            this.refreshView(true, false);
-          }
-        });
-        this.slotPortraits.push({ id: slot.id as FighterId, img });
-      } else {
-        this.slotPortraits.push(null);
-        this.add.bitmapText(sx, sy - 8, FONT_MED, '???', 12).setOrigin(0.5).setTint(0x556080);
-        this.add.bitmapText(sx, sy + 14, FONT_SMALL, 'SOON', 8).setOrigin(0.5).setTint(0x3f4866);
-      }
+      img.on(Phaser.Input.Events.POINTER_DOWN, () => {
+        if (this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
+        fmSynth.unlock();
+        if (this.p1Idx === i) {
+          this.lockPlayer1();
+        } else {
+          this.p1Idx = i;
+          fmSynth.sfx('menu_move');
+          this.refreshView(true, false);
+        }
+      });
+      this.slotPortraits.push({ id: slot.id as FighterId, img });
     });
 
-    this.p1Tag = this.add.bitmapText(GRID_START_X, 54, FONT_MED, '1P', 12).setOrigin(0.5).setTint(0xffcf44);
-    this.p2Tag = this.add.bitmapText(GRID_START_X + GRID_STEP_X, 160, FONT_MED, '2P', 12).setOrigin(0.5).setTint(0x48e0f0);
-    this.p2Tag.setVisible(this.twoPlayer);
+    // Sleek corner-tucked 1P / 2P badges (zero overlap with cyan subtitle or each other!)
+    this.p1Badge = this.add.container(GRID_START_X - 34, PORTRAIT_ROW_Y - 41).setDepth(8);
+    this.p1BadgeBg = this.add.rectangle(0, 0, 26, 14, 0x070914, 0.94).setStrokeStyle(1, 0xffcf44);
+    this.p1BadgeTxt = this.add.bitmapText(0, 0, FONT_SMALL, '1P', 8).setOrigin(0.5).setTint(0xffcf44);
+    this.p1Badge.add([this.p1BadgeBg, this.p1BadgeTxt]);
 
-    // Right hero preview card (fits 120x120 hero sprite + stats cleanly; side-by-side duo in 2P!)
-    const card = this.add.rectangle(398, 161, 140, 206, 0x0b0d18, 0.92);
+    this.p2Badge = this.add.container(GRID_START_X + GRID_STEP_X + 34, PORTRAIT_ROW_Y - 41).setDepth(8);
+    this.p2BadgeBg = this.add.rectangle(0, 0, 26, 14, 0x070914, 0.94).setStrokeStyle(1, 0x48e0f0);
+    this.p2BadgeTxt = this.add.bitmapText(0, 0, FONT_SMALL, '2P', 8).setOrigin(0.5).setTint(0x48e0f0);
+    this.p2Badge.add([this.p2BadgeBg, this.p2BadgeTxt]);
+    this.p2Badge.setVisible(this.twoPlayer);
+
+    // Row 2: TRIO SYNERGY & QUICK MOVES PLAQUE (replaces empty prototype slots)
+    const plaque = this.add.rectangle(166, 214, 312, 100, 0x0b0e1d, 0.95).setDepth(2);
+    plaque.setStrokeStyle(2, 0x4b5882);
+    this.add.rectangle(166, 166, 304, 1, 0xf5b942, 0.65).setDepth(3);
+
+    // Right hero preview card (aligns symmetrically with portraits + synergy plaque: y=56..264)
+    const card = this.add.rectangle(398, 160, 140, 208, 0x0b0d18, 0.94).setDepth(2);
     card.setStrokeStyle(2, 0x4b5882);
 
     const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
@@ -267,7 +284,7 @@ export class CharacterSelectScene extends Phaser.Scene {
 
   private beginConfirmCelebration(): void {
     if (this.confirmTimerMs >= 0) return;
-    // 520ms heroic victory lock-in celebration so players actually see the victory pose & shout portrait!
+    // 520ms heroic victory lock-in celebration so players see the victory pose & shout portrait
     this.confirmTimerMs = 520;
     this.cameras?.main?.flash(180, 255, 224, 130);
     fmSynth.sfx('combo_cheer');
@@ -275,17 +292,35 @@ export class CharacterSelectScene extends Phaser.Scene {
 
   private refreshPortraitFrames(): void {
     const useAnim = featureFlags.isEnabled('animatedPortraits');
-    const blinkTick = this.time.now % 5400 < 140;
+    const blinkCycle = this.time.now % 5600;
 
     this.slotPortraits.forEach((entry, i) => {
-      if (!entry) return;
       const animKey = `portrait-${entry.id}-anim`;
       const isP1 = i === this.p1Idx;
       const isP2 = this.twoPlayer && i === this.p2Idx;
       const locked = (isP1 && this.p1Locked) || (isP2 && this.p2Locked);
 
       if (useAnim && this.textures.exists(animKey)) {
-        const frame = locked ? 2 : (isP1 || isP2) && blinkTick ? 1 : 0;
+        const tex = this.textures.get(animKey);
+        // Phaser spritesheet frameTotal includes __BASE
+        const frameCount = Math.max(1, tex.frameTotal - 1);
+        const shoutFrame = frameCount >= 4 ? 3 : Math.min(2, frameCount - 1);
+
+        let frame = 0;
+        if (locked) {
+          frame = shoutFrame;
+        } else if (entry.id === 'brian') {
+          // Only Ninja Brian blinks calmly (0->1->2->1->0 on 4f strips); Danny & Arin rest serenely on f0!
+          if (frameCount >= 4) {
+            if (blinkCycle < 45) frame = 1;
+            else if (blinkCycle < 135) frame = 2;
+            else if (blinkCycle < 180) frame = 1;
+            else frame = 0;
+          } else {
+            frame = blinkCycle < 140 ? 1 : 0;
+          }
+        }
+
         if (entry.img.texture.key !== animKey || Number(entry.img.frame.name) !== frame) {
           entry.img.setTexture(animKey, frame);
           entry.img.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
@@ -312,16 +347,21 @@ export class CharacterSelectScene extends Phaser.Scene {
       } else if (this.twoPlayer && i === this.p2Idx) {
         frame.setStrokeStyle(3, this.p2Locked ? 0x3be07e : 0x48e0f0);
       } else {
-        frame.setStrokeStyle(2, i < PLAYABLE_IDS.length ? 0x4b5882 : 0x2a3048);
+        frame.setStrokeStyle(2, 0x4b5882);
       }
     });
 
-    this.p1Tag.setPosition(GRID_START_X + (this.p1Idx % 3) * GRID_STEP_X, 54);
-    this.p1Tag.setTint(this.p1Locked ? 0x3be07e : 0xffcf44);
+    const p1Color = this.p1Locked ? 0x3be07e : 0xffcf44;
+    this.p1Badge.setPosition(GRID_START_X + this.p1Idx * GRID_STEP_X - 34, PORTRAIT_ROW_Y - 41);
+    this.p1BadgeBg.setStrokeStyle(1, p1Color);
+    this.p1BadgeTxt.setTint(p1Color);
+
     if (this.twoPlayer) {
-      this.p2Tag.setVisible(true);
-      this.p2Tag.setPosition(GRID_START_X + (this.p2Idx % 3) * GRID_STEP_X, 160);
-      this.p2Tag.setTint(this.p2Locked ? 0x3be07e : 0x48e0f0);
+      const p2Color = this.p2Locked ? 0x3be07e : 0x48e0f0;
+      this.p2Badge.setVisible(true);
+      this.p2Badge.setPosition(GRID_START_X + this.p2Idx * GRID_STEP_X + 34, PORTRAIT_ROW_Y - 41);
+      this.p2BadgeBg.setStrokeStyle(1, p2Color);
+      this.p2BadgeTxt.setTint(p2Color);
     }
 
     if (p1Changed) this.p1PreviewToggle = !this.p1PreviewToggle;
@@ -335,6 +375,34 @@ export class CharacterSelectScene extends Phaser.Scene {
     this.refreshPortraitFrames();
     this.detailContainer.removeAll(true);
 
+    // Row 2 TRIO SYNERGY & QUICK MOVES PLAQUE contents
+    this.detailContainer.add(
+      this.add
+        .bitmapText(166, 176, FONT_SMALL, 'TRIO SYNERGY & QUICK MOVES', 8)
+        .setOrigin(0.5)
+        .setTint(0xffcf44)
+    );
+
+    SYNERGY_ROLES.forEach((role, idx) => {
+      const y = 192 + idx * 12;
+      const active = role.id === p1Id || (this.twoPlayer && role.id === p2Id);
+      const dot = this.add.rectangle(24, y, 5, 5, role.color, active ? 1 : 0.45);
+      const txt = this.add
+        .bitmapText(34, y, FONT_SMALL, role.label, 8)
+        .setOrigin(0, 0.5)
+        .setTint(active ? role.color : 0x8f9bb8);
+      this.detailContainer.add([dot, txt]);
+    });
+
+    this.detailContainer.add(this.add.rectangle(166, 226, 290, 1, 0x2f3858));
+
+    const line1 = `${formatPromptGlyph('attack')}:HIT/SHOOT  ${formatPromptGlyph('jump')}:JUMP  ${formatPromptGlyph('special')}:SUPER`;
+    const line2 = `${formatPromptGlyph('swap')}:SWAP ${formatPromptGlyph('assist')}:ASSIST ${formatPromptGlyph('dodge')}:ROLL ${formatPromptGlyph('throw')}:THROW`;
+    this.detailContainer.add([
+      this.add.bitmapText(166, 238, FONT_SMALL, line1, 8).setOrigin(0.5).setTint(0x48e0f0),
+      this.add.bitmapText(166, 252, FONT_SMALL, line2, 8).setOrigin(0.5).setTint(0xdbe2f4)
+    ]);
+
     const stats: Array<[string, number]> = [
       ['PWR', def.stats.power],
       ['SPD', def.stats.speed],
@@ -345,13 +413,13 @@ export class CharacterSelectScene extends Phaser.Scene {
     if (this.twoPlayer) {
       this.detailContainer.add(
         this.add
-          .bitmapText(368, 164, FONT_SMALL, `1P:${def.shortName}`, 8)
+          .bitmapText(362, 164, FONT_SMALL, `1P:${def.shortName}`, 8)
           .setOrigin(0.5)
           .setTint(this.p1Locked ? 0x3be07e : def.accentColor)
       );
       this.detailContainer.add(
         this.add
-          .bitmapText(428, 164, FONT_SMALL, `2P:${def2.shortName}`, 8)
+          .bitmapText(434, 164, FONT_SMALL, `2P:${def2.shortName}`, 8)
           .setOrigin(0.5)
           .setTint(this.p2Locked ? 0x3be07e : def2.accentColor)
       );
@@ -426,7 +494,7 @@ export class CharacterSelectScene extends Phaser.Scene {
     const inp1 = this.inputMgr.poll(0, this.twoPlayer, this.time.now);
     const inp2 = this.inputMgr.poll(1, this.twoPlayer, this.time.now);
 
-    if (this.inputMgr.isEscJustDown()) {
+    if (this.inputMgr.isEscJustDown() || Boolean(inp1.justPause && !inp1.justStart)) {
       fmSynth.sfx('menu_move');
       transitionToScene(this, 'TitleScene', undefined, 180);
       return;

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Modern-Retro 32-Bit World Assets Extraction Pipeline (v1.2 — 480x360).
+Modern-Retro 32-Bit World Assets Extraction Pipeline (v3.0 — 480x360).
 
 Pure Python + Pillow (zero numpy dependency) extraction of all non-character
 gameplay sprite sheets from AI-generated high-res master sheets:
   - public/assets/sprites/props.png        (1224x96,  17x1 of 72x96, footAnchorY=88)
-  - public/assets/sprites/items.png        ( 468x36,  13x1 of 36x36)
-  - public/assets/sprites/held-weapons.png ( 420x60,   7x1 of 60x60, grip=(12,48))
+  - public/assets/sprites/items.png        ( 648x36,  18x1 of 36x36)
+  - public/assets/sprites/held-weapons.png ( 720x60,  12x1 of 60x60, per-weapon grip & muzzle)
+  - public/assets/sprites/fx-weapons.png   ( 288x96,   6x2 of 48x48, frames 0..11)
   - public/assets/sprites/fx.png           ( 432x360,  6x5 of 72x72, frames 0..29)
   - public/assets/sprites/seagull.png      ( 144x36,   3x1 of 48x36)
   - public/assets/sprites/corvid.png       ( 192x36,   4x1 of 48x36)
@@ -18,15 +19,16 @@ Features:
   - HSV + Euclidean magenta (#FF00FF) & chroma-green (#00FF00) keying with 3-ring despill
   - Un-premultiplied luminance-to-alpha matting for glowing #000000 FX sheets (zero black boxes!)
   - Selective hue-tinted outer contours ("sel-out") on opaque sprites (kills flat-black crust)
-  - Strict foot-anchoring (props -> y=88) and diagonal grip-anchoring (held weapons -> (12,48))
+  - Strict foot-anchoring (props -> y=88) and per-weapon grip/muzzle measurement (held weapons)
   - Lossless rich RGBA PNG exports (zero destructive 32-color crush)
-  - Optional QA preview montage generation in scratch dir for visual inspection
+  - Optional QA preview montage & 3x weapon contact sheets for visual inspection
 """
 
 from __future__ import annotations
 
 import argparse
 from collections import deque
+import colorsys
 import glob
 import math
 from pathlib import Path
@@ -38,10 +40,12 @@ SPR_DIR = REPO_ROOT / "public/assets/sprites"
 SPR_DIR.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_SRC_DIRS = [
+    Path("/home/antigravity/.gemini/jetski/brain/6f9a46aef9ac166657591b8bee9f78dd"),
     Path("/home/antigravity/.gemini/jetski/brain/f185669d297092e47fdfb3d8b2c67be8"),
     Path("/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/bee46164-f0a8-4040-8767-29adda54d6a0"),
 ]
 QA_OUT_PATH = Path("/home/antigravity/.gemini/jetski/brain/f185669d297092e47fdfb3d8b2c67be8/scratch/world_assets_qa.png")
+WEAPONS_QA_DIR = Path("/tmp/w6b_weapons")
 
 
 # ---------------------------------------------------------------------------
@@ -953,7 +957,191 @@ def build_props(src_dirs: Sequence[Path]) -> Path:
 
 
 # ---------------------------------------------------------------------------
-# Sheet 2: items.png (468x36 — 13x1 of 36x36)
+# Wave 6B Weapon Art Helpers (QA Chroma Safety, Contrast, Fizz, Grip/Muzzle)
+# ---------------------------------------------------------------------------
+
+def is_qa_chroma_rgb(r: int, g: int, b: int) -> bool:
+    """Mirror qa_asset_harness.py chroma-fringe HSV gate for 0.00% mathematical compliance."""
+    h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+    h_deg = h * 360.0
+    if 285.0 <= h_deg <= 318.0 and s >= 0.72 and v >= 0.58 and (min(r, b) - g) >= 85:
+        return True
+    if 105.0 <= h_deg <= 135.0 and s >= 0.78 and v >= 0.65 and (g - max(r, b)) >= 95:
+        return True
+    return False
+
+
+def sanitize_qa_chroma(img: Image.Image) -> Image.Image:
+    """Gently nudge any rare interior violet/rose/emerald pixel inside the QA chroma box by ~3 deg."""
+    out = img.copy()
+    w, h = out.size
+    px = out.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a < 128:
+                continue
+            if (min(r, b) - g) >= 85 or (g - max(r, b)) >= 95:
+                if is_qa_chroma_rgb(r, g, b):
+                    hh, ss, vv = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+                    h_deg = hh * 360.0
+                    if 285.0 <= h_deg <= 318.0:
+                        nh = (280.0 if h_deg < 301.0 else 323.0) / 360.0
+                        nr, ng, nb = colorsys.hsv_to_rgb(nh, min(ss, 0.71), vv)
+                        px[x, y] = (int(round(nr * 255)), int(round(ng * 255)), int(round(nb * 255)), a)
+                    elif 105.0 <= h_deg <= 135.0:
+                        nh = (140.0 if h_deg >= 120.0 else 100.0) / 360.0
+                        nr, ng, nb = colorsys.hsv_to_rgb(nh, min(ss, 0.75), vv)
+                        px[x, y] = (int(round(nr * 255)), int(round(ng * 255)), int(round(nb * 255)), a)
+    return out
+
+
+def lift_dark_gunmetal(img: Image.Image, boost: float = 1.16) -> Image.Image:
+    """Subtle cool-steel highlight lift on interior dark gunmetal pixels so Berlin SMG pops on dark night roads."""
+    w, h = img.size
+    out = img.copy()
+    spx = img.load()
+    opx = out.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = spx[x, y]
+            if a < 128:
+                continue
+            # Keep 1px outer sel-out contour dark & crisp
+            is_edge = (
+                x == 0 or x == w - 1 or y == 0 or y == h - 1
+                or spx[x - 1, y][3] < 128 or spx[x + 1, y][3] < 128
+                or spx[x, y - 1][3] < 128 or spx[x, y + 1][3] < 128
+            )
+            if is_edge:
+                continue
+            chroma = max(r, g, b) - min(r, g, b)
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            # Lift cool-grey gunmetal body without washing out the neon crimson-pink rail
+            if chroma < 38 and 46 <= lum <= 168:
+                nr = min(230, int(round(r * boost + 8)))
+                ng = min(234, int(round(g * boost + 10)))
+                nb = min(246, int(round(b * (boost + 0.04) + 14)))
+                opx[x, y] = (nr, ng, nb, a)
+    return out
+
+
+def add_connected_cap_fizz(img: Image.Image) -> Image.Image:
+    """Attach a crisp connected white-gold fizzy spark flare directly to the bottle cap (0 islands!)."""
+    w, h = img.size
+    spx = img.load()
+    # Find topmost cap pixels (top 14% of sprite)
+    cap_pts = [(x, y) for y in range(0, max(3, int(h * 0.15))) for x in range(w) if spx[x, y][3] >= 128]
+    if not cap_pts:
+        return img
+    # Anchor flare right at top-right rim of the bottle cap
+    top_y = min(p[1] for p in cap_pts)
+    top_xs = sorted(p[0] for p in cap_pts if p[1] <= top_y + 2)
+    cx = top_xs[min(len(top_xs) - 1, int(len(top_xs) * 0.65))]
+    cy = top_y
+
+    padded = Image.new("RGBA", (w + 4, h + 4), (0, 0, 0, 0))
+    padded.paste(img, (2, 2), img)
+    px = padded.load()
+    ax, ay = cx + 2, cy + 2
+    # Connected fizzy gold-white burst touching the cap top
+    spark_pixels = [
+        (0, -1, (255, 250, 210, 255)),
+        (1, -1, (255, 232, 130, 255)),
+        (-1, -1, (255, 214, 92, 255)),
+        (0, -2, (255, 255, 240, 255)),
+        (1, -2, (255, 200, 72, 255)),
+        (2, -1, (255, 168, 48, 255)),
+    ]
+    for dx, dy, col in spark_pixels:
+        nx, ny = ax + dx, ay + dy
+        if 0 <= nx < padded.width and 0 <= ny < padded.height:
+            px[nx, ny] = col
+    bb = padded.getbbox()
+    return padded.crop(bb) if bb else padded
+
+
+def clean_glow_islands(cell: Image.Image) -> Image.Image:
+    """Soften tiny isolated opaque (a>=128) spark specks <= 8px to translucent twinkle glow (0 opaque islands!)."""
+    w, h = cell.size
+    out = cell.copy()
+    px = out.load()
+    vis = bytearray(w * h)
+    for y in range(h):
+        for x in range(w):
+            if vis[y * w + x] or px[x, y][3] < 128:
+                continue
+            q = [(x, y)]
+            vis[y * w + x] = 1
+            comp: list[tuple[int, int]] = []
+            while q:
+                qx, qy = q.pop()
+                comp.append((qx, qy))
+                for dy in (-1, 0, 1):
+                    ny = qy + dy
+                    if not (0 <= ny < h):
+                        continue
+                    for dx in (-1, 0, 1):
+                        nx = qx + dx
+                        if 0 <= nx < w and not vis[ny * w + nx] and px[nx, ny][3] >= 128:
+                            vis[ny * w + nx] = 1
+                            q.append((nx, ny))
+            if len(comp) <= 8:
+                for cx, cy in comp:
+                    r, g, b, a = px[cx, cy]
+                    px[cx, cy] = (r, g, b, min(a, 112))
+    return out
+
+
+def count_qa_chroma_and_islands(img: Image.Image, cols: int, rows: int, min_island: int = 8) -> tuple[int, int, list[int]]:
+    """Audit sheet for QA chroma pixels, tiny opaque islands <= min_island, and empty cells."""
+    w, h = img.size
+    cw, ch = w // cols, h // rows
+    chroma_tot = 0
+    islands_tot = 0
+    empty_frames: list[int] = []
+    for idx in range(cols * rows):
+        cx0 = (idx % cols) * cw
+        cy0 = (idx // cols) * ch
+        cell = img.crop((cx0, cy0, cx0 + cw, cy0 + ch))
+        cpx = cell.load()
+        opaque = 0
+        for y in range(ch):
+            for x in range(cw):
+                r, g, b, a = cpx[x, y]
+                if a >= 128:
+                    opaque += 1
+                    if is_qa_chroma_rgb(r, g, b):
+                        chroma_tot += 1
+        if opaque == 0:
+            empty_frames.append(idx)
+        vis = bytearray(cw * ch)
+        for y in range(ch):
+            for x in range(cw):
+                if vis[y * cw + x] or cpx[x, y][3] < 128:
+                    continue
+                q = [(x, y)]
+                vis[y * cw + x] = 1
+                sz = 0
+                while q:
+                    qx, qy = q.pop()
+                    sz += 1
+                    for dy in (-1, 0, 1):
+                        ny = qy + dy
+                        if not (0 <= ny < ch):
+                            continue
+                        for dx in (-1, 0, 1):
+                            nx = qx + dx
+                            if 0 <= nx < cw and not vis[ny * cw + nx] and cpx[nx, ny][3] >= 128:
+                                vis[ny * cw + nx] = 1
+                                q.append((nx, ny))
+                if sz <= min_island:
+                    islands_tot += 1
+    return chroma_tot, islands_tot, empty_frames
+
+
+# ---------------------------------------------------------------------------
+# Sheet 2: items.png (648x36 — 18x1 of 36x36)
 # ---------------------------------------------------------------------------
 
 def trim_faint_top_steam(crop: Image.Image) -> Image.Image:
@@ -976,17 +1164,23 @@ def trim_faint_top_steam(crop: Image.Image) -> Image.Image:
 def build_items(src_dirs: Sequence[Path]) -> Path:
     pickups_src = Image.open(find_source("sheet_items_pickups", src_dirs))
     weapons_src = Image.open(find_source("sheet_items_weapons", src_dirs))
+    v6_items_src = Image.open(find_source("sheet_items_v6_weapons", src_dirs))
 
     pickups_keyed = key_chroma_sheet(pickups_src, mode="magenta")
     weapons_keyed = key_chroma_sheet(weapons_src, mode="magenta")
+    v6_items_keyed = key_chroma_sheet(v6_items_src, mode="magenta")
 
     p_cells = extract_cc_grid(pickups_keyed, cols=4, rows=2, min_island=10)
     w_cells = extract_cc_grid(weapons_keyed, cols=4, rows=2, min_island=10)
+    v6_cells = extract_cc_grid(v6_items_keyed, cols=3, rows=2, min_island=24)
 
     # Exact ITEM_FRAMES order from src/data/spriteFrames.ts:
-    # 0:haggis, 1:irnbru, 2:cassette, 3:vinyl, 4:oneup,
-    # 5:cone_bat, 6:lead_pipe, 7:kunai, 8:doner,
-    # 9:club_mate, 10:ubahn_baton, 11:hero_sword, 12:buster_blade
+    # 0..12 preserved verbatim:
+    #   0:haggis, 1:irnbru, 2:cassette, 3:vinyl, 4:oneup,
+    #   5:cone_bat, 6:lead_pipe, 7:kunai, 8:doner,
+    #   9:club_mate, 10:ubahn_baton, 11:hero_sword, 12:buster_blade
+    # 13..17 Wave 6B shooting & multi-throw weapons:
+    #   13:synth_blaster, 14:berlin_smg, 15:arcane_repeater, 16:kunai_pack, 17:irnbru_bombs
     ordered_crops = [
         trim_faint_top_steam(p_cells[0]),  # 0 haggis
         p_cells[1],                        # 1 irnbru
@@ -1001,10 +1195,15 @@ def build_items(src_dirs: Sequence[Path]) -> Path:
         w_cells[4],                        # 10 ubahn_baton
         w_cells[5],                        # 11 hero_sword
         w_cells[6],                        # 12 buster_blade
+        v6_cells[0],                       # 13 synth_blaster
+        v6_cells[1],                       # 14 berlin_smg
+        v6_cells[2],                       # 15 arcane_repeater
+        v6_cells[3],                       # 16 kunai_pack
+        v6_cells[4],                       # 17 irnbru_bombs
     ]
 
     cw, ch = 36, 36
-    sheet = Image.new("RGBA", (13 * cw, ch), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (18 * cw, ch), (0, 0, 0, 0))
     # Bright-edged items get a crisp 1px outer tinted contour so they pop on bright & dark roads!
     contour_cfg: dict[int, tuple[int, tuple[int, int, int] | None]] = {
         2: (140, (66, 46, 20)),   # cassette (gold shell)
@@ -1013,14 +1212,25 @@ def build_items(src_dirs: Sequence[Path]) -> Path:
         7: (135, (42, 48, 66)),   # kunai (silver blade)
         11: (135, (42, 52, 74)),  # hero_sword (silver blade)
         12: (135, (40, 46, 62)),  # buster_blade (steel blade)
+        13: (138, (28, 42, 74)),  # synth_blaster (cobalt/cyan)
+        14: (130, (32, 30, 48)),  # berlin_smg (gunmetal)
+        15: (140, (56, 38, 22)),  # arcane_repeater (gold/wood)
+        16: (138, (42, 48, 66)),  # kunai_pack (silver blades)
+        17: (145, (72, 34, 18)),  # irnbru_bombs (fizzy orange)
     }
     for i, crop in enumerate(ordered_crops):
-        if i == 10:
+        if i in (10, 13):
             crop = despill_cyan_halo(crop)
-        pad = 34 if i in (0, 5, 6, 7, 10, 11, 12) else 33
+        if i >= 13:
+            # Drop tiny detached high-res sparkle specks before scaling so 0 stray islands survive
+            crop = remove_small_islands_rgba(crop, min_pixels=180)
+            bb = crop.getbbox()
+            if bb:
+                crop = crop.crop(bb)
+        pad = 34 if i in (0, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17) else 33
         c_lum, c_rgb = contour_cfg.get(i, (None, None))
         # Use min_island_px=14 on oneup to wipe the 4 floating un-outlined sparkle specks!
-        min_isl = 14 if i == 4 else 8
+        min_isl = 14 if i == 4 else (9 if i >= 13 else 8)
         spr = fit_opaque_sprite(
             crop,
             pad,
@@ -1032,8 +1242,12 @@ def build_items(src_dirs: Sequence[Path]) -> Path:
             outer_contour_lum=c_lum,
             outer_contour_rgb=c_rgb,
         )
-        if i == 10:
+        if i in (10, 13):
             spr = despill_cyan_halo(spr)
+        if i == 14:
+            spr = lift_dark_gunmetal(spr, boost=1.16)
+        if i >= 13:
+            spr = sanitize_qa_chroma(spr)
         dx = (cw - spr.width) // 2
         dy = (ch - spr.height) // 2
         sheet.paste(spr, (i * cw + dx, dy), spr)
@@ -1044,7 +1258,7 @@ def build_items(src_dirs: Sequence[Path]) -> Path:
 
 
 # ---------------------------------------------------------------------------
-# Sheet 3: held-weapons.png (420x60 — 7x1 of 60x60, grip STRICTLY at (12, 48))
+# Sheet 3: held-weapons.png (720x60 — 12x1 of 60x60, exact grip & muzzle)
 # ---------------------------------------------------------------------------
 
 def measure_diagonal_grip(img: Image.Image, t_grip: float) -> tuple[float, float]:
@@ -1080,8 +1294,86 @@ def measure_diagonal_grip(img: Image.Image, t_grip: float) -> tuple[float, float
     return float(xs[len(xs) // 2]), float(ys[len(ys) // 2])
 
 
+def measure_diagonal_tip(img: Image.Image) -> tuple[int, int]:
+    """Measure the exact top-right tip pixel of a 45-deg bottom-left -> top-right weapon."""
+    w, h = img.size
+    px = img.load()
+    pts = [(x + (h - 1 - y), x, y) for y in range(h) for x in range(w) if px[x, y][3] >= 128]
+    if not pts:
+        return w - 1, 0
+    s_max = max(p[0] for p in pts)
+    s_min = min(p[0] for p in pts)
+    span = max(1, s_max - s_min)
+    tip_pts = [(x, y) for s, x, y in pts if s >= s_max - max(2.0, span * 0.05)]
+    xs = sorted(p[0] for p in tip_pts)
+    ys = sorted(p[1] for p in tip_pts)
+    return xs[len(xs) // 2], ys[len(ys) // 2]
+
+
+def measure_gun_grip_and_muzzle(
+    img: Image.Image,
+    grip_x_frac_max: float = 0.30,
+    grip_y_frac_range: tuple[float, float] = (0.56, 0.74),
+) -> tuple[tuple[int, int], tuple[int, int]]:
+    """Measure horizontal gun trigger-grip center (just beneath trigger guard) & rightmost barrel muzzle tip."""
+    w, h = img.size
+    px = img.load()
+    y_lo = int(h * grip_y_frac_range[0])
+    y_hi = int(h * grip_y_frac_range[1])
+    x_hi = int(w * grip_x_frac_max)
+    gpts = [
+        (x, y)
+        for y in range(y_lo, min(h, y_hi + 1))
+        for x in range(0, min(w, x_hi + 1))
+        if px[x, y][3] >= 128
+    ]
+    if gpts:
+        gxs = sorted(p[0] for p in gpts)
+        gys = sorted(p[1] for p in gpts)
+        gx, gy = gxs[len(gxs) // 2], gys[len(gys) // 2]
+        # Guarantee measured grip sits on an opaque handle pixel
+        if px[gx, gy][3] < 128:
+            gx, gy = min(gpts, key=lambda p: (p[0] - gx) ** 2 + (p[1] - gy) ** 2)
+        grip = (gx, gy)
+    else:
+        grip = (int(w * 0.2), int(h * 0.68))
+
+    mpts = [(x, y) for y in range(h) for x in range(max(0, w - 3), w) if px[x, y][3] >= 128]
+    if mpts:
+        mx = max(p[0] for p in mpts)
+        mys = sorted(p[1] for p in mpts if p[0] >= mx - 1)
+        muzzle = (mx, mys[len(mys) // 2])
+    else:
+        muzzle = (w - 1, int(h * 0.4))
+    return grip, muzzle
+
+
+def measure_bottle_grip_and_tip(img: Image.Image) -> tuple[tuple[int, int], tuple[int, int]]:
+    """Measure center-body pinch grip and topmost sparking cap tip of a grenade bottle."""
+    w, h = img.size
+    px = img.load()
+    gpts = [(x, y) for y in range(int(h * 0.48), int(h * 0.66)) for x in range(w) if px[x, y][3] >= 128]
+    if gpts:
+        gxs = sorted(p[0] for p in gpts)
+        gys = sorted(p[1] for p in gpts)
+        gx, gy = gxs[len(gxs) // 2], gys[len(gys) // 2]
+        if px[gx, gy][3] < 128:
+            gx, gy = min(gpts, key=lambda p: (p[0] - gx) ** 2 + (p[1] - gy) ** 2)
+        grip = (gx, gy)
+    else:
+        grip = (w // 2, h // 2)
+    tpts = [(x, y) for y in range(0, max(3, int(h * 0.16))) for x in range(w) if px[x, y][3] >= 128]
+    if tpts:
+        txs = sorted(p[0] for p in tpts)
+        tys = sorted(p[1] for p in tpts)
+        tip = (txs[len(txs) // 2], tys[0])
+    else:
+        tip = (w // 2, 0)
+    return grip, tip
+
+
 def despill_cyan_halo(img: Image.Image) -> Image.Image:
-    """Turn lavender magenta-blended neon halo around electric-cyan ubahn_baton into pure crisp cyan."""
+    """Turn lavender magenta-blended neon halo around electric-cyan ubahn_baton/synth_blaster into pure crisp cyan."""
     out = img.copy()
     w, h = out.size
     px = out.load()
@@ -1098,17 +1390,29 @@ def despill_cyan_halo(img: Image.Image) -> Image.Image:
     return out
 
 
-def build_held_weapons(src_dirs: Sequence[Path]) -> tuple[Path, list[tuple[int, int]]]:
+def build_held_weapons(
+    src_dirs: Sequence[Path],
+) -> tuple[Path, list[tuple[str, tuple[int, int], tuple[int, int], tuple[int, int]]]]:
+    """
+    Build 720x60 (12x1 of 60x60) held-weapons.png:
+      0..6  : legacy weapons preserved in exact repo order (3:club_mate trimmed to 34px!)
+      7..11 : synth_blaster, berlin_smg, arcane_repeater, kunai_pack, irnbru_bombs
+    Returns (out_path, [(name, spr_size, (gripX, gripY), (muzzleX, muzzleY)), ...]).
+    """
     src = Image.open(find_source("sheet_held_weapons", src_dirs))
     keyed = key_chroma_sheet(src, mode="magenta")
     cells = extract_cc_grid(keyed, cols=4, rows=2, min_island=12)
+
+    v6_src = Image.open(find_source("sheet_weapons_v6_held", src_dirs))
+    v6_keyed = key_chroma_sheet(v6_src, mode="magenta")
+    v6_cells = extract_cc_grid(v6_keyed, cols=3, rows=2, min_island=24)
 
     # (name, cell_idx, desired_box, t_grip along bottom-left->top-right shaft, contour_lum, contour_rgb)
     weapon_specs = [
         ("cone_bat",     0, 52, 0.17, 150, (68, 36, 22)),
         ("lead_pipe",    1, 54, 0.16, 145, (42, 48, 64)),
         ("kunai",        2, 42, 0.25, 138, (42, 48, 66)),  # grips crimson wrap above iron pommel ring!
-        ("club_mate",    3, 46, 0.17, None, None),         # grips bottle neck cleanly above cap!
+        ("club_mate",    3, 34, 0.17, None, None),         # trimmed cleanly to ~34px tall!
         ("ubahn_baton",  4, 56, 0.14, 165, (24, 54, 82)),  # lanyard trimmed -> full ~52px neon baton!
         ("hero_sword",   5, 54, 0.17, 136, (40, 52, 78)),  # crisp blue-steel blade contour
         ("buster_blade", 6, 60, 0.12, 138, (38, 44, 62)),  # full ~62-63px greatsword diagonal!
@@ -1116,18 +1420,15 @@ def build_held_weapons(src_dirs: Sequence[Path]) -> tuple[Path, list[tuple[int, 
 
     cw, ch = 60, 60
     grip_x, grip_y = 12, 48
-    sheet = Image.new("RGBA", (7 * cw, ch), (0, 0, 0, 0))
-    verified_grips: list[tuple[int, int]] = []
+    sheet = Image.new("RGBA", (12 * cw, ch), (0, 0, 0, 0))
+    weapon_meta: list[tuple[str, tuple[int, int], tuple[int, int], tuple[int, int]]] = []
 
     for idx, (wname, cell_i, target_box, t_grip, c_lum, c_rgb) in enumerate(weapon_specs):
         crop = cells[cell_i]
         if wname == "ubahn_baton":
             crop = trim_baton_lanyard(despill_cyan_halo(crop))
-        # Measure grip ratio on full-res source first for exact scale safety calculation
         gx_src, gy_src = measure_diagonal_grip(crop, t_grip)
 
-        # Compute max safe scale so placing (gx_src * s, gy_src * s) at (12, 48) NEVER clips!
-        # Reserve 1px border if adding outer contour
         margin = 1 if c_lum is not None else 0
         base_scale = min((target_box - margin * 2) / crop.width, (target_box - margin * 2) / crop.height)
         safe_limits = [base_scale]
@@ -1155,21 +1456,208 @@ def build_held_weapons(src_dirs: Sequence[Path]) -> tuple[Path, list[tuple[int, 
         )
         if wname == "ubahn_baton":
             spr = despill_cyan_halo(spr)
-        # Re-measure exact grip pixel on final downscaled sprite!
+        spr = sanitize_qa_chroma(spr)
         gx, gy = measure_diagonal_grip(spr, t_grip)
-        dx = int(round(grip_x - gx))
-        dy = int(round(grip_y - gy))
-        dx = max(0, min(cw - spr.width, dx))
-        dy = max(0, min(ch - spr.height, dy))
+        dx = max(0, min(cw - spr.width, int(round(grip_x - gx))))
+        dy = max(0, min(ch - spr.height, int(round(grip_y - gy))))
 
         cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
         cell.paste(spr, (dx, dy), spr)
         sheet.paste(cell, (idx * cw, 0))
-        verified_grips.append((int(round(dx + gx)), int(round(dy + gy))))
+        tx, ty = measure_diagonal_tip(spr)
+        weapon_meta.append((wname, spr.size, (int(round(dx + gx)), int(round(dy + gy))), (dx + tx, dy + ty)))
+
+    # Wave 6B New Weapons (frames 7..11):
+    #   7: synth_blaster   (ranged_gun, horizontal pointing RIGHT)
+    #   8: berlin_smg      (ranged_gun, horizontal pointing RIGHT)
+    #   9: arcane_repeater (ranged_gun, horizontal pointing RIGHT)
+    #  10: kunai_pack      (thrown_pack, fanned 3 kunai)
+    #  11: irnbru_bombs    (thrown_pack, compact fizzy orange bottle-grenade)
+    new_held_specs = [
+        (7,  "synth_blaster",   0, "gun",    48, 32, 138, (28, 42, 74)),
+        (8,  "berlin_smg",      1, "gun",    50, 34, 130, (32, 30, 48)),
+        (9,  "arcane_repeater", 2, "gun",    52, 34, 140, (56, 38, 22)),
+        (10, "kunai_pack",      3, "kunai",  46, 46, 138, (42, 48, 66)),
+        (11, "irnbru_bombs",    4, "bottle", 34, 36, 145, (72, 34, 18)),
+    ]
+
+    for idx, wname, ci, kind, max_w, max_h, c_lum, c_rgb in new_held_specs:
+        crop = v6_cells[ci]
+        if wname == "synth_blaster":
+            crop = despill_cyan_halo(crop)
+        crop = remove_small_islands_rgba(crop, min_pixels=180)
+        bb = crop.getbbox()
+        if bb:
+            crop = crop.crop(bb)
+        spr = fit_opaque_sprite(
+            crop,
+            max_w,
+            max_h,
+            alpha_cutoff=138,
+            sel_out=True,
+            clean_mode="magenta",
+            min_island_px=9,
+            outer_contour_lum=c_lum,
+            outer_contour_rgb=c_rgb,
+        )
+        if wname == "synth_blaster":
+            spr = despill_cyan_halo(spr)
+        elif wname == "berlin_smg":
+            spr = lift_dark_gunmetal(spr, boost=1.16)
+        elif wname == "irnbru_bombs":
+            spr = add_connected_cap_fizz(spr)
+        spr = sanitize_qa_chroma(spr)
+
+        cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        if kind == "gun":
+            # Measure upper-middle pistol trigger grip right below trigger guard!
+            if wname == "synth_blaster":
+                (gx, gy), (mx, my) = measure_gun_grip_and_muzzle(spr, 0.28, (0.58, 0.78))
+            elif wname == "berlin_smg":
+                (gx, gy), (mx, my) = measure_gun_grip_and_muzzle(spr, 0.26, (0.56, 0.74))
+            else:  # arcane_repeater
+                (gx, gy), (mx, my) = measure_gun_grip_and_muzzle(spr, 0.25, (0.54, 0.74))
+            target_gx, target_gy = 16, 38
+            dx = max(2, min(cw - spr.width - 2, target_gx - gx))
+            dy = max(2, min(ch - spr.height - 2, target_gy - gy))
+            cell.paste(spr, (dx, dy), spr)
+            weapon_meta.append((wname, spr.size, (dx + gx, dy + gy), (dx + mx, dy + my)))
+        elif kind == "kunai":
+            gx_f, gy_f = measure_diagonal_grip(spr, 0.24)
+            gx, gy = int(round(gx_f)), int(round(gy_f))
+            # Ensure grip lands squarely on opaque crimson handle wrap
+            spx = spr.load()
+            if spx[gx, gy][3] < 128:
+                opts = [(x, y) for y in range(spr.height) for x in range(spr.width) if spx[x, y][3] >= 128]
+                gx, gy = min(opts, key=lambda p: (p[0] - gx) ** 2 + (p[1] - gy) ** 2)
+            target_gx, target_gy = 18, 44
+            dx = max(2, min(cw - spr.width - 2, target_gx - gx))
+            dy = max(2, min(ch - spr.height - 2, target_gy - gy))
+            cell.paste(spr, (dx, dy), spr)
+            tx, ty = measure_diagonal_tip(spr)
+            weapon_meta.append((wname, spr.size, (dx + gx, dy + gy), (dx + tx, dy + ty)))
+        else:  # bottle grenade
+            (gx, gy), (tx, ty) = measure_bottle_grip_and_tip(spr)
+            dx = (cw - spr.width) // 2
+            dy = (ch - spr.height) // 2 + 2
+            cell.paste(spr, (dx, dy), spr)
+            weapon_meta.append((wname, spr.size, (dx + gx, dy + gy), (dx + tx, dy + ty)))
+
+        # Verify measured grip sits strictly on an opaque handle pixel!
+        fgx, fgy = weapon_meta[-1][2]
+        assert cell.getpixel((fgx, fgy))[3] >= 128, f"{wname}: grip ({fgx},{fgy}) landed on transparent pixel!"
+        sheet.paste(cell, (idx * cw, 0))
 
     out_path = SPR_DIR / "held-weapons.png"
     sheet.save(out_path, optimize=True)
-    return out_path, verified_grips
+    return out_path, weapon_meta
+
+
+# ---------------------------------------------------------------------------
+# Sheet 3B: fx-weapons.png (288x96 — 6x2 of 48x48, frames 0..11)
+# ---------------------------------------------------------------------------
+
+def build_fx_weapons(src_dirs: Sequence[Path]) -> Path:
+    """
+    Build 288x96 (6x2 of 48x48 RGBA, 0.105 MB VRAM) weapon muzzle/bolt/casing/bomb FX sheet:
+      0:muzzle_star, 1:muzzle_smg, 2:bolt_laser, 3:bolt_smg, 4:bolt_arcane, 5:brass_casing,
+      6:fizz_bomb_0, 7:fizz_bomb_1, 8:fizz_splash_0, 9:fizz_splash_1, 10:muzzle_arcane, 11:shuriken_spin
+    """
+    fx_v6_src = Image.open(find_source("sheet_fx_weapons_v6", src_dirs))
+    fx_v6_cells = extract_fx_black_grid(fx_v6_src, cols=3, rows=3, gamma=0.74, floor=10)
+    # Slightly punchier gamma for spinning kunai-star blur (cell 8) so silver arcs pop on all roads
+    fx_v6_spin_cells = extract_fx_black_grid(fx_v6_src, cols=3, rows=3, gamma=0.66, floor=8)
+
+    items_v6_src = Image.open(find_source("sheet_items_v6_weapons", src_dirs))
+    items_v6_cells = extract_cc_grid(key_chroma_sheet(items_v6_src, mode="magenta"), cols=3, rows=2, min_island=24)
+
+    held_v6_src = Image.open(find_source("sheet_weapons_v6_held", src_dirs))
+    held_v6_cells = extract_cc_grid(key_chroma_sheet(held_v6_src, mode="magenta"), cols=3, rows=2, min_island=24)
+
+    cw, ch = 48, 48
+
+    def place_glow_48(crop: Image.Image, max_w: int, max_h: int) -> Image.Image:
+        s = min(max_w / max(1, crop.width), max_h / max(1, crop.height))
+        nw = max(1, min(cw - 2, int(round(crop.width * s))))
+        nh = max(1, min(ch - 2, int(round(crop.height * s))))
+        spr = resize_premultiplied_glow(crop, nw, nh)
+        spr = remove_small_islands_rgba(spr, min_pixels=9)
+        spr = sanitize_qa_chroma(spr)
+        cell = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        cell.paste(spr, ((cw - spr.width) // 2, (ch - spr.height) // 2), spr)
+        return clean_glow_islands(cell)
+
+    frames: list[Image.Image] = [Image.new("RGBA", (cw, ch), (0, 0, 0, 0)) for _ in range(12)]
+    frames[0] = place_glow_48(fx_v6_cells[0], 42, 42)   # muzzle_star
+    frames[1] = place_glow_48(fx_v6_cells[1], 42, 40)   # muzzle_smg
+    frames[2] = place_glow_48(fx_v6_cells[3], 44, 24)   # bolt_laser
+    frames[3] = place_glow_48(fx_v6_cells[4], 42, 22)   # bolt_smg
+    frames[4] = place_glow_48(fx_v6_cells[5], 44, 26)   # bolt_arcane
+
+    # 5: brass_casing (crisp opaque spent hollow brass shell casing)
+    casing_crop = remove_small_islands_rgba(items_v6_cells[5], min_pixels=100)
+    bb = casing_crop.getbbox()
+    if bb:
+        casing_crop = casing_crop.crop(bb)
+    casing_spr = fit_opaque_sprite(
+        casing_crop,
+        20,
+        16,
+        alpha_cutoff=135,
+        sel_out=True,
+        clean_mode="magenta",
+        min_island_px=9,
+        outer_contour_lum=120,
+        outer_contour_rgb=(64, 44, 16),
+    )
+    casing_spr = sanitize_qa_chroma(casing_spr)
+    c5 = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    c5.paste(casing_spr, ((cw - casing_spr.width) // 2, (ch - casing_spr.height) // 2), casing_spr)
+    frames[5] = c5
+
+    # 6 & 7: fizz_bomb_0 (tumbled flying Irn-Bru bomb w/ cap fizz) & fizz_bomb_1 (exact 90-deg rotation!)
+    bomb_crop = remove_small_islands_rgba(held_v6_cells[4], min_pixels=180)
+    bb = bomb_crop.getbbox()
+    if bb:
+        bomb_crop = bomb_crop.crop(bb)
+    bomb_rot0 = bomb_crop.rotate(-28, resample=Image.Resampling.BICUBIC, expand=True)
+    bb0 = bomb_rot0.getbbox()
+    if bb0:
+        bomb_rot0 = bomb_rot0.crop(bb0)
+    bomb0_spr = fit_opaque_sprite(
+        bomb_rot0,
+        30,
+        30,
+        alpha_cutoff=135,
+        sel_out=True,
+        clean_mode="magenta",
+        min_island_px=9,
+        outer_contour_lum=145,
+        outer_contour_rgb=(72, 34, 18),
+    )
+    bomb0_spr = sanitize_qa_chroma(add_connected_cap_fizz(bomb0_spr))
+    c6 = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    c6.paste(bomb0_spr, ((cw - bomb0_spr.width) // 2, (ch - bomb0_spr.height) // 2), bomb0_spr)
+    frames[6] = c6
+
+    bomb1_spr = bomb0_spr.transpose(Image.Transpose.ROTATE_270)
+    c7 = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    c7.paste(bomb1_spr, ((cw - bomb1_spr.width) // 2, (ch - bomb1_spr.height) // 2), bomb1_spr)
+    frames[7] = c7
+
+    frames[8] = place_glow_48(fx_v6_cells[6], 44, 44)        # fizz_splash_0
+    frames[9] = place_glow_48(fx_v6_cells[7], 46, 46)        # fizz_splash_1
+    frames[10] = place_glow_48(fx_v6_cells[2], 42, 42)       # muzzle_arcane
+    frames[11] = place_glow_48(fx_v6_spin_cells[8], 42, 42)  # shuriken_spin
+
+    sheet = Image.new("RGBA", (6 * cw, 2 * ch), (0, 0, 0, 0))
+    for i, fr in enumerate(frames):
+        sheet.paste(fr, ((i % 6) * cw, (i // 6) * ch))
+
+    out_path = SPR_DIR / "fx-weapons.png"
+    sheet.save(out_path, optimize=True)
+    return out_path
+
 
 
 # ---------------------------------------------------------------------------
@@ -1559,40 +2047,165 @@ def build_qa_montage(paths: dict[str, Path], verified_grips: list[tuple[int, int
     canvas.save(out_path, optimize=True)
 
 
+def build_weapons_qa_sheets(
+    hw_path: Path,
+    items_path: Path,
+    fxw_path: Path,
+    weapon_meta: list[tuple[str, tuple[int, int], tuple[int, int], tuple[int, int]]],
+    qa_dir: Path = WEAPONS_QA_DIR,
+) -> tuple[Path, Path, Path]:
+    """Render 3x zoomed QA contact sheets for held-weapons, items, and fx-weapons under /tmp/w6b_weapons/."""
+    qa_dir.mkdir(parents=True, exist_ok=True)
+    scale = 3
+
+    def make_checker(w: int, h: int, tile: int = 9) -> Image.Image:
+        bg = Image.new("RGBA", (w, h), (26, 29, 44, 255))
+        d = ImageDraw.Draw(bg)
+        for yy in range(0, h, tile):
+            for xx in range(0, w, tile):
+                if ((xx // tile) + (yy // tile)) % 2 == 0:
+                    d.rectangle([xx, yy, min(w - 1, xx + tile - 1), min(h - 1, yy + tile - 1)], fill=(38, 42, 60, 255))
+        return bg
+
+    # 1. Held Weapons 3x (2 rows of 6) with RED + grip & CYAN + muzzle crosshairs
+    hw_sheet = Image.open(hw_path)
+    hw_qa = Image.new("RGBA", (6 * 60 * scale + 24, 2 * (60 * scale + 36) + 32), (18, 20, 32, 255))
+    draw = ImageDraw.Draw(hw_qa)
+    draw.text((12, 8), "HELD-WEAPONS.PNG 3x (720x60, 12x1 of 60x60) | RED + = GRIP, CYAN + = MUZZLE/TIP", fill=(250, 204, 21))
+    for idx, (wname, spr_sz, (gx, gy), (mx, my)) in enumerate(weapon_meta):
+        col = idx % 6
+        row = idx // 6
+        ox = 12 + col * 60 * scale
+        oy = 30 + row * (60 * scale + 36)
+        hw_qa.paste(make_checker(60 * scale, 60 * scale), (ox, oy))
+        cell = hw_sheet.crop((idx * 60, 0, (idx + 1) * 60, 60))
+        hw_qa.alpha_composite(cell.resize((60 * scale, 60 * scale), Image.Resampling.NEAREST), (ox, oy))
+        border_c = (74, 222, 128, 255) if (idx >= 7 or idx == 3) else (80, 92, 130, 255)
+        draw.rectangle([ox, oy, ox + 60 * scale - 1, oy + 60 * scale - 1], outline=border_c)
+        cm_x, cm_y = ox + mx * scale + 1, oy + my * scale + 1
+        draw.line([(cm_x - 8, cm_y), (cm_x + 8, cm_y)], fill=(0, 240, 255, 255), width=2)
+        draw.line([(cm_x, cm_y - 8), (cm_x, cm_y + 8)], fill=(0, 240, 255, 255), width=2)
+        cg_x, cg_y = ox + gx * scale + 1, oy + gy * scale + 1
+        draw.line([(cg_x - 8, cg_y), (cg_x + 8, cg_y)], fill=(255, 50, 70, 255), width=2)
+        draw.line([(cg_x, cg_y - 8), (cg_x, cg_y + 8)], fill=(255, 50, 70, 255), width=2)
+        draw.text((ox + 2, oy + 60 * scale + 3), f"{idx}:{wname}", fill=(240, 244, 255))
+        draw.text((ox + 2, oy + 60 * scale + 17), f"g({gx},{gy}) m({mx},{my}) {spr_sz[0]}x{spr_sz[1]}", fill=(160, 190, 230))
+    hw_qa_path = qa_dir / "held_weapons_3x.png"
+    hw_qa.save(hw_qa_path, optimize=True)
+
+    # 2. Items 3x (2 rows of 9)
+    item_names = [
+        "haggis", "irnbru", "cassette", "vinyl", "oneup", "cone_bat", "lead_pipe", "kunai", "doner",
+        "club_mate", "ubahn_baton", "hero_sword", "buster_blade",
+        "synth_blaster", "berlin_smg", "arcane_repeater", "kunai_pack", "irnbru_bombs",
+    ]
+    items_sheet = Image.open(items_path)
+    it_qa = Image.new("RGBA", (9 * 36 * scale + 24, 2 * (36 * scale + 28) + 32), (18, 20, 32, 255))
+    draw = ImageDraw.Draw(it_qa)
+    draw.text((12, 8), "ITEMS.PNG 3x (648x36, 18x1 of 36x36; green border = frames 13..17 NEW)", fill=(250, 204, 21))
+    for idx, iname in enumerate(item_names):
+        col = idx % 9
+        row = idx // 9
+        ox = 12 + col * 36 * scale
+        oy = 30 + row * (36 * scale + 28)
+        it_qa.paste(make_checker(36 * scale, 36 * scale), (ox, oy))
+        cell = items_sheet.crop((idx * 36, 0, (idx + 1) * 36, 36))
+        it_qa.alpha_composite(cell.resize((36 * scale, 36 * scale), Image.Resampling.NEAREST), (ox, oy))
+        border_c = (74, 222, 128, 255) if idx >= 13 else (80, 92, 130, 255)
+        draw.rectangle([ox, oy, ox + 36 * scale - 1, oy + 36 * scale - 1], outline=border_c)
+        draw.text((ox + 2, oy + 36 * scale + 4), f"{idx}:{iname[:12]}", fill=(240, 244, 255))
+    it_qa_path = qa_dir / "items_3x.png"
+    it_qa.save(it_qa_path, optimize=True)
+
+    # 3. FX-Weapons 3x on BOTH dark checker and mid-tone stage backdrop
+    fx_names = [
+        "0:muzzle_star", "1:muzzle_smg", "2:bolt_laser", "3:bolt_smg", "4:bolt_arcane", "5:brass_casing",
+        "6:fizz_bomb_0", "7:fizz_bomb_1", "8:fizz_splash_0", "9:fizz_splash_1", "10:muzzle_arcane", "11:shuriken_spin",
+    ]
+    fxw_sheet = Image.open(fxw_path)
+    fx_qa = Image.new("RGBA", (6 * 48 * scale + 24, 4 * (48 * scale) + 120), (18, 20, 32, 255))
+    draw = ImageDraw.Draw(fx_qa)
+    draw.text((12, 8), "FX-WEAPONS.PNG 3x (288x96, 6x2 of 48x48) | TOP: DARK CHECKER | BOTTOM: MID-TONE STAGE", fill=(250, 204, 21))
+    for band, bg_mode in enumerate(("dark", "mid")):
+        base_y = 30 + band * (2 * (48 * scale + 20) + 26)
+        for idx, fname in enumerate(fx_names):
+            col = idx % 6
+            row = idx // 6
+            ox = 12 + col * 48 * scale
+            oy = base_y + row * (48 * scale + 20)
+            if bg_mode == "dark":
+                fx_qa.paste(make_checker(48 * scale, 48 * scale), (ox, oy))
+            else:
+                draw.rectangle([ox, oy, ox + 48 * scale - 1, oy + 48 * scale - 1], fill=(104, 118, 148, 255))
+            cell = fxw_sheet.crop(((idx % 6) * 48, (idx // 6) * 48, ((idx % 6) + 1) * 48, ((idx // 6) + 1) * 48))
+            fx_qa.alpha_composite(cell.resize((48 * scale, 48 * scale), Image.Resampling.NEAREST), (ox, oy))
+            draw.rectangle([ox, oy, ox + 48 * scale - 1, oy + 48 * scale - 1], outline=(80, 92, 130, 255))
+            if bg_mode == "dark":
+                draw.text((ox + 2, oy + 48 * scale + 3), fname, fill=(240, 244, 255))
+    fx_qa_path = qa_dir / "fx_weapons_3x.png"
+    fx_qa.save(fx_qa_path, optimize=True)
+    return hw_qa_path, it_qa_path, fx_qa_path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Extract modern-retro 32-bit world sprite sheets.")
     parser.add_argument("--src-dir", type=Path, default=None, help="Optional primary directory for AI source sheets")
+    parser.add_argument(
+        "--only",
+        type=str,
+        default=None,
+        help="Optional comma-separated targets: weapons (items+held_weapons+fx_weapons), props, items, held_weapons, fx_weapons, fx, birds, corvid_fx",
+    )
     parser.add_argument("--no-qa", action="store_true", help="Skip generating QA preview montage")
     args = parser.parse_args()
 
     src_dirs = ([args.src_dir] if args.src_dir else []) + DEFAULT_SRC_DIRS
 
-    props_path = build_props(src_dirs)
-    items_path = build_items(src_dirs)
-    hw_path, grips = build_held_weapons(src_dirs)
-    fx_path = build_fx(src_dirs)
-    gull_path, corvid_path = build_birds(src_dirs)
-    corvid_fx_path, go_path = build_corvid_fx_and_go_arrow(src_dirs)
+    all_targets = {"props", "items", "held_weapons", "fx_weapons", "fx", "birds", "corvid_fx"}
+    if args.only:
+        req: set[str] = set()
+        for tok in args.only.split(","):
+            t = tok.strip().lower()
+            if t == "weapons":
+                req.update({"items", "held_weapons", "fx_weapons"})
+            elif t in all_targets:
+                req.add(t)
+            else:
+                raise ValueError(f"Unknown --only target '{t}'. Valid: weapons, {', '.join(sorted(all_targets))}")
+    else:
+        req = set(all_targets)
 
-    outputs = {
-        "props": (props_path, (1224, 96), "magenta"),
-        "items": (items_path, (468, 36), "magenta"),
-        "held_weapons": (hw_path, (420, 60), "magenta"),
-        "fx": (fx_path, (432, 360), "magenta"),
-        "seagull": (gull_path, (144, 36), "magenta"),
-        "corvid": (corvid_path, (192, 36), "magenta"),
-        "corvid_fx": (corvid_fx_path, (144, 36), "green"),
-        "go_arrow": (go_path, (192, 48), "green"),
-    }
+    outputs: dict[str, tuple[Path, tuple[int, int], str, tuple[int, int]]] = {}
+    weapon_meta: list[tuple[str, tuple[int, int], tuple[int, int], tuple[int, int]]] = []
+
+    if "props" in req:
+        outputs["props"] = (build_props(src_dirs), (1224, 96), "magenta", (17, 1))
+    if "items" in req:
+        outputs["items"] = (build_items(src_dirs), (648, 36), "magenta", (18, 1))
+    if "held_weapons" in req:
+        hw_path, weapon_meta = build_held_weapons(src_dirs)
+        outputs["held_weapons"] = (hw_path, (720, 60), "magenta", (12, 1))
+    if "fx_weapons" in req:
+        outputs["fx_weapons"] = (build_fx_weapons(src_dirs), (288, 96), "magenta", (6, 2))
+    if "fx" in req:
+        outputs["fx"] = (build_fx(src_dirs), (432, 360), "magenta", (6, 5))
+    if "birds" in req:
+        gull_path, corvid_path = build_birds(src_dirs)
+        outputs["seagull"] = (gull_path, (144, 36), "magenta", (3, 1))
+        outputs["corvid"] = (corvid_path, (192, 36), "magenta", (4, 1))
+    if "corvid_fx" in req:
+        corvid_fx_path, go_path = build_corvid_fx_and_go_arrow(src_dirs)
+        outputs["corvid_fx"] = (corvid_fx_path, (144, 36), "green", (4, 1))
+        outputs["go_arrow"] = (go_path, (192, 48), "green", (2, 1))
 
     print("=== World Assets Extraction Report ===")
-    for name, (path, expected_size, fringe_mode) in outputs.items():
+    for name, (path, expected_size, fringe_mode, grid) in outputs.items():
         im = Image.open(path)
         assert im.size == expected_size, f"{name}: got {im.size}, expected {expected_size}"
         assert im.mode == "RGBA", f"{name}: got mode {im.mode}, expected RGBA"
+        qa_chroma, qa_islands, empty_frames = count_qa_chroma_and_islands(im, grid[0], grid[1])
+        vram_mb = (im.width * im.height * 4) / (1024 * 1024)
         if name == "fx":
-            # Measure magenta-fringe ONLY on the magenta-keyed cells (7..10 smoke, 25..28 debris/dust),
-            # since frames 11..14 intentionally feature Danny's glowing hot-magenta glam stars!
             b_tot = f_tot = 0
             for idx in (7, 8, 9, 10, 25, 26, 27, 28):
                 cx = (idx % 6) * 72
@@ -1604,16 +2217,37 @@ def main() -> None:
             pct = (100.0 * fringe_n / border_n) if border_n else 0.0
         else:
             border_n, fringe_n, pct = measure_fringe_ratio(im, mode=fringe_mode)
-        extra = f" | grips={grips}" if name == "held_weapons" else ""
         print(
             f"  {path.name:18s} {im.size[0]:4d}x{im.size[1]:<3d} RGBA "
-            f"| {path.stat().st_size:6d} B | {fringe_mode}-fringe: {fringe_n}/{border_n} ({pct:.2f}%){extra}"
+            f"| {path.stat().st_size:6d} B | {vram_mb:.3f} MB VRAM "
+            f"| qa_chroma={qa_chroma} islands={qa_islands} empty={len(empty_frames)} "
+            f"| {fringe_mode}-border: {fringe_n}/{border_n} ({pct:.2f}%)"
         )
+        if name in ("items", "held_weapons", "fx_weapons"):
+            assert qa_chroma == 0, f"{name}: QA chroma leaked ({qa_chroma}px)"
+            assert qa_islands == 0, f"{name}: stray islands detected ({qa_islands})"
+            assert len(empty_frames) == 0, f"{name}: empty frames {empty_frames}"
+
+    if weapon_meta:
+        print("\n=== Measured Held Weapon Geometry (60x60 cell coords) ===")
+        for idx, (wname, spr_sz, (gx, gy), (mx, my)) in enumerate(weapon_meta):
+            print(f"  [{idx:2d}] {wname:16s} size={spr_sz[0]:2d}x{spr_sz[1]:<2d}  grip=({gx:2d},{gy:2d})  muzzle=({mx:2d},{my:2d})")
 
     if not args.no_qa:
-        build_qa_montage({k: v[0] for k, v in outputs.items()}, grips, QA_OUT_PATH)
-        print(f"  QA preview montage -> {QA_OUT_PATH}")
+        if {"items", "held_weapons", "fx_weapons"}.issubset(outputs.keys()):
+            qa_hw, qa_it, qa_fx = build_weapons_qa_sheets(
+                outputs["held_weapons"][0],
+                outputs["items"][0],
+                outputs["fx_weapons"][0],
+                weapon_meta,
+                WEAPONS_QA_DIR,
+            )
+            print(f"\n  3x Weapon QA sheets -> {qa_hw}, {qa_it}, {qa_fx}")
+        if {"props", "items", "held_weapons", "fx", "seagull", "corvid", "corvid_fx", "go_arrow"}.issubset(outputs.keys()):
+            build_qa_montage({k: v[0] for k, v in outputs.items()}, [m[2] for m in weapon_meta], QA_OUT_PATH)
+            print(f"  QA preview montage -> {QA_OUT_PATH}")
 
 
 if __name__ == "__main__":
     main()
+

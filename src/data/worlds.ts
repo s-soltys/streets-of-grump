@@ -30,6 +30,7 @@ const W1_1: StageDef = {
     { type: 'phone_booth', x: 244, groundY: 226, drop: 'irnbru' },
     { type: 'trash_bin', x: 1080, groundY: 228, drop: 'cassette' },
     { type: 'crate', x: 1660, groundY: 232, drop: 'cone_bat' },
+    { type: 'crate', x: 2060, groundY: 230, drop: 'irnbru_bombs' },
     { type: 'hazard_drum', x: 2480, groundY: 282 },
     { type: 'phone_booth', x: 2940, groundY: 226, drop: 'vinyl' },
     { type: 'barrel', x: 3180, groundY: 234, drop: 'lead_pipe' },
@@ -122,7 +123,7 @@ const W1_2: StageDef = {
   hasSeagull: true,
   props: [
     { type: 'trash_bin', x: 244, groundY: 228, drop: 'irnbru' },
-    { type: 'barrel', x: 1120, groundY: 230, drop: 'kunai' },
+    { type: 'barrel', x: 1120, groundY: 230, drop: 'kunai_pack' },
     { type: 'hazard_drum', x: 1620, groundY: 290 },
     { type: 'crate', x: 2040, groundY: 228, drop: 'haggis' },
     { type: 'barrel', x: 2660, groundY: 234, drop: 'cone_bat' },
@@ -213,11 +214,13 @@ const W1_3: StageDef = {
   worldClearAfter: 1,
   props: [
     { type: 'crate', x: 244, groundY: 230, drop: 'cone_bat' },
+    { type: 'crate', x: 1180, groundY: 230, drop: 'synth_blaster' },
     { type: 'hazard_drum', x: 1580, groundY: 288 },
     { type: 'crate', x: 2280, groundY: 228, drop: 'haggis' },
     { type: 'barrel', x: 2680, groundY: 232, drop: 'irnbru' }
   ],
   pickups: [
+    { type: 'irnbru_bombs', x: 1080, groundY: 294 },
     { type: 'lead_pipe', x: 2040, groundY: 312 },
     { type: 'kunai', x: 2480, groundY: 256 }
   ],
@@ -290,11 +293,12 @@ const W2_1: StageDef = {
     { type: 'trash_bin', x: 1120, groundY: 228, drop: 'cassette' },
     { type: 'hazard_drum', x: 1600, groundY: 288 },
     { type: 'sterni_crate', x: 2240, groundY: 228, drop: 'doner' },
-    { type: 'barrel', x: 2940, groundY: 234, drop: 'ubahn_baton' },
+    { type: 'barrel', x: 2940, groundY: 234, drop: 'berlin_smg' },
     { type: 'sterni_crate', x: 3520, groundY: 228, drop: 'irnbru' }
   ],
   pickups: [
     { type: 'vinyl', x: 760, groundY: 312 },
+    { type: 'synth_blaster', x: 1160, groundY: 296 },
     { type: 'club_mate', x: 2440, groundY: 292 }
   ],
   waves: [
@@ -383,7 +387,8 @@ const W2_2: StageDef = {
     { type: 'sterni_crate', x: 3220, groundY: 228, drop: 'oneup' }
   ],
   pickups: [
-    { type: 'kunai', x: 1180, groundY: 308 },
+    { type: 'kunai_pack', x: 1180, groundY: 308 },
+    { type: 'berlin_smg', x: 2140, groundY: 298 },
     { type: 'doner', x: 2960, groundY: 292 }
   ],
   waves: [
@@ -465,9 +470,10 @@ const W2_3: StageDef = {
   worldClearAfter: 2,
   props: [
     { type: 'sterni_crate', x: 244, groundY: 226, drop: 'ubahn_baton' },
+    { type: 'sterni_crate', x: 1120, groundY: 226, drop: 'berlin_smg' },
     { type: 'hazard_drum', x: 1560, groundY: 286 },
     { type: 'sterni_crate', x: 2280, groundY: 226, drop: 'doner' },
-    { type: 'barrel', x: 2660, groundY: 232, drop: 'club_mate' }
+    { type: 'barrel', x: 2660, groundY: 232, drop: 'irnbru_bombs' }
   ],
   pickups: [
     { type: 'ubahn_baton', x: 2060, groundY: 316 }
@@ -541,8 +547,8 @@ const W2_R: StageDef = {
   horizontalRace: {
     trackLength: 28000,
     durationSec: 62,
-    baseScrollSpeed: 440,
-    turboScrollSpeed: 620,
+    baseScrollSpeed: 285,
+    turboScrollSpeed: 400,
     laneYs: [212, 242, 272, 302, 332],
     walkMinY: 204,
     walkMaxY: 336,
@@ -597,8 +603,9 @@ const W3_1: StageDef = {
   props: [
     { type: 'clay_pot', x: 244, groundY: 230, drop: 'hero_sword' },
     { type: 'clay_pot', x: 1080, groundY: 228, drop: 'cassette' },
+    { type: 'crystal_pedestal', x: 1180, groundY: 232, drop: 'arcane_repeater' },
     { type: 'clay_pot', x: 1660, groundY: 232, drop: 'haggis' },
-    { type: 'crystal_pedestal', x: 2260, groundY: 232, drop: 'kunai' },
+    { type: 'crystal_pedestal', x: 2260, groundY: 232, drop: 'kunai_pack' },
     { type: 'clay_pot', x: 2980, groundY: 228, drop: 'hero_sword' },
     { type: 'clay_pot', x: 3520, groundY: 228, drop: 'doner' }
   ],
@@ -682,11 +689,12 @@ const W3_2: StageDef = {
     { type: 'crystal_pedestal', x: 244, groundY: 230, drop: 'buster_blade' },
     { type: 'hazard_drum', x: 1580, groundY: 284 },
     { type: 'crate', x: 2080, groundY: 232, drop: 'haggis' },
-    { type: 'crystal_pedestal', x: 2920, groundY: 230, drop: 'buster_blade' },
+    { type: 'crystal_pedestal', x: 2920, groundY: 230, drop: 'synth_blaster' },
     { type: 'clay_pot', x: 3460, groundY: 228, drop: 'oneup' }
   ],
   pickups: [
     { type: 'buster_blade', x: 660, groundY: 294 },
+    { type: 'arcane_repeater', x: 1960, groundY: 294 },
     { type: 'irnbru', x: 2480, groundY: 312 }
   ],
   waves: [
@@ -746,8 +754,8 @@ const W3_R_VERTICAL_CONFIG = {
   scrollDirection: 'up' as const,
   trackLength: 24500,
   durationSec: 55,
-  baseScrollSpeed: 420,
-  boostScrollSpeed: 640,
+  baseScrollSpeed: 240,
+  boostScrollSpeed: 355,
   laneXs: [96, 168, 240, 312, 384] as const,
   roadMinX: 80,
   roadMaxX: 400,
@@ -840,6 +848,7 @@ const W3_3: StageDef = {
   props: [
     { type: 'crystal_pedestal', x: 244, groundY: 228, drop: 'hero_sword' },
     { type: 'clay_pot', x: 1120, groundY: 226, drop: 'haggis' },
+    { type: 'crystal_pedestal', x: 1460, groundY: 228, drop: 'arcane_repeater' },
     { type: 'crystal_pedestal', x: 1820, groundY: 228, drop: 'buster_blade' }
   ],
   pickups: [

@@ -14,13 +14,17 @@ import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
+  PortraitTalkController,
+  resolvePortraitAnimKey
+} from '../systems/PortraitTalkController';
+import {
   applyRetroCameraFilters,
   isSceneTransitioning,
   playStageWipeIn,
   settingsStore
 } from '../systems/SettingsStore';
 import { advanceAfterCutscene } from '../systems/StageRouter';
-import type { CutsceneDef, CutsceneLine } from '../types/game';
+import type { CutsceneDef } from '../types/game';
 
 interface CutsceneInitData {
   cutsceneId?: string;
@@ -29,27 +33,6 @@ interface CutsceneInitData {
 const PORTRAIT_BASE_Y = 268;
 const PANEL_BASE_X = CENTER_X;
 const PANEL_BASE_Y = 112;
-
-/** Calm syllable mouth-dwell cadence (185ms -> ~2.7 open/close cycles/sec, zero rapid flashing!) */
-const TALK_SYLLABLE_DWELL_MS = 185;
-/** Natural calm idle blink interval (5.4s with 140ms blink hold) */
-const IDLE_BLINK_MIN_MS = 4600;
-const IDLE_BLINK_SPAN_MS = 2200;
-const IDLE_BLINK_HOLD_MS = 140;
-
-const PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
-  'portrait-danny': 'portrait-danny-anim',
-  'portrait-brian': 'portrait-brian-anim',
-  'portrait-arin': 'portrait-arin-anim',
-  'portrait-boss_cone': 'portrait-boss-conehead-anim',
-  'portrait-boss_sven': 'portrait-boss-sven-anim',
-  'portrait-boss_baki': 'portrait-boss-baki-anim',
-  'portrait-boss_yujiro': 'portrait-boss-yujiro-anim',
-  'portrait-jk': 'portrait-boss-jk-anim',
-  'portrait-corvid_elder': 'portrait-corvid-elder-anim'
-};
-
-const DRAMATIC_CUE_RE = /\b(ENOUGH|NOOO|GET OUT|FINAL DRAFT|DEMON BACK|RAGE|GLORY|RETCON|KUKUKU|SHADOW)\b/;
 
 export class CutsceneScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -60,10 +43,7 @@ export class CutsceneScene extends Phaser.Scene {
   private lineDone = false;
   private guardMs = 220;
   private elapsedSec = 0;
-  private talkFrame: 0 | 1 | 2 = 0;
-  private talkDwellMs = 0;
-  private idleBlinkCountdownMs = 5200;
-  private idleBlinkHoldMs = 0;
+  private readonly portraitTalk = new PortraitTalkController();
 
   private panelImage!: Phaser.GameObjects.Image;
   private speakerText!: Phaser.GameObjects.BitmapText;
@@ -72,6 +52,7 @@ export class CutsceneScene extends Phaser.Scene {
   private portrait!: Phaser.GameObjects.Image;
   private frameBorder!: Phaser.GameObjects.Rectangle;
   private nextHint!: Phaser.GameObjects.BitmapText;
+  private nextHintTween: Phaser.Tweens.Tween | null = null;
   private skipHint!: Phaser.GameObjects.BitmapText;
 
   constructor() {
@@ -87,10 +68,7 @@ export class CutsceneScene extends Phaser.Scene {
     this.lineDone = false;
     this.guardMs = 220;
     this.elapsedSec = 0;
-    this.talkFrame = 0;
-    this.talkDwellMs = 0;
-    this.idleBlinkCountdownMs = IDLE_BLINK_MIN_MS + Math.floor(Math.random() * IDLE_BLINK_SPAN_MS);
-    this.idleBlinkHoldMs = 0;
+    this.nextHintTween = null;
   }
 
   public create(): void {
@@ -114,6 +92,8 @@ export class CutsceneScene extends Phaser.Scene {
       unsub();
       unsubPad();
       detachToast();
+      this.nextHintTween?.stop();
+      this.nextHintTween = null;
     });
 
     this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x090a14);
@@ -148,15 +128,6 @@ export class CutsceneScene extends Phaser.Scene {
       .setOrigin(1, 0.5)
       .setTint(0xffcf44)
       .setVisible(false);
-    this.tweens.add({
-      targets: this.nextHint,
-      x: 459,
-      alpha: 0.35,
-      duration: 380,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut'
-    });
 
     this.skipHint = this.add
       .bitmapText(CENTER_X, 346, FONT_SMALL, this.getSkipHintLabel(), 8)
@@ -174,75 +145,14 @@ export class CutsceneScene extends Phaser.Scene {
     return `CLICK/${formatPromptGlyph('attack')}: NEXT  ${formatPromptGlyph('pause')}: SKIP`;
   }
 
-  private resolvePortraitAnimKey(portraitKey: string): string | null {
-    if (!featureFlags.isEnabled('animatedPortraits')) return null;
-    const animKey = PORTRAIT_ANIM_MAP[portraitKey] ?? `${portraitKey}-anim`;
-    return this.textures.exists(animKey) ? animKey : null;
-  }
-
-  private isDramaticLine(line: CutsceneLine): boolean {
-    const trimmed = line.text.trimEnd();
-    return (
-      trimmed.endsWith('!') ||
-      line.text.includes('?!') ||
-      line.style === 'baki_narrator' ||
-      line.style === 'corvid_mystic' ||
-      DRAMATIC_CUE_RE.test(line.text)
-    );
-  }
-
   private syncPortraitFrame(dtMs: number): void {
     const line = this.def.lines[this.lineIdx];
     if (!line) return;
-    const animKey = this.resolvePortraitAnimKey(line.portraitKey);
-    const dramatic = this.isDramaticLine(line);
-    const isSilentStageDir = line.text.trimStart().startsWith('...');
+    const animKey = resolvePortraitAnimKey(this, line.portraitKey);
 
     if (animKey) {
-      let desired: 0 | 1 | 2 = this.talkFrame;
-      if (!this.lineDone) {
-        if (isSilentStageDir) {
-          // Ninja Brian silent stage-direction lines stay stoic & closed-mouth (no fidgeting!)
-          desired = 0;
-          this.talkDwellMs = TALK_SYLLABLE_DWELL_MS;
-        } else {
-          const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
-          const isRest = ch === ' ' || ch === '.' || ch === ',' || ch === ':' || ch === '-';
-          this.talkDwellMs -= dtMs;
-          if (isRest) {
-            if (this.talkDwellMs <= 0) {
-              desired = dramatic && this.charCount > line.text.length * 0.72 ? 2 : 0;
-              this.talkDwellMs = TALK_SYLLABLE_DWELL_MS;
-            }
-          } else if (this.talkDwellMs <= 0) {
-            // Calm syllable cadence (185ms per open/close beat, never strobing per character!)
-            if (dramatic && this.charCount > line.text.length * 0.68) {
-              desired = this.talkFrame === 2 ? 1 : 2;
-            } else {
-              desired = this.talkFrame === 1 ? 0 : 1;
-            }
-            this.talkDwellMs = TALK_SYLLABLE_DWELL_MS;
-          }
-        }
-      } else {
-        // Line finished: serene resting pose (f0 neutral or f2 dramatic) with calm 4.6-6.8s natural blinks
-        const restFrame: 0 | 2 = dramatic && !isSilentStageDir && this.charCount > 0 ? 2 : 0;
-        if (this.idleBlinkHoldMs > 0) {
-          this.idleBlinkHoldMs = Math.max(0, this.idleBlinkHoldMs - dtMs);
-          desired = restFrame === 0 ? 1 : restFrame;
-        } else {
-          this.idleBlinkCountdownMs -= dtMs;
-          if (this.idleBlinkCountdownMs <= 0) {
-            this.idleBlinkHoldMs = IDLE_BLINK_HOLD_MS;
-            this.idleBlinkCountdownMs = IDLE_BLINK_MIN_MS + Math.floor(Math.random() * IDLE_BLINK_SPAN_MS);
-            desired = restFrame === 0 ? 1 : restFrame;
-          } else {
-            desired = restFrame;
-          }
-        }
-      }
-
-      this.talkFrame = desired;
+      // Smooth 3-state vowel/syllable-aware mouth envelope (0->1->2->1->0), Brian-only calm blinks, zero f3 strobing!
+      const desired = this.portraitTalk.update(dtMs, line.text, this.charCount, this.lineDone);
       if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== desired) {
         this.portrait.setTexture(animKey, desired);
         this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
@@ -272,10 +182,7 @@ export class CutsceneScene extends Phaser.Scene {
     this.charCount = 0;
     this.typeDelayMs = 24;
     this.lineDone = false;
-    this.talkFrame = 0;
-    this.talkDwellMs = 40;
-    this.idleBlinkCountdownMs = IDLE_BLINK_MIN_MS + Math.floor(Math.random() * IDLE_BLINK_SPAN_MS);
-    this.idleBlinkHoldMs = 0;
+    this.portraitTalk.startLine(line.portraitKey, line.text, 0);
     this.nextHint.setVisible(false);
 
     const dlgBox = this.children.getByName('dlg-box') as Phaser.GameObjects.Rectangle | null;
@@ -293,7 +200,7 @@ export class CutsceneScene extends Phaser.Scene {
       }
     }
 
-    const animKey = this.resolvePortraitAnimKey(line.portraitKey);
+    const animKey = resolvePortraitAnimKey(this, line.portraitKey);
     this.portrait.setTexture(animKey ?? line.portraitKey, animKey ? 0 : undefined);
     this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
 
@@ -312,8 +219,20 @@ export class CutsceneScene extends Phaser.Scene {
     this.speakerText.setText(line.style === 'baki_narrator' ? `[${line.speaker}]` : line.speaker);
     this.speakerText.setTint(line.accentColor);
 
-    this.lineCounterText.setPosition(leftSide ? 456 : 352, 218).setText(`${this.lineIdx + 1}/${this.def.lines.length}`);
-    this.nextHint.setPosition(leftSide ? 456 : 352, 318);
+    const hintBaseX = leftSide ? 456 : 352;
+    this.lineCounterText.setPosition(hintBaseX, 218).setText(`${this.lineIdx + 1}/${this.def.lines.length}`);
+    this.nextHintTween?.stop();
+    this.nextHintTween = null;
+    this.nextHint.setPosition(hintBaseX, 318).setAlpha(1);
+    this.nextHintTween = this.tweens.add({
+      targets: this.nextHint,
+      x: hintBaseX + 3,
+      alpha: 0.35,
+      duration: 380,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
 
     this.bodyText.setPosition(textX, 236);
     this.bodyText.setText('');

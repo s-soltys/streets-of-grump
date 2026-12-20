@@ -1,5 +1,5 @@
 /**
- * Shared sprite-sheet frame & cell contracts for v1.2 modern-retro sheets (480x360).
+ * Shared sprite-sheet frame & cell contracts for v3.0 modern-retro sheets (480x360).
  */
 
 export const HERO_SHEET = {
@@ -25,13 +25,40 @@ export const HERO_HD_SHEET = {
   totalFrames: 56
 } as const;
 
+/**
+ * 64-frame v3.0 Hero Sheet (8x8 of 120x120 = 960x960, <1024px Pi Zero 2 W safe!).
+ * Preserves f0..f55 verbatim and adds Row 7 (f56..f63) dedicated weapon stances,
+ * aiming/recoil, throwing, and per-hero signature weapon specials.
+ */
+export const HERO_V3_SHEET = {
+  frameWidth: 120,
+  frameHeight: 120,
+  footAnchorY: 114,
+  cols: 8,
+  rows: 8,
+  totalFrames: 64
+} as const;
+
+/**
+ * Foreground hand/glove clasp overlay sheet (64x96 = 4x6 of 16x16):
+ *   cols: 0:melee_closed, 1:heavy_twohand, 2:gun_trigger, 3:throw_pinch
+ *   rows: 0:danny, 1:brian, 2:arin, 3..5:future hero slots
+ */
+export const HAND_CLASPS_SHEET = {
+  frameWidth: 16,
+  frameHeight: 16,
+  cols: 4,
+  rows: 6,
+  totalFrames: 24
+} as const;
+
 export const BIKER_SHEET = {
   frameWidth: 144,
   frameHeight: 120,
   footAnchorY: 114,
-  cols: 4,
+  cols: 6,
   rows: 1,
-  totalFrames: 4
+  totalFrames: 6
 } as const;
 
 export const PROPS_SHEET = {
@@ -46,9 +73,9 @@ export const PROPS_SHEET = {
 export const ITEMS_SHEET = {
   frameWidth: 36,
   frameHeight: 36,
-  cols: 13,
+  cols: 18,
   rows: 1,
-  totalFrames: 13
+  totalFrames: 18
 } as const;
 
 export const HELD_WEAPONS_SHEET = {
@@ -56,9 +83,17 @@ export const HELD_WEAPONS_SHEET = {
   frameHeight: 60,
   gripX: 12,
   gripY: 48,
-  cols: 7,
+  cols: 12,
   rows: 1,
-  totalFrames: 7
+  totalFrames: 12
+} as const;
+
+export const FX_WEAPONS_SHEET = {
+  frameWidth: 48,
+  frameHeight: 48,
+  cols: 6,
+  rows: 2,
+  totalFrames: 12
 } as const;
 
 export const FX_SHEET = {
@@ -138,9 +173,9 @@ export const GO_ARROW_SHEET = {
 export const HERO_PORTRAIT_ANIM_SHEET = {
   frameWidth: 96,
   frameHeight: 96,
-  cols: 3,
+  cols: 4,
   rows: 1,
-  totalFrames: 3
+  totalFrames: 4
 } as const;
 
 /**
@@ -220,7 +255,28 @@ export const HERO_V2_FRAMES = {
   victory: [28, 55]
 } as const;
 
-// 8 high-detail poses for standard (120x120), heavy (144x144), large_boss (160x160), and colossus (208x208)
+/**
+ * 64-frame v3.0 Hero sheet layout (8x8 of 120x120 = 960x960, auto-detected via frameTotal - 1 >= 64):
+ *  Rows 0..6 (0..55): identical to HERO_V2_FRAMES
+ *  Row 7 (56..63)   : weapon_idle_ready, weapon_heavy_rest, weapon_aim, weapon_fire_recoil,
+ *                     weapon_throw_windup, weapon_throw_release, weapon_special_0, weapon_special_1
+ */
+export const HERO_V3_FRAMES = {
+  ...HERO_V2_FRAMES,
+  weapon_idle_ready: [56],
+  weapon_heavy_rest: [57],
+  weapon_aim: [58],
+  weapon_fire_recoil: [59],
+  weapon_shoot: [59, 58],
+  weapon_throw_windup: [60],
+  weapon_throw_release: [61],
+  weapon_throw: [60, 61],
+  weapon_special_0: [62],
+  weapon_special_1: [63],
+  weapon_special: [62, 63]
+} as const;
+
+// Legacy 8-frame poses for standard (120x120), heavy (144x144), large_boss (160x160), and colossus (208x208)
 export const ENEMY_FRAMES = {
   idle: [0],
   walk: [1, 2, 3, 2],
@@ -231,10 +287,21 @@ export const ENEMY_FRAMES = {
   knockdown: [7]
 } as const;
 
-// 16-frame extended 4x4 boss sheets (0..7 preserved from ENEMY_FRAMES; 8..13 opposite-stride walk, 14 guard, 15 roar)
+// 16-frame extended 4x4 regular enemy & miniboss sheets (0:idle, 1:idle_2, 2:guard, 4..7 combat, 8..15 8f 3/4 walk)
+export const ENEMY_EXTENDED_FRAMES = {
+  idle: [0, 1],
+  walk: [8, 9, 10, 11, 12, 13, 14, 15],
+  attack1: [4],
+  attack2: [5],
+  guard: [2],
+  hurt: [6],
+  knockdown: [7]
+} as const;
+
+// 16-frame extended 4x4 boss sheets (0:idle, 3:idle_2, 8..13+1..2 8f 3/4 walk, 4..7 combat, 14:guard, 15:roar)
 export const BOSS_EXTENDED_FRAMES = {
-  idle: [0],
-  walk: [8, 9, 10, 11, 12, 13],
+  idle: [0, 3],
+  walk: [8, 9, 10, 11, 12, 13, 1, 2],
   attack1: [4],
   attack2: [5],
   guard: [14],
@@ -243,11 +310,14 @@ export const BOSS_EXTENDED_FRAMES = {
   knockdown: [7]
 } as const;
 
-// 4 mounted biker/scooter/boar poses (144x120)
+// 6 mounted biker/scooter/boar poses (6x1 of 144x120 = 864x120)
 export const BIKER_FRAMES = {
-  ride: [0, 1],
-  brake: [2],
-  empty_skid: [3]
+  ride: [0, 1, 2, 3],
+  attack: [4],
+  hurt: [5],
+  /** Legacy aliases kept for backwards compatibility with BikerEnemy.ts */
+  brake: [4],
+  empty_skid: [5]
 } as const;
 
 // 16-frame multi-state Sanctuary Raven animations (64x48)
@@ -315,7 +385,12 @@ export const ITEM_FRAMES = {
   club_mate: 9,
   ubahn_baton: 10,
   hero_sword: 11,
-  buster_blade: 12
+  buster_blade: 12,
+  synth_blaster: 13,
+  berlin_smg: 14,
+  arcane_repeater: 15,
+  kunai_pack: 16,
+  irnbru_bombs: 17
 } as const;
 
 export const HELD_WEAPON_FRAMES = {
@@ -325,7 +400,32 @@ export const HELD_WEAPON_FRAMES = {
   club_mate: 3,
   ubahn_baton: 4,
   hero_sword: 5,
-  buster_blade: 6
+  buster_blade: 6,
+  synth_blaster: 7,
+  berlin_smg: 8,
+  arcane_repeater: 9,
+  kunai_pack: 10,
+  irnbru_bombs: 11
+} as const;
+
+export const FX_WEAPON_FRAMES = {
+  muzzle_star: 0,
+  muzzle_smg: 1,
+  bolt_laser: 2,
+  bolt_smg: 3,
+  bolt_arcane: 4,
+  brass_casing: 5,
+  fizz_bomb_0: 6,
+  fizz_bomb_1: 7,
+  fizz_splash_0: 8,
+  fizz_splash_1: 9,
+  muzzle_arcane: 10,
+  shuriken_spin: 11
+} as const;
+
+export const FX_WEAPON_ANIMS = {
+  fizz_bomb: [6, 7],
+  fizz_splash: [8, 9]
 } as const;
 
 export const FX_FRAMES = {

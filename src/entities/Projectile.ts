@@ -1,15 +1,29 @@
 import Phaser from 'phaser';
+import { fmSynth } from '../audio/fmSynth';
 import { ITEM_DEFS, getWeaponTiming } from '../data/items';
-import { FX_FRAMES, HELD_WEAPON_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
+import { FX_FRAMES, FX_WEAPON_FRAMES, HELD_WEAPON_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
 import { featureFlags } from '../systems/FeatureFlags';
-import type { ProjectileKind, ProjectileOwner, WeaponType } from '../types/game';
+import type { ProjectileKind, ProjectileOwner, WeaponSfxKey, WeaponType } from '../types/game';
 
 export type { ProjectileKind, ProjectileOwner };
 
 export interface ThrownWeaponOptions {
-  weaponType: WeaponType;
-  remainingUses: number;
+  weaponType?: WeaponType;
+  remainingUses?: number;
   targetGroundY?: number;
+  speed?: number;
+  pierceCount?: number;
+  bossDamageMult?: number;
+  armorDamage?: number;
+  canBreakBlock?: boolean;
+  aoeRadiusX?: number;
+  aoeRadiusY?: number;
+  projectileFrame?: number;
+  slashColor?: number;
+  sfxHit?: WeaponSfxKey;
+  vz?: number;
+  gravityZ?: number;
+  isRangedWeapon?: boolean;
 }
 
 export class ProjectileEntity {
@@ -24,20 +38,33 @@ export class ProjectileEntity {
   public groundY: number;
   public z: number;
   public vx: number;
+  public vz = 0;
+  public gravityZ = 0;
+  public bounces = 0;
+  public pendingDetonation = false;
   public damage: number;
   public facing: 1 | -1;
   public lifeMs: number;
   public active = true;
   public piercing: boolean;
+  public maxPierce = 1;
+  public bossDamageMult = 1;
+  public armorDamage = 2;
+  public canBreakBlock = true;
+  public aoeRadiusX = 0;
+  public aoeRadiusY = 0;
+  public isRangedWeapon = false;
+  public sfxHit?: WeaponSfxKey;
   public hitIds = new Set<object>();
 
-  /** Populated when `kind === 'thrown_weapon'` for bounce-back recovery or shatter FX. */
+  /** Populated when `kind === 'thrown_weapon'` or ranged weapon shots. */
   public readonly weaponType?: WeaponType;
   public readonly remainingUses: number = 0;
   public readonly shatterOnImpact: boolean = false;
   public readonly slashColor?: number;
   private readonly initialGroundY: number;
   private readonly targetGroundY?: number;
+  private readonly useSpinSprite: boolean = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -61,7 +88,19 @@ export class ProjectileEntity {
     this.facing = facing;
     this.damage = damage;
     this.piercing = kind === 'death_glare' || kind === 'chin_wave' || kind === 'corvid_swoop';
+    this.weaponType = thrownOpts?.weaponType;
+    this.targetGroundY = thrownOpts?.targetGroundY;
+    this.slashColor = thrownOpts?.slashColor;
+    this.sfxHit = thrownOpts?.sfxHit;
+    this.isRangedWeapon = Boolean(
+      thrownOpts?.isRangedWeapon ||
+        kind === 'bolt_laser' ||
+        kind === 'bolt_smg' ||
+        kind === 'bolt_arcane' ||
+        kind === 'grenade_lob'
+    );
 
+    const hasFxWeapons = scene.textures.exists('fx-weapons');
     let texture = 'fx';
     let frame: number = FX_FRAMES.star_burst[0];
     let speed = 330;
@@ -71,23 +110,67 @@ export class ProjectileEntity {
     let tint = 0xffffff;
     let initAngle = 0;
 
-    if (kind === 'thrown_weapon' && thrownOpts) {
+    if (kind === 'thrown_weapon' && thrownOpts?.weaponType) {
       const wDef = ITEM_DEFS[thrownOpts.weaponType];
       const timing = getWeaponTiming(thrownOpts.weaponType);
-      this.weaponType = thrownOpts.weaponType;
-      this.remainingUses = thrownOpts.remainingUses;
-      this.shatterOnImpact = Boolean(wDef.weaponProfile?.shatterOnLastHit) || thrownOpts.remainingUses <= 1;
-      this.slashColor = wDef.slashColor;
-      this.targetGroundY = thrownOpts.targetGroundY;
+      this.remainingUses = thrownOpts.remainingUses ?? 1;
+      this.shatterOnImpact = Boolean(wDef.weaponProfile?.shatterOnLastHit) || this.remainingUses <= 1;
+      this.slashColor = thrownOpts.slashColor ?? wDef.slashColor;
 
       texture = 'held-weapons';
       frame = wDef.heldFrame ?? HELD_WEAPON_FRAMES[thrownOpts.weaponType];
-      speed = timing.throwSpeedPx;
+      speed = thrownOpts.speed ?? timing.throwSpeedPx;
       life = 900;
-      if (thrownOpts.weaponType === 'kunai') {
-        // Point 45-deg blade horizontally forward
+      if (thrownOpts.weaponType === 'kunai' || thrownOpts.weaponType === 'kunai_pack') {
         initAngle = facing === 1 ? 45 : -45;
       }
+    } else if (kind === 'bolt_laser') {
+      texture = hasFxWeapons ? 'fx-weapons' : 'fx';
+      frame = hasFxWeapons ? (thrownOpts?.projectileFrame ?? FX_WEAPON_FRAMES.bolt_laser) : FX_FRAMES.star_burst[1];
+      speed = thrownOpts?.speed ?? 540;
+      life = 820;
+      this.maxPierce = thrownOpts?.pierceCount ?? 1;
+      this.bossDamageMult = thrownOpts?.bossDamageMult ?? 0.65;
+      this.armorDamage = thrownOpts?.armorDamage ?? 0;
+      this.canBreakBlock = thrownOpts?.canBreakBlock ?? false;
+      this.slashColor = thrownOpts?.slashColor ?? 0x38bdf8;
+      this.sfxHit = thrownOpts?.sfxHit ?? 'hit_light';
+    } else if (kind === 'bolt_smg') {
+      texture = hasFxWeapons ? 'fx-weapons' : 'fx';
+      frame = hasFxWeapons ? (thrownOpts?.projectileFrame ?? FX_WEAPON_FRAMES.bolt_smg) : FX_FRAMES.hit_light[0];
+      speed = thrownOpts?.speed ?? 620;
+      life = 700;
+      this.maxPierce = thrownOpts?.pierceCount ?? 1;
+      this.bossDamageMult = thrownOpts?.bossDamageMult ?? 0.65;
+      this.armorDamage = thrownOpts?.armorDamage ?? 0;
+      this.canBreakBlock = thrownOpts?.canBreakBlock ?? false;
+      this.slashColor = thrownOpts?.slashColor ?? 0xf43f5e;
+      this.sfxHit = thrownOpts?.sfxHit ?? 'hit_light';
+    } else if (kind === 'bolt_arcane') {
+      texture = hasFxWeapons ? 'fx-weapons' : 'fx';
+      frame = hasFxWeapons ? (thrownOpts?.projectileFrame ?? FX_WEAPON_FRAMES.bolt_arcane) : FX_FRAMES.hit_heavy[1];
+      speed = thrownOpts?.speed ?? 520;
+      life = 880;
+      this.maxPierce = thrownOpts?.pierceCount ?? 2;
+      this.bossDamageMult = thrownOpts?.bossDamageMult ?? 0.65;
+      this.armorDamage = thrownOpts?.armorDamage ?? 1;
+      this.canBreakBlock = thrownOpts?.canBreakBlock ?? true;
+      this.slashColor = thrownOpts?.slashColor ?? 0xa855f7;
+      this.sfxHit = thrownOpts?.sfxHit ?? 'hit_heavy';
+    } else if (kind === 'grenade_lob') {
+      texture = hasFxWeapons ? 'fx-weapons' : 'items';
+      frame = hasFxWeapons ? (thrownOpts?.projectileFrame ?? FX_WEAPON_FRAMES.fizz_bomb_0) : ITEM_FRAMES.irnbru_bombs;
+      speed = thrownOpts?.speed ?? 250;
+      life = 2200;
+      this.vz = thrownOpts?.vz ?? 265;
+      this.gravityZ = thrownOpts?.gravityZ ?? 760;
+      this.aoeRadiusX = thrownOpts?.aoeRadiusX ?? 54;
+      this.aoeRadiusY = thrownOpts?.aoeRadiusY ?? 32;
+      this.bossDamageMult = thrownOpts?.bossDamageMult ?? 0.8;
+      this.armorDamage = thrownOpts?.armorDamage ?? 2;
+      this.canBreakBlock = thrownOpts?.canBreakBlock ?? true;
+      this.slashColor = thrownOpts?.slashColor ?? 0xf97316;
+      this.sfxHit = thrownOpts?.sfxHit ?? 'prop_glass_smash';
     } else if (kind === 'star_blast') {
       frame = FX_FRAMES.star_burst[1];
       speed = 345;
@@ -115,10 +198,22 @@ export class ProjectileEntity {
       scaleY = 0.62;
       tint = 0xc084fc;
     } else if (kind === 'kunai') {
-      texture = 'items';
-      frame = ITEM_FRAMES.kunai;
-      speed = 450;
+      if (this.isRangedWeapon && hasFxWeapons) {
+        texture = 'fx-weapons';
+        frame = thrownOpts?.projectileFrame ?? FX_WEAPON_FRAMES.shuriken_spin;
+        this.useSpinSprite = true;
+      } else {
+        texture = 'items';
+        frame = ITEM_FRAMES.kunai;
+      }
+      speed = thrownOpts?.speed ?? 450;
       life = 820;
+      this.maxPierce = thrownOpts?.pierceCount ?? 1;
+      this.bossDamageMult = thrownOpts?.bossDamageMult ?? 0.8;
+      this.armorDamage = thrownOpts?.armorDamage ?? 1;
+      this.canBreakBlock = thrownOpts?.canBreakBlock ?? false;
+      this.slashColor = thrownOpts?.slashColor ?? 0xe2e8f0;
+      this.sfxHit = thrownOpts?.sfxHit ?? 'weapon_hit_blade';
     } else if (kind === 'corvid_swoop') {
       texture = 'corvid';
       frame = 2;
@@ -132,7 +227,7 @@ export class ProjectileEntity {
     this.vx = facing * speed;
     this.lifeMs = life;
 
-    const sw = kind === 'corvid_swoop' ? 30 : kind === 'thrown_weapon' ? 24 : 20;
+    const sw = kind === 'corvid_swoop' ? 30 : kind === 'thrown_weapon' ? 24 : kind === 'grenade_lob' ? 18 : 16;
     const sh = 6;
     if (scene.textures.exists('shadow-soft')) {
       this.shadow = scene.add.image(Math.round(x), Math.round(groundY + 2), 'shadow-soft');
@@ -144,7 +239,7 @@ export class ProjectileEntity {
       this.shadowBaseScaleX = 1;
       this.shadowBaseScaleY = 1;
     }
-    const initSc = Math.max(0.55, 1 - z / 180);
+    const initSc = Math.max(0.48, 1 - z / 180);
     this.shadow.setScale(this.shadowBaseScaleX * initSc, this.shadowBaseScaleY * initSc);
     this.shadow.setDepth(groundY - 1);
 
@@ -157,6 +252,8 @@ export class ProjectileEntity {
     }
     if (kind === 'corvid_swoop' && scene.anims.exists('corvid:fly')) {
       this.sprite.play('corvid:fly');
+    } else if (kind === 'grenade_lob' && texture === 'fx-weapons' && scene.anims.exists('fx-weapons:fizz_bomb')) {
+      this.sprite.play('fx-weapons:fizz_bomb');
     }
     this.sprite.setDepth(groundY + 4);
   }
@@ -166,9 +263,44 @@ export class ProjectileEntity {
     this.lifeMs -= dtMs;
     this.worldX += this.vx * dtSec;
 
-    // Subtle Z-lane tracking assist (+/-22px cap) for thrown weapons when Feature Flag enabled
+    // Parabolic ballistic bounce physics for Irn-Bru Fizz-Grenades (vx:250, vz:265, g:760 -> 1 orange fizz bounce -> AoE!)
+    if (this.kind === 'grenade_lob' && this.gravityZ > 0) {
+      this.z += this.vz * dtSec;
+      this.vz -= this.gravityZ * dtSec;
+      this.sprite.angle += this.facing * 520 * dtSec;
+      if (this.z <= 0) {
+        this.z = 0;
+        if (this.bounces === 0) {
+          this.bounces = 1;
+          this.vz = 152;
+          this.vx *= 0.65;
+          fmSynth.sfx('grenade_bounce');
+          // Fizzy orange bounce foam puff
+          const sc = this.sprite.scene;
+          if (sc.textures.exists('fx-weapons')) {
+            const foam = sc.add
+              .sprite(Math.round(this.worldX), Math.round(this.groundY - 4), 'fx-weapons', FX_WEAPON_FRAMES.fizz_splash_0)
+              .setScale(0.55)
+              .setDepth(this.groundY + 5);
+            sc.tweens.add({
+              targets: foam,
+              scaleX: 0.9,
+              scaleY: 0.9,
+              alpha: 0,
+              duration: 180,
+              ease: 'Quad.easeOut',
+              onComplete: () => foam.destroy()
+            });
+          }
+        } else {
+          this.pendingDetonation = true;
+        }
+      }
+    }
+
+    // Subtle Z-lane tracking assist (+/-22px cap) for thrown weapons & thrown kunai packs when Feature Flag enabled
     if (
-      this.kind === 'thrown_weapon' &&
+      (this.kind === 'thrown_weapon' || (this.kind === 'kunai' && this.isRangedWeapon)) &&
       this.targetGroundY !== undefined &&
       featureFlags.isEnabled('weaponThrowAssist')
     ) {
@@ -181,21 +313,27 @@ export class ProjectileEntity {
     }
 
     if (this.kind === 'thrown_weapon') {
-      if (this.weaponType !== 'kunai') {
+      if (this.weaponType !== 'kunai' && this.weaponType !== 'kunai_pack') {
         this.sprite.angle += this.facing * 720 * dtSec;
       }
+    } else if (this.useSpinSprite) {
+      this.sprite.angle += this.facing * 980 * dtSec;
     } else if (this.kind === 'star_blast' || this.kind === 'retcon_bolt') {
       this.sprite.angle += this.facing * 420 * dtSec;
     }
 
-    const sc = Math.max(0.55, 1 - this.z / 180);
+    const sc = Math.max(0.48, 1 - this.z / 180);
     this.shadow.setPosition(Math.round(this.worldX), Math.round(this.groundY + 2));
     this.shadow.setScale(this.shadowBaseScaleX * sc, this.shadowBaseScaleY * sc);
     this.shadow.setDepth(this.groundY - 1);
     this.sprite.setPosition(Math.round(this.worldX), Math.round(this.groundY - this.z));
     this.sprite.setDepth(this.groundY + 4);
     if (this.lifeMs <= 0) {
-      this.destroy();
+      if (this.kind === 'grenade_lob') {
+        this.pendingDetonation = true;
+      } else {
+        this.destroy();
+      }
     }
   }
 

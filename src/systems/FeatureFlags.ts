@@ -1,7 +1,7 @@
 /**
- * Runtime Feature Flag System (v1.2).
+ * Runtime Feature Flag System (v3.0).
  *
- * - Persists user preferences in localStorage (`streets-of-grump-flags-v1`).
+ * - Persists user preferences in localStorage (`streets-of-grump-flags-v2`).
  * - Supports non-destructive session URL overrides (`?ff=modernAudioMix:0,dynamicHitZoom:1`,
  *   `?ff=+dynamicHitZoom,-foregroundParallax`, or `?ff=reset`).
  * - Provides O(1) zero-allocation reads (`featureFlags.isEnabled(key)`) safe inside 60fps loops,
@@ -14,6 +14,7 @@ export type FeatureFlagKey =
   | 'modernColorDepth'
   | 'softTintedOutlines'
   | 'animatedPortraits'
+  | 'bossIntroCards'
   | 'foregroundParallax'
   | 'enhancedAtmosphere'
   | 'bonusRaceStage'
@@ -60,7 +61,14 @@ export const FEATURE_FLAG_CATALOG: readonly FeatureFlagMeta[] = [
   {
     key: 'animatedPortraits',
     label: 'ANIM PORTRAITS',
-    description: '3-frame expressive hero portraits (blink, talk, battle shout) on HUD, Char Select, and Cutscenes.',
+    description: 'Expressive hero and boss portraits (blink, talk, battle shout) on HUD, Char Select, and Cutscenes.',
+    category: 'visual',
+    defaultValue: true
+  },
+  {
+    key: 'bossIntroCards',
+    label: 'BOSS SPLASH CARDS',
+    description: 'Stylized 0.9s arcade title-card splash when major bosses enter (auto-skipped in Pi Perf Mode).',
     category: 'visual',
     defaultValue: true
   },
@@ -132,32 +140,28 @@ export const FEATURE_FLAG_CATALOG: readonly FeatureFlagMeta[] = [
     label: 'STAR SUPER METER',
     description: 'Modern SoR4/TMNT Star Meter: specials spend combo-charged meter instead of HP (OFF = classic HP cost).',
     category: 'combat',
-    defaultValue: false,
-    experimental: true
+    defaultValue: true
   },
   {
     key: 'dynamicHitZoom',
     label: 'DYNAMIC HIT ZOOM',
     description: 'Subtle micro-camera zoom punch (1.035x) on heavy cleaves, armor breaks, dismounts, and boss KOs.',
     category: 'combat',
-    defaultValue: false,
-    experimental: true
+    defaultValue: true
   },
   {
     key: 'damageNumbers',
     label: 'DAMAGE NUMBERS',
     description: 'Floating arcade damage numbers on enemy hits and critical weapon cleaves.',
     category: 'combat',
-    defaultValue: false,
-    experimental: true
+    defaultValue: true
   },
   {
     key: 'coopFriendlyFire',
     label: '2P FRIENDLY FIRE',
     description: 'Classic arcade 2P Co-Op friendly fire (players can accidentally strike or knock down each other).',
     category: 'combat',
-    defaultValue: false,
-    experimental: true
+    defaultValue: false
   },
   {
     key: 'modernAudioMix',
@@ -175,7 +179,9 @@ export const FEATURE_FLAG_CATALOG: readonly FeatureFlagMeta[] = [
   }
 ] as const;
 
-const STORAGE_KEY = 'streets-of-grump-flags-v1';
+const STORAGE_KEY = 'streets-of-grump-flags-v2';
+const LEGACY_V1_STORAGE_KEY = 'streets-of-grump-flags-v1';
+const SETTINGS_STORAGE_KEY = 'streets-of-grump-settings-v1';
 
 const VALID_KEYS = new Set<string>(FEATURE_FLAG_CATALOG.map((m) => m.key));
 
@@ -202,14 +208,48 @@ class FeatureFlagsStore {
   private load(): void {
     try {
       if (typeof window === 'undefined' || !window.localStorage) return;
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      for (const meta of FEATURE_FLAG_CATALOG) {
-        if (typeof parsed[meta.key] === 'boolean') {
-          this.saved[meta.key] = parsed[meta.key] as boolean;
+      const rawV2 = window.localStorage.getItem(STORAGE_KEY);
+      if (rawV2) {
+        const parsed = JSON.parse(rawV2) as Record<string, unknown>;
+        for (const meta of FEATURE_FLAG_CATALOG) {
+          if (typeof parsed[meta.key] === 'boolean') {
+            this.saved[meta.key] = parsed[meta.key] as boolean;
+          }
         }
+        return;
       }
+
+      // First boot on v2: start cleanly from v2 defaults (17 ON; coopFriendlyFire & piPerformanceMode OFF)
+      // so returning players who previously enabled all v1 flags are not stuck in Pi Perf or Friendly Fire.
+      this.saved = { ...DEFAULT_FLAGS };
+
+      // Preserve saved 9-bit VDP quantization preference from SettingsStore if present.
+      try {
+        const rawSettings = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+        if (rawSettings) {
+          const parsedSettings = JSON.parse(rawSettings) as Record<string, unknown>;
+          if (typeof parsedSettings.vdpQuantize === 'boolean') {
+            this.saved.modernColorDepth = !parsedSettings.vdpQuantize;
+          }
+        }
+      } catch {
+        // Ignore malformed legacy settings
+      }
+
+      // Carry over only modernAudioMix preference from v1 storage if present.
+      try {
+        const rawV1 = window.localStorage.getItem(LEGACY_V1_STORAGE_KEY);
+        if (rawV1) {
+          const parsedV1 = JSON.parse(rawV1) as Record<string, unknown>;
+          if (typeof parsedV1.modernAudioMix === 'boolean') {
+            this.saved.modernAudioMix = parsedV1.modernAudioMix;
+          }
+        }
+      } catch {
+        // Ignore malformed legacy v1 flags
+      }
+
+      this.save();
     } catch {
       this.saved = { ...DEFAULT_FLAGS };
     }

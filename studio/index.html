@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Streets of Grump — Dev Content Studio (V2.1)</title>
+    <title>Streets of Grump — Dev Content Studio (V3.0)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -11,11 +11,45 @@
     />
     <link rel="stylesheet" href="/src/studio/studio.css" />
     <style>
-      /* V2.1 Scoped Studio Widgets (BanterOverlay 192x50 Inspector + Pi Zero 2 W VRAM Telemetry Strip) */
+      /* V3.0 Scoped Studio Widgets (V3 Badges, Studio MP3 Source Pills, Calm Portrait Controls, VRAM Telemetry) */
       .tag--v21 {
         color: #fef08a;
         background: rgba(234, 179, 8, 0.2);
         border-color: #facc15;
+      }
+      .tag--v3 {
+        color: #67e8f9;
+        background: rgba(6, 182, 212, 0.22);
+        border-color: #22d3ee;
+      }
+      .tag--mp3 {
+        color: #86efac;
+        background: rgba(34, 197, 94, 0.2);
+        border-color: #4ade80;
+      }
+      .tag--warm {
+        color: #fde68a;
+        background: rgba(245, 185, 66, 0.2);
+        border-color: #f5b942;
+      }
+      .tag--classic {
+        color: #fdba74;
+        background: rgba(234, 88, 12, 0.22);
+        border-color: #fb923c;
+      }
+      .portrait-shout-btn {
+        border-color: #ef4444;
+        color: #fecaca;
+        background: rgba(127, 29, 29, 0.45);
+      }
+      .portrait-shout-btn:hover {
+        background: rgba(153, 27, 27, 0.65);
+        border-color: #f87171;
+      }
+      .portrait-shout-btn[aria-pressed='true'] {
+        border-color: #facc15;
+        color: #fef08a;
+        background: #7f1d1d;
       }
       .banter-inspector-card {
         background: #0e1220;
@@ -142,11 +176,11 @@
 
     <header class="studio-header">
       <div class="studio-brand">
-        <span class="studio-badge">DEV STUDIO V2.1</span>
+        <span class="studio-badge">DEV STUDIO V3.0</span>
         <div>
           <h1>STREETS OF GRUMP</h1>
           <p class="studio-subtitle">
-            V2.1 Modern-Retro Content Browser · 480×360 · 3× 56f HD Heroes · W2-R &amp; W3-R Shmup · 21 Tracks / 60 SFX · 18 Feature Flags
+            V3.0 Modern-Retro Content Browser · 480×360 · 3× 64f V3 Heroes · 12-Weapon 3-Layer Rig · 16f Enemies/Bosses · 21 Studio MP3s / 65 SFX · 19 Feature Flags
           </p>
         </div>
       </div>
@@ -260,13 +294,13 @@
             <div class="panel-inner">
               <div class="toolbar">
                 <div class="chip-row" id="char-filters" role="group" aria-label="Filter sprites">
-                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (34)</button>
-                  <button type="button" class="chip" data-filter="hero" aria-pressed="false">Heroes (56f HD)</button>
-                  <button type="button" class="chip" data-filter="boss" aria-pressed="false">Bosses</button>
-                  <button type="button" class="chip" data-filter="enemy" aria-pressed="false">Enemies</button>
-                  <button type="button" class="chip" data-filter="biker" aria-pressed="false">Bikers &amp; Corvids</button>
+                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (36)</button>
+                  <button type="button" class="chip" data-filter="hero" aria-pressed="false">Heroes (64f V3)</button>
+                  <button type="button" class="chip" data-filter="boss" aria-pressed="false">Bosses (16f)</button>
+                  <button type="button" class="chip" data-filter="enemy" aria-pressed="false">Enemies (16f)</button>
+                  <button type="button" class="chip" data-filter="biker" aria-pressed="false">Bikers (6f) &amp; Corvids</button>
                   <button type="button" class="chip" data-filter="race" aria-pressed="false">Race &amp; Ascent (W2-R / W3-R)</button>
-                  <button type="button" class="chip" data-filter="world" aria-pressed="false">World Props, Items &amp; FX</button>
+                  <button type="button" class="chip" data-filter="world" aria-pressed="false">World Props, Weapons &amp; FX</button>
                 </div>
                 <div class="controls-row">
                   <button type="button" class="studio-btn" id="anim-play-toggle" aria-pressed="true">PLAYING</button>
@@ -290,7 +324,7 @@
                     </select>
                   </label>
                   <label class="ctrl-label" for="hero-held-weapon">
-                    HELD WEAPON
+                    HELD WEAPON (12)
                     <select id="hero-held-weapon">
                       <option value="">None (Unarmed)</option>
                     </select>
@@ -314,7 +348,7 @@
                   </button>
                 </div>
                 <p class="studio-subtitle toolbar-hint">
-                  Hotkeys: <kbd>[</kbd> Prev frame · <kbd>]</kbd> Next frame · <kbd>Space</kbd> Play/Pause · Pick Held Weapon + Stage &amp; launch any Hero live
+                  Hotkeys: <kbd>[</kbd> Prev frame · <kbd>]</kbd> Next frame · <kbd>Space</kbd> Play/Pause · Shared <code>resolveWeaponRigTransform()</code> + real <code>hand-clasps.png</code> across all 12 weapons
                 </p>
               </div>
 
@@ -487,15 +521,15 @@
               <div class="jukebox-deck" id="jukebox-deck" data-mix="modern" data-muffled="false" data-intensity="0">
                 <div class="jukebox-meta">
                   <div class="jukebox-kicker-row">
-                    <span class="meta-kicker" id="audio-engine-kicker">METAL SLUG BAND ENGINE v2.1</span>
-                    <span class="tag tag--bars" id="audio-mix-pill">STEREO LIVE BAND · LIVE A/B</span>
+                    <span class="meta-kicker" id="audio-engine-kicker">HYBRID STUDIO ENGINE v3.0</span>
+                    <span class="tag tag--mp3" id="audio-source-pill">STUDIO MP3 (96K)</span>
+                    <span class="tag tag--bars" id="audio-mix-pill">STUDIO MP3 / WARM V3 · LIVE A/B</span>
                     <span class="tag tag--steps" id="audio-progress-pill" data-section="idle">BAR --/-- · IDLE</span>
                     <span class="tag tag--intensity" id="audio-intensity-pill" data-intensity="0">INTENSITY 0 · NORMAL</span>
                   </div>
                   <h2 id="now-playing-title">Select a track to play</h2>
                   <p id="now-playing-sub">
-                    21 multi-section compositions (up to 16 bars / 256 steps) · 60 dual-mode SFX · zero external audio
-                    files
+                    21 studio-mastered 96kbps MP3 tracks + Warm Web Audio v3 fallback · 65 dual-mode SFX (incl. 5 v3.0 weapon SFX)
                   </p>
                   <p id="now-playing-inspiration" class="now-playing-inspiration" hidden></p>
                 </div>
@@ -513,7 +547,7 @@
                       id="btn-mix-modern"
                       aria-pressed="true"
                     >
-                      METAL SLUG BAND v2.1
+                      STUDIO MP3 / WARM V3
                     </button>
                     <button
                       type="button"
@@ -570,7 +604,7 @@
                     <button type="button" class="studio-btn studio-btn--primary" id="btn-audio-stop">STOP</button>
                     <label class="ctrl-label" for="audio-volume">
                       VOL
-                      <input type="range" id="audio-volume" min="0" max="1" step="0.05" value="0.38" />
+                      <input type="range" id="audio-volume" min="0" max="1" step="0.02" value="0.42" />
                     </label>
                   </div>
                 </div>
@@ -583,7 +617,7 @@
                 </div>
                 <div>
                   <div class="sfx-head-row">
-                    <h3 class="section-heading" id="sfx-board-heading" style="margin: 0;">SFX SOUNDBOARD (60)</h3>
+                    <h3 class="section-heading" id="sfx-board-heading" style="margin: 0;">SFX SOUNDBOARD (65)</h3>
                     <div class="chip-row" id="sfx-filters" role="group" aria-label="Filter SFX category"></div>
                   </div>
                   <div id="sfx-board" class="sfx-board"></div>
@@ -642,7 +676,7 @@
             <div class="panel-inner">
               <div class="toolbar">
                 <div class="chip-row" id="flags-filters" role="group" aria-label="Filter feature flags by category">
-                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (18)</button>
+                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (19)</button>
                   <button type="button" class="chip" data-filter="visual" aria-pressed="false">Visual</button>
                   <button type="button" class="chip" data-filter="stage" aria-pressed="false">Stage</button>
                   <button type="button" class="chip" data-filter="combat" aria-pressed="false">Combat</button>
@@ -681,7 +715,7 @@
               <div id="flags-grid" class="flags-grid"></div>
 
               <!-- Live Asset & Pi Zero 2 W VRAM Telemetry Strip -->
-              <section class="vram-telemetry-card" id="vram-telemetry-card" aria-label="Live Asset and Pi Zero 2 W VRAM Telemetry">
+              <section class="vram-telemetry-card" id="vram-telemetry-card">
                 <div class="vram-telemetry-head">
                   <div>
                     <h2 class="section-heading" style="margin: 0;">
@@ -692,10 +726,10 @@
                     </p>
                   </div>
                   <div class="controls-row" id="vram-hero-pills">
-                    <span class="tag tag--hd" id="vram-pill-danny">DANNY 56F HD</span>
-                    <span class="tag tag--hd" id="vram-pill-brian">BRIAN 56F HD</span>
-                    <span class="tag tag--hd" id="vram-pill-arin">ARIN 56F HD</span>
-                    <span class="tag tag--v21" id="vram-pill-audio">21 TRACKS · 60 SFX</span>
+                    <span class="tag tag--v3" id="vram-pill-danny">DANNY 64F V3 (960×960)</span>
+                    <span class="tag tag--v3" id="vram-pill-brian">BRIAN 64F V3 (960×960)</span>
+                    <span class="tag tag--v3" id="vram-pill-arin">ARIN 64F V3 (960×960)</span>
+                    <span class="tag tag--v3" id="vram-pill-audio">21 STUDIO MP3S · 65 SFX</span>
                   </div>
                 </div>
                 <div class="vram-bar-row">

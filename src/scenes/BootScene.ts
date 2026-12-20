@@ -13,15 +13,20 @@ import {
   CORVID_SANCTUARY_FRAMES,
   CORVID_SANCTUARY_SHEET,
   CORVID_SHEET,
+  ENEMY_EXTENDED_FRAMES,
   ENEMY_FRAMES,
   FX_FRAMES,
   FX_SHEET,
+  FX_WEAPON_ANIMS,
+  FX_WEAPONS_SHEET,
   GO_ARROW_SHEET,
+  HAND_CLASPS_SHEET,
   HELD_WEAPONS_SHEET,
   HERO_FRAMES,
   HERO_PORTRAIT_ANIM_SHEET,
   HERO_SHEET,
   HERO_V2_FRAMES,
+  HERO_V3_FRAMES,
   ITEMS_SHEET,
   PROPS_SHEET,
   RACE_BIKES_SHEET,
@@ -233,6 +238,14 @@ export class BootScene extends Phaser.Scene {
       frameWidth: HELD_WEAPONS_SHEET.frameWidth,
       frameHeight: HELD_WEAPONS_SHEET.frameHeight
     });
+    this.load.spritesheet('hand-clasps', resolveAsset('assets/sprites/hand-clasps.png'), {
+      frameWidth: HAND_CLASPS_SHEET.frameWidth,
+      frameHeight: HAND_CLASPS_SHEET.frameHeight
+    });
+    this.load.spritesheet('fx-weapons', resolveAsset('assets/sprites/fx-weapons.png'), {
+      frameWidth: FX_WEAPONS_SHEET.frameWidth,
+      frameHeight: FX_WEAPONS_SHEET.frameHeight
+    });
     this.load.spritesheet('fx', resolveAsset('assets/sprites/fx.png'), {
       frameWidth: FX_SHEET.frameWidth,
       frameHeight: FX_SHEET.frameHeight
@@ -402,12 +415,14 @@ export class BootScene extends Phaser.Scene {
       const key = slot.textureKey;
       if (!this.textures.exists(key)) continue;
       const tex = this.textures.get(key);
-      const isV2Hero = tex.frameTotal - 1 >= 56;
+      const total = tex.frameTotal - 1;
+      const isV3Hero = total >= 64;
+      const isV2Hero = total >= 56;
 
       if (isV2Hero) {
-        this.makeAnim(key, 'idle', HERO_V2_FRAMES.idle, 6.5, -1);
-        this.makeAnim(key, 'walk', HERO_V2_FRAMES.walk, 19, -1);
-        this.makeAnim(key, 'sprint', HERO_V2_FRAMES.sprint, 16, -1);
+        this.makeAnim(key, 'idle', HERO_V2_FRAMES.idle, 5.5, -1);
+        this.makeAnim(key, 'walk', HERO_V2_FRAMES.walk, 18, -1);
+        this.makeAnim(key, 'sprint', HERO_V2_FRAMES.sprint, 12.5, -1);
         this.makeAnim(key, 'dodge', HERO_V2_FRAMES.dodge, 16, 0);
         this.makeAnim(key, 'jump', HERO_V2_FRAMES.jump, 8, 0);
         this.makeAnim(key, 'jump_takeoff', HERO_V2_FRAMES.jump_takeoff, 8, 0);
@@ -431,14 +446,28 @@ export class BootScene extends Phaser.Scene {
         this.makeAnim(key, 'weapon_swing_1', HERO_V2_FRAMES.weapon_swing_1, 20, 0);
         this.makeAnim(key, 'weapon_swing_2', HERO_V2_FRAMES.weapon_swing_2, 20, 0);
         this.makeAnim(key, 'weapon_swing_3', HERO_V2_FRAMES.weapon_swing_3, 18, 0);
-        this.makeAnim(key, 'weapon_blitz', HERO_V2_FRAMES.weapon_blitz, 18, 0);
         this.makeAnim(key, 'weapon_jump', HERO_V2_FRAMES.weapon_jump, 16, 0);
-        this.makeAnim(key, 'weapon_throw', HERO_V2_FRAMES.weapon_throw, 18, 0);
         this.makeAnim(key, 'weapon_swing', HERO_V2_FRAMES.weapon_swing, 20, 0);
+
+        if (isV3Hero) {
+          this.makeAnim(key, 'weapon_idle_ready', HERO_V3_FRAMES.weapon_idle_ready, 5.5, -1);
+          this.makeAnim(key, 'weapon_heavy_rest', HERO_V3_FRAMES.weapon_heavy_rest, 5.5, -1);
+          this.makeAnim(key, 'weapon_aim', HERO_V3_FRAMES.weapon_aim, 6, -1);
+          this.makeAnim(key, 'weapon_fire_recoil', HERO_V3_FRAMES.weapon_fire_recoil, 14, 0);
+          this.makeAnim(key, 'weapon_shoot', HERO_V3_FRAMES.weapon_shoot, 14, 0);
+          this.makeAnim(key, 'weapon_throw_windup', HERO_V3_FRAMES.weapon_throw_windup, 10, 0);
+          this.makeAnim(key, 'weapon_throw_release', HERO_V3_FRAMES.weapon_throw_release, 12, 0);
+          this.makeAnim(key, 'weapon_throw', HERO_V3_FRAMES.weapon_throw, 14, 0);
+          this.makeAnim(key, 'weapon_special', HERO_V3_FRAMES.weapon_special, 10, 0);
+          this.makeAnim(key, 'weapon_blitz', HERO_V3_FRAMES.weapon_special, 10, 0);
+        } else {
+          this.makeAnim(key, 'weapon_blitz', HERO_V2_FRAMES.weapon_blitz, 18, 0);
+          this.makeAnim(key, 'weapon_throw', HERO_V2_FRAMES.weapon_throw, 18, 0);
+        }
       } else {
         this.makeAnim(key, 'idle', HERO_FRAMES.idle, 5, -1);
         this.makeAnim(key, 'walk', HERO_FRAMES.walk, 15, -1);
-        // Safe v2.0 fallbacks for 32-frame heroes (e.g. Arin Batch 1)
+        // Safe v2.0 fallbacks for 32-frame heroes
         this.makeAnim(key, 'sprint', HERO_FRAMES.walk, 21, -1);
         this.makeAnim(key, 'dodge', [HERO_FRAMES.pickup[0], HERO_FRAMES.walk[2]], 8, 0);
         this.makeAnim(key, 'back_attack', [HERO_FRAMES.finisher[1]], 10, 0);
@@ -472,8 +501,11 @@ export class BootScene extends Phaser.Scene {
       const k = def.textureKey;
       if (!this.textures.exists(k)) continue;
       const tex = this.textures.get(k);
-      const isExtendedBoss = tex.frameTotal - 1 >= 16;
-      if (isExtendedBoss) {
+      const is16f = tex.frameTotal - 1 >= 16;
+      // 5 main bosses use BOSS_EXTENDED_FRAMES ([8..13,1,2] walk, f3 idle2, f14 guard, f15 roar);
+      // 9 regular enemies + miniboss-jock use ENEMY_EXTENDED_FRAMES ([8..15] walk, f1 idle2, f2 guard)!
+      const isBossSheet = def.isBoss && !def.isMidBoss;
+      if (is16f && isBossSheet) {
         this.makeAnim(k, 'idle', BOSS_EXTENDED_FRAMES.idle, 4, -1);
         this.makeAnim(k, 'walk', BOSS_EXTENDED_FRAMES.walk, 10, -1);
         this.makeAnim(k, 'attack1', BOSS_EXTENDED_FRAMES.attack1, 8, 0);
@@ -482,6 +514,14 @@ export class BootScene extends Phaser.Scene {
         this.makeAnim(k, 'roar', BOSS_EXTENDED_FRAMES.roar, 6, 0);
         this.makeAnim(k, 'hurt', BOSS_EXTENDED_FRAMES.hurt, 8, 0);
         this.makeAnim(k, 'knockdown', BOSS_EXTENDED_FRAMES.knockdown, 5, 0);
+      } else if (is16f) {
+        this.makeAnim(k, 'idle', ENEMY_EXTENDED_FRAMES.idle, 4, -1);
+        this.makeAnim(k, 'walk', ENEMY_EXTENDED_FRAMES.walk, 10, -1);
+        this.makeAnim(k, 'attack1', ENEMY_EXTENDED_FRAMES.attack1, 8, 0);
+        this.makeAnim(k, 'attack2', ENEMY_EXTENDED_FRAMES.attack2, 8, 0);
+        this.makeAnim(k, 'guard', ENEMY_EXTENDED_FRAMES.guard, 6, 0);
+        this.makeAnim(k, 'hurt', ENEMY_EXTENDED_FRAMES.hurt, 8, 0);
+        this.makeAnim(k, 'knockdown', ENEMY_EXTENDED_FRAMES.knockdown, 5, 0);
       } else {
         this.makeAnim(k, 'idle', ENEMY_FRAMES.idle, 4, -1);
         this.makeAnim(k, 'walk', ENEMY_FRAMES.walk, 8, -1);
@@ -494,7 +534,9 @@ export class BootScene extends Phaser.Scene {
     }
     for (const bk of ['biker-glasgow', 'biker-berlin', 'biker-fantasy']) {
       if (!this.textures.exists(bk)) continue;
-      this.makeAnim(bk, 'ride', BIKER_FRAMES.ride, 10, -1);
+      this.makeAnim(bk, 'ride', BIKER_FRAMES.ride, 12, -1);
+      this.makeAnim(bk, 'attack', BIKER_FRAMES.attack, 8, 0);
+      this.makeAnim(bk, 'hurt', BIKER_FRAMES.hurt, 8, 0);
     }
   }
 
@@ -513,6 +555,10 @@ export class BootScene extends Phaser.Scene {
       this.makeAnim('fx', 'debris_crystal', FX_FRAMES.debris_crystal, 14, 0);
       this.makeAnim('fx', 'dust_puff', FX_FRAMES.dust_puff, 14, 0);
       this.makeAnim('fx', 'shock_ring', FX_FRAMES.shock_ring, 14, 0);
+    }
+    if (this.textures.exists('fx-weapons')) {
+      this.makeAnim('fx-weapons', 'fizz_bomb', FX_WEAPON_ANIMS.fizz_bomb, 12, -1);
+      this.makeAnim('fx-weapons', 'fizz_splash', FX_WEAPON_ANIMS.fizz_splash, 12, 0);
     }
     if (this.textures.exists('go-arrow')) this.makeAnim('go-arrow', 'flash', [0, 1], 4, -1);
     if (this.textures.exists('seagull')) this.makeAnim('seagull', 'flap', [0, 1, 2, 1], 9, -1);

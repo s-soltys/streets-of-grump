@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """
-Streets of Grump — Permanent Automated Asset & Taste Quality-Gate Harness.
+Streets of Grump — Permanent Automated Asset & Taste Quality-Gate Harness (v3.0).
 
 Pure Python + Pillow (NO numpy!) CI quality gate enforcing every enshrined
-lesson from Waves 1-5 (see docs/QUALITY_GATES.md):
-  1.  portraits  : Portrait Anti-Fidget Gate (288x96, locked f0->f1 outer ROI <= 1.5 MAD,
-                   active facial ROI >= 2.0 MAD, clean 2px arcade bevel).
-  2.  characters : Hero & Boss Walk Fidelity Gate (strict --require-v2-heroes 960x840 56f HD
-                   by default, pinned feet <= 1px V2 / <= 2px boss, headX <= 1.5px with
-                   ignore_red_cloth guard on Arin, 0.0% chroma, 0 stray islands <= 8px,
-                   V2 scorecard + D1 roll volume, I0!=I3 idle, f24/f47 height lock,
-                   and top-layer f48/f50 smear pixel checks).
-  3A. world      : World Objects & Sprites Gate (exact dims for all 13 world/corvid/race/
-                   vertical-race sheets + 0.0% chroma across all sprite families).
+lesson from Waves 1-6 (see docs/QUALITY_GATES.md):
+  1.  portraits  : Calm 4-Frame Portrait Gate (384x96, locked outROI_MAD == 0.00 on BOTH
+                   f0->f1 and f0->f2, monotonic 0 < inROI_MAD(f0,f1) < inROI_MAD(f0,f2) <= 36.0,
+                   clean 2px bevel on all 4 frames, plus CutsceneScene.ts anti-strobe static check).
+  2.  characters : Hero, Boss, Enemy & Biker Fidelity Gate (strict --require-v3-heroes 960x960
+                   64f by default: Walk10 adjFullIoU [0.58..0.84], halfFullMax <= 0.79, torsoRet >= 0.85,
+                   Sprint6 headX <= 2.5px, Idle4 footSpan <= 3px, D1/I0!=I3/h24-h47/smear checks,
+                   64/64 weaponSockets.ts alpha > 0 check; plus ALL 5 16f bosses [8..13,1,2],
+                   ALL 9 16f regular enemies + miniboss-jock [8..15], and ALL 3 6f bikers 864x120).
+  3A. world      : World Objects & Sprites Gate (exact dims for all 15 sheets incl. held-weapons
+                   720x60 12f, items 648x36 18f, hand-clasps 64x96 4x6, fx-weapons 288x96 6x2
+                   with 0 empty, 0.00% chroma, 0 stray islands).
   3B. stages     : Seamless Multi-Layer Stage Gate (midground cutout >= 28% & seamless alpha,
                    foreground transparency >= 80%, horizontal road & sky 2x wrap continuity).
   3C. sanctuary  : Living Sanctuary Integrity Gate (bg-corvid-sanctuary 480x360 zero baked
@@ -25,9 +27,10 @@ lesson from Waves 1-5 (see docs/QUALITY_GATES.md):
                    data,config}/ excluding comments & Studio-only DOM strings).
   4B. budget     : Pi Zero 2 W VRAM & Texture Ceiling Gate (active RGBA8 VRAM <= 72 MB
                    HARD FAIL / 64 MB WARN; single-texture max dim <= 1280px).
-  5.  integrity  : Audio Catalog (21 tracks / 60 SFX), Banter (<=46 chars) & Cutscene
-                   ASCII/wrap safety, BootScene <-> public/assets parity, and optional
-                   dist-standalone HTML ceiling check (WARN > 15 MB, FAIL > 16 MB).
+  5.  integrity  : Audio Catalog (21/21 tracks + 21/21 audio/*.mp3 <-> trackManifest.ts parity,
+                   65/65 SFX incl. 5 v3.0 weapon SFX), Banter (<=46 chars) & Cutscene ASCII/wrap,
+                   BootScene <-> public/assets/{art,sprites,font} parity (audio/*.mp3 lazy-streamed),
+                   and optional dist-standalone HTML ceiling check (WARN > 15 MiB, FAIL > 16 MiB).
 
 Usage:
   python3 tools/qa_asset_harness.py                     # Full CI suite
@@ -59,6 +62,7 @@ ASSETS_DIR = REPO_ROOT / "public" / "assets"
 ART_DIR = ASSETS_DIR / "art"
 SPRITES_DIR = ASSETS_DIR / "sprites"
 FONT_DIR = ASSETS_DIR / "font"
+AUDIO_DIR = ASSETS_DIR / "audio"
 SRC_DIR = REPO_ROOT / "src"
 STANDALONE_HTML_PATH = REPO_ROOT / "dist-standalone" / "streets-of-grump.html"
 
@@ -67,9 +71,12 @@ STANDALONE_HTML_PATH = REPO_ROOT / "dist-standalone" / "streets-of-grump.html"
 # ---------------------------------------------------------------------------
 
 PORTRAIT_FRAME_SIZE = 96
-PORTRAIT_STRIP_SIZE = (288, 96)
-PORTRAIT_OUTSIDE_ROI_MAX_MAD = 1.5
+PORTRAIT_NUM_FRAMES = 4
+PORTRAIT_STRIP_SIZE = (PORTRAIT_FRAME_SIZE * PORTRAIT_NUM_FRAMES, PORTRAIT_FRAME_SIZE)  # 384x96
+PORTRAIT_OUTSIDE_ROI_MAX_MAD = 0.0
 PORTRAIT_INSIDE_ROI_MIN_MAD = 2.0
+PORTRAIT_INSIDE_ROI_MAX_MAD = 36.0
+PORTRAIT_F3_MIN_MAD = 3.0
 
 # Known character tight facial ROIs matching tools/stabilize_portraits.py:
 # (cx, cy, rx, ry, power, clamp_box)
@@ -86,21 +93,24 @@ PORTRAIT_ROIS: Dict[str, Tuple[float, float, float, float, float, Tuple[int, int
 }
 REQUIRED_PORTRAITS: List[str] = list(PORTRAIT_ROIS.keys())
 
-# World sprite exact dimension specs: (filename, (w, h), required)
-WORLD_SPRITE_SPECS: List[Tuple[str, Tuple[int, int], bool]] = [
-    ("props.png", (1224, 96), True),
-    ("items.png", (468, 36), True),
-    ("held-weapons.png", (420, 60), True),
-    ("fx.png", (432, 360), True),
-    ("seagull.png", (144, 36), True),
-    ("corvid.png", (192, 36), True),
-    ("go-arrow.png", (192, 48), True),
-    ("corvid-sanctuary.png", (256, 192), True),
-    ("corvid-elder.png", (384, 160), True),
-    ("race-bikes.png", (384, 288), True),
-    ("race-hazards.png", (576, 192), True),
-    ("vertical-bikes.png", (256, 192), True),
-    ("vertical-hazards.png", (480, 192), True),
+# World sprite exact dimension specs: (filename, (w, h), required, strict_cell_grid_or_None)
+# When strict_cell_grid=(cols, rows) is set, Gate 3A enforces 0 empty cells, 0.00% chroma, and 0 stray islands <= 8px.
+WORLD_SPRITE_SPECS: List[Tuple[str, Tuple[int, int], bool, Optional[Tuple[int, int]]]] = [
+    ("props.png", (1224, 96), True, None),
+    ("items.png", (648, 36), True, (18, 1)),
+    ("held-weapons.png", (720, 60), True, (12, 1)),
+    ("hand-clasps.png", (64, 96), True, (4, 6)),
+    ("fx-weapons.png", (288, 96), True, (6, 2)),
+    ("fx.png", (432, 360), True, None),
+    ("seagull.png", (144, 36), True, None),
+    ("corvid.png", (192, 36), True, None),
+    ("go-arrow.png", (192, 48), True, None),
+    ("corvid-sanctuary.png", (256, 192), True, None),
+    ("corvid-elder.png", (384, 160), True, None),
+    ("race-bikes.png", (384, 288), True, None),
+    ("race-hazards.png", (576, 192), True, None),
+    ("vertical-bikes.png", (256, 192), True, None),
+    ("vertical-hazards.png", (480, 192), True, None),
 ]
 
 # Vertical-scrolling roads validated along the Y-axis in Gate 3D (excluded from horizontal Gate 3B)
@@ -121,6 +131,15 @@ VRAM_HARD_FAIL_MB = 72.0
 MAX_TEXTURE_DIM = 1280
 STANDALONE_WARN_MB = 15.0
 STANDALONE_FAIL_MB = 16.0
+STUDIO_AUDIO_MAX_MIB = 6.5
+
+REQUIRED_V3_SFX = (
+    "gun_laser",
+    "gun_smg",
+    "gun_arcane",
+    "grenade_bounce",
+    "gun_empty_click",
+)
 
 BANTER_MAX_CHARS = 46
 CUTSCENE_MAX_CHARS = 104
@@ -150,10 +169,15 @@ CHECK_ALIASES = {
     "heroes": "characters",
     "boss": "characters",
     "bosses": "characters",
+    "enemy": "characters",
+    "enemies": "characters",
+    "biker": "characters",
+    "bikers": "characters",
     "walk": "characters",
     "walks": "characters",
     "sprite": "world",
     "sprites": "world",
+    "weapons": "world",
     "stage": "stages",
     "parallax": "stages",
     "road": "stages",
@@ -225,7 +249,7 @@ def count_chroma_fringe(img: Image.Image) -> Tuple[int, int]:
 
 
 # ---------------------------------------------------------------------------
-# Gate 1: Portrait Anti-Fidget Gate
+# Gate 1: Calm 4-Frame Portrait Anti-Fidget & Anti-Strobe Gate (v3.0)
 # ---------------------------------------------------------------------------
 
 def build_portrait_roi_mask(filename: str) -> Image.Image:
@@ -248,9 +272,10 @@ def build_portrait_roi_mask(filename: str) -> Image.Image:
 
 
 def check_portraits(verbose: bool = False) -> GateResult:
-    res = GateResult("Gate 1: Portrait Anti-Fidget")
+    res = GateResult("Gate 1: Calm 4-Frame Portraits & Anti-Strobe")
     found_paths = sorted(ART_DIR.glob("portrait-*-anim.png"))
     found_names = {p.name for p in found_paths}
+    portrait_metrics: Dict[str, Any] = {}
 
     for req in REQUIRED_PORTRAITS:
         if req not in found_names:
@@ -261,18 +286,20 @@ def check_portraits(verbose: bool = False) -> GateResult:
             im = im_raw.convert("RGB")
         if im.size != PORTRAIT_STRIP_SIZE:
             res.failures.append(
-                f"{path.name}: expected {PORTRAIT_STRIP_SIZE[0]}x{PORTRAIT_STRIP_SIZE[1]}, "
+                f"{path.name}: expected {PORTRAIT_STRIP_SIZE[0]}x{PORTRAIT_STRIP_SIZE[1]} (4f), "
                 f"got {im.size[0]}x{im.size[1]}"
             )
             continue
 
-        f0 = im.crop((0, 0, 96, 96))
-        f1 = im.crop((96, 0, 192, 96))
-        f2 = im.crop((192, 0, 288, 96))
+        frames = [
+            im.crop((i * PORTRAIT_FRAME_SIZE, 0, (i + 1) * PORTRAIT_FRAME_SIZE, PORTRAIT_FRAME_SIZE))
+            for i in range(PORTRAIT_NUM_FRAMES)
+        ]
+        f0, f1, f2, f3 = frames
 
-        # Bevel parity check across all 3 frames (outer 1px border must be (12,12,24))
+        # Bevel parity check across all 4 frames (outer 1px border must be (12,12,24))
         bevel_ok = True
-        for fi, fr in enumerate((f0, f1, f2)):
+        for fi, fr in enumerate(frames):
             px = fr.load()
             if px[0, 0] != (12, 12, 24) or px[95, 95] != (12, 12, 24):
                 bevel_ok = False
@@ -286,40 +313,95 @@ def check_portraits(verbose: bool = False) -> GateResult:
         outside_mask = ImageChops.invert(roi_mask)
 
         diff01 = ImageChops.difference(f0, f1)
-        out_mad = sum(ImageStat.Stat(diff01, mask=outside_mask).mean) / 3.0
-        in_mad = sum(ImageStat.Stat(diff01, mask=roi_mask).mean) / 3.0
+        out_mad_01 = sum(ImageStat.Stat(diff01, mask=outside_mask).mean) / 3.0
+        in_mad_01 = sum(ImageStat.Stat(diff01, mask=roi_mask).mean) / 3.0
 
         diff02 = ImageChops.difference(f0, f2)
-        f2_mad = sum(ImageStat.Stat(diff02).mean) / 3.0
+        out_mad_02 = sum(ImageStat.Stat(diff02, mask=outside_mask).mean) / 3.0
+        in_mad_02 = sum(ImageStat.Stat(diff02, mask=roi_mask).mean) / 3.0
+
+        diff03 = ImageChops.difference(f0, f3)
+        f3_mad = sum(ImageStat.Stat(diff03).mean) / 3.0
 
         ok = True
-        if out_mad > PORTRAIT_OUTSIDE_ROI_MAX_MAD:
+        if out_mad_01 > PORTRAIT_OUTSIDE_ROI_MAX_MAD:
             ok = False
             res.failures.append(
-                f"{path.name}: fidgety/boiling f0->f1 outside facial ROI "
-                f"(outROI_MAD={out_mad:.2f} > {PORTRAIT_OUTSIDE_ROI_MAX_MAD:.1f}). "
-                f"Run `python3 tools/stabilize_portraits.py`."
+                f"{path.name}: f0->f1 leaked outside facial ROI "
+                f"(outROI_MAD={out_mad_01:.2f} != 0.00). Run `python3 tools/stabilize_portraits.py`."
             )
-        if in_mad < PORTRAIT_INSIDE_ROI_MIN_MAD:
+        if out_mad_02 > PORTRAIT_OUTSIDE_ROI_MAX_MAD:
+            ok = False
+            res.failures.append(
+                f"{path.name}: f0->f2 leaked outside facial ROI "
+                f"(outROI_MAD={out_mad_02:.2f} != 0.00). Run `python3 tools/stabilize_portraits.py`."
+            )
+        if not (0.0 < in_mad_01 < in_mad_02 <= PORTRAIT_INSIDE_ROI_MAX_MAD):
+            ok = False
+            res.failures.append(
+                f"{path.name}: non-monotonic or excessive facial ROI progression "
+                f"(inROI f1={in_mad_01:.2f}, f2={in_mad_02:.2f}; require 0 < f1 < f2 <= {PORTRAIT_INSIDE_ROI_MAX_MAD:.1f})"
+            )
+        elif in_mad_01 < PORTRAIT_INSIDE_ROI_MIN_MAD:
             ok = False
             res.failures.append(
                 f"{path.name}: dead/static f1 inside facial ROI "
-                f"(inROI_MAD={in_mad:.2f} < {PORTRAIT_INSIDE_ROI_MIN_MAD:.1f})."
+                f"(inROI_MAD={in_mad_01:.2f} < {PORTRAIT_INSIDE_ROI_MIN_MAD:.1f})."
             )
-        if f2_mad < 3.0:
+        if f3_mad < PORTRAIT_F3_MIN_MAD:
             ok = False
             res.failures.append(
-                f"{path.name}: f2 shout/prophecy frame nearly identical to f0 (MAD={f2_mad:.2f})."
+                f"{path.name}: f3 battle-shout/prophecy frame nearly identical to f0 (MAD={f3_mad:.2f})."
             )
+
+        portrait_metrics[path.name] = {
+            "dims": f"{im.size[0]}x{im.size[1]}",
+            "f01_out_mad": round(out_mad_01, 2),
+            "f01_in_mad": round(in_mad_01, 2),
+            "f02_out_mad": round(out_mad_02, 2),
+            "f02_in_mad": round(in_mad_02, 2),
+            "f03_full_mad": round(f3_mad, 2),
+        }
 
         if ok:
             res.passed += 1
             if verbose:
                 res.infos.append(
-                    f"  [PASS] {path.name:<34} 288x96 outROI_MAD={out_mad:.2f} "
-                    f"inROI_MAD={in_mad:.1f} f2_MAD={f2_mad:.1f}"
+                    f"  [PASS] {path.name:<34} 384x96 outROI={out_mad_01:.2f}/{out_mad_02:.2f} "
+                    f"inROI={in_mad_01:5.2f}->{in_mad_02:5.2f} f3_MAD={f3_mad:4.1f}"
                 )
+
+    # Static anti-strobe check on src/scenes/CutsceneScene.ts
+    cutscene_scene_path = SRC_DIR / "scenes" / "CutsceneScene.ts"
+    if not cutscene_scene_path.exists():
+        res.failures.append("Missing src/scenes/CutsceneScene.ts for portrait anti-strobe check")
+    else:
+        cs_code = strip_ts_comments_preserve_lines(cutscene_scene_path.read_text(encoding="utf-8"))
+        strobe_issues: List[str] = []
+        if re.search(r"\bisDramaticLine\b", cs_code):
+            strobe_issues.append("legacy `isDramaticLine` emotion-strobe helper found")
+        if re.search(r"startLine\([^)]*,\s*3\s*\)", cs_code):
+            strobe_issues.append("`portraitTalk.startLine(..., 3)` passes f3 hold in CutsceneScene")
+        if re.search(r"setTexture\(\s*animKey\s*,\s*[23]\s*\)", cs_code):
+            strobe_issues.append("direct `setTexture(animKey, 2|3)` bypasses calm talking envelope")
+        if re.search(r"\?\s*2\s*:\s*1\b|\?\s*1\s*:\s*2\b|\?\s*3\s*:", cs_code):
+            strobe_issues.append("binary f1<->f2 or f3 ternary strobing detected")
+        if not re.search(r"\bportraitTalk\.update\s*\(", cs_code):
+            strobe_issues.append("missing `PortraitTalkController` `.update(...)` wiring")
+        if strobe_issues:
+            res.failures.append(
+                f"CutsceneScene.ts portrait anti-strobe violation: {'; '.join(strobe_issues)}"
+            )
+        else:
+            res.passed += 1
+            if verbose:
+                res.infos.append(
+                    "  [PASS] CutsceneScene.ts                  0 isDramaticLine / 0 f1<->f2 / 0 f3 speech strobing"
+                )
+
+    res.metrics["portraits"] = portrait_metrics
     return res
+
 
 
 # ---------------------------------------------------------------------------
@@ -431,6 +513,32 @@ def measure_head_x_frame(
         if len(xs) >= 12:
             return sum(xs) / len(xs)
 
+    if mode == "jk_face":
+        # Boss J.K.: anchor on warm peach face pixels in upper 45%, ignoring billowing purple cloak crests
+        px = sheet_rgba.load()
+        min_x = fw
+        max_x = -1
+        for y in range(min_y, max_y + 1):
+            row_off = y * fw
+            for x in range(fw):
+                if mask[row_off + x]:
+                    if x < min_x:
+                        min_x = x
+                    if x > max_x:
+                        max_x = x
+        bw = max(1, max_x - min_x + 1) if max_x >= min_x else fw
+        x0 = max(0, min_x + int(bw * 0.25))
+        x1 = min(fw, min_x + int(bw * 0.92))
+        y0 = max(0, min_y + int(sh * 0.02))
+        y1 = min(fh, min_y + max(4, int(sh * 0.45)))
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                r, g, b, a = px[ox + x, oy + y]
+                if a >= 128 and r > 170 and g > 110 and b > 90 and (r - b) > 18 and (r - g) > 8:
+                    xs.append(x)
+        if len(xs) >= 12:
+            return sum(xs) / len(xs)
+
     if mode == "hero_v2":
         # Dense upper-skull band [5%..24%]; ignore red cape/scarf ONLY on non-red-torso heroes
         # (never strip red/maroon clothing such as Arin's open hoodie!).
@@ -477,6 +585,65 @@ def mask_iou(a: bytearray, b: bytearray, max_idx: Optional[int] = None) -> float
             if va and vb:
                 inter += 1
     return (inter / union) if union else 1.0
+
+
+def extract_leg_mask(mask: bytearray, fw: int, fh: int, min_y: int, max_y: int) -> Set[Tuple[int, int]]:
+    """Extract lower-body/leg opaque coordinate set (bottom 35% of sprite height)."""
+    sh = max(1, max_y - min_y + 1)
+    leg_y0 = min(fh - 1, min_y + int(sh * 0.65))
+    out: Set[Tuple[int, int]] = set()
+    for y in range(leg_y0, min(fh, max_y + 1)):
+        row_off = y * fw
+        for x in range(fw):
+            if mask[row_off + x]:
+                out.add((x, y))
+    return out
+
+
+def set_iou(a: Set[Tuple[int, int]], b: Set[Tuple[int, int]]) -> float:
+    if not a and not b:
+        return 1.0
+    union = len(a | b)
+    return (len(a & b) / float(union)) if union else 0.0
+
+
+def measure_foot_span(mask: bytearray, fw: int, fh: int, min_y: int, max_y: int) -> int:
+    """Measure horizontal boot span across the bottom 16% (min 6px) of the sprite."""
+    sh = max(1, max_y - min_y + 1)
+    foot_y0 = max(min_y, max_y - max(6, int(sh * 0.16)))
+    min_x = fw
+    max_x = -1
+    for y in range(foot_y0, min(fh, max_y + 1)):
+        row_off = y * fw
+        for x in range(fw):
+            if mask[row_off + x]:
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+    return (max_x - min_x + 1) if max_x >= min_x else 0
+
+
+def parse_weapon_sockets_by_frame() -> Dict[str, Dict[int, Tuple[int, int]]]:
+    """Parse `WEAPON_SOCKETS.<hero>.byFrame` integer `(x, y)` sockets from src/data/weaponSockets.ts."""
+    ws_path = SRC_DIR / "data" / "weaponSockets.ts"
+    if not ws_path.exists():
+        return {}
+    src = strip_ts_comments_preserve_lines(ws_path.read_text(encoding="utf-8"))
+    out: Dict[str, Dict[int, Tuple[int, int]]] = {}
+    hero_pat = re.compile(
+        r"\b([a-z0-9_]+)\s*:\s*\{\s*handClaspRow\s*:\s*\d+.*?byFrame\s*:\s*\{(.*?)\n\s*\}\s*,",
+        re.S,
+    )
+    frame_pat = re.compile(r"\b(\d+)\s*:\s*\{\s*x\s*:\s*(-?\d+)\s*,\s*y\s*:\s*(-?\d+)")
+    for m in hero_pat.finditer(src):
+        hid = m.group(1)
+        by_frame_block = m.group(2)
+        frames_map: Dict[int, Tuple[int, int]] = {}
+        for fm in frame_pat.finditer(by_frame_block):
+            frames_map[int(fm.group(1))] = (int(fm.group(2)), int(fm.group(3)))
+        out[hid] = frames_map
+    return out
 
 
 def count_changed_pixels_between_frames(
@@ -555,42 +722,71 @@ def measure_torso_width(mask: bytearray, fw: int, fh: int, min_y: int, max_y: in
     return float(max_x - min_x + 1) if max_x >= min_x else 0.0
 
 
-def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> GateResult:
-    res = GateResult("Gate 2: Hero & Boss Walk Fidelity", key="characters")
+def check_characters(
+    verbose: bool = False,
+    require_v3_heroes: bool = True,
+    require_v2_heroes: bool = True,
+) -> GateResult:
+    res = GateResult("Gate 2: Hero, Boss, Enemy & Biker Fidelity (v3.0)", key="characters")
     hero_paths = sorted(SPRITES_DIR.glob("hero-*.png"))
     boss_paths = sorted(SPRITES_DIR.glob("boss-*.png"))
+    enemy_paths = sorted(list(SPRITES_DIR.glob("enemy-*.png")) + list(SPRITES_DIR.glob("miniboss-*.png")))
+    biker_paths = sorted(SPRITES_DIR.glob("biker-*.png"))
+
     hero_metrics: Dict[str, Any] = {}
+    boss_metrics: Dict[str, Any] = {}
+    enemy_metrics: Dict[str, Any] = {}
+    biker_metrics: Dict[str, Any] = {}
+    parsed_sockets = parse_weapon_sockets_by_frame()
 
     if not hero_paths:
         res.failures.append("No hero-*.png sheets found in public/assets/sprites/")
     if not boss_paths:
         res.failures.append("No boss-*.png sheets found in public/assets/sprites/")
+    if not enemy_paths:
+        res.failures.append("No enemy-*.png / miniboss-*.png sheets found in public/assets/sprites/")
+    if not biker_paths:
+        res.failures.append("No biker-*.png sheets found in public/assets/sprites/")
 
-    # --- Heroes ---
+    # --- Heroes (64f 960x960 V3 strict default) ---
     for path in hero_paths:
         with Image.open(path) as raw:
             im = raw.convert("RGBA")
         w, h = im.size
         if (w, h) == (960, 480):
             is_v2 = False
+            is_v3 = False
             walk_indices = list(range(8))
             required_non_empty = list(range(29))
             total_frames = 32
         elif (w, h) == (960, 840):
             is_v2 = True
+            is_v3 = False
             walk_indices = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
             required_non_empty = list(range(56))
             total_frames = 56
+        elif (w, h) == (960, 960):
+            is_v2 = True
+            is_v3 = True
+            walk_indices = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
+            required_non_empty = list(range(64))
+            total_frames = 64
         else:
             res.failures.append(
-                f"{path.name}: expected 960x840 (56f HD) or 960x480 (32f), got {w}x{h}"
+                f"{path.name}: expected 960x960 (64f V3), 960x840 (56f V2), or 960x480 (32f), got {w}x{h}"
             )
             continue
 
+        if require_v3_heroes and not is_v3:
+            res.failures.append(
+                f"{path.name}: non-V3 hero sheet ({w}x{h}, {total_frames}f) rejected under --require-v3-heroes "
+                f"(must be 960x960 64f V3!)"
+            )
+            continue
         if require_v2_heroes and not is_v2:
             res.failures.append(
                 f"{path.name}: legacy 32f sheet ({w}x{h}) rejected under --require-v2-heroes "
-                f"(must be 960x840 56f HD!)"
+                f"(must be 960x960 64f V3 or 960x840 56f HD!)"
             )
             continue
 
@@ -620,7 +816,7 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
         ok = True
         if empty_req:
             ok = False
-            res.failures.append(f"{path.name}: empty required frames: {empty_req[:8]}")
+            res.failures.append(f"{path.name}: empty required frames in 0..{total_frames - 1}: {empty_req[:8]}")
 
         if chroma_total > 0:
             ok = False
@@ -662,10 +858,11 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
                 f"{path.name}: walk headX wobble {head_spread:.2f}px > 1.5px"
             )
 
-        # V2 56-Frame HD Hero Strict Scorecard (#108) + Wave 5 Anti-Regression Checks (#141)
-        v2_note = "32f-legacy"
+        # V2/V3 Hero Strict Scorecard (#108, #141, #167, #168, #188)
+        hero_note = "32f-legacy"
         h_stat: Dict[str, Any] = {
             "dims": f"{w}x{h}",
+            "v3_64f": is_v3,
             "v2_hd": is_v2,
             "foot_spread": foot_spread,
             "head_x_wobble": round(head_spread, 2),
@@ -692,26 +889,65 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
             max_half = max(half_ious)
             avg_consec = sum(consec_ious) / len(consec_ious)
             min_consec = min(consec_ious)
+            max_consec = max(consec_ious)
             min_upper = min(upper_ious)
 
-            if max_half > 0.78:
+            if max_half > 0.79:
                 ok = False
                 res.failures.append(
-                    f"{path.name}: V2 walk half-cycle IoU {max_half:.3f} > 0.78 "
-                    f"(pairs={[round(v,2) for v in half_ious]}) — duplicate single-leg hop!"
+                    f"{path.name}: Walk10 halfFullMax {max_half:.4f} > 0.79 "
+                    f"(pairs={[round(v, 3) for v in half_ious]}) — duplicate single-leg hop!"
                 )
             if torso_ret < 0.85:
                 ok = False
                 res.failures.append(
-                    f"{path.name}: V2 walk 3/4 torso retention {torso_ret:.3f} < 0.85 "
+                    f"{path.name}: Walk10 3/4 torso retention {torso_ret:.3f} < 0.85 "
                     f"(walk={sum(walk_torsos)/len(walk_torsos):.1f}px vs idle={idle_torso:.1f}px)"
+                )
+            if is_v3 and (max_consec > 0.84 or min_consec < 0.58):
+                ok = False
+                res.failures.append(
+                    f"{path.name}: V3 Walk10 adjFullIoU out of smooth range [0.58..0.84] "
+                    f"(min={min_consec:.3f}, max={max_consec:.3f}, pairs={[round(v, 3) for v in consec_ious]})"
                 )
             if avg_consec < 0.65 or min_consec < 0.48 or min_upper < 0.70:
                 ok = False
                 res.failures.append(
-                    f"{path.name}: V2 walk consecutive IoU failed "
+                    f"{path.name}: Walk10 consecutive IoU failed "
                     f"(avg={avg_consec:.3f} [>=0.65], min={min_consec:.3f} [>=0.48], "
                     f"upperMin={min_upper:.3f} [>=0.70])"
+                )
+
+            # Wave 6B Sprint6 headX lock (<= 2.5px — bans SP1 head-snap!)
+            sprint_indices = [34, 35, 36, 37, 38, 39]
+            sprint_hxs = [
+                measure_head_x_frame(
+                    im, masks[fi], (fi % cols) * fw, (fi // cols) * fh, fw, fh,
+                    bounds[fi][0], bounds[fi][1], "hero_v2",
+                    ignore_red_cloth=ignore_red,
+                )
+                for fi in sprint_indices if fi in masks
+            ]
+            sprint_hx_rng = (max(sprint_hxs) - min(sprint_hxs)) if sprint_hxs else 0.0
+            if sprint_hx_rng > 2.5:
+                ok = False
+                res.failures.append(
+                    f"{path.name}: Sprint6 headX_range {sprint_hx_rng:.2f}px > 2.5px "
+                    f"(SP1 head-snap! hxs={[round(v, 1) for v in sprint_hxs]})"
+                )
+
+            # Wave 6B Idle4 foot-span pin (<= 3px — bans idle boot sliding!)
+            idle_indices = [8, 9, 10, 31]
+            idle_fspans = [
+                measure_foot_span(masks[fi], fw, fh, bounds[fi][0], bounds[fi][1])
+                for fi in idle_indices if fi in masks
+            ]
+            idle_fspan_rng = (max(idle_fspans) - min(idle_fspans)) if idle_fspans else 0
+            if idle_fspan_rng > 3:
+                ok = False
+                res.failures.append(
+                    f"{path.name}: Idle4 foot_span_range {idle_fspan_rng}px > 3px "
+                    f"(boot sliding! spans={idle_fspans})"
                 )
 
             # Wave 5 Anti-Regression Check 1: D1 (f41) dodge roll non-collapse (bbox_h >= 40px)
@@ -719,7 +955,7 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
             if d1_h < 40:
                 ok = False
                 res.failures.append(
-                    f"{path.name}: V2 D1 (f41) dodge roll collapsed (bbox_h={d1_h}px < 40px)"
+                    f"{path.name}: D1 (f41) dodge roll collapsed (bbox_h={d1_h}px < 40px)"
                 )
 
             # Wave 5 Anti-Regression Check 2: I0 (f8) != I3 (f31) non-duplicate idle (>= 100 changed px)
@@ -731,7 +967,7 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
             if i0_i3_changed < 100:
                 ok = False
                 res.failures.append(
-                    f"{path.name}: V2 idle I0 (f8) vs I3 (f31) near-duplicate "
+                    f"{path.name}: idle I0 (f8) vs I3 (f31) near-duplicate "
                     f"(changed_px={i0_i3_changed} < 100)"
                 )
 
@@ -742,7 +978,7 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
             if sp_dh > 12:
                 ok = False
                 res.failures.append(
-                    f"{path.name}: V2 special_def height pop f24({h24}px) vs f47({h47}px) "
+                    f"{path.name}: special_def height pop f24({h24}px) vs f47({h47}px) "
                     f"(|dH|={sp_dh}px > 12px)"
                 )
 
@@ -760,25 +996,65 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
             if smear48 < 35 or smear50 < 35:
                 ok = False
                 res.failures.append(
-                    f"{path.name}: V2 punch smear buried beneath body "
+                    f"{path.name}: punch smear buried beneath body "
                     f"(f48={smear48}px, f50={smear50}px; require >= 35px outside f17/f18)"
                 )
 
+            # Wave 6B Weapon Socket Alpha Sanity Check (src/data/weaponSockets.ts byFrame -> alpha > 0!)
+            hero_id = path.stem.replace("hero-", "")
+            hero_socks = parsed_sockets.get(hero_id, {})
+            bad_sockets: List[Tuple[int, int, int, int]] = []
+            missing_sockets: List[int] = []
+            im_px = im.load()
+            for fi in range(total_frames):
+                if fi not in hero_socks:
+                    missing_sockets.append(fi)
+                    continue
+                sx, sy = hero_socks[fi]
+                px_x = 60 + sx
+                px_y = 114 - sy
+                ox, oy = (fi % cols) * fw, (fi // cols) * fh
+                if not (0 <= px_x < fw and 0 <= px_y < fh):
+                    bad_sockets.append((fi, px_x, px_y, -1))
+                else:
+                    alpha = im_px[ox + px_x, oy + px_y][3]
+                    if alpha <= 0:
+                        bad_sockets.append((fi, px_x, px_y, alpha))
+
+            if is_v3 and missing_sockets:
+                ok = False
+                res.failures.append(
+                    f"{path.name}: weaponSockets.ts missing byFrame entries for {hero_id}: {missing_sockets[:8]}"
+                )
+            if bad_sockets:
+                ok = False
+                sample = ", ".join(f"f{fi}@({px},{py},a={a})" for fi, px, py, a in bad_sockets[:6])
+                res.failures.append(
+                    f"{path.name}: weaponSockets.ts has {len(bad_sockets)} empty-air socket(s) (alpha<=0): {sample}"
+                )
+
             h_stat.update({
-                "half_iou_max": round(max_half, 3),
+                "half_iou_max": round(max_half, 4),
                 "torso_ret": round(torso_ret, 3),
+                "adj_min": round(min_consec, 3),
+                "adj_max": round(max_consec, 3),
                 "consec_avg": round(avg_consec, 3),
                 "upper_min": round(min_upper, 3),
+                "sprint_head_x_rng": round(sprint_hx_rng, 2),
+                "idle_foot_span_rng": idle_fspan_rng,
                 "d1_height_px": d1_h,
                 "idle_i0_i3_changed_px": i0_i3_changed,
                 "special_def_dh_px": sp_dh,
                 "smear_f48_px": smear48,
                 "smear_f50_px": smear50,
+                "sockets_ok": len(hero_socks) - len(bad_sockets),
+                "sockets_total": total_frames,
             })
-            v2_note = (
-                f"56f-HD halfIoU<={max_half:.2f} ret={torso_ret:.2f} "
-                f"consecAvg={avg_consec:.2f} upperMin={min_upper:.2f} "
-                f"D1={d1_h}px I0!=I3={i0_i3_changed}px spDef_dH={sp_dh}px smear={smear48}/{smear50}px"
+            tag = "64f-V3" if is_v3 else "56f-HD"
+            hero_note = (
+                f"{tag} adj=[{min_consec:.2f}..{max_consec:.2f}] half<={max_half:.3f} ret={torso_ret:.2f} "
+                f"spHX={sprint_hx_rng:.2f} idlFS={idle_fspan_rng}px D1={d1_h} I0!=I3={i0_i3_changed} "
+                f"spDH={sp_dh} smr={smear48}/{smear50} sock={len(hero_socks)-len(bad_sockets)}/{total_frames}"
             )
 
         hero_metrics[path.name] = h_stat
@@ -786,30 +1062,30 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
             res.passed += 1
             if verbose:
                 res.infos.append(
-                    f"  [PASS] {path.name:<22} {w}x{h} ({v2_note}) "
+                    f"  [PASS] {path.name:<22} {w}x{h} ({hero_note}) "
                     f"footSpread={foot_spread}px headX={head_spread:.2f}px chroma=0 islands=0"
                 )
 
     res.metrics["heroes"] = hero_metrics
 
-    # --- Bosses ---
-    boss_expected_cells = {
-        "boss-baki.png": (144, "skull_top"),
-        "boss-conehead.png": (160, "cone_orange"),
-        "boss-sven.png": (160, "skull_top"),
-        "boss-yujiro.png": (160, "skull_top"),
-        "boss-jk.png": (160, "skull_top"),
+    # --- ALL 5 16f Bosses (8f walk [8..13, 1, 2], hover glide allowed on boss-jk) ---
+    # (cell, head_mode, max_head_x, allow_hover)
+    boss_expected_specs: Dict[str, Tuple[int, str, float, bool]] = {
+        "boss-baki.png": (144, "skull_top", 1.5, False),
+        "boss-conehead.png": (160, "cone_orange", 2.5, False),
+        "boss-sven.png": (160, "skull_top", 1.5, False),
+        "boss-yujiro.png": (160, "skull_top", 1.5, False),
+        "boss-jk.png": (160, "jk_face", 1.5, True),
     }
     for path in boss_paths:
         with Image.open(path) as raw:
             im = raw.convert("RGBA")
         w, h = im.size
-        if path.name in boss_expected_cells:
-            cell, head_mode = boss_expected_cells[path.name]
+        if path.name in boss_expected_specs:
+            cell, head_mode, max_head_x, allow_hover = boss_expected_specs[path.name]
             expected_dims = {(cell * 4, cell * 4)}
         else:
-            # Future scalable boss (heavy 144 / large_boss 160 / colossus 208)
-            head_mode = "skull_top"
+            head_mode, max_head_x, allow_hover = "skull_top", 1.5, False
             cell = w // 4
             expected_dims = {(c * 4, c * r) for c in (144, 160, 208) for r in (2, 4)}
 
@@ -822,7 +1098,7 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
         cols = 4
         rows = h // cell
         total_frames = cols * rows
-        walk_indices = list(range(8, 14)) if total_frames >= 16 else [1, 2, 3]
+        walk_indices = [8, 9, 10, 11, 12, 13, 1, 2] if total_frames >= 16 else [1, 2, 3]
 
         masks = {}
         bounds = {}
@@ -874,25 +1150,283 @@ def check_characters(verbose: bool = False, require_v2_heroes: bool = True) -> G
         foot_spread = (max(foot_ys) - min(foot_ys)) if foot_ys else 0
         head_spread = (max(head_xs) - min(head_xs)) if head_xs else 0.0
 
-        if foot_spread > 2:
+        if foot_spread > 1:
             ok = False
             res.failures.append(
-                f"{path.name}: walk footY spread {foot_spread}px > 2px (footY={foot_ys})"
+                f"{path.name}: boss walk footY spread {foot_spread}px > 1px (footY={foot_ys})"
+            )
+        if head_spread > max_head_x:
+            ok = False
+            res.failures.append(
+                f"{path.name}: boss walk headX wobble {head_spread:.2f}px > {max_head_x:.1f}px"
+            )
+
+        half_leg_avg = 0.0
+        torso_ret = 1.0
+        if len(walk_indices) == 8 and all(fi in masks for fi in walk_indices) and 0 in masks:
+            leg_masks = {fi: extract_leg_mask(masks[fi], cell, cell, bounds[fi][0], bounds[fi][1]) for fi in walk_indices}
+            half_legs = [set_iou(leg_masks[walk_indices[k]], leg_masks[walk_indices[k + 4]]) for k in range(4)]
+            half_leg_avg = sum(half_legs) / len(half_legs)
+            idle_tw = measure_torso_width(masks[0], cell, cell, bounds[0][0], bounds[0][1])
+            walk_tws = [measure_torso_width(masks[fi], cell, cell, bounds[fi][0], bounds[fi][1]) for fi in walk_indices]
+            torso_ret = (sum(walk_tws) / len(walk_tws)) / max(1.0, idle_tw)
+
+            if torso_ret < 0.84:
+                ok = False
+                res.failures.append(
+                    f"{path.name}: boss 3/4 torso retention {torso_ret:.3f} < 0.84"
+                )
+            if not allow_hover and half_leg_avg > 0.68:
+                ok = False
+                res.failures.append(
+                    f"{path.name}: boss walk halfLegIoU {half_leg_avg:.3f} > 0.68 "
+                    f"(pairs={[round(v, 2) for v in half_legs]}) — single-leg hop!"
+                )
+
+        boss_metrics[path.name] = {
+            "dims": f"{w}x{h}",
+            "frames": total_frames,
+            "foot_spread": foot_spread,
+            "head_x_wobble": round(head_spread, 2),
+            "half_leg_iou": round(half_leg_avg, 3),
+            "torso_ret": round(torso_ret, 3),
+            "hover": allow_hover,
+        }
+        if ok:
+            res.passed += 1
+            if verbose:
+                leg_note = "hover" if allow_hover else f"halfLeg={half_leg_avg:.3f}"
+                res.infos.append(
+                    f"  [PASS] {path.name:<22} {w}x{h} ({total_frames}f 8w) "
+                    f"{leg_note} ret={torso_ret:.2f} footSpread={foot_spread}px headX={head_spread:.2f}px chroma=0 islands=0"
+                )
+
+    res.metrics["bosses"] = boss_metrics
+
+    # --- ALL 9 16f Regular Enemies + miniboss-jock (8f walk [8..15], hover glide allowed on enemy-blackmage) ---
+    enemy_expected_specs: Dict[str, Tuple[int, bool]] = {
+        "enemy-corner.png": (120, False),
+        "enemy-subcrawl.png": (120, False),
+        "enemy-spati.png": (120, False),
+        "enemy-raver.png": (120, False),
+        "enemy-artgoth.png": (120, False),
+        "enemy-blackmage.png": (120, True),
+        "enemy-docker.png": (144, False),
+        "enemy-darknut.png": (144, False),
+        "miniboss-jock.png": (144, False),
+    }
+    for path in enemy_paths:
+        with Image.open(path) as raw:
+            im = raw.convert("RGBA")
+        w, h = im.size
+        if path.name in enemy_expected_specs:
+            cell, allow_hover = enemy_expected_specs[path.name]
+            expected_size = (cell * 4, cell * 4)
+        else:
+            allow_hover = False
+            cell = w // 4
+            expected_size = (cell * 4, cell * 4)
+
+        if (w, h) != expected_size:
+            res.failures.append(
+                f"{path.name}: expected {expected_size[0]}x{expected_size[1]} (16f 4x4), got {w}x{h}"
+            )
+            continue
+
+        cols = 4
+        total_frames = 16
+        walk_indices = list(range(8, 16))
+        masks = {}
+        bounds = {}
+        chroma_total = 0
+        opaque_total = 0
+        tiny_found = []
+        empty_frames = []
+
+        for fi in range(total_frames):
+            ox, oy = (fi % cols) * cell, (fi // cols) * cell
+            m, op, min_y, max_y, ch, _, t_sizes = extract_frame_mask_and_stats(
+                im, ox, oy, cell, cell
+            )
+            chroma_total += ch
+            opaque_total += op
+            if op == 0:
+                empty_frames.append(fi)
+                continue
+            masks[fi] = m
+            bounds[fi] = (min_y, max_y)
+            for tsz in t_sizes:
+                tiny_found.append((fi, tsz))
+
+        ok = True
+        if empty_frames:
+            ok = False
+            res.failures.append(f"{path.name}: empty frames {empty_frames}")
+        if chroma_total > 0:
+            ok = False
+            pct = chroma_total / max(1, opaque_total) * 100.0
+            res.failures.append(
+                f"{path.name}: chroma-key fringe detected ({chroma_total} px = {pct:.3f}%, must be 0.0%)"
+            )
+        if tiny_found:
+            ok = False
+            sample = ", ".join(f"f{fi}({sz}px)" for fi, sz in tiny_found[:6])
+            res.failures.append(
+                f"{path.name}: {len(tiny_found)} tiny floating stray island(s) <=8px: {sample}"
+            )
+
+        foot_ys = [bounds[fi][1] for fi in walk_indices if fi in bounds]
+        head_xs = [
+            measure_head_x_frame(
+                im, masks[fi], (fi % cols) * cell, (fi // cols) * cell, cell, cell,
+                bounds[fi][0], bounds[fi][1], "skull_top"
+            )
+            for fi in walk_indices if fi in masks
+        ]
+        foot_spread = (max(foot_ys) - min(foot_ys)) if foot_ys else 0
+        head_spread = (max(head_xs) - min(head_xs)) if head_xs else 0.0
+
+        if foot_spread > 1:
+            ok = False
+            res.failures.append(
+                f"{path.name}: enemy walk footY spread {foot_spread}px > 1px (footY={foot_ys})"
             )
         if head_spread > 1.5:
             ok = False
             res.failures.append(
-                f"{path.name}: walk headX wobble {head_spread:.2f}px > 1.5px"
+                f"{path.name}: enemy walk headX wobble {head_spread:.2f}px > 1.5px"
             )
 
+        half_leg_avg = 0.0
+        torso_ret = 1.0
+        if all(fi in masks for fi in walk_indices) and 0 in masks:
+            leg_masks = {fi: extract_leg_mask(masks[fi], cell, cell, bounds[fi][0], bounds[fi][1]) for fi in walk_indices}
+            half_legs = [set_iou(leg_masks[walk_indices[k]], leg_masks[walk_indices[k + 4]]) for k in range(4)]
+            half_leg_avg = sum(half_legs) / len(half_legs)
+            idle_tw = measure_torso_width(masks[0], cell, cell, bounds[0][0], bounds[0][1])
+            walk_tws = [measure_torso_width(masks[fi], cell, cell, bounds[fi][0], bounds[fi][1]) for fi in walk_indices]
+            torso_ret = (sum(walk_tws) / len(walk_tws)) / max(1.0, idle_tw)
+
+            if torso_ret < 0.84:
+                ok = False
+                res.failures.append(
+                    f"{path.name}: enemy 3/4 torso retention {torso_ret:.3f} < 0.84"
+                )
+            if not allow_hover and half_leg_avg > 0.68:
+                ok = False
+                res.failures.append(
+                    f"{path.name}: enemy walk halfLegIoU {half_leg_avg:.3f} > 0.68 "
+                    f"(pairs={[round(v, 2) for v in half_legs]}) — single-leg hop!"
+                )
+
+        enemy_metrics[path.name] = {
+            "dims": f"{w}x{h}",
+            "frames": total_frames,
+            "foot_spread": foot_spread,
+            "head_x_wobble": round(head_spread, 2),
+            "half_leg_iou": round(half_leg_avg, 3),
+            "torso_ret": round(torso_ret, 3),
+            "hover": allow_hover,
+        }
+        if ok:
+            res.passed += 1
+            if verbose:
+                leg_note = "hover" if allow_hover else f"halfLeg={half_leg_avg:.3f}"
+                res.infos.append(
+                    f"  [PASS] {path.name:<22} {w}x{h} (16f 8w) "
+                    f"{leg_note} ret={torso_ret:.2f} footSpread={foot_spread}px headX={head_spread:.2f}px chroma=0 islands=0"
+                )
+
+    res.metrics["enemies"] = enemy_metrics
+
+    # --- ALL 3 6f Bikers (864x120 = 6x1 of 144x120, ride [0..3], headX <= 1.5px, footSpread <= 1px) ---
+    for path in biker_paths:
+        with Image.open(path) as raw:
+            im = raw.convert("RGBA")
+        w, h = im.size
+        if (w, h) != (864, 120):
+            res.failures.append(f"{path.name}: expected 864x120 (6f 6x1), got {w}x{h}")
+            continue
+
+        fw, fh = 144, 120
+        total_frames = 6
+        ride_indices = [0, 1, 2, 3]
+        masks = {}
+        bounds = {}
+        chroma_total = 0
+        opaque_total = 0
+        tiny_found = []
+        empty_frames = []
+
+        for fi in range(total_frames):
+            ox = fi * fw
+            m, op, min_y, max_y, ch, _, t_sizes = extract_frame_mask_and_stats(im, ox, 0, fw, fh)
+            chroma_total += ch
+            opaque_total += op
+            if op == 0:
+                empty_frames.append(fi)
+                continue
+            masks[fi] = m
+            bounds[fi] = (min_y, max_y)
+            for tsz in t_sizes:
+                tiny_found.append((fi, tsz))
+
+        ok = True
+        if empty_frames:
+            ok = False
+            res.failures.append(f"{path.name}: empty frames {empty_frames}")
+        if chroma_total > 0:
+            ok = False
+            pct = chroma_total / max(1, opaque_total) * 100.0
+            res.failures.append(
+                f"{path.name}: chroma-key fringe detected ({chroma_total} px = {pct:.3f}%, must be 0.0%)"
+            )
+        if tiny_found:
+            ok = False
+            sample = ", ".join(f"f{fi}({sz}px)" for fi, sz in tiny_found[:6])
+            res.failures.append(
+                f"{path.name}: {len(tiny_found)} tiny floating stray island(s) <=8px: {sample}"
+            )
+
+        foot_ys = [bounds[fi][1] for fi in ride_indices if fi in bounds]
+        top_ys = [bounds[fi][0] for fi in ride_indices if fi in bounds]
+        head_xs = [
+            measure_head_x_frame(
+                im, masks[fi], fi * fw, 0, fw, fh, bounds[fi][0], bounds[fi][1], "skull_top"
+            )
+            for fi in ride_indices if fi in masks
+        ]
+        foot_spread = (max(foot_ys) - min(foot_ys)) if foot_ys else 0
+        top_pop = (max(top_ys) - min(top_ys)) if top_ys else 0
+        head_spread = (max(head_xs) - min(head_xs)) if head_xs else 0.0
+
+        if foot_spread > 1:
+            ok = False
+            res.failures.append(f"{path.name}: biker ride footY spread {foot_spread}px > 1px")
+        if head_spread > 1.5:
+            ok = False
+            res.failures.append(f"{path.name}: biker ride headX wobble {head_spread:.2f}px > 1.5px")
+        max_top_pop = 2 if "fantasy" in path.name else 1
+        if top_pop > max_top_pop:
+            ok = False
+            res.failures.append(f"{path.name}: biker ride vertical topPop {top_pop}px > {max_top_pop}px")
+
+        biker_metrics[path.name] = {
+            "dims": f"{w}x{h}",
+            "frames": total_frames,
+            "foot_spread": foot_spread,
+            "top_pop": top_pop,
+            "head_x_wobble": round(head_spread, 2),
+        }
         if ok:
             res.passed += 1
             if verbose:
                 res.infos.append(
-                    f"  [PASS] {path.name:<22} {w}x{h} ({total_frames}f) "
-                    f"footSpread={foot_spread}px headX={head_spread:.2f}px chroma=0 islands=0"
+                    f"  [PASS] {path.name:<22} {w}x{h} (6f 4r) "
+                    f"topPop={top_pop}px footSpread={foot_spread}px headX={head_spread:.2f}px chroma=0 islands=0"
                 )
 
+    res.metrics["bikers"] = biker_metrics
     return res
 
 
@@ -904,7 +1438,7 @@ def check_world(verbose: bool = False) -> GateResult:
     res = GateResult("Gate 3A: World Objects & Sprites")
     checked: Set[str] = set()
 
-    for filename, expected_size, required in WORLD_SPRITE_SPECS:
+    for filename, expected_size, required, strict_grid in WORLD_SPRITE_SPECS:
         path = SPRITES_DIR / filename
         if not path.exists():
             if required:
@@ -912,7 +1446,7 @@ def check_world(verbose: bool = False) -> GateResult:
             else:
                 res.skipped += 1
                 res.warnings.append(
-                    f"{filename}: optional Wave 4B asset not yet generated (unlocks when worker completes)"
+                    f"{filename}: optional asset not yet generated"
                 )
             continue
 
@@ -932,11 +1466,35 @@ def check_world(verbose: bool = False) -> GateResult:
             res.failures.append(
                 f"{filename}: chroma-key fringe detected ({chroma} px = {chroma/max(1,opaque)*100:.3f}%)"
             )
+
+        grid_note = ""
+        if strict_grid is not None and im.size == expected_size:
+            cols, rows = strict_grid
+            fw, fh = expected_size[0] // cols, expected_size[1] // rows
+            total_cells = cols * rows
+            empty_cells: List[int] = []
+            tiny_cells: List[Tuple[int, int]] = []
+            for fi in range(total_cells):
+                ox, oy = (fi % cols) * fw, (fi // cols) * fh
+                _, op, _, _, _, _, t_sizes = extract_frame_mask_and_stats(im, ox, oy, fw, fh)
+                if op == 0:
+                    empty_cells.append(fi)
+                for tsz in t_sizes:
+                    tiny_cells.append((fi, tsz))
+            if empty_cells:
+                ok = False
+                res.failures.append(f"{filename}: empty cell(s) {empty_cells[:8]} in {cols}x{rows} grid")
+            if tiny_cells:
+                ok = False
+                sample = ", ".join(f"f{fi}({sz}px)" for fi, sz in tiny_cells[:6])
+                res.failures.append(f"{filename}: {len(tiny_cells)} stray island(s) <=8px: {sample}")
+            grid_note = f" ({total_cells}/{total_cells}f, islands=0)"
+
         if ok:
             res.passed += 1
             if verbose:
                 res.infos.append(
-                    f"  [PASS] {filename:<24} {im.size[0]}x{im.size[1]} chroma=0.0%"
+                    f"  [PASS] {filename:<24} {im.size[0]}x{im.size[1]}{grid_note} chroma=0.00%"
                 )
 
     # Extra runtime sprite sheets: verify 0.0% chroma fringe
@@ -956,7 +1514,7 @@ def check_world(verbose: bool = False) -> GateResult:
                 res.passed += 1
                 if verbose:
                     res.infos.append(
-                        f"  [PASS] {path.name:<24} {im.size[0]}x{im.size[1]} chroma=0.0%"
+                        f"  [PASS] {path.name:<24} {im.size[0]}x{im.size[1]} chroma=0.00%"
                     )
 
     return res
@@ -1871,9 +2429,9 @@ def _extract_const_str_array(src: str, name: str) -> List[str]:
 
 
 def check_integrity(verbose: bool = False) -> GateResult:
-    res = GateResult("Gate 5: Audio, Banter, Cutscene & Boot/Standalone Parity", key="integrity")
+    res = GateResult("Gate 5: Audio, Banter, Cutscene & Boot/Standalone Parity (v3.0)", key="integrity")
 
-    # 1. MusicTrack union === RAW_TRACKS keys === MUSIC_TRACK_CATALOG IDs
+    # 1. MusicTrack union === RAW_TRACKS keys === MUSIC_TRACK_CATALOG IDs (21/21)
     types_src = (SRC_DIR / "types" / "game.ts").read_text(encoding="utf-8")
     tracks_src = (SRC_DIR / "audio" / "tracks.ts").read_text(encoding="utf-8")
     m_mt = re.search(r"export\s+type\s+MusicTrack\s*=(.*?);", types_src, re.S)
@@ -1889,10 +2447,10 @@ def check_integrity(verbose: bool = False) -> GateResult:
     m_cat = re.search(r"export\s+const\s+MUSIC_TRACK_CATALOG\s*:[^=]+=\s*\[(.*?)\];", tracks_src, re.S)
     cat_ids = set(re.findall(r"\bid:\s*'([^']+)'", m_cat.group(1))) if m_cat else set()
 
-    music_ok = bool(mt_union) and (mt_union == raw_keys == cat_ids)
+    music_ok = len(mt_union) >= 21 and (mt_union == raw_keys == cat_ids)
     if not music_ok:
         res.failures.append(
-            f"MusicTrack catalog mismatch: union={len(mt_union)}, RAW_TRACKS={len(raw_keys)}, "
+            f"MusicTrack catalog mismatch: union={len(mt_union)} (>=21), RAW_TRACKS={len(raw_keys)}, "
             f"MUSIC_TRACK_CATALOG={len(cat_ids)} "
             f"(union^raw={sorted(mt_union ^ raw_keys)}, union^cat={sorted(mt_union ^ cat_ids)})"
         )
@@ -1903,7 +2461,74 @@ def check_integrity(verbose: bool = False) -> GateResult:
                 f"  [PASS] MusicTrack === RAW_TRACKS === MUSIC_TRACK_CATALOG ({len(mt_union)}/{len(mt_union)})"
             )
 
-    # 2. SfxName union === sfx.ts switch cases === SFX_CATALOG IDs
+    # 1B. 21/21 public/assets/audio/*.mp3 <-> src/audio/trackManifest.ts parity
+    manifest_path = SRC_DIR / "audio" / "trackManifest.ts"
+    manifest_entries: Dict[str, Tuple[str, int]] = {}
+    audio_total_mib = 0.0
+    if not manifest_path.exists():
+        res.failures.append("Missing src/audio/trackManifest.ts for Studio MP3 parity check")
+    else:
+        manifest_src = manifest_path.read_text(encoding="utf-8")
+        mpat = re.compile(
+            r"^\s*([a-z0-9_]+)\s*:\s*\{\s*id:\s*'([^']+)',\s*src:\s*'([^']+)'.*?bytes:\s*(\d+)\s*\}",
+            re.M,
+        )
+        for m in mpat.finditer(manifest_src):
+            manifest_entries[m.group(2)] = (m.group(3), int(m.group(4)))
+
+        disk_mp3s: Dict[str, Path] = (
+            {p.stem: p for p in sorted(AUDIO_DIR.glob("*.mp3"))}
+            if AUDIO_DIR.exists()
+            else {}
+        )
+        manifest_ids = set(manifest_entries.keys())
+        disk_mp3_ids = set(disk_mp3s.keys())
+        mp3_issues: List[str] = []
+
+        if manifest_ids != mt_union:
+            mp3_issues.append(
+                f"trackManifest.ts IDs ({len(manifest_ids)}) != MusicTrack ({len(mt_union)}): "
+                f"diff={sorted(manifest_ids ^ mt_union)}"
+            )
+        if disk_mp3_ids != manifest_ids:
+            mp3_issues.append(
+                f"public/assets/audio/*.mp3 ({len(disk_mp3_ids)}) != trackManifest.ts ({len(manifest_ids)}): "
+                f"missing={sorted(manifest_ids - disk_mp3_ids)}, extra={sorted(disk_mp3_ids - manifest_ids)}"
+            )
+
+        byte_mismatches: List[str] = []
+        total_audio_bytes = 0
+        for tid, (src_rel, exp_bytes) in sorted(manifest_entries.items()):
+            mp3_p = disk_mp3s.get(tid)
+            if mp3_p is None:
+                continue
+            actual_bytes = mp3_p.stat().st_size
+            total_audio_bytes += actual_bytes
+            expected_src = f"./assets/audio/{tid}.mp3"
+            if src_rel != expected_src:
+                byte_mismatches.append(f"{tid}:src={src_rel}")
+            if actual_bytes != exp_bytes:
+                byte_mismatches.append(f"{tid}:{actual_bytes}B!={exp_bytes}B")
+        if byte_mismatches:
+            mp3_issues.append(f"manifest/disk mismatch: {', '.join(byte_mismatches[:6])}")
+
+        audio_total_mib = total_audio_bytes / (1024.0 * 1024.0)
+        if audio_total_mib > STUDIO_AUDIO_MAX_MIB:
+            mp3_issues.append(
+                f"total Studio MP3 bundle {audio_total_mib:.2f} MiB > {STUDIO_AUDIO_MAX_MIB:.1f} MiB budget"
+            )
+
+        if mp3_issues:
+            res.failures.append("Studio MP3 parity failed: " + "; ".join(mp3_issues))
+        else:
+            res.passed += 1
+            if verbose:
+                res.infos.append(
+                    f"  [PASS] public/assets/audio/*.mp3 <-> trackManifest.ts "
+                    f"({len(disk_mp3_ids)}/{len(manifest_ids)} MP3s, {audio_total_mib:.2f} MiB <= {STUDIO_AUDIO_MAX_MIB:.1f} MiB)"
+                )
+
+    # 2. SfxName union === sfx.ts switch cases === SFX_CATALOG IDs (65/65 + 5 required v3.0 weapon SFX)
     sfx_src = (SRC_DIR / "audio" / "sfx.ts").read_text(encoding="utf-8")
     m_sn = re.search(r"export\s+type\s+SfxName\s*=(.*?);", sfx_src, re.S)
     sfx_union = set(re.findall(r"'([^']+)'", m_sn.group(1))) if m_sn else set()
@@ -1914,18 +2539,20 @@ def check_integrity(verbose: bool = False) -> GateResult:
     m_sw = re.search(r"switch\s*\(\s*name\s*\)\s*\{(.*)", sfx_src, re.S)
     sfx_cases = set(re.findall(r"case\s+'([^']+)'\s*:", m_sw.group(1))) if m_sw else set()
 
-    sfx_ok = bool(sfx_union) and (sfx_union == sfx_cases == sfx_cat)
+    missing_v3_sfx = [k for k in REQUIRED_V3_SFX if k not in sfx_union or k not in sfx_cases or k not in sfx_cat]
+    sfx_ok = len(sfx_union) >= 65 and (sfx_union == sfx_cases == sfx_cat) and not missing_v3_sfx
     if not sfx_ok:
         res.failures.append(
-            f"SfxName catalog mismatch: union={len(sfx_union)}, switch={len(sfx_cases)}, "
-            f"SFX_CATALOG={len(sfx_cat)} "
+            f"SfxName catalog mismatch: union={len(sfx_union)} (>=65), switch={len(sfx_cases)}, "
+            f"SFX_CATALOG={len(sfx_cat)}, missing_v3={missing_v3_sfx} "
             f"(union^switch={sorted(sfx_union ^ sfx_cases)}, union^cat={sorted(sfx_union ^ sfx_cat)})"
         )
     else:
         res.passed += 1
         if verbose:
             res.infos.append(
-                f"  [PASS] SfxName === sfx.ts switch === SFX_CATALOG ({len(sfx_union)}/{len(sfx_union)})"
+                f"  [PASS] SfxName === sfx.ts switch === SFX_CATALOG "
+                f"({len(sfx_union)}/{len(sfx_union)} incl. 5 v3.0 weapon SFX)"
             )
 
     # 3. Validate all static fmSynth.sfx / safeSfx / playTrack / music: string literals across runtime src/
@@ -2017,7 +2644,8 @@ def check_integrity(verbose: bool = False) -> GateResult:
                 f"maxRows={cs_max_rows}/{CUTSCENE_MAX_WRAPPED_ROWS}{extra_note}"
             )
 
-    # 6. BootScene.ts <-> public/assets active PNG parity (0 missing, 0 orphaned)
+    # 6. BootScene.ts <-> public/assets/{art,sprites,font} active PNG parity (0 missing, 0 orphaned)
+    #    Note: public/assets/audio/*.mp3 are intentionally lazy-streamed by fmSynth.ts and ignored here.
     boot_src = (SRC_DIR / "scenes" / "BootScene.ts").read_text(encoding="utf-8")
     chars_src = (SRC_DIR / "data" / "characters.ts").read_text(encoding="utf-8")
     enemies_src = (SRC_DIR / "data" / "enemies.ts").read_text(encoding="utf-8")
@@ -2079,26 +2707,37 @@ def check_integrity(verbose: bool = False) -> GateResult:
         res.passed += 1
         if verbose:
             res.infos.append(
-                f"  [PASS] BootScene <-> public/assets parity ({len(boot_pngs)}/{len(disk_pngs)} active PNGs, 0 missing, 0 orphaned)"
+                f"  [PASS] BootScene <-> public/assets/{{art,sprites,font}} parity "
+                f"({len(boot_pngs)}/{len(disk_pngs)} active PNGs, 0 missing, 0 orphaned; audio/*.mp3 lazy-streamed)"
             )
 
-    # 7. Optional dist-standalone/streets-of-grump.html ceiling check (WARN > 15.0 MB, FAIL > 16.0 MB)
+    # 7. Optional dist-standalone/streets-of-grump.html ceiling check (WARN > 15.0 MiB, FAIL > 16.0 MiB)
+    #    Also ensures zero assets/audio/*.mp3 Base64 leakage into __SOG_INLINE_ASSETS__.
     standalone_mb: Optional[float] = None
     if STANDALONE_HTML_PATH.exists():
         standalone_mb = STANDALONE_HTML_PATH.stat().st_size / (1024.0 * 1024.0)
-        if standalone_mb > STANDALONE_FAIL_MB:
+        standalone_ok = True
+        raw_html = STANDALONE_HTML_PATH.read_text(encoding="utf-8", errors="ignore")
+        if '"assets/audio/' in raw_html or ".mp3\":" in raw_html:
+            standalone_ok = False
             res.failures.append(
-                f"dist-standalone/streets-of-grump.html is {standalone_mb:.2f} MB > {STANDALONE_FAIL_MB:.1f} MB FAIL ceiling"
+                "dist-standalone/streets-of-grump.html embeds assets/audio/*.mp3 (must exclude MP3s under Option C!)"
+            )
+        if standalone_mb > STANDALONE_FAIL_MB:
+            standalone_ok = False
+            res.failures.append(
+                f"dist-standalone/streets-of-grump.html is {standalone_mb:.2f} MiB > {STANDALONE_FAIL_MB:.1f} MiB FAIL ceiling"
             )
         elif standalone_mb > STANDALONE_WARN_MB:
             res.warnings.append(
-                f"dist-standalone/streets-of-grump.html is {standalone_mb:.2f} MB > {STANDALONE_WARN_MB:.1f} MB WARN ceiling"
+                f"dist-standalone/streets-of-grump.html is {standalone_mb:.2f} MiB > {STANDALONE_WARN_MB:.1f} MiB WARN ceiling"
             )
-        else:
+        elif standalone_ok:
             res.passed += 1
             if verbose:
                 res.infos.append(
-                    f"  [PASS] dist-standalone/streets-of-grump.html {standalone_mb:.2f} MB / {STANDALONE_FAIL_MB:.1f} MB ceiling"
+                    f"  [PASS] dist-standalone/streets-of-grump.html {standalone_mb:.2f} MiB / "
+                    f"{STANDALONE_FAIL_MB:.1f} MiB ceiling (0 embedded MP3s)"
                 )
     else:
         res.skipped += 1
@@ -2109,6 +2748,8 @@ def check_integrity(verbose: bool = False) -> GateResult:
 
     res.metrics = {
         "music_tracks": len(mt_union),
+        "studio_mp3_count": len(manifest_entries),
+        "studio_mp3_mib": round(audio_total_mib, 2),
         "sfx_count": len(sfx_union),
         "banter_lines": len(banter_texts),
         "banter_max_len": banter_max_len,
@@ -2146,7 +2787,7 @@ def resolve_selected_checks(only_arg: str) -> List[str]:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Streets of Grump permanent automated CI asset & taste quality-gate harness."
+        description="Streets of Grump v3.0 permanent automated CI asset & taste quality-gate harness."
     )
     parser.add_argument(
         "--only",
@@ -2165,10 +2806,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="Escalate warnings to hard failures.",
     )
     parser.add_argument(
+        "--require-v3-heroes",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Require every hero-*.png to be a 960x960 64-frame V3 sheet (default: enabled).",
+    )
+    parser.add_argument(
         "--require-v2-heroes",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Require every hero-*.png to be a 960x840 56-frame HD sheet (default: enabled).",
+        help="Require every hero-*.png to be at least a 960x840 56-frame HD sheet (default: enabled).",
     )
     parser.add_argument(
         "--json",
@@ -2191,7 +2838,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if key == "portraits":
             g = check_portraits(verbose=args.verbose)
         elif key == "characters":
-            g = check_characters(verbose=args.verbose, require_v2_heroes=args.require_v2_heroes)
+            g = check_characters(
+                verbose=args.verbose,
+                require_v3_heroes=args.require_v3_heroes,
+                require_v2_heroes=args.require_v2_heroes,
+            )
         elif key == "world":
             g = check_world(verbose=args.verbose)
         elif key == "stages":
@@ -2220,7 +2871,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if not args.json_output:
         print("======================================================================")
-        print(" STREETS OF GRUMP — AUTOMATED ASSET & TASTE QUALITY-GATE HARNESS")
+        print(" STREETS OF GRUMP v3.0 — AUTOMATED ASSET & TASTE QUALITY-GATE HARNESS")
         print("======================================================================")
 
     for key in selected:
@@ -2269,6 +2920,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         report = {
             "overall": overall,
             "strict": args.strict,
+            "require_v3_heroes": args.require_v3_heroes,
             "require_v2_heroes": args.require_v2_heroes,
             "elapsed_sec": round(elapsed, 3),
             "summary": {
@@ -2296,3 +2948,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

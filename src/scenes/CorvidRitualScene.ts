@@ -14,6 +14,10 @@ import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
+import {
+  PortraitTalkController,
+  resolvePortraitAnimKey
+} from '../systems/PortraitTalkController';
 import { sessionStore } from '../systems/SessionStore';
 import {
   applyRetroCameraFilters,
@@ -111,13 +115,6 @@ interface OrbitingHeroFeather {
   angleOffset: number;
   speed: number;
 }
-
-const CORVID_PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
-  'portrait-danny': 'portrait-danny-anim',
-  'portrait-brian': 'portrait-brian-anim',
-  'portrait-arin': 'portrait-arin-anim',
-  'portrait-corvid_elder': 'portrait-corvid-elder-anim'
-};
 
 const COUNCIL_LINES: CouncilLine[] = [
   {
@@ -435,9 +432,7 @@ export class CorvidRitualScene extends Phaser.Scene {
   private typeDelayMs = 0;
   private lineDone = false;
 
-  // Calm syllable-paced talking cadence (#107: 175-190ms dwell, zero per-letter strobe, zero portrait bounce)
-  private talkMouthOpen = false;
-  private talkCadenceMs = 0;
+  private readonly portraitTalk = new PortraitTalkController();
 
   private dlgGroup!: Phaser.GameObjects.Container;
   private speakerText!: Phaser.GameObjects.BitmapText;
@@ -447,21 +442,23 @@ export class CorvidRitualScene extends Phaser.Scene {
   private portraitFrame!: Phaser.GameObjects.Rectangle;
   private nextHint!: Phaser.GameObjects.BitmapText;
   private titleBanner: Phaser.GameObjects.BitmapText | null = null;
+  private titleBannerBg: Phaser.GameObjects.Rectangle | null = null;
   private rescueSkipHint: Phaser.GameObjects.BitmapText | null = null;
   private councilSkipHint: Phaser.GameObjects.BitmapText | null = null;
+  private councilSkipBg: Phaser.GameObjects.Rectangle | null = null;
   private completeCtaText: Phaser.GameObjects.BitmapText | null = null;
   private completeCard: Phaser.GameObjects.Container | null = null;
 
   private sanctuaryHeroes: Phaser.GameObjects.Sprite[] = [];
   private heroShadows: Array<Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse> = [];
-  private heroAuras: Phaser.GameObjects.Ellipse[] = [];
+  private heroAuras: Phaser.GameObjects.Container[] = [];
   private heroBasePositions: Array<{ x: number; y: number }> = [];
   private heroBeams: Phaser.GameObjects.Rectangle[] = [];
   private heroOrbitFeathers: OrbitingHeroFeather[] = [];
 
   private elderSprite: Phaser.GameObjects.Sprite | null = null;
   private elderShadow: Phaser.GameObjects.Ellipse | null = null;
-  private elderHalo: Phaser.GameObjects.Ellipse | null = null;
+  private elderHalo: Phaser.GameObjects.Container | null = null;
   private elderBaseY = ELDER_KEYSTONE_Y;
   private elderHoverActive = false;
 
@@ -494,8 +491,6 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.charCount = 0;
     this.typeDelayMs = 0;
     this.lineDone = false;
-    this.talkMouthOpen = false;
-    this.talkCadenceMs = 0;
     this.ritualAngle = 0;
     this.ritualTimerMs = 0;
     this.ritualLandingStarted = false;
@@ -522,8 +517,10 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.runeTargetGlow = 0;
     this.runePulseAngle = 0;
     this.titleBanner = null;
+    this.titleBannerBg = null;
     this.rescueSkipHint = null;
     this.councilSkipHint = null;
+    this.councilSkipBg = null;
     this.completeCtaText = null;
     this.completeCard = null;
     this.phaseGuardMs = 300;
@@ -538,7 +535,7 @@ export class CorvidRitualScene extends Phaser.Scene {
   }
 
   private getCompleteCtaLabel(): string {
-    return `${formatPromptGlyph('attack')} / CLICK: FIGHT BAKI!`;
+    return `CLICK OR ${formatPromptGlyph('attack')}: FIGHT BAKI!`;
   }
 
   public create(): void {
@@ -854,16 +851,19 @@ export class CorvidRitualScene extends Phaser.Scene {
       });
     });
 
+    const rescueSkipBg = this.add
+      .rectangle(CENTER_X, 344, 194, 14, 0x090714, 0.78)
+      .setStrokeStyle(1, 0x4c3a6e, 0.45);
     const skipHint = this.add
       .bitmapText(CENTER_X, 344, FONT_SMALL, this.getRescueSkipLabel(), 8)
       .setOrigin(0.5)
-      .setTint(0x7c86a8)
+      .setTint(0xc8d2f0)
       .setInteractive({ useHandCursor: true });
     skipHint.on(Phaser.Input.Events.POINTER_DOWN, () => {
       if (this.phase === 'rescue' && this.phaseGuardMs <= 0) this.startCouncilPhase();
     });
     this.rescueSkipHint = skipHint;
-    this.phaseContainer.add(skipHint);
+    this.phaseContainer.add([rescueSkipBg, skipHint]);
   }
 
   // =========================================================================
@@ -871,44 +871,38 @@ export class CorvidRitualScene extends Phaser.Scene {
   // =========================================================================
 
   private buildPrebakedRuneOverlay(): void {
-    // Pre-bake carved stone rune circle geometry ONCE (zero per-frame clear/tessellation!)
+    // Pre-bake soft layered violet-gold arcane floor glows ONCE (zero per-frame clear, zero harsh 1px CAD rings!)
     const outer = this.add.graphics().setAlpha(0);
-    outer.fillStyle(0x7e22ce, 0.14);
-    outer.fillEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 2, RUNE_RY * 2);
+    outer.fillStyle(0x581c87, 0.14);
+    outer.fillEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 2.12, RUNE_RY * 2.12);
+    outer.fillStyle(0x7e22ce, 0.16);
+    outer.fillEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 1.92, RUNE_RY * 1.92);
+    outer.fillStyle(0xc084fc, 0.10);
+    outer.fillEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 1.62, RUNE_RY * 1.62);
+    // Soft luminous glowing rune sparks around the carved stone circle perimeter
     for (let s = 0; s < 12; s++) {
-      const a0 = -Math.PI * 0.5 + (s / 12) * Math.PI * 2 + 0.05;
-      const a1 = a0 + (Math.PI * 2) / 12 - 0.12;
-      const col = s % 2 === 0 ? 0xfacc15 : 0xc084fc;
-      outer.lineStyle(2, col, 0.72);
-      outer.beginPath();
-      const steps = 6;
-      for (let k = 0; k <= steps; k++) {
-        const a = a0 + ((a1 - a0) * k) / steps;
-        const px = RUNE_CENTER_X + Math.cos(a) * RUNE_RX;
-        const py = RUNE_CENTER_Y + Math.sin(a) * RUNE_RY;
-        if (k === 0) outer.moveTo(px, py);
-        else outer.lineTo(px, py);
-      }
-      outer.strokePath();
+      const a = -Math.PI * 0.5 + (s / 12) * Math.PI * 2;
+      const px = RUNE_CENTER_X + Math.cos(a) * (RUNE_RX * 0.94);
+      const py = RUNE_CENTER_Y + Math.sin(a) * (RUNE_RY * 0.94);
+      const isGold = s % 2 === 0;
+      outer.fillStyle(isGold ? 0xfacc15 : 0xc084fc, 0.22);
+      outer.fillEllipse(px, py, 16, 6);
+      outer.fillStyle(isGold ? 0xfef08a : 0xe9d5ff, 0.42);
+      outer.fillEllipse(px, py, 6, 3);
     }
     this.bgLayer.add(outer);
     this.runeOuterGfx = outer;
 
     const inner = this.add.graphics().setAlpha(0);
-    inner.lineStyle(1.5, 0xfacc15, 0.62);
-    for (let tri = 0; tri < 2; tri++) {
-      inner.beginPath();
-      for (let v = 0; v <= 3; v++) {
-        const a = tri * (Math.PI / 3) + (v % 3) * ((Math.PI * 2) / 3);
-        const px = RUNE_CENTER_X + Math.cos(a) * (RUNE_RX * 0.78);
-        const py = RUNE_CENTER_Y + Math.sin(a) * (RUNE_RY * 0.78);
-        if (v === 0) inner.moveTo(px, py);
-        else inner.lineTo(px, py);
-      }
-      inner.strokePath();
-    }
-    inner.lineStyle(2, 0xe9d5ff, 0.68);
-    inner.strokeEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 0.56, RUNE_RY * 0.56);
+    // Layered pulsing violet-gold inner sanctuary radiance (replaces harsh 1px geometric wireframe!)
+    inner.fillStyle(0x9333ea, 0.16);
+    inner.fillEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 1.46, RUNE_RY * 1.46);
+    inner.fillStyle(0xfacc15, 0.11);
+    inner.fillEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 1.08, RUNE_RY * 1.08);
+    inner.fillStyle(0xfef08a, 0.14);
+    inner.fillEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 0.64, RUNE_RY * 0.64);
+    inner.fillStyle(0xe9d5ff, 0.12);
+    inner.fillEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 0.36, RUNE_RY * 0.36);
     this.bgLayer.add(inner);
     this.runeInnerGfx = inner;
   }
@@ -937,7 +931,9 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.runeGlowLevel = 0;
     this.runeTargetGlow = 0;
     this.ritualLandingStarted = false;
+    this.titleBannerBg = null;
     this.rescueSkipHint = null;
+    this.councilSkipBg = null;
     this.completeCtaText = null;
     this.completeCard = null;
 
@@ -1010,12 +1006,15 @@ export class CorvidRitualScene extends Phaser.Scene {
     // Sort actor layer immediately for clean initial frame depth
     this.actorLayer.sort('depth');
 
-    // 5. UI Layer: Title banner + Mystic Council Dialogue Box (y=250..346, h=96)
+    // 5. UI Layer: Title banner with subtle dark contrast pill + Mystic Council Dialogue Box (y=250..346, h=96)
+    this.titleBannerBg = this.add
+      .rectangle(CENTER_X, 14, 248, 18, 0x0b0818, 0.78)
+      .setStrokeStyle(1, 0x7e22ce, 0.52);
     this.titleBanner = this.add
       .bitmapText(CENTER_X, 14, FONT_MED, 'BERLIN CORVID SANCTUARY', 12)
       .setOrigin(0.5)
       .setTint(0xfacc15);
-    this.uiLayer.add(this.titleBanner);
+    this.uiLayer.add([this.titleBannerBg, this.titleBanner]);
 
     this.dlgGroup = this.add.container(0, 0).setAlpha(0);
     const dlgBox = this.add
@@ -1056,15 +1055,18 @@ export class CorvidRitualScene extends Phaser.Scene {
     ]);
     this.uiLayer.add(this.dlgGroup);
 
+    this.councilSkipBg = this.add
+      .rectangle(CENTER_X, 353, 292, 13, 0x090714, 0.82)
+      .setStrokeStyle(1, 0x5b3a8a, 0.45);
     this.councilSkipHint = this.add
       .bitmapText(CENTER_X, 353, FONT_SMALL, this.getCouncilSkipLabel(), 8)
       .setOrigin(0.5)
-      .setTint(0x9ca4c0)
+      .setTint(0xc8d2f0)
       .setInteractive({ useHandCursor: true });
     this.councilSkipHint.on(Phaser.Input.Events.POINTER_DOWN, () => {
       if (this.phase === 'council' && this.phaseGuardMs <= 0) this.startRitualPhase();
     });
-    this.uiLayer.add(this.councilSkipHint);
+    this.uiLayer.add([this.councilSkipBg, this.councilSkipHint]);
 
     // Smooth atmospheric fade-in of dialogue box right as heroes finish walking in (~340ms)
     this.trackTween({
@@ -1155,9 +1157,14 @@ export class CorvidRitualScene extends Phaser.Scene {
     const hasElder = this.textures.exists('corvid-elder');
     const tex = hasElder ? 'corvid-elder' : this.getSanctuaryBirdKey();
 
+    // Soft layered pulsing violet-gold glow behind Elder Corvid (zero harsh 1px CAD wireframe!)
     this.elderHalo = this.add
-      .ellipse(ELDER_KEYSTONE_X, ELDER_KEYSTONE_Y - 30, 88, 76, 0x7e22ce, 0)
-      .setStrokeStyle(1.5, 0xfacc15, 0)
+      .container(ELDER_KEYSTONE_X, ELDER_KEYSTONE_Y - 30, [
+        this.add.ellipse(0, 0, 98, 84, 0x7e22ce, 0.24),
+        this.add.ellipse(0, 0, 70, 60, 0xc084fc, 0.22),
+        this.add.ellipse(0, 0, 44, 38, 0xfacc15, 0.20)
+      ])
+      .setAlpha(0)
       .setDepth(176);
     this.actorLayer.add(this.elderHalo);
 
@@ -1224,9 +1231,12 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.actorLayer.add(shadow);
       this.heroShadows.push(shadow);
 
+      // Soft pulsing violet-gold floor radiance beneath each empowered hero (zero harsh 1px CAD ring!)
       const aura = this.add
-        .ellipse(startX, targetY + 1, 58, 16, 0x7e22ce, 0.24)
-        .setStrokeStyle(1.5, 0xfacc15, 0.9)
+        .container(startX, targetY + 1, [
+          this.add.ellipse(0, 0, 62, 18, 0x7e22ce, 0.24),
+          this.add.ellipse(0, 0, 42, 12, 0xfacc15, 0.18)
+        ])
         .setDepth(targetY - 0.5)
         .setVisible(false);
       this.actorLayer.add(aura);
@@ -1275,48 +1285,21 @@ export class CorvidRitualScene extends Phaser.Scene {
     });
   }
 
-  private resolveCouncilAnimKey(portraitKey: string): string | null {
-    if (!featureFlags.isEnabled('animatedPortraits')) return null;
-    const animKey = CORVID_PORTRAIT_ANIM_MAP[portraitKey] ?? `${portraitKey}-anim`;
-    return this.textures.exists(animKey) ? animKey : null;
-  }
-
   /**
-   * Calm, syllable-paced talking portrait & full-body Elder Corvid sync (#107):
-   *  - 180ms calm dwell between open/closed mouth beats while typing spoken characters
-   *  - Calm closed mouth on spaces/punctuation and after line completion
-   *  - ZERO per-letter strobing and ZERO vertical jitter/bounce on portrait strips!
+   * Smooth vowel/syllable-aware 4-frame portrait & full-body Elder Corvid sync via PortraitTalkController:
+   *  - Smooth 0->1->2->1->0 mouth/beak envelope while typing (zero f3 strobing mid-sentence!)
+   *  - Ninja Brian rests calmly on f0 with natural upper-eyelid blinks only
+   *  - Elder Corvid ONLY holds calm non-strobing f3 prophecy AFTER its final line finishes typing!
    */
   private syncCouncilPortraitAndElder(dtMs: number): void {
     const line = COUNCIL_LINES[this.lineIdx];
     if (!line) return;
 
-    if (!this.lineDone) {
-      const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
-      const isPauseChar = ch === ' ' || ch === '.' || ch === ',' || ch === '!' || ch === '?' || ch === '(' || ch === ')';
-      if (isPauseChar) {
-        this.talkMouthOpen = false;
-        this.talkCadenceMs = Math.min(this.talkCadenceMs, 65);
-      } else {
-        this.talkCadenceMs -= dtMs;
-        if (this.talkCadenceMs <= 0) {
-          this.talkMouthOpen = !this.talkMouthOpen;
-          this.talkCadenceMs = 180;
-        }
-      }
-    } else {
-      this.talkMouthOpen = false;
-    }
-
-    const animKey = this.resolveCouncilAnimKey(line.portraitKey);
+    const frame = this.portraitTalk.update(dtMs, line.text, this.charCount, this.lineDone);
+    const animKey = resolvePortraitAnimKey(this, line.portraitKey);
     const isElderFinalLine = line.speaker === 'ELDER CORVID' && this.lineIdx === COUNCIL_LINES.length - 1;
+
     if (animKey) {
-      let frame: number;
-      if (!this.lineDone) {
-        frame = this.talkMouthOpen ? 1 : 0;
-      } else {
-        frame = isElderFinalLine ? 2 : 0;
-      }
       if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== frame) {
         this.portrait.setTexture(animKey, frame);
         this.portrait.setDisplaySize(82, 82);
@@ -1335,7 +1318,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.elderSprite.y >= ELDER_KEYSTONE_Y - 2
     ) {
       if (!this.lineDone) {
-        const targetFrame = this.talkMouthOpen ? 3 : 0;
+        const targetFrame = this.portraitTalk.isMouthOpen() ? 3 : 0;
         if (this.elderSprite.anims.isPlaying) this.elderSprite.stop();
         if (Number(this.elderSprite.frame.name) !== targetFrame) {
           this.elderSprite.setFrame(targetFrame);
@@ -1357,14 +1340,15 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.charCount = 0;
     this.typeDelayMs = 24;
     this.lineDone = false;
-    this.talkMouthOpen = false;
-    this.talkCadenceMs = 90;
+    const isElderFinalLine = line.speaker === 'ELDER CORVID' && this.lineIdx === COUNCIL_LINES.length - 1;
+    // Hold calm non-strobing f3 ONLY after Elder Corvid's final prophecy line finishes typing!
+    this.portraitTalk.startLine(line.portraitKey, line.text, isElderFinalLine ? 3 : 0);
     this.nextHint.setVisible(false);
 
     if (line.speaker === 'ELDER CORVID') fmSynth.sfx('corvid_caw');
 
     const leftSide = line.side === 'left';
-    const animKey = this.resolveCouncilAnimKey(line.portraitKey);
+    const animKey = resolvePortraitAnimKey(this, line.portraitKey);
     this.portrait.setTexture(animKey ?? line.portraitKey, animKey ? 0 : undefined);
     this.portrait.setDisplaySize(Math.min(82, PORTRAIT_SIZE), Math.min(82, PORTRAIT_SIZE));
 
@@ -1572,7 +1556,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       if (this.elderHalo) {
         this.trackTween({
           targets: this.elderHalo,
-          alpha: 0.28,
+          alpha: 0.65,
           duration: 420,
           ease: 'Quad.easeOut'
         });
@@ -1596,7 +1580,6 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.charCount = line.text.length;
       this.bodyText.setText(line.text);
       this.lineDone = true;
-      this.talkMouthOpen = false;
       this.nextHint.setVisible(true);
     } else {
       fmSynth.sfx('menu_move');
@@ -1649,6 +1632,7 @@ export class CorvidRitualScene extends Phaser.Scene {
 
     this.dlgGroup.setVisible(false);
     this.councilSkipHint?.setVisible(false);
+    this.councilSkipBg?.setVisible(false);
 
     // Permanently unlock Corvid Sanctuary Awakening & restore full party HP!
     sessionStore.unlockStoryNode('berlin_corvid_ritual', 'corvid_awakening');
@@ -1665,14 +1649,13 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.playElderAnim('summon');
       this.elderSprite.setDepth(275);
       if (this.elderHalo) {
-        this.elderHalo.setPosition(ELDER_HOVER_X, ELDER_HOVER_Y - 26).setDepth(274);
-        this.elderHalo.setStrokeStyle(1.5, 0xfacc15, 0.75);
+        this.elderHalo.setPosition(ELDER_HOVER_X, ELDER_HOVER_Y - 26).setDepth(274).setAlpha(0.58);
         this.trackTween({
           targets: this.elderHalo,
-          alpha: 0.34,
-          scaleX: 1.18,
-          scaleY: 1.18,
-          duration: 540,
+          alpha: 0.95,
+          scaleX: 1.16,
+          scaleY: 1.16,
+          duration: 580,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut'
@@ -1697,12 +1680,11 @@ export class CorvidRitualScene extends Phaser.Scene {
       });
     }
 
-    // 2. Expanding arcane pulse waves centered precisely on carved cobblestone circle (239, 304)
+    // 2. Soft expanding arcane glow waves centered precisely on carved cobblestone circle (239, 304)
     for (let i = 0; i < 3; i++) {
       const ring = this.trackEphemeralFx(
         this.add
-          .ellipse(RUNE_CENTER_X, RUNE_CENTER_Y, 88 + i * 42, 26 + i * 11, 0x000000, 0)
-          .setStrokeStyle(2, i === 1 ? 0xfacc15 : 0xc084fc, 0.9)
+          .ellipse(RUNE_CENTER_X, RUNE_CENTER_Y, 88 + i * 42, 26 + i * 11, i === 1 ? 0xfacc15 : 0x9333ea, 0.16)
       );
       this.bgLayer.add(ring);
       this.trackTween({
@@ -1964,9 +1946,9 @@ export class CorvidRitualScene extends Phaser.Scene {
           targets: this.elderHalo,
           x: ELDER_PEDESTAL_X,
           y: ELDER_PEDESTAL_Y - 30,
-          alpha: 0.18,
-          scaleX: 0.88,
-          scaleY: 0.88,
+          alpha: 0.62,
+          scaleX: 0.90,
+          scaleY: 0.90,
           duration: 720
         });
       }
@@ -2055,7 +2037,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.playElderAnim('idle', true);
     }
     this.elderShadow?.setPosition(ELDER_PEDESTAL_X, ELDER_PEDESTAL_Y + 1).setAlpha(0.56).setDepth(ELDER_PEDESTAL_Y - 1);
-    this.elderHalo?.setPosition(ELDER_PEDESTAL_X, ELDER_PEDESTAL_Y - 30).setAlpha(0.18).setScale(0.88).setDepth(ELDER_PEDESTAL_Y - 1.5);
+    this.elderHalo?.setPosition(ELDER_PEDESTAL_X, ELDER_PEDESTAL_Y - 30).setAlpha(0.62).setScale(0.90).setDepth(ELDER_PEDESTAL_Y - 1.5);
 
     // Snap every raven cleanly onto its settled Act 4 perch (zero floating mid-air birds!)
     const isRich = this.getSanctuaryBirdKey() === 'corvid-sanctuary';
@@ -2093,6 +2075,9 @@ export class CorvidRitualScene extends Phaser.Scene {
 
     if (this.titleBanner) {
       this.titleBanner.setVisible(false);
+    }
+    if (this.titleBannerBg) {
+      this.titleBannerBg.setVisible(false);
     }
 
     // Sleek upper-sky royal banner (x=67..413, y=10..74) leaving Elder Corvid (y=175..235),
@@ -2479,7 +2464,6 @@ export class CorvidRitualScene extends Phaser.Scene {
         }
         if (this.charCount >= line.text.length) {
           this.lineDone = true;
-          this.talkMouthOpen = false;
           this.nextHint.setVisible(true);
         }
       }

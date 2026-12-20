@@ -2,27 +2,35 @@ import {
   fmSynth,
   MUSIC_TRACK_CATALOG,
   SFX_CATALOG,
-  type CombatIntensityLevel
+  STUDIO_TRACK_MANIFEST,
+  type CombatIntensityLevel,
+  type MusicTrackExt
 } from '../audio/fmSynth';
 import { GAME_HEIGHT, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
 import { IN_STAGE_BANTER, type BanterEntry, type BanterTrigger } from '../data/banter';
 import { FIGHTER_MAP } from '../data/characters';
 import { ENEMY_DEFS } from '../data/enemies';
 import { ENTITY_SIZE_PROFILES, resolveEntitySize } from '../data/entitySizes';
-import { ITEM_DEFS } from '../data/items';
+import { ALL_WEAPON_IDS, ITEM_DEFS, type ExtendedWeaponType } from '../data/items';
 import {
   BIKER_FRAMES,
   BIKER_SHEET,
+  BOSS_EXTENDED_FRAMES,
   CORVID_ELDER_FRAMES,
   CORVID_ELDER_SHEET,
   CORVID_FX_SHEET,
   CORVID_SANCTUARY_FRAMES,
   CORVID_SANCTUARY_SHEET,
   CORVID_SHEET,
+  ENEMY_EXTENDED_FRAMES,
   ENEMY_FRAMES,
   FX_FRAMES,
   FX_SHEET,
+  FX_WEAPON_ANIMS,
+  FX_WEAPON_FRAMES,
+  FX_WEAPONS_SHEET,
   GO_ARROW_SHEET,
+  HAND_CLASPS_SHEET,
   HELD_WEAPON_FRAMES,
   HELD_WEAPONS_SHEET,
   HERO_FRAMES,
@@ -30,6 +38,8 @@ import {
   HERO_PORTRAIT_ANIM_SHEET,
   HERO_SHEET,
   HERO_V2_FRAMES,
+  HERO_V3_FRAMES,
+  HERO_V3_SHEET,
   ITEM_FRAMES,
   ITEMS_SHEET,
   PROP_FRAMES,
@@ -42,7 +52,7 @@ import {
 } from '../data/spriteFrames';
 import { PARALLAX_BANDS, resolveStageVisuals } from '../data/stageTemplates';
 import { CHARACTER_BRIEFS, STORY_NODES, STORY_PHASES, type CharacterBrief } from '../data/storyArc';
-import { WEAPON_SOCKETS, type FistSocket, type HeroWeaponSockets } from '../data/weaponSockets';
+import { resolveWeaponRigTransform, type WeaponRigTransform } from '../data/weaponSockets';
 import { WORLDS } from '../data/worlds';
 import {
   FEATURE_FLAG_CATALOG,
@@ -50,14 +60,18 @@ import {
   type FeatureFlagKey,
   type FeatureFlagMeta
 } from '../systems/FeatureFlags';
+import {
+  isBlinkOnlyPortrait,
+  PortraitTalkController,
+  type PortraitFrame
+} from '../systems/PortraitTalkController';
 import { progressStore } from '../systems/ProgressStore';
 import type {
   EnemyType,
   EntitySizeClass,
   FighterId,
   ParallaxLayerSpec,
-  StageDef,
-  WeaponType
+  StageDef
 } from '../types/game';
 
 // Apply any session `?ff=...` overrides passed directly to /studio/
@@ -268,8 +282,8 @@ interface ArtGroupMeta {
 const ART_GROUPS: readonly ArtGroupMeta[] = [
   {
     id: 'portraits',
-    title: 'PORTRAITS, 9 ANIMATED STRIPS & HUD ICONS',
-    subtitle: '96×96 portraits · 9× 288×96 head-locked 3-frame strips (outROI_MAD=0.00) · BanterOverlay 190ms Inspector · 36×36 HUD icons'
+    title: 'PORTRAITS, 9 CALM 4-FRAME STRIPS & HUD ICONS',
+    subtitle: '96×96 portraits · 9× 384×96 calm 4-frame strips (outROI_MAD=0.00 on f1 & f2) · Vowel-Envelope Inspector · 36×36 HUD icons'
   },
   {
     id: 'key',
@@ -288,84 +302,84 @@ const ART_GROUPS: readonly ArtGroupMeta[] = [
   },
   {
     id: 'sheets',
-    title: 'COHESIVE WORLD, CORVID & RACE SPRITESHEETS + BMFONTS',
-    subtitle: 'AI-painted props, items, held weapons, combat FX, living Corvid Sanctuary, W2-R/W3-R race sheets & BMFonts'
+    title: 'COHESIVE WORLD, WEAPON RIG, CORVID & RACE SPRITESHEETS + BMFONTS',
+    subtitle: 'AI-painted props, 18f items, 12f held weapons, 4×6 hand-clasps, 12f fx-weapons, combat FX, Corvid Sanctuary, W2-R/W3-R & BMFonts'
   }
 ];
 
 const ART_CATALOG: ArtItem[] = [
-  // ---- PORTRAITS & ALL 9 ANIMATED STRIPS (3 HEROES + 5 BOSSES + ELDER CORVID) ----
+  // ---- PORTRAITS & ALL 9 CALM 4-FRAME ANIMATED STRIPS (3 HEROES + 5 BOSSES + ELDER CORVID) ----
   {
-    title: 'Danny Animated Strip (3f)',
+    title: 'Danny Animated Strip (4f)',
     path: '../assets/art/portrait-danny-anim.png',
     group: 'portraits',
-    note: '288×96 · 3×1 neutral / blink / shout',
+    note: '384×96 · 4×1 neutral / half-open / open-talk / battle shout (outROI=0.00)',
     alphaBackdrop: true,
-    badge: '3-FRAME'
+    badge: '4-FRAME · V3'
   },
   {
-    title: 'Ninja Brian Animated Strip (3f)',
+    title: 'Ninja Brian Animated Strip (4f)',
     path: '../assets/art/portrait-brian-anim.png',
     group: 'portraits',
-    note: '288×96 · 3×1 neutral / glare / shout',
+    note: '384×96 · 4×1 neutral / half-lid / calm blink / Death Glare (outROI=0.00)',
     alphaBackdrop: true,
-    badge: '3-FRAME'
+    badge: '4-FRAME · V3'
   },
   {
-    title: 'Arin Animated Strip (3f)',
+    title: 'Arin Animated Strip (4f)',
     path: '../assets/art/portrait-arin-anim.png',
     group: 'portraits',
-    note: '288×96 · 3×1 neutral / talk / rage',
+    note: '384×96 · 4×1 neutral / half-open / open-talk / Grump rage (outROI=0.00)',
     alphaBackdrop: true,
-    badge: '3-FRAME'
+    badge: '4-FRAME · V3'
   },
   {
-    title: 'Lord Conehead Animated Strip (3f)',
+    title: 'Lord Conehead Animated Strip (4f)',
     path: '../assets/art/portrait-boss-conehead-anim.png',
     group: 'portraits',
-    note: '288×96 · 3×1 stoic glare / smug talk / cone lightning roar',
+    note: '384×96 · 4×1 stern scowl / half-open / open-talk / cone lightning (outROI=0.00)',
     alphaBackdrop: true,
-    badge: '3-FRAME'
+    badge: '4-FRAME · V3'
   },
   {
-    title: 'Sven Gatekeeper Animated Strip (3f)',
+    title: 'Sven Gatekeeper Animated Strip (4f)',
     path: '../assets/art/portrait-boss-sven-anim.png',
     group: 'portraits',
-    note: '288×96 · 3×1 deadpan stare / stern talk / club strobe roar',
+    note: '384×96 · 4×1 stoic frown / half-open / open-talk / club strobe (outROI=0.00)',
     alphaBackdrop: true,
-    badge: '3-FRAME'
+    badge: '4-FRAME · V3'
   },
   {
-    title: 'Baki Hanma Animated Strip (3f)',
+    title: 'Baki Hanma Animated Strip (4f)',
     path: '../assets/art/portrait-boss-baki-anim.png',
     group: 'portraits',
-    note: '288×96 · 3×1 fierce stare / martial smirk / Demon-Brain roar',
+    note: '384×96 · 4×1 stoic stare / half-open / open-talk / Demon-Brain (outROI=0.00)',
     alphaBackdrop: true,
-    badge: '3-FRAME'
+    badge: '4-FRAME · V3'
   },
   {
-    title: 'Yujiro Hanma Animated Strip (3f)',
+    title: 'Yujiro Hanma Animated Strip (4f)',
     path: '../assets/art/portrait-boss-yujiro-anim.png',
     group: 'portraits',
-    note: '288×96 · 3×1 Ogre grin / mocking talk / crimson lightning roar',
+    note: '384×96 · 4×1 Ogre smirk / half-open / open-talk / crimson roar (outROI=0.00)',
     alphaBackdrop: true,
-    badge: '3-FRAME'
+    badge: '4-FRAME · V3'
   },
   {
-    title: 'J.K. Scowling Animated Strip (3f)',
+    title: 'J.K. Scowling Animated Strip (4f)',
     path: '../assets/art/portrait-boss-jk-anim.png',
     group: 'portraits',
-    note: '288×96 · 3×1 haughty scowl / sneer talk / arcane violet roar',
+    note: '384×96 · 4×1 pursed scowl / half-open / open-talk / arcane roar (outROI=0.00)',
     alphaBackdrop: true,
-    badge: '3-FRAME'
+    badge: '4-FRAME · V3'
   },
   {
-    title: 'Elder Corvid Animated Strip (3f)',
+    title: 'Elder Corvid Animated Strip (4f)',
     path: '../assets/art/portrait-corvid-elder-anim.png',
     group: 'portraits',
-    note: '288×96 · 3×1 serene gaze / speaking beak / starlight prophecy',
+    note: '384×96 · 4×1 serene beak / 2px hinge / 5px hinge / starlight prophecy (outROI=0.00)',
     alphaBackdrop: true,
-    badge: '3-FRAME'
+    badge: '4-FRAME · V3'
   },
   { title: 'Danny Portrait', path: '../assets/art/portrait-danny.png', group: 'portraits', note: '96×96 · Hero', alphaBackdrop: true },
   { title: 'Ninja Brian Portrait', path: '../assets/art/portrait-brian.png', group: 'portraits', note: '96×96 · Hero', alphaBackdrop: true },
@@ -450,7 +464,11 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'Road: Spire Ascent Skyway (W3-R)', path: '../assets/art/road-spire-ascent.png', group: 'roads', note: '320×256 RGB · W3-R vertical Gothic runic sky-bridge (5 lanes)', badge: 'VERT · V2.1' },
   { title: 'Road: Retcon Spire Marble', path: '../assets/art/road-throne.png', group: 'roads', note: '256×150 · Obsidian slabs & royal runner' },
 
-  // ---- COHESIVE WORLD, CORVID & RACE SPRITESHEETS & FONTS ----
+  // ---- COHESIVE WORLD, WEAPON RIG, CORVID & RACE SPRITESHEETS & FONTS ----
+  { title: 'Held Weapons (12f · 4-Archetype Grips)', path: '../assets/sprites/held-weapons.png', group: 'sheets', note: '720×60 · 12×1 melee, guns & thrown packs w/ per-weapon grip & muzzle', alphaBackdrop: true, badge: 'V3.0' },
+  { title: 'Pickups & Items Sheet (18f)', path: '../assets/sprites/items.png', group: 'sheets', note: '648×36 · 18×1 food, score & all 12 weapons (incl. 5 v3.0 ranged/thrown)', alphaBackdrop: true, badge: 'V3.0' },
+  { title: 'Foreground Hand-Clasps Sheet (24f)', path: '../assets/sprites/hand-clasps.png', group: 'sheets', note: '64×96 · 4×6 of 16×16 (4 grip styles × 6 hero rows for 3-layer occlusion)', alphaBackdrop: true, badge: 'V3.0' },
+  { title: 'Ranged & Thrown Weapon FX (12f)', path: '../assets/sprites/fx-weapons.png', group: 'sheets', note: '288×96 · 6×2 of 48×48 muzzles, bolts, brass casing, fizz-bomb & splash', alphaBackdrop: true, badge: 'V3.0' },
   { title: 'Sanctuary Raven Sheet (16f)', path: '../assets/sprites/corvid-sanctuary.png', group: 'sheets', note: '16 frames · 64×48 · 4×4 living Corvid Sanctuary flock', alphaBackdrop: true, badge: 'V2.0' },
   { title: 'Elder Corvid Full-Body (8f)', path: '../assets/sprites/corvid-elder.png', group: 'sheets', note: '8 frames · 96×80 · 4×2 Raven Oracle sage', alphaBackdrop: true, badge: 'V2.0' },
   { title: 'Rift Highway Turbo Bikes (12f)', path: '../assets/sprites/race-bikes.png', group: 'sheets', note: '12 frames · 96×96 · 4×3 Danny / Brian / Arin hover-bikes', alphaBackdrop: true, badge: 'V2.0' },
@@ -458,8 +476,6 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'Spire Ascent Sky-Bikes (12f)', path: '../assets/sprites/vertical-bikes.png', group: 'sheets', note: '12 frames · 64×64 · 4×3 top-down Danny / Brian / Arin skiffs', alphaBackdrop: true, badge: 'V2.1' },
   { title: 'Spire Ascent Hazards & Golem (10f)', path: '../assets/sprites/vertical-hazards.png', group: 'sheets', note: '10 frames · 96×96 · 5×2 pillar, lightning, wind pad, orbs, gargoyle, Golem', alphaBackdrop: true, badge: 'V2.1' },
   { title: 'World Props Sheet', path: '../assets/sprites/props.png', group: 'sheets', note: '17 frames · 72×96 · footAnchorY 88', alphaBackdrop: true },
-  { title: 'Pickups & Items Sheet', path: '../assets/sprites/items.png', group: 'sheets', note: '13 frames · 36×36 · food, score, weapons', alphaBackdrop: true },
-  { title: 'Held Weapons (Fist Grip)', path: '../assets/sprites/held-weapons.png', group: 'sheets', note: '7 frames · 60×60 · grip (12, 48)', alphaBackdrop: true },
   { title: 'Combat & Weapon FX Sheet', path: '../assets/sprites/fx.png', group: 'sheets', note: '30 frames · 72×72 · 6×5 incl. slash arcs', alphaBackdrop: true },
   { title: 'Corvid Flock Sheet (Combat)', path: '../assets/sprites/corvid.png', group: 'sheets', note: '4 frames · 48×36 · Berlin combat ravens', alphaBackdrop: true },
   { title: 'Corvid Feather & Wing FX', path: '../assets/sprites/corvid-fx.png', group: 'sheets', note: '4 frames · 36×36 · sacred feathers', alphaBackdrop: true },
@@ -611,9 +627,7 @@ const HERO_STUDIO_LABELS: Record<string, string> = {
   victory: 'victory'
 };
 
-// 56-frame 8x7 HD Hero layout (960x840) — auto-detected when img.naturalHeight >= 840
-const HERO_V2_WALK_FRAMES: readonly number[] = HERO_V2_FRAMES.walk;
-
+// 64-frame 8x8 V3 Hero layout (960x960) — preserves f0..f55 + adds Row 7 dedicated weapon mastery f56..f63
 const HERO_V2_STUDIO_ANIMS: Record<string, readonly number[]> = {
   walk: HERO_V2_FRAMES.walk,
   sprint: HERO_V2_FRAMES.sprint,
@@ -667,27 +681,91 @@ const HERO_V2_STUDIO_LABELS: Record<string, string> = {
   victory: 'victory 2f'
 };
 
-// Extended 16-frame 4x4 Boss layout (0..7 preserved, 8..13 smooth 6-frame walk, 14 guard, 15 battle roar)
+const HERO_V3_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  ...HERO_V2_STUDIO_ANIMS,
+  weapon_idle_ready: HERO_V3_FRAMES.weapon_idle_ready,
+  weapon_heavy_rest: HERO_V3_FRAMES.weapon_heavy_rest,
+  weapon_aim: HERO_V3_FRAMES.weapon_aim,
+  weapon_fire_recoil: HERO_V3_FRAMES.weapon_fire_recoil,
+  weapon_shoot: HERO_V3_FRAMES.weapon_shoot,
+  weapon_throw_windup: HERO_V3_FRAMES.weapon_throw_windup,
+  weapon_throw_release: HERO_V3_FRAMES.weapon_throw_release,
+  weapon_throw: HERO_V3_FRAMES.weapon_throw,
+  weapon_special: HERO_V3_FRAMES.weapon_special
+};
+
+const HERO_V3_STUDIO_LABELS: Record<string, string> = {
+  ...HERO_V2_STUDIO_LABELS,
+  weapon_idle_ready: 'w_ready #56',
+  weapon_heavy_rest: 'w_heavy #57',
+  weapon_aim: 'w_aim #58',
+  weapon_fire_recoil: 'w_recoil #59',
+  weapon_shoot: 'w_shoot 2f',
+  weapon_throw_windup: 'w_throw0 #60',
+  weapon_throw_release: 'w_throw1 #61',
+  weapon_throw: 'w_throw 2f',
+  weapon_special: 'w_special 2f'
+};
+
+// Extended 16-frame 4x4 Boss layout (8f 3/4 walk [8..13, 1, 2], idle 2f [0, 3], 14 guard, 15 roar)
 const BOSS_EXTENDED_STUDIO_ANIMS: Record<string, readonly number[]> = {
-  walk: [8, 9, 10, 11, 12, 13],
-  idle: [0],
-  attack1: [4],
-  attack2: [5],
-  guard: [14],
-  roar: [15],
-  hurt: [6],
-  knockdown: [7]
+  walk: BOSS_EXTENDED_FRAMES.walk,
+  idle: BOSS_EXTENDED_FRAMES.idle,
+  idle2: [3],
+  attack1: BOSS_EXTENDED_FRAMES.attack1,
+  attack2: BOSS_EXTENDED_FRAMES.attack2,
+  guard: BOSS_EXTENDED_FRAMES.guard,
+  roar: BOSS_EXTENDED_FRAMES.roar,
+  hurt: BOSS_EXTENDED_FRAMES.hurt,
+  knockdown: BOSS_EXTENDED_FRAMES.knockdown
 };
 
 const BOSS_EXTENDED_STUDIO_LABELS: Record<string, string> = {
-  walk: 'walk 6f',
-  idle: 'idle',
+  walk: 'walk 8f',
+  idle: 'idle 2f',
+  idle2: 'idle2 #3',
   attack1: 'attack1',
   attack2: 'attack2',
   guard: 'guard',
   roar: 'roar',
   hurt: 'hurt',
   knockdown: 'knockdown'
+};
+
+// Extended 16-frame 4x4 Regular Enemy & Miniboss layout (8f 3/4 walk [8..15], idle 2f [0, 1], guard [2])
+const ENEMY_EXTENDED_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  walk: ENEMY_EXTENDED_FRAMES.walk,
+  idle: ENEMY_EXTENDED_FRAMES.idle,
+  idle2: [1],
+  guard: ENEMY_EXTENDED_FRAMES.guard,
+  attack1: ENEMY_EXTENDED_FRAMES.attack1,
+  attack2: ENEMY_EXTENDED_FRAMES.attack2,
+  hurt: ENEMY_EXTENDED_FRAMES.hurt,
+  knockdown: ENEMY_EXTENDED_FRAMES.knockdown
+};
+
+const ENEMY_EXTENDED_STUDIO_LABELS: Record<string, string> = {
+  walk: 'walk 8f',
+  idle: 'idle 2f',
+  idle2: 'idle2 #1',
+  guard: 'guard #2',
+  attack1: 'attack1',
+  attack2: 'attack2',
+  hurt: 'hurt',
+  knockdown: 'knockdown'
+};
+
+// 6-frame 6x1 Biker layout (864x120: ride [0..3], attack [4], hurt [5])
+const BIKER_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  ride: BIKER_FRAMES.ride,
+  attack: BIKER_FRAMES.attack,
+  hurt: BIKER_FRAMES.hurt
+};
+
+const BIKER_STUDIO_LABELS: Record<string, string> = {
+  ride: 'ride 4f',
+  attack: 'attack #4',
+  hurt: 'hurt #5'
 };
 
 function formatSizeClassLabel(sizeClass: EntitySizeClass, heightPx: number): string {
@@ -707,19 +785,19 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
     const fighterDef = FIGHTER_MAP[brief.id as FighterId];
     const prof = resolveEntitySize(fighterDef ?? brief);
     const targetHeightPx = brief.targetHeightPx || prof.targetHeightPx;
-    // All 3 playable heroes (Danny, Brian, Arin) now ship 56-frame 960x840 HD sheets!
+    // All 3 playable heroes (Danny, Brian, Arin) ship 64-frame 960x960 V3 sheets (auto-fallback to 56f/32f)!
     return {
       id: brief.id,
       name: brief.name,
       category: 'hero',
       roleLabel: brief.roleLabel,
-      worldTag: `${brief.worldTag} · 56f HD Sheet`,
+      worldTag: `${brief.worldTag} · 64f V3 Sheet`,
       textureKey: fighterDef?.textureKey ?? brief.textureKey,
-      frameWidth: HERO_HD_SHEET.frameWidth,
-      frameHeight: HERO_HD_SHEET.frameHeight,
-      footAnchorY: HERO_HD_SHEET.footAnchorY,
-      cols: HERO_HD_SHEET.cols,
-      rows: HERO_HD_SHEET.rows,
+      frameWidth: HERO_V3_SHEET.frameWidth,
+      frameHeight: HERO_V3_SHEET.frameHeight,
+      footAnchorY: HERO_V3_SHEET.footAnchorY,
+      cols: HERO_V3_SHEET.cols,
+      rows: HERO_V3_SHEET.rows,
       targetHeightPx,
       sizeBadgeKind: prof.sizeClass,
       sizeBadgeLabel: formatSizeClassLabel(prof.sizeClass, targetHeightPx),
@@ -732,8 +810,8 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
       promptAnchor: brief.promptAnchor,
       artStyleNote: brief.artStyleNote,
       defaultAnim: 'walk',
-      animations: HERO_V2_STUDIO_ANIMS,
-      animLabels: HERO_V2_STUDIO_LABELS
+      animations: HERO_V3_STUDIO_ANIMS,
+      animLabels: HERO_V3_STUDIO_LABELS
     };
   }
 
@@ -744,7 +822,7 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
       name: brief.name,
       category: 'biker',
       roleLabel: brief.roleLabel,
-      worldTag: brief.worldTag,
+      worldTag: `${brief.worldTag} · 6f Sheet`,
       textureKey: brief.textureKey,
       frameWidth: BIKER_SHEET.frameWidth,
       frameHeight: BIKER_SHEET.frameHeight,
@@ -753,7 +831,7 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
       rows: BIKER_SHEET.rows,
       targetHeightPx: heightPx,
       sizeBadgeKind: 'biker',
-      sizeBadgeLabel: `BIKER · ${BIKER_SHEET.frameWidth}×${BIKER_SHEET.frameHeight}`,
+      sizeBadgeLabel: `BIKER · ${BIKER_SHEET.frameWidth}×${BIKER_SHEET.frameHeight} · 6F`,
       shadowWidth: 68,
       shadowHeight: 14,
       paletteHex: brief.paletteHex,
@@ -761,7 +839,8 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
       promptAnchor: brief.promptAnchor,
       artStyleNote: brief.artStyleNote,
       defaultAnim: 'ride',
-      animations: BIKER_FRAMES
+      animations: BIKER_STUDIO_ANIMS,
+      animLabels: BIKER_STUDIO_LABELS
     };
   }
 
@@ -803,19 +882,21 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
       isBoss: brief.category === 'boss'
     }
   );
+  const textureKey = enemyDef?.textureKey ?? brief.textureKey;
+  const isTrueBossSheet = brief.category === 'boss' && textureKey.startsWith('boss-');
   const targetHeightPx = enemyDef?.sizeOverride?.targetHeightPx ?? brief.targetHeightPx ?? prof.targetHeightPx;
   return {
     id: brief.id,
     name: brief.name,
     category: brief.category,
     roleLabel: brief.roleLabel,
-    worldTag: brief.worldTag,
-    textureKey: enemyDef?.textureKey ?? brief.textureKey,
+    worldTag: `${brief.worldTag} · 16f Sheet`,
+    textureKey,
     frameWidth: prof.frameWidth,
     frameHeight: prof.frameHeight,
     footAnchorY: prof.footAnchorY,
     cols: 4,
-    rows: 2,
+    rows: 4,
     targetHeightPx,
     sizeBadgeKind: prof.sizeClass,
     sizeBadgeLabel: formatSizeClassLabel(prof.sizeClass, targetHeightPx),
@@ -828,7 +909,8 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
     promptAnchor: brief.promptAnchor,
     artStyleNote: brief.artStyleNote,
     defaultAnim: 'walk',
-    animations: ENEMY_FRAMES
+    animations: isTrueBossSheet ? BOSS_EXTENDED_STUDIO_ANIMS : ENEMY_EXTENDED_STUDIO_ANIMS,
+    animLabels: isTrueBossSheet ? BOSS_EXTENDED_STUDIO_LABELS : ENEMY_EXTENDED_STUDIO_LABELS
   };
 }
 
@@ -1117,10 +1199,10 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
   },
   {
     id: 'world-items',
-    name: 'PICKUPS & FLOOR WEAPONS',
+    name: 'PICKUPS & FLOOR WEAPONS (18F)',
     category: 'world',
-    roleLabel: '13-Frame Cohesive AI Items',
-    worldTag: 'Food · Score · 7 Weapons',
+    roleLabel: '18-Frame Cohesive AI Items',
+    worldTag: 'Food · Score · All 12 Weapons',
     textureKey: 'items',
     frameWidth: ITEMS_SHEET.frameWidth,
     frameHeight: ITEMS_SHEET.frameHeight,
@@ -1129,33 +1211,40 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     rows: ITEMS_SHEET.rows,
     targetHeightPx: 30,
     sizeBadgeKind: 'world',
-    sizeBadgeLabel: `ITEMS · ${ITEMS_SHEET.frameWidth}×${ITEMS_SHEET.frameHeight}`,
-    paletteHex: ['#f97316', '#facc15', '#38bdf8', '#10b981', '#ef4444'],
+    sizeBadgeLabel: `ITEMS · ${ITEMS_SHEET.frameWidth}×${ITEMS_SHEET.frameHeight} · 18F`,
+    paletteHex: ['#f97316', '#facc15', '#38bdf8', '#a855f7', '#ef4444'],
     appearanceBrief:
-      'Grounded pickup sprites for Haggis, Irn-Bru, Cassette, Vinyl, 1UP, Doner Kebab, and all 7 equippable weapons across Glasgow, Berlin, and Fantasy Realm.',
+      'Grounded pickup sprites for Haggis, Irn-Bru, Cassette, Vinyl, 1UP, Doner Kebab, all 7 melee weapons, plus 5 v3.0 shooting & multi-throw weapons (Synth Blaster, Berlin SMG, Arcane Caster, Kunai Pack, Irn-Bru Bombs).',
     promptAnchor: 'Cohesive painted 32-bit arcade pickups and floor weapons with crisp hue-tinted contours',
-    defaultAnim: 'all_13',
+    defaultAnim: 'all_18',
     animations: {
-      all_13: Array.from({ length: ITEMS_SHEET.totalFrames }, (_, i) => i),
+      all_18: Array.from({ length: ITEMS_SHEET.totalFrames }, (_, i) => i),
       food: [ITEM_FRAMES.haggis, ITEM_FRAMES.irnbru, ITEM_FRAMES.doner],
       score: [ITEM_FRAMES.cassette, ITEM_FRAMES.vinyl, ITEM_FRAMES.oneup],
-      weapons: [
+      melee: [
         ITEM_FRAMES.cone_bat,
         ITEM_FRAMES.lead_pipe,
-        ITEM_FRAMES.kunai,
         ITEM_FRAMES.club_mate,
         ITEM_FRAMES.ubahn_baton,
         ITEM_FRAMES.hero_sword,
         ITEM_FRAMES.buster_blade
+      ],
+      ranged_thrown: [
+        ITEM_FRAMES.kunai,
+        ITEM_FRAMES.synth_blaster,
+        ITEM_FRAMES.berlin_smg,
+        ITEM_FRAMES.arcane_repeater,
+        ITEM_FRAMES.kunai_pack,
+        ITEM_FRAMES.irnbru_bombs
       ]
     }
   },
   {
     id: 'world-held-weapons',
-    name: 'HELD WEAPONS (FIST GRIP)',
+    name: 'HELD WEAPONS (12F · 4 ARCHETYPES)',
     category: 'world',
-    roleLabel: '7-Frame Equipped Weapons',
-    worldTag: 'Weapon Combat 2.0 · Grip (12,48)',
+    roleLabel: '12-Frame Equipped Weapons',
+    worldTag: 'Weapon Rig v3.0 · Per-Weapon Grip & Muzzle',
     textureKey: 'held-weapons',
     frameWidth: HELD_WEAPONS_SHEET.frameWidth,
     frameHeight: HELD_WEAPONS_SHEET.frameHeight,
@@ -1164,22 +1253,85 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     rows: HELD_WEAPONS_SHEET.rows,
     targetHeightPx: 48,
     sizeBadgeKind: 'world',
-    sizeBadgeLabel: `WEAPONS · ${HELD_WEAPONS_SHEET.frameWidth}×${HELD_WEAPONS_SHEET.frameHeight}`,
+    sizeBadgeLabel: `WEAPONS · ${HELD_WEAPONS_SHEET.frameWidth}×${HELD_WEAPONS_SHEET.frameHeight} · 12F`,
     gripPoint: { x: HELD_WEAPONS_SHEET.gripX, y: HELD_WEAPONS_SHEET.gripY },
-    paletteHex: ['#f97316', '#94a3b8', '#eab308', '#22d3ee', '#10b981'],
+    paletteHex: ['#f97316', '#94a3b8', '#22d3ee', '#f43f5e', '#a855f7'],
     appearanceBrief:
-      'All 7 held weapons anchored strictly to fist grip coordinate (12, 48) for Weapon Combat 2.0 3-hit combos, cleaves, blitzes, and throws.',
-    promptAnchor: '45-degree bottom-left grip to top-right blade/bat arcade weapons with metallic/neon highlights',
-    defaultAnim: 'all_7',
+      'All 12 held weapons across 4 grip archetypes (melee_light, melee_heavy, ranged_gun, thrown_pack) with exact measured handle (gripX, gripY) and barrel/tip (muzzleX, muzzleY) coordinates — toggle SOCKETS & BOXES to verify!',
+    promptAnchor: 'Cohesive 32-bit arcade melee bats, swords, cyber blasters, SMGs, arcane casters, kunai packs & fizz-bombs',
+    defaultAnim: 'all_12',
     animations: {
-      all_7: Array.from({ length: HELD_WEAPONS_SHEET.totalFrames }, (_, i) => i),
+      all_12: Array.from({ length: HELD_WEAPONS_SHEET.totalFrames }, (_, i) => i),
       cone_bat: [HELD_WEAPON_FRAMES.cone_bat],
       lead_pipe: [HELD_WEAPON_FRAMES.lead_pipe],
       kunai: [HELD_WEAPON_FRAMES.kunai],
       club_mate: [HELD_WEAPON_FRAMES.club_mate],
       ubahn_baton: [HELD_WEAPON_FRAMES.ubahn_baton],
       hero_sword: [HELD_WEAPON_FRAMES.hero_sword],
-      buster_blade: [HELD_WEAPON_FRAMES.buster_blade]
+      buster_blade: [HELD_WEAPON_FRAMES.buster_blade],
+      synth_blaster: [HELD_WEAPON_FRAMES.synth_blaster],
+      berlin_smg: [HELD_WEAPON_FRAMES.berlin_smg],
+      arcane_repeater: [HELD_WEAPON_FRAMES.arcane_repeater],
+      kunai_pack: [HELD_WEAPON_FRAMES.kunai_pack],
+      irnbru_bombs: [HELD_WEAPON_FRAMES.irnbru_bombs]
+    }
+  },
+  {
+    id: 'world-hand-clasps',
+    name: 'FOREGROUND HAND-CLASPS (4×6)',
+    category: 'world',
+    roleLabel: '24-Frame 3-Layer In-Hand Occlusion',
+    worldTag: 'Weapon Rig v3.0 · 4 Grip Styles × 6 Hero Rows',
+    textureKey: 'hand-clasps',
+    frameWidth: HAND_CLASPS_SHEET.frameWidth,
+    frameHeight: HAND_CLASPS_SHEET.frameHeight,
+    footAnchorY: 14,
+    cols: HAND_CLASPS_SHEET.cols,
+    rows: HAND_CLASPS_SHEET.rows,
+    targetHeightPx: 14,
+    sizeBadgeKind: 'world',
+    sizeBadgeLabel: `CLASPS · ${HAND_CLASPS_SHEET.frameWidth}×${HAND_CLASPS_SHEET.frameHeight} · 24F`,
+    paletteHex: ['#f2c29b', '#1e293b', '#e63946', '#facc15', '#7c1d34'],
+    appearanceBrief:
+      'Foreground finger/glove clasp overlays rendered over weapon handles (Layer 3) so bats, blades, and blasters sit naturally INSIDE the hero fist: 4 grip styles (melee_closed, heavy_twohand, gun_trigger, throw_pinch) × 6 hero rows (Danny, Brian, Arin + slots #4–#6).',
+    promptAnchor: 'Crisp 16x16 pixel-art hero fingers & ninja glove grip overlays matched to skin and cuff palettes',
+    defaultAnim: 'all_24',
+    animations: {
+      all_24: Array.from({ length: HAND_CLASPS_SHEET.totalFrames }, (_, i) => i),
+      danny: [0, 1, 2, 3],
+      brian: [4, 5, 6, 7],
+      arin: [8, 9, 10, 11],
+      future_slots: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+    }
+  },
+  {
+    id: 'world-fx-weapons',
+    name: 'RANGED & THROWN WEAPON FX (12F)',
+    category: 'world',
+    roleLabel: '12-Frame 6×2 Projectile & Muzzle FX',
+    worldTag: 'Muzzles · Bolts · Brass Casing · Fizz-Bomb',
+    textureKey: 'fx-weapons',
+    frameWidth: FX_WEAPONS_SHEET.frameWidth,
+    frameHeight: FX_WEAPONS_SHEET.frameHeight,
+    footAnchorY: 42,
+    cols: FX_WEAPONS_SHEET.cols,
+    rows: FX_WEAPONS_SHEET.rows,
+    targetHeightPx: 40,
+    sizeBadgeKind: 'world',
+    sizeBadgeLabel: `W-FX · ${FX_WEAPONS_SHEET.frameWidth}×${FX_WEAPONS_SHEET.frameHeight} · 12F`,
+    paletteHex: ['#38bdf8', '#fbbf24', '#a855f7', '#f97316', '#f8fafc'],
+    appearanceBrief:
+      'Dedicated v3.0 ranged/thrown combat FX atlas: starlight, SMG & arcane muzzle flashes, laser/SMG/arcane crystal bolts, ejecting spinning brass casing, tumbling Irn-Bru fizz-grenade, orange fizzy explosion splash, and spinning kunai.',
+    promptAnchor: 'Crisp luminous 48x48 pixel-art muzzle flashes, arcade laser/crystal bolts, brass shell casings & fizzy blast',
+    defaultAnim: 'all_12',
+    animations: {
+      all_12: Array.from({ length: FX_WEAPONS_SHEET.totalFrames }, (_, i) => i),
+      muzzles: [FX_WEAPON_FRAMES.muzzle_star, FX_WEAPON_FRAMES.muzzle_smg, FX_WEAPON_FRAMES.muzzle_arcane],
+      bolts: [FX_WEAPON_FRAMES.bolt_laser, FX_WEAPON_FRAMES.bolt_smg, FX_WEAPON_FRAMES.bolt_arcane],
+      brass_casing: [FX_WEAPON_FRAMES.brass_casing],
+      fizz_bomb: FX_WEAPON_ANIMS.fizz_bomb,
+      fizz_splash: FX_WEAPON_ANIMS.fizz_splash,
+      shuriken: [FX_WEAPON_FRAMES.shuriken_spin]
     }
   },
   {
@@ -1309,13 +1461,18 @@ function drawSheetFrameSafe(
 }
 
 function getAnimIntervalMs(animName: string, frameCount: number): number {
-  if (animName === 'walk' && frameCount >= 10) return 65;
+  if (animName === 'walk' && frameCount >= 10) return 62;
+  if (animName === 'walk' && frameCount >= 8) return 90;
   if (animName === 'walk' && frameCount >= 6) return 95;
-  if (animName === 'sprint') return 64;
+  if (animName === 'sprint') return 80;
   if (animName === 'dodge') return 65;
+  if (animName === 'ride' && frameCount >= 4) return 85;
   if (animName === 'idle' && frameCount >= 3) return 185;
+  if (animName === 'idle' && frameCount === 2) return 380;
   if (animName === 'jump' && frameCount >= 4) return 155;
   if (animName === 'back_attack') return 85;
+  if (animName === 'weapon_shoot') return 110;
+  if (animName === 'weapon_special' || animName === 'weapon_throw') return 190;
   if (animName === 'blitz' || animName === 'weapon_blitz') return frameCount >= 4 ? 75 : 120;
   if (animName.startsWith('weapon_swing') || animName.startsWith('jab') || animName === 'finisher') {
     return frameCount >= 4 ? 80 : 120;
@@ -1331,211 +1488,59 @@ function getAnimIntervalMs(animName: string, frameCount: number): number {
   return 170;
 }
 
-interface HeroWeaponPose {
-  socket: FistSocket;
-  angleDeg: number;
-  showWeapon: boolean;
-}
-
-type ExtendedHeroWeaponSockets = HeroWeaponSockets & {
-  sprintFrames?: FistSocket[];
-  weaponMid?: FistSocket;
-};
-
-/**
- * Resolves exact Hero fist socket & weapon rotation across both 32-frame v1.2
- * and 56-frame v2.0 HD sheets (10f walk [0..7, 29, 30], 6f sprint [34..39],
- * 4f dodge [40..43], smeared combos, weapon_mid [46], and back_attack [51]).
- */
-function resolveHeroWeaponPose(
-  heroId: FighterId,
-  activeAnim: string,
-  frameIdx: number,
-  stepInAnim: number,
-  isHdHero = false
-): HeroWeaponPose | null {
-  const socks = WEAPON_SOCKETS[heroId] as ExtendedHeroWeaponSockets | undefined;
-  if (!socks) return null;
-
-  const windup = socks.weaponWindup ?? { x: socks.idle.x - 10, y: socks.idle.y + 8 };
-  const cleave = socks.weaponCleave ?? { x: socks.cross.x + 8, y: socks.cross.y - 2 };
-  const weaponMid = socks.weaponMid ?? {
-    x: Math.round((windup.x + cleave.x) / 2),
-    y: Math.round((windup.y + cleave.y) / 2)
-  };
-
-  // Hide held weapon on knockdown, throw, specials, and dodge roll (matching Fighter.ts)
-  if (
-    frameIdx === 24 ||
-    frameIdx === 25 ||
-    frameIdx === 26 ||
-    frameIdx === 27 ||
-    frameIdx === 47 ||
-    frameIdx === 53 ||
-    frameIdx === 54 ||
-    (frameIdx >= 40 && frameIdx <= 43)
-  ) {
-    return { socket: socks.idle, angleDeg: -26, showWeapon: false };
-  }
-
-  // Walk cycle: 10f HD ([0..7, 29, 30]) or 8f classic ([0..7])
-  const walkFramesList: readonly number[] = isHdHero ? HERO_V2_WALK_FRAMES : HERO_FRAMES.walk;
-  const walkPos = walkFramesList.indexOf(frameIdx);
-  if (walkPos !== -1) {
-    const wf = socks.walkFrames;
-    const walkSock =
-      wf && wf.length > 0 ? (wf[walkPos] ?? wf[walkPos % wf.length] ?? socks.walk) : socks.walk;
-    const cycleLen = walkFramesList.length;
-    const angleDeg = -24 + Math.sin((walkPos / cycleLen) * Math.PI * 2) * 7;
-    return { socket: walkSock, angleDeg, showWeapon: true };
-  }
-
-  // Sprint cycle (34..39): 6-frame forward-leaning sprint (with sprintFrames -> blitz fallback)
-  if (frameIdx >= 34 && frameIdx <= 39) {
-    const sprintIdx = frameIdx - 34;
-    const sf = socks.sprintFrames;
-    const sprintSock =
-      sf && sf.length > 0 ? (sf[sprintIdx] ?? sf[sprintIdx % sf.length] ?? socks.blitz) : socks.blitz;
-    const angleDeg =
-      activeAnim === 'weapon_blitz' || activeAnim === 'blitz'
-        ? -18 + sprintIdx * 6
-        : -32 + Math.sin((sprintIdx / 6) * Math.PI * 2) * 8;
-    return { socket: sprintSock, angleDeg, showWeapon: true };
-  }
-
-  // Idle frames (8, 9, 10, 31)
-  if ((frameIdx >= 8 && frameIdx <= 10) || frameIdx === 31) {
-    return { socket: socks.idle, angleDeg: -26, showWeapon: true };
-  }
-
-  // Jump frames (32 takeoff, 11 rise, 33 apex, 12 fall, 13 jump_kick)
-  if (frameIdx === 32) {
-    return { socket: socks.idle, angleDeg: -34, showWeapon: true };
-  }
-  if (frameIdx === 11 || frameIdx === 12 || frameIdx === 13 || frameIdx === 33) {
-    const angleDeg = activeAnim === 'weapon_jump' ? -95 : frameIdx === 33 ? -54 : -48;
-    const sock = activeAnim === 'weapon_jump' ? windup : socks.jump;
-    return { socket: sock, angleDeg, showWeapon: true };
-  }
-  if (frameIdx === 14) {
-    return { socket: { x: socks.walk.x + 2, y: Math.max(24, socks.walk.y - 14) }, angleDeg: 24, showWeapon: true };
-  }
-  if (frameIdx === 15 || frameIdx === 52) {
-    return { socket: socks.idle, angleDeg: frameIdx === 52 ? -48 : -42, showWeapon: true };
-  }
-
-  // Row 2 (16..23) & Row 5/6 HD combat breakdowns (44..51)
-  if (frameIdx === 16) {
-    if (activeAnim === 'weapon_blitz' || activeAnim === 'blitz') {
-      return { socket: socks.jab, angleDeg: -38, showWeapon: true };
-    }
-    return { socket: socks.idle, angleDeg: -36, showWeapon: true };
-  }
-  if (frameIdx === 17) {
-    if (activeAnim === 'weapon_throw') {
-      return { socket: socks.jab, angleDeg: 32, showWeapon: true };
-    }
-    if (activeAnim === 'weapon_swing_2') {
-      return { socket: socks.jab, angleDeg: 4, showWeapon: true };
-    }
-    return { socket: socks.jab, angleDeg: 42, showWeapon: true };
-  }
-  if (frameIdx === 18) {
-    if (activeAnim === 'weapon_swing_2') {
-      return { socket: socks.cross, angleDeg: 4, showWeapon: true };
-    }
-    return { socket: socks.cross, angleDeg: 46, showWeapon: true };
-  }
-  if (frameIdx === 19) {
-    return { socket: windup, angleDeg: activeAnim === 'weapon_swing_3' ? -110 : -92, showWeapon: true };
-  }
-  if (frameIdx === 20) {
-    return { socket: socks.cross, angleDeg: 72, showWeapon: true };
-  }
-  if (frameIdx === 21) {
-    return { socket: socks.blitz, angleDeg: 46, showWeapon: true };
-  }
-  if (frameIdx === 22) {
-    if (activeAnim === 'weapon_throw') {
-      return { socket: windup, angleDeg: -115, showWeapon: true };
-    }
-    if (activeAnim === 'weapon_swing_2') {
-      return { socket: windup, angleDeg: -74, showWeapon: true };
-    }
-    if (activeAnim === 'weapon_swing_3') {
-      return { socket: windup, angleDeg: -130, showWeapon: true };
-    }
-    return { socket: windup, angleDeg: -82, showWeapon: true };
-  }
-  if (frameIdx === 23) {
-    if (activeAnim === 'weapon_swing_2') {
-      return { socket: cleave, angleDeg: 78, showWeapon: true };
-    }
-    if (activeAnim === 'weapon_swing_3') {
-      return { socket: cleave, angleDeg: stepInAnim >= 3 ? 88 : 102, showWeapon: true };
-    }
-    if (activeAnim === 'weapon_jump') {
-      return { socket: cleave, angleDeg: 80, showWeapon: true };
-    }
-    return { socket: cleave, angleDeg: 76, showWeapon: true };
-  }
-  if (frameIdx === 44) {
-    return { socket: weaponMid, angleDeg: 14, showWeapon: true };
-  }
-  if (frameIdx === 45) {
-    return { socket: cleave, angleDeg: 86, showWeapon: true };
-  }
-  if (frameIdx === 46) {
-    const angleDeg =
-      activeAnim === 'weapon_throw' ? -24 : activeAnim === 'weapon_jump' ? 18 : 12;
-    return { socket: weaponMid, angleDeg, showWeapon: true };
-  }
-  if (frameIdx === 48) {
-    return { socket: socks.jab, angleDeg: 16, showWeapon: true };
-  }
-  if (frameIdx === 49) {
-    return {
-      socket: socks.idle,
-      angleDeg: activeAnim.startsWith('weapon_swing') ? -42 : -22,
-      showWeapon: true
-    };
-  }
-  if (frameIdx === 50) {
-    return { socket: socks.cross, angleDeg: 20, showWeapon: true };
-  }
-  if (frameIdx === 51) {
-    return { socket: { x: -socks.jab.x, y: socks.jab.y }, angleDeg: -148, showWeapon: true };
-  }
-
-  // Victory (28, 55)
-  return { socket: socks.idle, angleDeg: -58, showWeapon: true };
-}
-
-function drawHeldWeaponAtSocket(
+function drawHeldWeaponSprite(
   ctx: CanvasRenderingContext2D,
   heldWeaponsImg: HTMLImageElement,
-  weapon: WeaponType,
-  sx: number,
-  sy: number,
-  angleDeg: number
+  weapon: ExtendedWeaponType,
+  rig: WeaponRigTransform
 ): void {
   if (!heldWeaponsImg.complete || heldWeaponsImg.naturalWidth <= 0) return;
   const col = HELD_WEAPON_FRAMES[weapon];
+  const def = ITEM_DEFS[weapon];
+  const gripX = def.gripX ?? HELD_WEAPONS_SHEET.gripX;
+  const gripY = def.gripY ?? HELD_WEAPONS_SHEET.gripY;
   const cellW = heldWeaponsImg.naturalWidth / HELD_WEAPONS_SHEET.cols;
   const cellH = heldWeaponsImg.naturalHeight;
   ctx.save();
-  ctx.translate(sx, sy);
-  ctx.rotate((angleDeg * Math.PI) / 180);
+  ctx.translate(rig.x, rig.y);
+  ctx.rotate((rig.angleDeg * Math.PI) / 180);
   ctx.drawImage(
     heldWeaponsImg,
     col * cellW,
     0,
     cellW,
     cellH,
-    -HELD_WEAPONS_SHEET.gripX,
-    -HELD_WEAPONS_SHEET.gripY,
+    -gripX,
+    -gripY,
     HELD_WEAPONS_SHEET.frameWidth,
     HELD_WEAPONS_SHEET.frameHeight
+  );
+  ctx.restore();
+}
+
+function drawHandClaspOverlay(
+  ctx: CanvasRenderingContext2D,
+  handClaspsImg: HTMLImageElement,
+  rig: WeaponRigTransform
+): void {
+  if (!rig.claspVisible || !handClaspsImg.complete || handClaspsImg.naturalWidth <= 0) return;
+  const cellW = handClaspsImg.naturalWidth / HAND_CLASPS_SHEET.cols;
+  const cellH = handClaspsImg.naturalHeight / HAND_CLASPS_SHEET.rows;
+  const col = rig.claspFrame % HAND_CLASPS_SHEET.cols;
+  const row = Math.floor(rig.claspFrame / HAND_CLASPS_SHEET.cols);
+  ctx.save();
+  ctx.translate(rig.x, rig.y);
+  ctx.rotate((rig.angleDeg * Math.PI) / 180);
+  ctx.drawImage(
+    handClaspsImg,
+    col * cellW,
+    row * cellH,
+    cellW,
+    cellH,
+    -HAND_CLASPS_SHEET.frameWidth / 2,
+    -HAND_CLASPS_SHEET.frameHeight / 2,
+    HAND_CLASPS_SHEET.frameWidth,
+    HAND_CLASPS_SHEET.frameHeight
   );
   ctx.restore();
 }
@@ -1550,8 +1555,8 @@ interface AnimatedCard {
   animStep: number;
   flipX: boolean;
   userPickedAnim: boolean;
-  hdHeroDetected: boolean;
-  extendedBossDetected: boolean;
+  heroTier: '32f' | '56f' | '64f';
+  extendedSheetVerified: boolean;
   frameReadout: HTMLElement;
   metaEl: HTMLElement;
   pillsWrap: HTMLElement;
@@ -1564,6 +1569,13 @@ interface HeroSandboxLinkRef {
   link: HTMLAnchorElement;
   meta: HTMLElement;
 }
+
+const ARCHETYPE_BADGE_SHORT: Readonly<Record<string, string>> = {
+  melee_light: 'MELEE',
+  melee_heavy: 'HEAVY',
+  ranged_gun: 'GUN',
+  thrown_pack: 'THROW'
+};
 
 function initCharactersTab(): void {
   const grid = document.getElementById('char-grid')!;
@@ -1584,12 +1596,13 @@ function initCharactersTab(): void {
   const scaleCtx = scaleCanvas.getContext('2d')!;
   const scaleZoomBtn = document.getElementById('scale-strip-zoom') as HTMLButtonElement;
 
-  // Populate Held Weapon live selector from HELD_WEAPON_FRAMES + ITEM_DEFS
-  for (const weaponKey of Object.keys(HELD_WEAPON_FRAMES) as WeaponType[]) {
+  // Populate Held Weapon live selector with ALL 12 weapons (melee + guns + thrown packs)
+  for (const weaponKey of ALL_WEAPON_IDS) {
     const def = ITEM_DEFS[weaponKey];
+    const archTag = ARCHETYPE_BADGE_SHORT[def.gripArchetype ?? 'melee_light'] ?? 'MELEE';
     const opt = document.createElement('option');
     opt.value = weaponKey;
-    opt.textContent = `${def.label} (${weaponKey})`;
+    opt.textContent = `${def.label} [${archTag}] (${weaponKey})`;
     heldWeaponSel.appendChild(opt);
   }
 
@@ -1600,7 +1613,7 @@ function initCharactersTab(): void {
   let speed = 1;
   let zoom = 2;
   let scaleStripZoom = 2;
-  let selectedWeapon: WeaponType | '' = '';
+  let selectedWeapon: ExtendedWeaponType | '' = '';
   let showAura = true;
   let showSockets = false;
   let showGrid = true;
@@ -1685,6 +1698,13 @@ function initCharactersTab(): void {
   });
   heldWeaponsImg.src = '../assets/sprites/held-weapons.png';
 
+  const handClaspsImg = new Image();
+  handClaspsImg.addEventListener('load', () => {
+    recordRuntimeTextureDims('../assets/sprites/hand-clasps.png', handClaspsImg.naturalWidth, handClaspsImg.naturalHeight);
+    markCharDirty();
+  });
+  handClaspsImg.src = '../assets/sprites/hand-clasps.png';
+
   const syncScaleCanvasSize = () => {
     scaleCanvas.style.width = `${scaleCanvas.width * scaleStripZoom}px`;
     scaleCanvas.style.height = `${scaleCanvas.height * scaleStripZoom}px`;
@@ -1695,7 +1715,7 @@ function initCharactersTab(): void {
 
   const syncCanvasSize = (card: AnimatedCard) => {
     const { frameWidth, frameHeight } = card.spec;
-    const effectiveZoom = frameWidth <= 64 ? Math.max(zoom, 2) : zoom;
+    const effectiveZoom = frameWidth <= 24 ? Math.max(zoom * 2, 4) : frameWidth <= 64 ? Math.max(zoom, 2) : zoom;
     card.canvas.width = frameWidth;
     card.canvas.height = frameHeight;
     card.canvas.style.width = `${Math.round(frameWidth * effectiveZoom)}px`;
@@ -1728,12 +1748,34 @@ function initCharactersTab(): void {
     }
   };
 
+  const syncHeroBadge = (card: AnimatedCard, tier: '32f' | '56f' | '64f') => {
+    const tagsWrap = card.el.querySelector('.char-head-tags');
+    if (!tagsWrap) return;
+    card.el.querySelector('.hero-tier-tag')?.remove();
+    if (tier === '32f') {
+      delete card.el.dataset.hd;
+      return;
+    }
+    card.el.dataset.hd = 'true';
+    const tag = document.createElement('span');
+    tag.className = tier === '64f' ? 'tag tag--v3 hero-tier-tag' : 'tag tag--hd hero-tier-tag';
+    tag.textContent = tier === '64f' ? '64F V3' : '56F HD';
+    tagsWrap.insertBefore(tag, tagsWrap.firstChild);
+  };
+
   for (const spec of allSpecs) {
     const el = document.createElement('article');
     el.className = 'char-card';
     el.dataset.category = spec.category;
-    const initHdHero = spec.category === 'hero' && spec.rows >= HERO_HD_SHEET.rows;
-    if (initHdHero) {
+    const initHeroTier: '32f' | '56f' | '64f' =
+      spec.category !== 'hero'
+        ? '32f'
+        : spec.rows >= HERO_V3_SHEET.rows
+          ? '64f'
+          : spec.rows >= HERO_HD_SHEET.rows
+            ? '56f'
+            : '32f';
+    if (initHeroTier !== '32f') {
       el.dataset.hd = 'true';
     }
 
@@ -1746,6 +1788,13 @@ function initCharactersTab(): void {
 
     const img = new Image();
 
+    const initHeroBadgeHtml =
+      initHeroTier === '64f'
+        ? '<span class="tag tag--v3 hero-tier-tag">64F V3</span>'
+        : initHeroTier === '56f'
+          ? '<span class="tag tag--hd hero-tier-tag">56F HD</span>'
+          : '';
+
     el.innerHTML = `
       <div class="char-head">
         <div>
@@ -1753,7 +1802,7 @@ function initCharactersTab(): void {
           <p class="char-meta">${spec.roleLabel} · ${spec.worldTag}</p>
         </div>
         <div class="char-head-tags">
-          ${initHdHero ? '<span class="tag tag--hd">56F HD</span>' : ''}
+          ${initHeroBadgeHtml}
           <span class="tag ${tagClass}">${spec.category}</span>
           <span class="size-badge ${sizeBadgeClass}">${spec.sizeBadgeLabel}</span>
         </div>
@@ -1816,8 +1865,8 @@ function initCharactersTab(): void {
       animStep: 0,
       flipX: false,
       userPickedAnim: false,
-      hdHeroDetected: initHdHero,
-      extendedBossDetected: false,
+      heroTier: initHeroTier,
+      extendedSheetVerified: false,
       frameReadout,
       metaEl,
       pillsWrap,
@@ -1826,50 +1875,38 @@ function initCharactersTab(): void {
     syncCanvasSize(card);
     rebuildAnimPills(card);
 
-    // Verify 56-frame 8x7 HD Hero sheet (960x840) on load (with graceful 32f fallback for future WIP heroes)
-    const detectHdHeroSheet = () => {
+    // Verify 64f V3 (960x960) / 56f HD (960x840) / 32f Hero sheet on load
+    const detectHeroSheetTier = () => {
       if (spec.category !== 'hero' || !img.complete || img.naturalHeight <= 0) {
         return;
       }
-      const isActualHd = img.naturalHeight >= HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows;
-      if (!isActualHd && card.hdHeroDetected) {
-        card.hdHeroDetected = false;
-        delete card.el.dataset.hd;
+      const nextTier: '32f' | '56f' | '64f' =
+        img.naturalHeight >= HERO_V3_SHEET.frameHeight * HERO_V3_SHEET.rows
+          ? '64f'
+          : img.naturalHeight >= HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows
+            ? '56f'
+            : '32f';
+      if (nextTier === card.heroTier) return;
+      card.heroTier = nextTier;
+      const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*(V3\s*|HD\s*)?Sheet$/i, '');
+      if (nextTier === '64f') {
+        spec.rows = HERO_V3_SHEET.rows;
+        spec.animations = HERO_V3_STUDIO_ANIMS;
+        spec.animLabels = HERO_V3_STUDIO_LABELS;
+        spec.worldTag = `${baseWorldTag} · 64f V3 Sheet`;
+      } else if (nextTier === '56f') {
+        spec.rows = HERO_HD_SHEET.rows;
+        spec.animations = HERO_V2_STUDIO_ANIMS;
+        spec.animLabels = HERO_V2_STUDIO_LABELS;
+        spec.worldTag = `${baseWorldTag} · 56f HD Sheet`;
+      } else {
         spec.rows = HERO_SHEET.rows;
         spec.animations = HERO_STUDIO_ANIMS;
         spec.animLabels = HERO_STUDIO_LABELS;
-        const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*(HD\s*)?Sheet$/i, '');
         spec.worldTag = `${baseWorldTag} · 32f Sheet`;
-        card.metaEl.textContent = `${spec.roleLabel} · ${spec.worldTag}`;
-        card.el.querySelector('.tag--hd')?.remove();
-        if (!(card.activeAnim in spec.animations)) {
-          card.activeAnim = 'walk';
-          card.animStep = 0;
-        }
-        rebuildAnimPills(card);
-        return;
       }
-      if (!isActualHd || card.hdHeroDetected) {
-        return;
-      }
-      card.hdHeroDetected = true;
-      card.el.dataset.hd = 'true';
-      spec.rows = HERO_HD_SHEET.rows;
-      spec.animations = HERO_V2_STUDIO_ANIMS;
-      spec.animLabels = HERO_V2_STUDIO_LABELS;
-      spec.defaultAnim = 'walk';
-      const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*(HD\s*)?Sheet$/i, '');
-      spec.worldTag = `${baseWorldTag} · 56f HD Sheet`;
       card.metaEl.textContent = `${spec.roleLabel} · ${spec.worldTag}`;
-      if (!card.el.querySelector('.tag--hd')) {
-        const tagsWrap = card.el.querySelector('.char-head-tags');
-        if (tagsWrap) {
-          const hdTag = document.createElement('span');
-          hdTag.className = 'tag tag--hd';
-          hdTag.textContent = '56F HD';
-          tagsWrap.insertBefore(hdTag, tagsWrap.firstChild);
-        }
-      }
+      syncHeroBadge(card, nextTier);
       if (!card.userPickedAnim || !(card.activeAnim in spec.animations)) {
         card.activeAnim = 'walk';
         card.animStep = 0;
@@ -1878,22 +1915,32 @@ function initCharactersTab(): void {
       rebuildAnimPills(card);
     };
 
-    // Auto-detect 16-frame 4x4 Boss sheets (naturalHeight >= frameHeight * 4) -> walk 6f + guard + roar
-    const detectExtendedBossSheet = () => {
+    // Verify 16f 4x4 vs legacy 8f 4x2 sheets on Enemies, Miniboss & Bosses
+    const detectExtendedCombatSheet = () => {
       if (
-        card.extendedBossDetected ||
-        spec.category !== 'boss' ||
+        card.extendedSheetVerified ||
+        (spec.category !== 'boss' && spec.category !== 'enemy') ||
         !img.complete ||
-        img.naturalHeight < spec.frameHeight * 4
+        img.naturalHeight <= 0
       ) {
         return;
       }
-      card.extendedBossDetected = true;
-      spec.rows = 4;
-      spec.animations = BOSS_EXTENDED_STUDIO_ANIMS;
-      spec.animLabels = BOSS_EXTENDED_STUDIO_LABELS;
-      spec.defaultAnim = 'walk';
-      card.metaEl.textContent = `${spec.roleLabel} · ${spec.worldTag} · 16f Sheet`;
+      card.extendedSheetVerified = true;
+      const is16f = img.naturalHeight >= spec.frameHeight * 4;
+      const isTrueBoss = spec.category === 'boss' && spec.textureKey.startsWith('boss-');
+      const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*Sheet$/i, '');
+      if (is16f) {
+        spec.rows = 4;
+        spec.animations = isTrueBoss ? BOSS_EXTENDED_STUDIO_ANIMS : ENEMY_EXTENDED_STUDIO_ANIMS;
+        spec.animLabels = isTrueBoss ? BOSS_EXTENDED_STUDIO_LABELS : ENEMY_EXTENDED_STUDIO_LABELS;
+        spec.worldTag = `${baseWorldTag} · 16f Sheet`;
+      } else {
+        spec.rows = 2;
+        spec.animations = ENEMY_FRAMES;
+        spec.animLabels = undefined;
+        spec.worldTag = `${baseWorldTag} · 8f Sheet`;
+      }
+      card.metaEl.textContent = `${spec.roleLabel} · ${spec.worldTag}`;
       if (!card.userPickedAnim || !(card.activeAnim in spec.animations)) {
         card.activeAnim = 'walk';
         card.animStep = 0;
@@ -1905,15 +1952,15 @@ function initCharactersTab(): void {
     const spriteRelSrc = `../assets/sprites/${spec.textureKey}.png`;
     img.addEventListener('load', () => {
       recordRuntimeTextureDims(spriteRelSrc, img.naturalWidth, img.naturalHeight);
-      detectHdHeroSheet();
-      detectExtendedBossSheet();
+      detectHeroSheetTier();
+      detectExtendedCombatSheet();
       markCharDirty();
     });
     img.src = spriteRelSrc;
     if (img.complete && img.naturalWidth > 0) {
       recordRuntimeTextureDims(spriteRelSrc, img.naturalWidth, img.naturalHeight);
-      detectHdHeroSheet();
-      detectExtendedBossSheet();
+      detectHeroSheetTier();
+      detectExtendedCombatSheet();
     }
 
     flipBtn.addEventListener('click', () => {
@@ -1979,7 +2026,7 @@ function initCharactersTab(): void {
     markCharDirty();
   });
   heldWeaponSel.addEventListener('change', () => {
-    selectedWeapon = (heldWeaponSel.value as WeaponType | '') || '';
+    selectedWeapon = (heldWeaponSel.value as ExtendedWeaponType | '') || '';
     syncHeroLiveLinks();
     markCharDirty();
   });
@@ -2043,8 +2090,61 @@ function initCharactersTab(): void {
     }
   });
 
+  // Shared zero-alloc scratch transform for resolveWeaponRigTransform()
+  const rigScratch: WeaponRigTransform = {
+    visible: false,
+    x: 0,
+    y: 0,
+    angleDeg: 0,
+    worldAngleDeg: 0,
+    weaponDepthOff: 0.45,
+    claspDepthOff: 0.55,
+    claspVisible: false,
+    handClaspRow: 0,
+    claspStyle: 0,
+    claspFrame: 0,
+    behindBody: false,
+    muzzleX: 0,
+    muzzleY: 0
+  };
+
+  const solveStudioHeroWeaponRig = (
+    heroId: FighterId,
+    activeAnim: string,
+    frameIdx: number,
+    stepInAnim: number,
+    frameCount: number,
+    anchorX: number,
+    anchorY: number,
+    nowMs: number,
+    weaponId: ExtendedWeaponType | ''
+  ): WeaponRigTransform => {
+    const def = weaponId ? ITEM_DEFS[weaponId] : undefined;
+    const progress = frameCount > 1 ? stepInAnim / (frameCount - 1) : 0;
+    return resolveWeaponRigTransform(
+      {
+        heroId,
+        state: activeAnim,
+        frameIdx,
+        progress,
+        timeMs: nowMs,
+        facing: 1,
+        anchorX,
+        anchorY,
+        gripArchetype: def?.gripArchetype ?? 'melee_light',
+        weaponId: weaponId || undefined,
+        gripX: def?.gripX,
+        gripY: def?.gripY,
+        muzzleX: def?.muzzleX,
+        muzzleY: def?.muzzleY,
+        recoilPx: frameIdx === 59 ? (def?.rangedProfile?.recoilPx ?? 3) : 0
+      },
+      rigScratch
+    );
+  };
+
   // 1:1 Scale Comparison Renderer (Danny vs Baki vs Conehead vs Yujiro vs Colossus)
-  const renderScaleComparison = () => {
+  const renderScaleComparison = (nowMs: number) => {
     const cw = scaleCanvas.width;
     const ch = scaleCanvas.height;
     const baselineY = 198;
@@ -2098,10 +2198,28 @@ function initCharactersTab(): void {
 
       const dx = Math.round(entry.cx - spec.frameWidth / 2);
       const dy = Math.round(baselineY - spec.footAnchorY);
+      const rig =
+        spec.category === 'hero' && selectedWeapon
+          ? solveStudioHeroWeaponRig(
+              spec.id as FighterId,
+              card.activeAnim,
+              frameIdx,
+              stepInAnim,
+              frames.length,
+              entry.cx,
+              baselineY,
+              nowMs,
+              selectedWeapon
+            )
+          : null;
+
       scaleCtx.save();
       if (card.flipX) {
         scaleCtx.translate(entry.cx * 2, 0);
         scaleCtx.scale(-1, 1);
+      }
+      if (rig && rig.visible && rig.behindBody && selectedWeapon) {
+        drawHeldWeaponSprite(scaleCtx, heldWeaponsImg, selectedWeapon, rig);
       }
       drawSheetFrameSafe(
         scaleCtx,
@@ -2115,24 +2233,11 @@ function initCharactersTab(): void {
         spec.frameWidth,
         spec.frameHeight
       );
-      if (spec.category === 'hero' && selectedWeapon) {
-        const pose = resolveHeroWeaponPose(
-          spec.id as FighterId,
-          card.activeAnim,
-          frameIdx,
-          stepInAnim,
-          card.hdHeroDetected
-        );
-        if (pose && pose.showWeapon) {
-          drawHeldWeaponAtSocket(
-            scaleCtx,
-            heldWeaponsImg,
-            selectedWeapon,
-            Math.round(entry.cx + pose.socket.x),
-            Math.round(baselineY - pose.socket.y),
-            pose.angleDeg
-          );
+      if (rig && rig.visible && selectedWeapon) {
+        if (!rig.behindBody) {
+          drawHeldWeaponSprite(scaleCtx, heldWeaponsImg, selectedWeapon, rig);
         }
+        drawHandClaspOverlay(scaleCtx, handClaspsImg, rig);
       }
       scaleCtx.restore();
 
@@ -2250,14 +2355,18 @@ function initCharactersTab(): void {
       const stepInAnim = ((card.animStep % frames.length) + frames.length) % frames.length;
       const frameIdx = frames[stepInAnim];
 
-      const heroPose =
+      const heroRig =
         spec.category === 'hero'
-          ? resolveHeroWeaponPose(
+          ? solveStudioHeroWeaponRig(
               spec.id as FighterId,
               card.activeAnim,
               frameIdx,
               stepInAnim,
-              card.hdHeroDetected
+              frames.length,
+              cw / 2,
+              spec.footAnchorY,
+              now,
+              selectedWeapon
             )
           : null;
 
@@ -2267,28 +2376,64 @@ function initCharactersTab(): void {
         ctx.scale(-1, 1);
       }
 
+      // Layer 1 (optional behind-body heavy shoulder-rest weapon, e.g. Arin f57)
+      if (spec.category === 'hero' && selectedWeapon && heroRig && heroRig.visible && heroRig.behindBody) {
+        drawHeldWeaponSprite(ctx, heldWeaponsImg, selectedWeapon, heroRig);
+      }
+
       const drawn = drawSheetFrameSafe(ctx, img, spec.cols, cw, ch, frameIdx, 0, 0, cw, ch);
 
-      // Live Held Weapon anchored at (12, 48) onto the Hero's fist socket
-      if (spec.category === 'hero' && selectedWeapon && heroPose && heroPose.showWeapon) {
-        const sx = Math.round(cw / 2 + heroPose.socket.x);
-        const sy = Math.round(spec.footAnchorY - heroPose.socket.y);
-        drawHeldWeaponAtSocket(ctx, heldWeaponsImg, selectedWeapon, sx, sy, heroPose.angleDeg);
+      // Layers 2 & 3: Held Weapon at exact per-weapon (gripX, gripY) + foreground Hand-Clasp Overlay
+      if (spec.category === 'hero' && selectedWeapon && heroRig && heroRig.visible) {
+        if (!heroRig.behindBody) {
+          drawHeldWeaponSprite(ctx, heldWeaponsImg, selectedWeapon, heroRig);
+        }
+        drawHandClaspOverlay(ctx, handClaspsImg, heroRig);
       }
 
       if (showSockets) {
-        if (spec.category === 'hero' && heroPose) {
-          const sx = Math.round(cw / 2 + heroPose.socket.x);
-          const sy = Math.round(spec.footAnchorY - heroPose.socket.y);
+        if (spec.category === 'hero' && heroRig) {
+          // Green + on dominant NEAR-hand socket
           ctx.strokeStyle = '#3be07e';
           ctx.beginPath();
-          ctx.moveTo(sx - 5, sy);
-          ctx.lineTo(sx + 5, sy);
-          ctx.moveTo(sx, sy - 5);
-          ctx.lineTo(sx, sy + 5);
+          ctx.moveTo(heroRig.x - 5, heroRig.y);
+          ctx.lineTo(heroRig.x + 5, heroRig.y);
+          ctx.moveTo(heroRig.x, heroRig.y - 5);
+          ctx.lineTo(heroRig.x, heroRig.y + 5);
           ctx.stroke();
+          // Cyan + on world-space muzzle/tip coordinate when a weapon is equipped
+          if (selectedWeapon && heroRig.visible) {
+            ctx.strokeStyle = '#22d3ee';
+            ctx.beginPath();
+            ctx.moveTo(heroRig.muzzleX - 4, heroRig.muzzleY);
+            ctx.lineTo(heroRig.muzzleX + 4, heroRig.muzzleY);
+            ctx.moveTo(heroRig.muzzleX, heroRig.muzzleY - 4);
+            ctx.lineTo(heroRig.muzzleX, heroRig.muzzleY + 4);
+            ctx.stroke();
+          }
         }
-        if (spec.gripPoint) {
+        if (spec.id === 'world-held-weapons') {
+          const wId = ALL_WEAPON_IDS[frameIdx];
+          const wDef = wId ? ITEM_DEFS[wId] : undefined;
+          const gx = wDef?.gripX ?? HELD_WEAPONS_SHEET.gripX;
+          const gy = wDef?.gripY ?? HELD_WEAPONS_SHEET.gripY;
+          ctx.strokeStyle = '#3be07e';
+          ctx.beginPath();
+          ctx.moveTo(gx - 6, gy);
+          ctx.lineTo(gx + 6, gy);
+          ctx.moveTo(gx, gy - 6);
+          ctx.lineTo(gx, gy + 6);
+          ctx.stroke();
+          if (wDef?.muzzleX !== undefined && wDef?.muzzleY !== undefined) {
+            ctx.strokeStyle = '#22d3ee';
+            ctx.beginPath();
+            ctx.moveTo(wDef.muzzleX - 5, wDef.muzzleY);
+            ctx.lineTo(wDef.muzzleX + 5, wDef.muzzleY);
+            ctx.moveTo(wDef.muzzleX, wDef.muzzleY - 5);
+            ctx.lineTo(wDef.muzzleX, wDef.muzzleY + 5);
+            ctx.stroke();
+          }
+        } else if (spec.gripPoint) {
           const { x: gx, y: gy } = spec.gripPoint;
           ctx.strokeStyle = '#3be07e';
           ctx.beginPath();
@@ -2339,11 +2484,13 @@ function initCharactersTab(): void {
           ? `${drawn.srcW}×${drawn.srcH} -> ${cw}×${ch}`
           : `${cw}×${ch}`;
       const sockNote =
-        showSockets && heroPose ? ` · fist(${heroPose.socket.x},${heroPose.socket.y})` : '';
+        showSockets && heroRig
+          ? ` · hand(${heroRig.x - cw / 2},${spec.footAnchorY - heroRig.y}) c#${heroRig.claspFrame}${heroRig.behindBody ? ' BEHIND' : ''}`
+          : '';
       card.frameReadout.textContent = `${dimNote} · ${card.activeAnim} [${stepInAnim + 1}/${frames.length} · #${frameIdx}]${sockNote}`;
     }
 
-    renderScaleComparison();
+    renderScaleComparison(now);
     charDirty = false;
 
     if (shouldTickContinuous()) {
@@ -3191,7 +3338,8 @@ function initParallaxPreviewer(): void {
 
       // Subtle stride telemetry pill at top-right of canvas
       ctx.save();
-      const hdTag = isV2Hero ? ' HD' : '';
+      const isV3Hero = heroImg.naturalHeight >= HERO_V3_SHEET.frameHeight * HERO_V3_SHEET.rows;
+      const hdTag = isV3Hero ? ' V3' : isV2Hero ? ' HD' : '';
       const label = `${heroDef.shortName}${hdTag} · ${heroDef.walkSpeedX}px/s · stride ${stridePx}px · W${walkIdx + 1}/${walkFrames.length}`;
       ctx.font = 'bold 9px monospace';
       const tw = ctx.measureText(label).width;
@@ -3345,101 +3493,111 @@ function initArtTab(): void {
     }
   });
 
-  // Live 3-frame animated portrait showcase bar (3 Heroes + 5 Bosses + Elder Corvid)
-  type PortraitMoodFrame = 0 | 1 | 2;
-  type PortraitGlobalMood = 'auto' | PortraitMoodFrame;
+  // Live 4-frame calm animated portrait showcase bar (3 Heroes + 5 Bosses + Elder Corvid, 384x96)
+  type PortraitMoodFrame = PortraitFrame;
+  type PortraitGlobalMood = 'talk' | PortraitMoodFrame;
 
   interface PortraitShowcaseDef {
     id: string;
+    portraitKey: string;
     name: string;
     role: 'hero' | 'boss' | 'npc';
     roleBadge: string;
     animPath: string;
     fallbackPath: string;
-    moodLabels: readonly [string, string, string];
+    moodLabels: readonly [string, string, string, string];
   }
 
   const PORTRAIT_SHOWCASE_DEFS: readonly PortraitShowcaseDef[] = [
     {
       id: 'danny',
+      portraitKey: 'portrait-danny',
       name: 'DANNY SEXBANG',
       role: 'hero',
       roleBadge: 'HERO',
       animPath: '../assets/art/portrait-danny-anim.png',
       fallbackPath: '../assets/art/portrait-danny.png',
-      moodLabels: ['NEUTRAL', 'BLINK / TALK', 'BATTLE SHOUT']
+      moodLabels: ['NEUTRAL', 'HALF-OPEN TALK', 'OPEN TALK', 'BATTLE SHOUT (f3)']
     },
     {
       id: 'brian',
+      portraitKey: 'portrait-brian',
       name: 'NINJA BRIAN',
       role: 'hero',
       roleBadge: 'HERO',
       animPath: '../assets/art/portrait-brian-anim.png',
       fallbackPath: '../assets/art/portrait-brian.png',
-      moodLabels: ['NEUTRAL', 'GLARE / TALK', 'BATTLE SHOUT']
+      moodLabels: ['NEUTRAL', 'HALF-LID BLINK', 'CALM BLINK', 'DEATH GLARE (f3)']
     },
     {
       id: 'arin',
+      portraitKey: 'portrait-arin',
       name: 'ARIN HANSON',
       role: 'hero',
       roleBadge: 'HERO',
       animPath: '../assets/art/portrait-arin-anim.png',
       fallbackPath: '../assets/art/portrait-arin.png',
-      moodLabels: ['NEUTRAL', 'TALK', 'GRUMP RAGE']
+      moodLabels: ['NEUTRAL', 'HALF-OPEN TALK', 'OPEN TALK', 'GRUMP RAGE (f3)']
     },
     {
       id: 'boss-conehead',
+      portraitKey: 'portrait-boss_cone',
       name: 'LORD CONEHEAD',
       role: 'boss',
       roleBadge: 'W1 BOSS',
       animPath: '../assets/art/portrait-boss-conehead-anim.png',
       fallbackPath: '../assets/art/portrait-boss_cone.png',
-      moodLabels: ['STOIC GLARE', 'SMUG TALK', 'CONE LIGHTNING ROAR']
+      moodLabels: ['STERN SCOWL', 'HALF-OPEN TALK', 'OPEN TALK', 'CONE LIGHTNING (f3)']
     },
     {
       id: 'boss-sven',
+      portraitKey: 'portrait-boss_sven',
       name: 'SVEN GATEKEEPER',
       role: 'boss',
       roleBadge: 'W2-1 BOSS',
       animPath: '../assets/art/portrait-boss-sven-anim.png',
       fallbackPath: '../assets/art/portrait-boss_sven.png',
-      moodLabels: ['DEADPAN STARE', 'STERN TALK', 'CLUB STROBE ROAR']
+      moodLabels: ['STOIC FROWN', 'HALF-OPEN TALK', 'OPEN TALK', 'CLUB STROBE (f3)']
     },
     {
       id: 'boss-baki',
+      portraitKey: 'portrait-boss_baki',
       name: 'BAKI HANMA',
       role: 'boss',
       roleBadge: 'W2 BOSS',
       animPath: '../assets/art/portrait-boss-baki-anim.png',
       fallbackPath: '../assets/art/portrait-boss_baki.png',
-      moodLabels: ['FIERCE STARE', 'MARTIAL SMIRK', 'DEMON-BRAIN ROAR']
+      moodLabels: ['STOIC STARE', 'HALF-OPEN TALK', 'OPEN TALK', 'DEMON-BRAIN (f3)']
     },
     {
       id: 'boss-yujiro',
+      portraitKey: 'portrait-boss_yujiro',
       name: 'YUJIRO HANMA',
       role: 'boss',
       roleBadge: 'W2-3 BOSS',
       animPath: '../assets/art/portrait-boss-yujiro-anim.png',
       fallbackPath: '../assets/art/portrait-boss_yujiro.png',
-      moodLabels: ['OGRE GRIN', 'MOCKING TALK', 'CRIMSON OGRE ROAR']
+      moodLabels: ['OGRE SMIRK', 'HALF-OPEN TALK', 'OPEN TALK', 'CRIMSON ROAR (f3)']
     },
     {
       id: 'boss-jk',
+      portraitKey: 'portrait-jk',
       name: 'J.K. SCOWLING',
       role: 'boss',
       roleBadge: 'FINAL BOSS',
       animPath: '../assets/art/portrait-boss-jk-anim.png',
       fallbackPath: '../assets/art/portrait-jk.png',
-      moodLabels: ['HAUGHTY SCOWL', 'SNEER TALK', 'ARCANE VIOLET ROAR']
+      moodLabels: ['PURSED SCOWL', 'HALF-OPEN TALK', 'OPEN TALK', 'ARCANE ROAR (f3)']
     },
     {
       id: 'corvid-elder',
+      portraitKey: 'portrait-corvid_elder',
       name: 'ELDER CORVID',
       role: 'npc',
       roleBadge: 'SANCTUARY',
       animPath: '../assets/art/portrait-corvid-elder-anim.png',
       fallbackPath: '../assets/art/portrait-corvid_elder.png',
-      moodLabels: ['SERENE GAZE', 'SPEAKING BEAK', 'STARLIGHT PROPHECY']
+      moodLabels: ['SERENE BEAK', '2px BEAK HINGE', '5px BEAK HINGE', 'STARLIGHT PROPHECY (f3)']
     }
   ];
 
@@ -3457,17 +3615,21 @@ function initArtTab(): void {
   const portraitPreviews: PortraitPreviewCard[] = [];
   const groupEls: Array<{ id: ArtGroupId; el: HTMLElement }> = [];
 
-  // Portrait Anti-Fidget Standard (#107): calm, deliberate 1.6s hold per mood (zero rapid strobing)
-  const PORTRAIT_AUTO_HOLD_MS = 1600;
-  const PORTRAIT_CYCLE: readonly PortraitMoodFrame[] = [0, 1, 0, 2];
-  let globalPortraitMood: PortraitGlobalMood = 'auto';
+  // Calm 4-Frame Vowel-Envelope Cadence (v3.0): smooth 0->1->2->1->0 talking (ZERO f3 speech flashing!)
+  // Brian uses serene upper-eyelid blink cadence; f3 Battle Shout is strictly isolated behind TEST BATTLE SHOUT (f3).
+  const PORTRAIT_TALK_STEP_MS = 180;
+  const PORTRAIT_VOWEL_CYCLE: readonly (0 | 1 | 2)[] = [0, 1, 2, 1, 0, 1, 2, 1, 0, 0, 0, 0];
+  const BRIAN_BLINK_CYCLE: readonly (0 | 1 | 2)[] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 0];
+  let globalPortraitMood: PortraitGlobalMood = 'talk';
   let portraitTick = 0;
   let portraitTimer: number | null = null;
 
   const resolveCardFrame = (card: PortraitPreviewCard): PortraitMoodFrame => {
     if (card.pinnedMood !== null) return card.pinnedMood;
-    if (globalPortraitMood !== 'auto') return globalPortraitMood;
-    return isReducedMotion() ? 0 : PORTRAIT_CYCLE[portraitTick];
+    if (globalPortraitMood !== 'talk') return globalPortraitMood;
+    if (isReducedMotion()) return 0;
+    const seq = isBlinkOnlyPortrait(card.def.portraitKey) ? BRIAN_BLINK_CYCLE : PORTRAIT_VOWEL_CYCLE;
+    return seq[portraitTick % seq.length];
   };
 
   const syncPortraitCardButtons = (card: PortraitPreviewCard, activeFrame: PortraitMoodFrame) => {
@@ -3485,10 +3647,12 @@ function initArtTab(): void {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = false;
       if (animImg.complete && animImg.naturalWidth > 0) {
-        const cellW = animImg.naturalWidth / HERO_PORTRAIT_ANIM_SHEET.cols;
+        const cols = Math.max(1, Math.round(animImg.naturalWidth / HERO_PORTRAIT_ANIM_SHEET.frameWidth));
+        const safeIdx = Math.min(frameIdx, cols - 1);
+        const cellW = animImg.naturalWidth / cols;
         const cellH = animImg.naturalHeight;
-        ctx.drawImage(animImg, frameIdx * cellW, 0, cellW, cellH, 0, 0, canvas.width, canvas.height);
-        labelEl.textContent = `${Math.round(cellW)}×${cellH} · F${frameIdx}: ${def.moodLabels[frameIdx]}`;
+        ctx.drawImage(animImg, safeIdx * cellW, 0, cellW, cellH, 0, 0, canvas.width, canvas.height);
+        labelEl.textContent = `${Math.round(cellW)}×${cellH} (${cols}f) · F${safeIdx}: ${def.moodLabels[safeIdx]}`;
       } else if (fallbackImg.complete && fallbackImg.naturalWidth > 0) {
         ctx.drawImage(fallbackImg, 0, 0, canvas.width, canvas.height);
         labelEl.textContent = `${fallbackImg.naturalWidth}×${fallbackImg.naturalHeight} · Static (strip pending)`;
@@ -3499,7 +3663,7 @@ function initArtTab(): void {
   const syncPortraitTimer = () => {
     const portraitsVisible = activeArtFilter === 'all' || activeArtFilter === 'portraits';
     const anyFollowingAuto =
-      globalPortraitMood === 'auto' && portraitPreviews.some((p) => p.pinnedMood === null);
+      globalPortraitMood === 'talk' && portraitPreviews.some((p) => p.pinnedMood === null);
     const shouldAnimate =
       activeTabId === 'tab-screens' &&
       isDocumentVisible() &&
@@ -3517,14 +3681,14 @@ function initArtTab(): void {
           activeTabId !== 'tab-screens' ||
           !isDocumentVisible() ||
           isReducedMotion() ||
-          globalPortraitMood !== 'auto'
+          globalPortraitMood !== 'talk'
         ) {
           syncPortraitTimer();
           return;
         }
-        portraitTick = (portraitTick + 1) % PORTRAIT_CYCLE.length;
+        portraitTick = (portraitTick + 1) % PORTRAIT_VOWEL_CYCLE.length;
         requestAnimationFrame(drawPortraitStripsOnce);
-      }, PORTRAIT_AUTO_HOLD_MS);
+      }, PORTRAIT_TALK_STEP_MS);
     } else if (!shouldAnimate && portraitTimer !== null) {
       window.clearInterval(portraitTimer);
       portraitTimer = null;
@@ -3548,21 +3712,62 @@ function initArtTab(): void {
       const moodToolbar = document.createElement('div');
       moodToolbar.className = 'portrait-mood-toolbar';
       moodToolbar.innerHTML = `
-        <span class="ctrl-label" id="portrait-mood-label">LIVE PORTRAIT SHOWCASE (9 STRIPS · CALM 1.6s AUTO-HOLD)</span>
-        <div class="chip-row" id="portrait-global-moods" role="group" aria-labelledby="portrait-mood-label">
-          <button type="button" class="chip is-active" data-mood="auto" aria-pressed="true">AUTO CYCLE (1.6s)</button>
-          <button type="button" class="chip" data-mood="0" aria-pressed="false">NEUTRAL</button>
-          <button type="button" class="chip" data-mood="1" aria-pressed="false">TALK</button>
-          <button type="button" class="chip" data-mood="2" aria-pressed="false">ROAR</button>
+        <div class="controls-row">
+          <span class="ctrl-label" id="portrait-mood-label">LIVE 4-FRAME PORTRAIT SHOWCASE (9 STRIPS · 0-&gt;1-&gt;2-&gt;1-&gt;0 CALM SPEECH)</span>
+          <span class="tag tag--v3">OUTROI_MAD = 0.00</span>
+        </div>
+        <div class="controls-row">
+          <div class="chip-row" id="portrait-global-moods" role="group" aria-labelledby="portrait-mood-label">
+            <button type="button" class="chip is-active" data-mood="talk" aria-pressed="true">VOWEL TALK (0-&gt;1-&gt;2-&gt;1-&gt;0)</button>
+            <button type="button" class="chip" data-mood="0" aria-pressed="false">F0 NEUTRAL</button>
+            <button type="button" class="chip" data-mood="1" aria-pressed="false">F1 HALF-OPEN</button>
+            <button type="button" class="chip" data-mood="2" aria-pressed="false">F2 OPEN TALK</button>
+          </div>
+          <button
+            type="button"
+            class="studio-btn portrait-shout-btn"
+            id="portrait-test-shout-btn"
+            aria-pressed="false"
+            title="Isolated dramatic battle shout / Death Glare / prophecy frame (f3) — never flashed during speech"
+          >
+            TEST BATTLE SHOUT (f3)
+          </button>
         </div>
       `;
       const globalMoodWrap = moodToolbar.querySelector<HTMLElement>('#portrait-global-moods')!;
+      const testShoutBtn = moodToolbar.querySelector<HTMLButtonElement>('#portrait-test-shout-btn')!;
+      const clearGlobalChips = () => {
+        globalMoodWrap.querySelectorAll<HTMLButtonElement>('.chip').forEach((c) => {
+          c.classList.remove('is-active');
+          c.setAttribute('aria-pressed', 'false');
+        });
+      };
+
       globalMoodWrap.addEventListener('click', (e) => {
         const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
         if (!chip) return;
-        const raw = chip.dataset.mood ?? 'auto';
-        globalPortraitMood = raw === 'auto' ? 'auto' : (Number(raw) as PortraitMoodFrame);
+        const raw = chip.dataset.mood ?? 'talk';
+        globalPortraitMood = raw === 'talk' ? 'talk' : (Number(raw) as PortraitMoodFrame);
         setChipGroupActive(globalMoodWrap, chip);
+        testShoutBtn.setAttribute('aria-pressed', 'false');
+        for (const p of portraitPreviews) {
+          p.pinnedMood = null;
+        }
+        syncPortraitTimer();
+      });
+
+      testShoutBtn.addEventListener('click', () => {
+        const activating = globalPortraitMood !== 3;
+        if (activating) {
+          globalPortraitMood = 3;
+          clearGlobalChips();
+          testShoutBtn.setAttribute('aria-pressed', 'true');
+        } else {
+          globalPortraitMood = 'talk';
+          const talkChip = globalMoodWrap.querySelector<HTMLButtonElement>('[data-mood="talk"]');
+          if (talkChip) setChipGroupActive(globalMoodWrap, talkChip);
+          testShoutBtn.setAttribute('aria-pressed', 'false');
+        }
         for (const p of portraitPreviews) {
           p.pinnedMood = null;
         }
@@ -3581,12 +3786,15 @@ function initArtTab(): void {
         const canvas = document.createElement('canvas');
         canvas.width = HERO_PORTRAIT_ANIM_SHEET.frameWidth;
         canvas.height = HERO_PORTRAIT_ANIM_SHEET.frameHeight;
-        canvas.setAttribute('aria-label', `${def.name} live animated portrait preview`);
+        canvas.setAttribute('aria-label', `${def.name} live 4-frame animated portrait preview`);
         const ctx = canvas.getContext('2d')!;
         ctx.imageSmoothingEnabled = false;
 
         const animImg = new Image();
-        animImg.addEventListener('load', drawPortraitStripsOnce);
+        animImg.addEventListener('load', () => {
+          recordRuntimeTextureDims(def.animPath, animImg.naturalWidth, animImg.naturalHeight);
+          drawPortraitStripsOnce();
+        });
         animImg.src = def.animPath;
         const fallbackImg = new Image();
         fallbackImg.addEventListener('load', drawPortraitStripsOnce);
@@ -3595,16 +3803,18 @@ function initArtTab(): void {
         const roleTagClass = def.role === 'hero' ? 'tag--hero' : def.role === 'boss' ? 'tag--boss' : 'tag--npc';
         const info = document.createElement('div');
         info.className = 'portrait-anim-info';
+        const isBrian = isBlinkOnlyPortrait(def.portraitKey);
         info.innerHTML = `
           <div class="portrait-anim-head">
             <h3>${def.name}</h3>
             <span class="tag ${roleTagClass}">${def.roleBadge}</span>
           </div>
-          <p class="portrait-frame-label">96×96 · 3-Frame Animated Portrait</p>
-          <div class="portrait-card-moods" role="group" aria-label="${def.name} mood preview">
-            <button type="button" class="portrait-mood-btn" data-mood="0" aria-pressed="true" aria-label="NEUTRAL — ${def.name}">NEUTRAL</button>
-            <button type="button" class="portrait-mood-btn" data-mood="1" aria-pressed="false" aria-label="TALK — ${def.name}">TALK</button>
-            <button type="button" class="portrait-mood-btn" data-mood="2" aria-pressed="false" aria-label="ROAR — ${def.name}">ROAR</button>
+          <p class="portrait-frame-label">96×96 (4f) · Calm Animated Portrait</p>
+          <div class="portrait-card-moods" role="group" aria-label="${def.name} 4-frame mood preview">
+            <button type="button" class="portrait-mood-btn" data-mood="0" aria-pressed="true" aria-label="F0 NEUTRAL — ${def.name}">F0</button>
+            <button type="button" class="portrait-mood-btn" data-mood="1" aria-pressed="false" aria-label="F1 ${isBrian ? 'HALF BLINK' : 'HALF TALK'} — ${def.name}">${isBrian ? 'F1 LID' : 'F1 HALF'}</button>
+            <button type="button" class="portrait-mood-btn" data-mood="2" aria-pressed="false" aria-label="F2 ${isBrian ? 'CALM BLINK' : 'OPEN TALK'} — ${def.name}">${isBrian ? 'F2 BLINK' : 'F2 OPEN'}</button>
+            <button type="button" class="portrait-mood-btn portrait-shout-btn" data-mood="3" aria-pressed="false" aria-label="F3 BATTLE SHOUT — ${def.name}">SHOUT f3</button>
           </div>
         `;
         card.appendChild(canvas);
@@ -3636,15 +3846,15 @@ function initArtTab(): void {
       }
       section.appendChild(animBar);
 
-      // Compact Calm Portrait Talking Cadence (190ms) & BanterOverlay (192x50) Inspector
+      // Compact Calm Vowel-Envelope PortraitTalkController & BanterOverlay (192x50) Inspector
       interface BanterInspectorSample {
         label: string;
         trigger: string;
         speaker: string;
+        portraitKey: string;
         portraitId: string;
         accentHex: string;
         text: string;
-        mood: 0 | 1 | 2;
         priority?: boolean;
       }
 
@@ -3661,25 +3871,25 @@ function initArtTab(): void {
       };
 
       const PORTRAIT_SAMPLES: readonly BanterInspectorSample[] = [
-        { label: 'Danny Sexbang', trigger: 'portrait', speaker: 'DANNY', portraitId: 'danny', accentHex: '#3fa9f5', text: 'STRAIGHT UP THE SPIRE! BLAST THOSE GARGOYLES!', mood: 2 },
-        { label: 'Ninja Brian (Silent)', trigger: 'portrait', speaker: 'BRIAN', portraitId: 'brian', accentHex: '#e63946', text: '... (DODGES EVERY LASER WITHOUT BLINKING.)', mood: 0 },
-        { label: 'Arin Hanson', trigger: 'portrait', speaker: 'ARIN', portraitId: 'arin', accentHex: '#f59e0b', text: 'WHO IS THE VIDEO GAME BOY?! I AM!', mood: 2 },
-        { label: 'Lord Conehead', trigger: 'portrait', speaker: 'LORD CONEHEAD', portraitId: 'boss-conehead', accentHex: '#f97316', text: 'NAE ROCKSTAR PASSES THIS PIER! DUKE STREET!', mood: 2 },
-        { label: 'Sven Gatekeeper', trigger: 'portrait', speaker: 'SVEN', portraitId: 'boss-sven', accentHex: '#38bdf8', text: 'HEUTE LEIDER NICHT. NO CAPES ON THE FLOOR.', mood: 0 },
-        { label: 'Baki Hanma', trigger: 'portrait', speaker: 'BAKI HANMA', portraitId: 'boss-baki', accentHex: '#ef4444', text: 'SHOW ME IF YOU CAN EVEN TOUCH MY SHADOW!', mood: 2 },
-        { label: 'Yujiro Hanma', trigger: 'portrait', speaker: 'YUJIRO HANMA', portraitId: 'boss-yujiro', accentHex: '#dc2626', text: 'KUKUKU... MY DEMON BACK WAS STILL ASLEEP!', mood: 2 },
-        { label: 'J.K. Scowling', trigger: 'portrait', speaker: 'J.K. SCOWLING', portraitId: 'boss-jk', accentHex: '#c084fc', text: 'NOW MEET MY FINAL DRAFT! RETCON METEORS!', mood: 2 },
-        { label: 'Elder Corvid', trigger: 'portrait', speaker: 'ELDER CORVID', portraitId: 'corvid-elder', accentHex: '#a855f7', text: 'WE NEVER FORGET A LOYAL FRIEND OR GIFT!', mood: 1 }
+        { label: 'Danny Sexbang', trigger: 'portrait', speaker: 'DANNY', portraitKey: 'portrait-danny', portraitId: 'danny', accentHex: '#3fa9f5', text: 'STRAIGHT UP THE SPIRE! BLAST THOSE GARGOYLES!' },
+        { label: 'Ninja Brian (Silent Blink)', trigger: 'portrait', speaker: 'BRIAN', portraitKey: 'portrait-brian', portraitId: 'brian', accentHex: '#e63946', text: '... (DODGES EVERY LASER WITHOUT BLINKING.)' },
+        { label: 'Arin Hanson', trigger: 'portrait', speaker: 'ARIN', portraitKey: 'portrait-arin', portraitId: 'arin', accentHex: '#f59e0b', text: 'WHO IS THE VIDEO GAME BOY?! I AM!' },
+        { label: 'Lord Conehead', trigger: 'portrait', speaker: 'LORD CONEHEAD', portraitKey: 'portrait-boss_cone', portraitId: 'boss-conehead', accentHex: '#f97316', text: 'NAE ROCKSTAR PASSES THIS PIER! DUKE STREET!' },
+        { label: 'Sven Gatekeeper', trigger: 'portrait', speaker: 'SVEN', portraitKey: 'portrait-boss_sven', portraitId: 'boss-sven', accentHex: '#38bdf8', text: 'HEUTE LEIDER NICHT. NO CAPES ON THE FLOOR.' },
+        { label: 'Baki Hanma', trigger: 'portrait', speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', portraitId: 'boss-baki', accentHex: '#ef4444', text: 'SHOW ME IF YOU CAN EVEN TOUCH MY SHADOW!' },
+        { label: 'Yujiro Hanma', trigger: 'portrait', speaker: 'YUJIRO HANMA', portraitKey: 'portrait-boss_yujiro', portraitId: 'boss-yujiro', accentHex: '#dc2626', text: 'KUKUKU... MY DEMON BACK WAS STILL ASLEEP!' },
+        { label: 'J.K. Scowling', trigger: 'portrait', speaker: 'J.K. SCOWLING', portraitKey: 'portrait-jk', portraitId: 'boss-jk', accentHex: '#c084fc', text: 'NOW MEET MY FINAL DRAFT! RETCON METEORS!' },
+        { label: 'Elder Corvid', trigger: 'portrait', speaker: 'ELDER CORVID', portraitKey: 'portrait-corvid_elder', portraitId: 'corvid-elder', accentHex: '#a855f7', text: 'WE NEVER FORGET A LOYAL FRIEND OR GIFT!' }
       ];
 
       const banterToSample = (b: BanterEntry): BanterInspectorSample => ({
         label: `${b.trigger} · ${b.id}`,
         trigger: b.trigger,
         speaker: b.speaker,
+        portraitKey: b.portraitKey,
         portraitId: PORTRAIT_KEY_TO_SHOWCASE_ID[b.portraitKey] ?? 'danny',
         accentHex: `#${b.accentColor.toString(16).padStart(6, '0')}`,
         text: b.text,
-        mood: b.mood ?? 1,
         priority: b.priority
       });
 
@@ -3701,10 +3911,10 @@ function initArtTab(): void {
         <div class="banter-inspector-head">
           <div>
             <h3 style="margin:0;font-size:0.8rem;color:#f5b942;">
-              BANTER OVERLAY (192×50) &amp; CALM 190ms PORTRAIT CADENCE INSPECTOR
+              BANTER OVERLAY (192×50) &amp; CALM VOWEL-ENVELOPE TALK SIMULATOR
             </h3>
             <p class="studio-subtitle">
-              Inspect all 52 IN_STAGE_BANTER triggers or all 9 stabilized portraits with exact 190ms syllable dwell (0 strobe)
+              Live PortraitTalkController (0-&gt;1-&gt;2-&gt;1-&gt;0 smooth speech, Brian-only calm blinks, 0 f3 speech flashing) across all 52 banter lines &amp; 9 portraits
             </p>
           </div>
           <div class="controls-row">
@@ -3714,7 +3924,8 @@ function initArtTab(): void {
             </label>
             <button type="button" class="studio-btn" id="banter-prev-btn">PREV</button>
             <button type="button" class="studio-btn" id="banter-next-btn">NEXT</button>
-            <button type="button" class="studio-btn studio-btn--primary" id="banter-replay-btn">REPLAY 190ms</button>
+            <button type="button" class="studio-btn studio-btn--primary" id="banter-replay-btn">REPLAY TALK</button>
+            <button type="button" class="studio-btn portrait-shout-btn" id="banter-shout-btn" aria-pressed="false">TEST SHOUT (f3)</button>
           </div>
         </div>
         <div class="banter-inspector-body">
@@ -3723,8 +3934,8 @@ function initArtTab(): void {
           </div>
           <div class="banter-meta-col">
             <div class="controls-row">
-              <span class="tag tag--new" id="banter-roi-badge">outROI_MAD=0.00</span>
-              <span class="tag tag--steps" id="banter-cadence-badge">CADENCE: 190ms · F0</span>
+              <span class="tag tag--v3" id="banter-roi-badge">OUTROI_MAD = 0.00</span>
+              <span class="tag tag--steps" id="banter-cadence-badge">VOWEL 0-&gt;1-&gt;2-&gt;1-&gt;0 · F0</span>
               <span class="tag tag--new" id="banter-len-badge">0/46 CHARS</span>
               <span class="tag tag--v21" id="banter-ascii-badge">ASCII 32..126 OK</span>
               <span class="tag tag--bars" id="banter-idx-badge">1 / ${IN_STAGE_BANTER.length}</span>
@@ -3739,7 +3950,7 @@ function initArtTab(): void {
         const opt = document.createElement('option');
         opt.value = trig;
         if (trig === 'all') opt.textContent = `All Banter (${IN_STAGE_BANTER.length})`;
-        else if (trig === 'portraits9') opt.textContent = 'All 9 Stabilized Portraits';
+        else if (trig === 'portraits9') opt.textContent = 'All 9 Stabilized 4f Portraits';
         else {
           const cnt = IN_STAGE_BANTER.filter((b) => b.trigger === trig).length;
           opt.textContent = `${trig} (${cnt})`;
@@ -3752,6 +3963,7 @@ function initArtTab(): void {
       const bPrev = inspector.querySelector<HTMLButtonElement>('#banter-prev-btn')!;
       const bNext = inspector.querySelector<HTMLButtonElement>('#banter-next-btn')!;
       const bReplay = inspector.querySelector<HTMLButtonElement>('#banter-replay-btn')!;
+      const bShoutBtn = inspector.querySelector<HTMLButtonElement>('#banter-shout-btn')!;
       const bCadenceBadge = inspector.querySelector<HTMLElement>('#banter-cadence-badge')!;
       const bLenBadge = inspector.querySelector<HTMLElement>('#banter-len-badge')!;
       const bAsciiBadge = inspector.querySelector<HTMLElement>('#banter-ascii-badge')!;
@@ -3761,10 +3973,14 @@ function initArtTab(): void {
       const previewById = new Map<string, PortraitPreviewCard>();
       for (const p of portraitPreviews) previewById.set(p.def.id, p);
 
+      const banterTalkCtrl = new PortraitTalkController();
       let bPool: BanterInspectorSample[] = IN_STAGE_BANTER.map(banterToSample);
       let bIdx = 0;
       let bFrame: PortraitMoodFrame = 0;
-      let bBurstTimer: number | null = null;
+      let bForceShout = false;
+      let bRafId: number | null = null;
+      let bLastTs = 0;
+      let bElapsedMs = 0;
 
       const wrapCanvasText = (text: string, maxWidthPx: number): string[] => {
         const words = text.split(' ');
@@ -3804,10 +4020,13 @@ function initArtTab(): void {
         bCtx.strokeStyle = sample.accentHex;
         bCtx.strokeRect(3.5, 8.5, 33, 33);
 
+        const drawFrame: PortraitMoodFrame = bForceShout ? 3 : bFrame;
         if (pCard && pCard.animImg.complete && pCard.animImg.naturalWidth > 0) {
-          const cellW = pCard.animImg.naturalWidth / HERO_PORTRAIT_ANIM_SHEET.cols;
+          const cols = Math.max(1, Math.round(pCard.animImg.naturalWidth / HERO_PORTRAIT_ANIM_SHEET.frameWidth));
+          const safeIdx = Math.min(drawFrame, cols - 1);
+          const cellW = pCard.animImg.naturalWidth / cols;
           const cellH = pCard.animImg.naturalHeight;
-          bCtx.drawImage(pCard.animImg, bFrame * cellW, 0, cellW, cellH, 4, 9, 32, 32);
+          bCtx.drawImage(pCard.animImg, safeIdx * cellW, 0, cellW, cellH, 4, 9, 32, 32);
         } else if (pCard && pCard.fallbackImg.complete && pCard.fallbackImg.naturalWidth > 0) {
           bCtx.drawImage(pCard.fallbackImg, 4, 9, 32, 32);
         }
@@ -3827,9 +4046,14 @@ function initArtTab(): void {
         const len = sample.text.length;
         const asciiOk = !/[^\x20-\x7e]/.test(sample.text);
         const isSilent = sample.text.trimStart().startsWith('...');
-        bCadenceBadge.textContent = isSilent
-          ? `SILENT (...) · F${bFrame} LOCK`
-          : `CADENCE: 190ms · F${bFrame}`;
+        const isBrian = isBlinkOnlyPortrait(sample.portraitKey);
+        bCadenceBadge.textContent = bForceShout
+          ? 'ISOLATED SHOUT TEST · F3'
+          : isBrian
+            ? `BRIAN CALM BLINK · F${drawFrame}`
+            : isSilent
+              ? `SILENT (...) · F${drawFrame} LOCK`
+              : `VOWEL 0->1->2->1->0 · F${drawFrame}`;
         bLenBadge.textContent = `${len}/46 CHARS`;
         bLenBadge.className = `tag ${len <= 46 ? 'tag--new' : 'tag--boss'}`;
         bAsciiBadge.textContent = asciiOk ? 'ASCII 32..126 OK' : 'NON-ASCII FAIL';
@@ -3840,39 +4064,47 @@ function initArtTab(): void {
       };
 
       const stopBanterBurst = () => {
-        if (bBurstTimer !== null) {
-          window.clearInterval(bBurstTimer);
-          bBurstTimer = null;
+        if (bRafId !== null) {
+          cancelAnimationFrame(bRafId);
+          bRafId = null;
+        }
+      };
+
+      const tickBanterBurst = (now: number) => {
+        bRafId = null;
+        if (activeTabId !== 'tab-screens' || !isDocumentVisible() || bForceShout) {
+          return;
+        }
+        const sample = bPool[bIdx];
+        if (!sample) return;
+        const dtMs = Math.min(50, Math.max(0, now - bLastTs));
+        bLastTs = now;
+        bElapsedMs += dtMs;
+        const nextFrame = banterTalkCtrl.updateTimed(dtMs, sample.text);
+        if (nextFrame !== bFrame) {
+          bFrame = nextFrame;
+          drawBanterOverlay();
+        }
+        if (bElapsedMs < 2400 || bFrame !== 0) {
+          bRafId = requestAnimationFrame(tickBanterBurst);
         }
       };
 
       const startBanterBurst = () => {
         stopBanterBurst();
+        bForceShout = false;
+        bShoutBtn.setAttribute('aria-pressed', 'false');
         const sample = bPool[bIdx];
         if (!sample) return;
-        const isSilent = sample.text.trimStart().startsWith('...');
-        const restFrame: PortraitMoodFrame = sample.mood === 2 && !isSilent ? 2 : 0;
-        if (isSilent || isReducedMotion()) {
-          bFrame = restFrame;
-          drawBanterOverlay();
+        banterTalkCtrl.startLine(sample.portraitKey, sample.text, 0);
+        bFrame = 0;
+        bElapsedMs = 0;
+        drawBanterOverlay();
+        if (isReducedMotion()) {
           return;
         }
-        // Mirrors BanterOverlay.ts: start on f1, step [0, 1, restFrame] every 190ms
-        bFrame = 1;
-        drawBanterOverlay();
-        const seq: PortraitMoodFrame[] = [0, 1, restFrame];
-        let step = 0;
-        bBurstTimer = window.setInterval(() => {
-          if (activeTabId !== 'tab-screens' || !isDocumentVisible()) {
-            stopBanterBurst();
-            return;
-          }
-          bFrame = seq[Math.min(step++, seq.length - 1)];
-          drawBanterOverlay();
-          if (step >= seq.length) {
-            stopBanterBurst();
-          }
-        }, 190);
+        bLastTs = performance.now();
+        bRafId = requestAnimationFrame(tickBanterBurst);
       };
 
       const refreshPool = () => {
@@ -3894,6 +4126,16 @@ function initArtTab(): void {
         startBanterBurst();
       });
       bReplay.addEventListener('click', startBanterBurst);
+      bShoutBtn.addEventListener('click', () => {
+        bForceShout = !bForceShout;
+        bShoutBtn.setAttribute('aria-pressed', String(bForceShout));
+        if (bForceShout) {
+          stopBanterBurst();
+          drawBanterOverlay();
+        } else {
+          startBanterBurst();
+        }
+      });
 
       // Redraw BanterOverlay whenever any portrait strip finishes loading
       for (const p of portraitPreviews) {
@@ -4011,11 +4253,19 @@ function initArtTab(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 3: Music & SFX Jukebox (Metal Slug Band Engine v2.1 · 21 Tracks · 60 SFX)
+// Tab 3: Music & SFX Jukebox (Hybrid Studio MP3 + Warm Web Audio v3 · 21 Tracks · 65 SFX)
 // ---------------------------------------------------------------------------
 
 const V21_TRACKS = new Set<string>(['spire_ascent', 'colossus_arena']);
 const V2_TRACKS = new Set<string>(['rift_highway', 'banter_groove']);
+
+const WAVE6_V3_SFX = new Set<string>([
+  'gun_laser',
+  'gun_smg',
+  'gun_arcane',
+  'grenade_bounce',
+  'gun_empty_click'
+]);
 
 const WAVE5_V21_SFX = new Set<string>([
   'wind_boost',
@@ -4087,9 +4337,12 @@ const INTENSITY_PILL_LABELS: Readonly<Record<CombatIntensityLevel, string>> = {
   2: 'INTENSITY 2 · BOSS FURY'
 };
 
+type StudioMp3TrackState = 'unknown' | 'loading' | 'mp3' | 'fallback';
+
 function initAudioTab(): void {
   const deck = document.getElementById('jukebox-deck')!;
   const kickerEl = document.getElementById('audio-engine-kicker')!;
+  const sourcePillEl = document.getElementById('audio-source-pill');
   const mixPillEl = document.getElementById('audio-mix-pill')!;
   const progressPillEl = document.getElementById('audio-progress-pill')!;
   const intensityPillEl = document.getElementById('audio-intensity-pill')!;
@@ -4110,12 +4363,52 @@ function initAudioTab(): void {
   const specCanvas = document.getElementById('spectrum-canvas') as HTMLCanvasElement;
   const sctx = specCanvas.getContext('2d')!;
 
+  // Dev Studio runs at `/studio/` while `trackManifest.ts` points at `./assets/audio/<id>.mp3`
+  // relative to the root game page. Rewrite ONLY `./assets/audio/*.mp3` fetches inside `/studio/`
+  // to `../assets/audio/*.mp3` and observe live MP3 streaming vs Warm Synth v3 fallback status!
+  const mp3StateByTrack = new Map<string, StudioMp3TrackState>();
+  const isFileProtocol = window.location.protocol === 'file:';
+  let onMp3StateChanged: () => void = () => {};
+
+  if (!isFileProtocol && typeof window.fetch === 'function') {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      if (typeof input === 'string' && /^\.\/assets\/audio\/([a-z0-9_]+)\.mp3$/i.test(input)) {
+        const match = input.match(/^\.\/assets\/audio\/([a-z0-9_]+)\.mp3$/i);
+        const trackId = match ? match[1] : '';
+        const resolvedUrl = `../assets/audio/${trackId}.mp3`;
+        if (trackId) {
+          mp3StateByTrack.set(trackId, 'loading');
+          onMp3StateChanged();
+        }
+        return origFetch(resolvedUrl, init)
+          .then((res) => {
+            if (trackId) {
+              mp3StateByTrack.set(trackId, res.ok ? 'mp3' : 'fallback');
+              onMp3StateChanged();
+            }
+            return res;
+          })
+          .catch((err) => {
+            if (trackId) {
+              mp3StateByTrack.set(trackId, 'fallback');
+              onMp3StateChanged();
+            }
+            throw err;
+          });
+      }
+      return origFetch(input, init);
+    };
+  }
+
+  const totalMp3Bytes = Object.values(STUDIO_TRACK_MANIFEST).reduce((acc, m) => acc + m.bytes, 0);
+  const totalMp3MiB = (totalMp3Bytes / (1024 * 1024)).toFixed(2);
   const maxBars = MUSIC_TRACK_CATALOG.reduce((m, t) => Math.max(m, t.bars ?? 4), 4);
   const maxSteps = maxBars * 16;
 
-  trackHeading.textContent = `SOUNDTRACK (${MUSIC_TRACK_CATALOG.length} TRACKS)`;
+  trackHeading.textContent = `SOUNDTRACK (${MUSIC_TRACK_CATALOG.length} STUDIO MP3 TRACKS · ${totalMp3MiB} MiB)`;
   sfxHeading.textContent = `SFX SOUNDBOARD (${SFX_CATALOG.length})`;
-  nowSub.textContent = `${MUSIC_TRACK_CATALOG.length} multi-section compositions (up to ${maxBars} bars / ${maxSteps} steps) · ${SFX_CATALOG.length} dual-mode SFX · zero external audio files`;
+  nowSub.textContent = `${MUSIC_TRACK_CATALOG.length} studio-mastered 96kbps MP3s (${totalMp3MiB} MiB, up to ${maxBars} bars / ${maxSteps} steps) + Warm Web Audio v3 fallback · ${SFX_CATALOG.length} dual-mode SFX`;
 
   let currentMixModern = featureFlags.isEnabled('modernAudioMix');
   let pauseMuffled = false;
@@ -4124,17 +4417,45 @@ function initAudioTab(): void {
   let sfxTailUntilMs = 0;
   let lastReducedDrawMs = 0;
 
+  const syncSourcePill = () => {
+    if (!sourcePillEl) return;
+    if (!currentMixModern) {
+      sourcePillEl.textContent = 'CLASSIC 16-BIT';
+      sourcePillEl.className = 'tag tag--classic';
+      return;
+    }
+    if (isFileProtocol) {
+      sourcePillEl.textContent = 'WARM SYNTH V3';
+      sourcePillEl.className = 'tag tag--warm';
+      return;
+    }
+    const cur = fmSynth.getCurrentTrack();
+    const state = cur ? (mp3StateByTrack.get(cur) ?? 'unknown') : 'unknown';
+    if (state === 'fallback') {
+      sourcePillEl.textContent = 'WARM SYNTH V3 (FALLBACK)';
+      sourcePillEl.className = 'tag tag--warm';
+    } else if (state === 'loading') {
+      sourcePillEl.textContent = 'STREAMING MP3 -> WARM V3';
+      sourcePillEl.className = 'tag tag--warm';
+    } else {
+      sourcePillEl.textContent = 'STUDIO MP3 (96K)';
+      sourcePillEl.className = 'tag tag--mp3';
+    }
+  };
+  onMp3StateChanged = syncSourcePill;
+
   const syncMixUi = (modern: boolean) => {
     currentMixModern = modern;
     deck.dataset.mix = modern ? 'modern' : 'classic';
-    kickerEl.textContent = modern ? 'METAL SLUG BAND ENGINE v2.1' : 'CLASSIC 16-BIT YM2612 FM';
+    kickerEl.textContent = modern ? 'HYBRID STUDIO ENGINE v3.0' : 'CLASSIC 16-BIT YM2612 FM';
     mixPillEl.textContent = pauseMuffled
       ? '650Hz PAUSE MUFFLE · LIVE A/B'
       : modern
-        ? 'STEREO LIVE BAND · LIVE A/B'
-        : 'DRY MONO DAC · LIVE A/B';
+        ? 'STUDIO MP3 / WARM V3 · LIVE A/B'
+        : 'CLASSIC 16-BIT FM · LIVE A/B';
     btnMixModern.setAttribute('aria-pressed', String(modern));
     btnMixClassic.setAttribute('aria-pressed', String(!modern));
+    syncSourcePill();
   };
 
   const syncCombatIntensityUi = (level: CombatIntensityLevel) => {
@@ -4318,6 +4639,8 @@ function initAudioTab(): void {
   for (const t of MUSIC_TRACK_CATALOG) {
     const bars = t.bars ?? 4;
     const steps = bars * 16;
+    const mp3Meta = STUDIO_TRACK_MANIFEST[t.id as MusicTrackExt];
+    const mp3Kb = mp3Meta ? Math.round(mp3Meta.bytes / 1024) : 0;
     const isV21Track = V21_TRACKS.has(t.id);
     const isV2Track = V2_TRACKS.has(t.id);
     const trackVerBadge = isV21Track
@@ -4345,6 +4668,7 @@ function initAudioTab(): void {
         }
       </span>
       <span class="track-badges">
+        ${mp3Kb > 0 ? `<span class="tag tag--mp3">${mp3Kb}KB MP3</span>` : ''}
         <span class="tag ${barsClass}">${bars} BARS</span>
         <span class="tag tag--steps">${steps} STEPS</span>
         <span class="tag tag--enemy">${t.bpm} BPM</span>
@@ -4358,8 +4682,10 @@ function initAudioTab(): void {
       fmSynth.setPausedMuffle(pauseMuffled);
       fmSynth.playTrack(t.id);
       syncCombatIntensityUi(fmSynth.getCombatIntensity());
+      syncSourcePill();
       nowTitle.textContent = `PLAYING: ${t.title}`;
-      nowSub.textContent = `${t.world} · ${t.bpm} BPM · ${bars} BARS / ${steps} STEPS · ${t.mood} (${t.id})`;
+      const mp3Note = mp3Meta ? ` · ${mp3Kb}KB Studio MP3 (${mp3Meta.durationSec.toFixed(1)}s)` : '';
+      nowSub.textContent = `${t.world} · ${t.bpm} BPM · ${bars} BARS / ${steps} STEPS${mp3Note} · ${t.mood} (${t.id})`;
       if (nowInspiration) {
         if (inspiration) {
           nowInspiration.textContent = `★ Homage DNA: ${inspiration}`;
@@ -4376,7 +4702,7 @@ function initAudioTab(): void {
     rows.set(t.id, btn);
   }
 
-  // SFX category filter chips + all 60 SFX buttons automatically derived from SFX_CATALOG (incl. Racing)
+  // SFX category filter chips + all 65 SFX buttons automatically derived from SFX_CATALOG (incl. 5 v3.0 weapon SFX)
   const sfxCategorySet = new Set(SFX_CATALOG.map((s) => s.category));
   if (!sfxCategorySet.has('Racing')) sfxCategorySet.add('Racing');
   const sfxCategories = Array.from(sfxCategorySet);
@@ -4401,25 +4727,28 @@ function initAudioTab(): void {
   }
 
   for (const sfx of SFX_CATALOG) {
+    const isV3 = WAVE6_V3_SFX.has(sfx.id);
     const isV21 = WAVE5_V21_SFX.has(sfx.id);
     const isV2 = WAVE4_V2_SFX.has(sfx.id);
     const isWave3 = WAVE3_SFX.has(sfx.id);
     const isWave2B = WAVE2B_SFX.has(sfx.id);
     const isNew = NEW_V12_SFX.has(sfx.id);
-    const badgeHtml = isV21
-      ? ' <span class="tag tag--v21">V2.1</span>'
-      : isV2
-        ? ' <span class="tag tag--v2">V2.0</span>'
-        : isWave3
-          ? ' <span class="tag tag--w3">W3 NEW</span>'
-          : isWave2B
-            ? ' <span class="tag tag--new">NEW</span>'
-            : isNew
-              ? ' <span class="tag tag--new">V1.2</span>'
-              : '';
+    const badgeHtml = isV3
+      ? ' <span class="tag tag--v3">V3.0</span>'
+      : isV21
+        ? ' <span class="tag tag--v21">V2.1</span>'
+        : isV2
+          ? ' <span class="tag tag--v2">V2.0</span>'
+          : isWave3
+            ? ' <span class="tag tag--w3">W3 NEW</span>'
+            : isWave2B
+              ? ' <span class="tag tag--new">NEW</span>'
+              : isNew
+                ? ' <span class="tag tag--new">V1.2</span>'
+                : '';
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `sfx-btn${isV21 || isV2 ? ' sfx-btn--v2' : isNew ? ' sfx-btn--new' : ''}`;
+    btn.className = `sfx-btn${isV3 || isV21 || isV2 ? ' sfx-btn--v2' : isNew ? ' sfx-btn--new' : ''}`;
     btn.innerHTML = `
       <strong>${escapeHtml(sfx.label)}${badgeHtml}</strong>
       <small>${escapeHtml(sfx.category)} · ${escapeHtml(sfx.id)}</small>
@@ -4450,12 +4779,13 @@ function initAudioTab(): void {
     setCombatIntensity(0);
     if (pauseMuffled) setPauseMuffle(false);
     nowTitle.textContent = 'Stopped';
-    nowSub.textContent = `Select any of ${MUSIC_TRACK_CATALOG.length} tracks or ${SFX_CATALOG.length} SFX buttons to audition`;
+    nowSub.textContent = `Select any of ${MUSIC_TRACK_CATALOG.length} Studio MP3 tracks or ${SFX_CATALOG.length} SFX buttons to audition`;
     if (nowInspiration) {
       nowInspiration.textContent = '';
       nowInspiration.hidden = true;
     }
     syncActiveRow();
+    syncSourcePill();
     updateProgressPill();
     wakeAudioVisuals(400);
   });
@@ -4572,9 +4902,10 @@ function initStoryTab(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 5: Feature Flags Control Panel (18 Flags · Pi Zero 2 W Preset · ?ff= Share)
+// Tab 5: Feature Flags Control Panel (19 Flags · Pi Zero 2 W Preset · ?ff= Share)
 // ---------------------------------------------------------------------------
 
+const WAVE6_V3_FLAGS = new Set<FeatureFlagKey>(['bossIntroCards']);
 const WAVE5_V21_FLAGS = new Set<FeatureFlagKey>(['bonusVerticalStage']);
 
 const WAVE4_V2_FLAGS = new Set<FeatureFlagKey>([
@@ -4617,13 +4948,16 @@ function initFlagsTab(): void {
 
     const switchId = `flag-switch-${meta.key}`;
     const enabled = featureFlags.isEnabled(meta.key);
+    const isV3Flag = WAVE6_V3_FLAGS.has(meta.key);
     const isV21Flag = WAVE5_V21_FLAGS.has(meta.key);
     const isV2Flag = WAVE4_V2_FLAGS.has(meta.key);
-    const verBadgeHtml = isV21Flag
-      ? '<span class="tag tag--v21">V2.1</span>'
-      : isV2Flag
-        ? '<span class="tag tag--v2">V2.0</span>'
-        : '';
+    const verBadgeHtml = isV3Flag
+      ? '<span class="tag tag--v3">V3.0</span>'
+      : isV21Flag
+        ? '<span class="tag tag--v21">V2.1</span>'
+        : isV2Flag
+          ? '<span class="tag tag--v2">V2.0</span>'
+          : '';
 
     card.innerHTML = `
       <div class="flag-card-top">
@@ -4766,7 +5100,7 @@ function initVramTelemetryStrip(): void {
   if (!progressBar || !readoutEl || !subEl) return;
 
   if (audioPill) {
-    audioPill.textContent = `${MUSIC_TRACK_CATALOG.length} TRACKS · ${SFX_CATALOG.length} SFX`;
+    audioPill.textContent = `${MUSIC_TRACK_CATALOG.length} STUDIO MP3S · ${SFX_CATALOG.length} SFX`;
   }
 
   const VRAM_WARN_MB = 64.0;
@@ -4807,11 +5141,18 @@ function initVramTelemetryStrip(): void {
         pill.textContent = `${heroNames[hid]} LOADING...`;
         return;
       }
+      const isV3 = dims.height >= HERO_V3_SHEET.frameHeight * HERO_V3_SHEET.rows;
       const isHd = dims.height >= HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows;
-      pill.textContent = isHd
-        ? `${heroNames[hid]} 56F HD (${dims.width}×${dims.height})`
-        : `${heroNames[hid]} 32F (${dims.width}×${dims.height})`;
-      pill.className = `tag ${isHd ? 'tag--hd' : 'tag--boss'}`;
+      if (isV3) {
+        pill.textContent = `${heroNames[hid]} 64F V3 (${dims.width}×${dims.height})`;
+        pill.className = 'tag tag--v3';
+      } else if (isHd) {
+        pill.textContent = `${heroNames[hid]} 56F HD (${dims.width}×${dims.height})`;
+        pill.className = 'tag tag--hd';
+      } else {
+        pill.textContent = `${heroNames[hid]} 32F (${dims.width}×${dims.height})`;
+        pill.className = 'tag tag--boss';
+      }
     });
   };
 

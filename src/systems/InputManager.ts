@@ -62,6 +62,7 @@ interface HitstopLatch {
   justBlitzRight: boolean;
   chordReady: boolean;
   swapAttackChord: boolean;
+  swapAttackChordFromSwap: boolean;
   justRb: boolean;
 }
 
@@ -124,6 +125,7 @@ function makeEmptyLatch(): HitstopLatch {
     justBlitzRight: false,
     chordReady: false,
     swapAttackChord: false,
+    swapAttackChordFromSwap: false,
     justRb: false
   };
 }
@@ -134,6 +136,7 @@ export class InputManager {
   private prev: [PrevButtons, PrevButtons];
   private chordReady: [boolean, boolean] = [false, false];
   private swapAttackChordReady: [boolean, boolean] = [false, false];
+  private swapAttackChordFromSwap: [boolean, boolean] = [false, false];
   private justRbPressed: [boolean, boolean] = [false, false];
   private controlsDialog: HTMLDialogElement | null = null;
 
@@ -300,6 +303,7 @@ export class InputManager {
     l.justBlitzRight = false;
     l.chordReady = false;
     l.swapAttackChord = false;
+    l.swapAttackChordFromSwap = false;
     l.justRb = false;
   }
 
@@ -307,6 +311,7 @@ export class InputManager {
     if (this.controlsDialog?.open) {
       this.chordReady[playerIndex] = false;
       this.swapAttackChordReady[playerIndex] = false;
+      this.swapAttackChordFromSwap[playerIndex] = false;
       this.justRbPressed[playerIndex] = false;
       this.prev[playerIndex].sprintDir = 0;
       this.clearLatch(playerIndex);
@@ -526,13 +531,15 @@ export class InputManager {
       (justAttack && justJump);
     this.chordReady[playerIndex] = attackJumpChord;
 
-    // 60ms Swap + Attack chord (LB + Attack on 4-button handhelds / keyboards) -> Tag Assist Strike without hijacking swap
+    // 60ms Swap + Attack chord (LB + Attack on 4-button handhelds / keyboards) -> Tag Assist Strike
+    // Track whether justSwap was pressed so FighterController cleanly falls back to Hero Swap if Assist is on cooldown!
     const swapAttackChord =
       featureFlags.isEnabled('teamAssist') &&
       ((justSwap && justAttack) ||
         (justSwap && attack && nowMs - p.lastAttackAt <= CHORD_WINDOW_MS) ||
         (justAttack && swap && nowMs - p.lastSwapAt <= CHORD_WINDOW_MS));
     this.swapAttackChordReady[playerIndex] = swapAttackChord;
+    this.swapAttackChordFromSwap[playerIndex] = swapAttackChord && justSwap;
     if (swapAttackChord) {
       justAssist = true;
       justSwap = false;
@@ -612,6 +619,7 @@ export class InputManager {
     if (out.justBlitzRight) l.justBlitzRight = true;
     if (this.chordReady[playerIndex]) l.chordReady = true;
     if (this.swapAttackChordReady[playerIndex]) l.swapAttackChord = true;
+    if (this.swapAttackChordFromSwap[playerIndex]) l.swapAttackChordFromSwap = true;
     if (this.justRbPressed[playerIndex]) l.justRb = true;
   }
 
@@ -640,6 +648,7 @@ export class InputManager {
     if (l.chordReady) this.chordReady[playerIndex] = true;
     if (l.swapAttackChord) {
       this.swapAttackChordReady[playerIndex] = true;
+      if (l.swapAttackChordFromSwap) this.swapAttackChordFromSwap[playerIndex] = true;
       out.justAssist = true;
       out.justSwap = false;
     }
@@ -687,8 +696,14 @@ export class InputManager {
     return this.swapAttackChordReady[playerIndex];
   }
 
+  /** True when the Swap button itself was freshly pressed in the Swap+Attack chord (allows Hero Swap fallback). */
+  public wasSwapPressedInChord(playerIndex: 0 | 1): boolean {
+    return this.swapAttackChordFromSwap[playerIndex];
+  }
+
   public consumeSwapAttackChord(playerIndex: 0 | 1): void {
     this.swapAttackChordReady[playerIndex] = false;
+    this.swapAttackChordFromSwap[playerIndex] = false;
     this.prev[playerIndex].lastSwapAt = -9999;
     this.prev[playerIndex].lastAttackAt = -9999;
   }

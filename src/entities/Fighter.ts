@@ -4,8 +4,19 @@ import { STAGE_DEPTHS } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
 import { resolveEntitySize } from '../data/entitySizes';
 import { ITEM_DEFS } from '../data/items';
-import { HELD_WEAPONS_SHEET, HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
-import { WEAPON_SOCKETS, type FistSocket } from '../data/weaponSockets';
+import {
+  FX_FRAMES,
+  FX_WEAPON_FRAMES,
+  HELD_WEAPONS_SHEET,
+  HERO_FRAMES,
+  HERO_SHEET
+} from '../data/spriteFrames';
+import {
+  resolveWeaponRigTransform,
+  type WeaponGripArchetype,
+  type WeaponRigInput,
+  type WeaponRigTransform
+} from '../data/weaponSockets';
 import { featureFlags } from '../systems/FeatureFlags';
 import { sessionStore } from '../systems/SessionStore';
 import type {
@@ -51,40 +62,20 @@ export interface HitboxOptions {
   behind?: boolean;
 }
 
-interface ExtendedHeroSockets {
-  idle: FistSocket;
-  walk: FistSocket;
-  jab: FistSocket;
-  cross: FistSocket;
-  walkFrames?: readonly FistSocket[];
-  sprintFrames?: readonly FistSocket[];
-  weaponWindup?: FistSocket;
-  weaponMid?: FistSocket;
-  weaponCleave?: FistSocket;
-  blitz?: FistSocket;
-  jump?: FistSocket;
-}
-
-interface ScaledHeroSockets {
-  idle: FistSocket;
-  walk: FistSocket;
-  jab: FistSocket;
-  cross: FistSocket;
-  walkFrames?: readonly FistSocket[];
-  sprintFrames?: readonly FistSocket[];
-  weaponWindup: FistSocket;
-  weaponMid?: FistSocket;
-  weaponCleave: FistSocket;
-  blitz: FistSocket;
-  jump: FistSocket;
+interface BrassCasing {
+  sprite: Phaser.GameObjects.Sprite;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  floorY: number;
+  lifeMs: number;
+  bounced: boolean;
+  spin: number;
 }
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
-}
-
-function easeInCubic(t: number): number {
-  return t * t * t;
 }
 
 function easeOutExpo(t: number): number {
@@ -105,6 +96,8 @@ export class FighterEntity {
   public sizeProfile: EntitySizeProfile;
   /** True when the active fighter's texture is a v2.0 56-frame HD spritesheet (`frameTotal - 1 >= 56`). */
   public isV2Hero = false;
+  /** True when the active fighter's texture is a v3.0 64-frame weapon-mastery sheet (`frameTotal - 1 >= 64`). */
+  public isV3Hero = false;
 
   public readonly sprite: Phaser.GameObjects.Sprite;
   public readonly shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
@@ -113,6 +106,7 @@ export class FighterEntity {
   private readonly usesSoftShadow: boolean;
   private readonly locatorRing: Phaser.GameObjects.Ellipse;
   public weaponSprite: Phaser.GameObjects.Sprite | null = null;
+  public handClaspSprite: Phaser.GameObjects.Sprite | null = null;
   private readonly corvidRing: Phaser.GameObjects.Ellipse;
   private readonly corvidFeathers: Phaser.GameObjects.Sprite[] = [];
   private featherTrailAccum = 0;
@@ -149,6 +143,15 @@ export class FighterEntity {
 
   public equippedWeapon: WeaponType | null = null;
   public weaponUses = 0;
+  public weaponFireCooldownMs = 0;
+  public weaponRecoilMs = 0;
+  public weaponFlourishMs = 0;
+  public smgShotCount = 0;
+  public weaponBlitzBurstFired = false;
+  public idleElapsedMs = 0;
+  public lastMuzzleX = 0;
+  public lastMuzzleY = 0;
+
   public onDropWeapon?: (type: WeaponType, x: number, groundY: number, remainingUses?: number, bounceDir?: 1 | -1) => void;
   public onGroundImpact?: (x: number, groundY: number, heavy: boolean) => void;
 
@@ -164,20 +167,59 @@ export class FighterEntity {
   private dodgeDustCount = 0;
   private dodgeAfterimageCount = 0;
   private landingCushionMs = 0;
+  private readonly activeCasings: BrassCasing[] = [];
 
   private prevWorldX: number;
   private prevGroundY: number;
   private recentLightHits = 0;
   private lastLightHitAt = -9999;
-  private cachedSocketsId: FighterId | null = null;
-  private cachedSockets: ScaledHeroSockets | null = null;
+
+  private readonly rigInputScratch: WeaponRigInput = {
+    heroId: 'danny',
+    state: 'idle',
+    frameIdx: 8,
+    progress: 0,
+    timeMs: 0,
+    facing: 1,
+    anchorX: 0,
+    anchorY: 0,
+    spriteScale: 1,
+    gripArchetype: 'melee_light',
+    weaponId: undefined,
+    gripX: 12,
+    gripY: 48,
+    muzzleX: 50,
+    muzzleY: 10,
+    weaponScale: 1,
+    recoilPx: 0
+  };
+  private readonly rigOutScratch: WeaponRigTransform = {
+    visible: false,
+    x: 0,
+    y: 0,
+    angleDeg: 0,
+    worldAngleDeg: 0,
+    weaponDepthOff: 0.45,
+    claspDepthOff: 0.55,
+    claspVisible: false,
+    handClaspRow: 0,
+    claspStyle: 0,
+    claspFrame: 0,
+    behindBody: false,
+    muzzleX: 0,
+    muzzleY: 0
+  };
   private readonly weaponHudScratch: HudWeaponSnapshot = {
     type: 'cone_bat',
     label: '',
     itemFrame: 0,
     uses: 0,
     maxUses: 6,
-    slashColor: 0x48e0f0
+    slashColor: 0x48e0f0,
+    gripArchetype: 'melee_light',
+    weaponAmmo: 0,
+    weaponMaxAmmo: 6,
+    weaponIsRanged: false
   };
 
   constructor(scene: Phaser.Scene, playerIndex: 0 | 1, fighterId: FighterId, x: number, groundY: number) {
@@ -239,12 +281,18 @@ export class FighterEntity {
     if (this.sizeProfile.displayScale !== 1) this.sprite.setScale(this.sizeProfile.displayScale);
     this.sprite.setDepth(groundY);
     this.isV2Hero = this.detectV2HeroSheet();
+    this.isV3Hero = this.detectV3HeroSheet();
     this.playAnim('idle', true);
   }
 
   private detectV2HeroSheet(): boolean {
     const tex = this.sprite?.texture;
     return Boolean(tex && tex.frameTotal - 1 >= 56);
+  }
+
+  private detectV3HeroSheet(): boolean {
+    const tex = this.sprite?.texture;
+    return Boolean(tex && tex.frameTotal - 1 >= 64);
   }
 
   public get hp(): number {
@@ -261,17 +309,32 @@ export class FighterEntity {
     return sessionStore.getMember(this.playerIndex, this.fighterId).maxHp;
   }
 
+  private resolveIdleAnimSuffix(): string {
+    if (!this.isV3Hero || !this.equippedWeapon) return 'idle';
+    const wDef = ITEM_DEFS[this.equippedWeapon];
+    const arch: WeaponGripArchetype = wDef.gripArchetype ?? 'melee_light';
+    if (arch === 'ranged_gun') return 'weapon_aim';
+    if (arch === 'melee_heavy') return 'weapon_heavy_rest';
+    return 'weapon_idle_ready';
+  }
+
   public playAnim(suffix: string, ignoreIfPlaying = true): void {
     if (suffix === 'idle' && this.isV2Hero && this.landingCushionMs > 0) return;
-    const key = `${this.def.textureKey}:${suffix}`;
+    const effectiveSuffix = suffix === 'idle' ? this.resolveIdleAnimSuffix() : suffix;
+    const key = `${this.def.textureKey}:${effectiveSuffix}`;
     if (this.scene.anims.exists(key)) {
       this.sprite.play(key, ignoreIfPlaying);
-    } else if (suffix === 'sprint') {
-      const walkKey = `${this.def.textureKey}:walk`;
-      if (this.scene.anims.exists(walkKey)) this.sprite.play(walkKey, ignoreIfPlaying);
-    } else if (suffix === 'back_attack') {
-      const finKey = `${this.def.textureKey}:finisher`;
-      if (this.scene.anims.exists(finKey)) this.sprite.play(finKey, ignoreIfPlaying);
+    } else if (effectiveSuffix !== 'idle') {
+      const fallback = `${this.def.textureKey}:${suffix}`;
+      if (this.scene.anims.exists(fallback)) {
+        this.sprite.play(fallback, ignoreIfPlaying);
+      } else if (suffix === 'sprint') {
+        const walkKey = `${this.def.textureKey}:walk`;
+        if (this.scene.anims.exists(walkKey)) this.sprite.play(walkKey, ignoreIfPlaying);
+      } else if (suffix === 'back_attack') {
+        const finKey = `${this.def.textureKey}:finisher`;
+        if (this.scene.anims.exists(finKey)) this.sprite.play(finKey, ignoreIfPlaying);
+      }
     }
   }
 
@@ -287,6 +350,7 @@ export class FighterEntity {
     this.swingDurabilityUsed = false;
     this.specialProjectileFired = false;
     this.weaponThrowFired = false;
+    this.weaponBlitzBurstFired = false;
     this.slashTrailSpawned = false;
     this.weaponEchoCount = 0;
     this.knockdownBounces = 0;
@@ -296,6 +360,10 @@ export class FighterEntity {
     this.sprintDustAccumMs = 0;
     if (next !== 'idle') {
       this.landingCushionMs = 0;
+      this.idleElapsedMs = 0;
+    }
+    if (next !== 'pickup') {
+      this.weaponFlourishMs = 0;
     }
     if (this.sprite) {
       this.sprite.setAngle(0);
@@ -322,7 +390,8 @@ export class FighterEntity {
       this.state === 'weapon_swing_3' ||
       this.state === 'weapon_blitz' ||
       this.state === 'weapon_jump' ||
-      this.state === 'weapon_throw'
+      this.state === 'weapon_throw' ||
+      this.state === 'weapon_shoot'
     );
   }
 
@@ -395,13 +464,12 @@ export class FighterEntity {
     this.fighterId = nextId;
     this.def = FIGHTER_MAP[nextId];
     this.sizeProfile = resolveEntitySize(this.def);
-    this.cachedSocketsId = null;
-    this.cachedSockets = null;
     const pState = sessionStore.state.players[this.playerIndex];
     pState.activeFighter = nextId;
 
     this.sprite.setTexture(this.def.textureKey, HERO_FRAMES.idle[0]);
     this.isV2Hero = this.detectV2HeroSheet();
+    this.isV3Hero = this.detectV3HeroSheet();
     this.sprite.setScale(this.sizeProfile.displayScale);
     if (this.usesSoftShadow) {
       this.shadowBaseScaleX = (this.sizeProfile.shadowWidth + 6) / 64;
@@ -428,22 +496,39 @@ export class FighterEntity {
     });
   }
 
-  public equipWeapon(type: WeaponType, usesOverride?: number): void {
+  public equipWeapon(type: WeaponType, usesOverride?: number, withFlourish = false): void {
     const def = ITEM_DEFS[type];
     const maxDur = def.durability ?? 6;
+    const arch: WeaponGripArchetype = def.gripArchetype ?? 'melee_light';
+    const gripX = def.gripX ?? (arch === 'ranged_gun' ? 16 : arch === 'thrown_pack' ? 18 : HELD_WEAPONS_SHEET.gripX);
+    const gripY = def.gripY ?? (arch === 'ranged_gun' ? 38 : arch === 'thrown_pack' ? 44 : HELD_WEAPONS_SHEET.gripY);
+
     this.equippedWeapon = type;
     this.weaponUses = usesOverride !== undefined ? Math.max(1, Math.min(maxDur, usesOverride)) : maxDur;
+    this.weaponFireCooldownMs = 0;
+    this.weaponRecoilMs = 0;
+    this.smgShotCount = 0;
+    this.weaponFlourishMs = withFlourish && this.isV3Hero ? 220 : 0;
+
     const heldIdx = def.heldFrame ?? 0;
     if (!this.weaponSprite) {
       this.weaponSprite = this.scene.add.sprite(this.worldX, this.groundY - 40, 'held-weapons', heldIdx);
-      this.weaponSprite.setOrigin(
-        HELD_WEAPONS_SHEET.gripX / HELD_WEAPONS_SHEET.frameWidth,
-        HELD_WEAPONS_SHEET.gripY / HELD_WEAPONS_SHEET.frameHeight
-      );
     } else {
       this.weaponSprite.setFrame(heldIdx);
       this.weaponSprite.clearTint();
       this.weaponSprite.setVisible(true);
+    }
+    this.weaponSprite.setOrigin(
+      (this.facing === 1 ? gripX : HELD_WEAPONS_SHEET.frameWidth - gripX) / HELD_WEAPONS_SHEET.frameWidth,
+      gripY / HELD_WEAPONS_SHEET.frameHeight
+    );
+
+    if (!this.handClaspSprite && this.scene.textures.exists('hand-clasps')) {
+      this.handClaspSprite = this.scene.add.sprite(this.worldX, this.groundY - 40, 'hand-clasps', 0);
+      this.handClaspSprite.setOrigin(0.5, 0.5);
+    }
+    if (this.state === 'idle' && this.isV3Hero) {
+      this.playAnim('idle', false);
     }
   }
 
@@ -454,26 +539,132 @@ export class FighterEntity {
     }
     this.equippedWeapon = null;
     this.weaponUses = 0;
+    this.weaponFireCooldownMs = 0;
+    this.weaponRecoilMs = 0;
+    this.weaponFlourishMs = 0;
+    this.smgShotCount = 0;
     if (this.weaponSprite) {
       this.weaponSprite.clearTint();
       this.weaponSprite.setVisible(false);
+    }
+    if (this.handClaspSprite) {
+      this.handClaspSprite.setVisible(false);
+    }
+    if (this.state === 'idle' || this.state === 'weapon_shoot') {
+      this.state = 'idle';
+      this.playAnim('idle', false);
     }
   }
 
   public getWeaponHudSnapshot(): HudWeaponSnapshot | null {
     if (!this.equippedWeapon || this.weaponUses <= 0) return null;
     const def = ITEM_DEFS[this.equippedWeapon];
+    const maxUses = def.durability ?? 6;
+    const arch: WeaponGripArchetype = def.gripArchetype ?? 'melee_light';
     const out = this.weaponHudScratch;
     out.type = this.equippedWeapon;
     out.label = def.label;
     out.itemFrame = def.frame;
     out.uses = this.weaponUses;
-    out.maxUses = def.durability ?? 6;
+    out.maxUses = maxUses;
     out.slashColor = def.slashColor ?? 0x48e0f0;
+    out.gripArchetype = arch;
+    out.weaponAmmo = this.weaponUses;
+    out.weaponMaxAmmo = maxUses;
+    out.weaponIsRanged = arch === 'ranged_gun' || maxUses > 10;
     return out;
   }
 
-  /** Expressive portrait mood for 3-frame animated HUD portraits (0: neutral, 1: active, 2: shout/hurt). */
+  /** Computes exact current world-space muzzle/tip position via shared resolveWeaponRigTransform(). */
+  public getWorldMuzzlePos(weaponType?: WeaponType): { x: number; y: number } {
+    const wType = weaponType ?? this.equippedWeapon;
+    if (!wType) {
+      return { x: Math.round(this.worldX + this.facing * 26), y: Math.round(this.groundY - this.z - 42) };
+    }
+    const wDef = ITEM_DEFS[wType];
+    const arch: WeaponGripArchetype = wDef.gripArchetype ?? 'melee_light';
+    const rawFrame = Number(this.sprite?.frame?.name);
+    const frameIdx = Number.isFinite(rawFrame) ? rawFrame : arch === 'ranged_gun' ? 58 : 8;
+    const inp = this.rigInputScratch;
+    inp.heroId = this.fighterId;
+    inp.state = this.state;
+    inp.frameIdx = frameIdx;
+    inp.progress = this.getStateProgress();
+    inp.timeMs = this.scene.time.now;
+    inp.facing = this.facing;
+    inp.anchorX = Math.round(this.worldX);
+    inp.anchorY = Math.round(this.groundY - this.z);
+    inp.spriteScale = this.sizeProfile.displayScale;
+    inp.gripArchetype = arch;
+    inp.weaponId = wType;
+    inp.gripX = wDef.gripX;
+    inp.gripY = wDef.gripY;
+    inp.muzzleX = wDef.muzzleX;
+    inp.muzzleY = wDef.muzzleY;
+    inp.weaponScale = 1;
+    inp.recoilPx = this.weaponRecoilMs > 0 ? (wDef.rangedProfile?.recoilPx ?? 3) : 0;
+    const rig = resolveWeaponRigTransform(inp, this.rigOutScratch);
+    this.lastMuzzleX = rig.muzzleX;
+    this.lastMuzzleY = rig.muzzleY;
+    return { x: rig.muzzleX, y: rig.muzzleY };
+  }
+
+  /** Spawns muzzle flash sprite at exact barrel tip + ejecting brass casing for SMG, returning muzzle world pos. */
+  public spawnMuzzleFlashAndCasing(weaponType: WeaponType): { x: number; y: number } {
+    const wDef = ITEM_DEFS[weaponType];
+    const rp = wDef.rangedProfile;
+    this.weaponRecoilMs = 78;
+    if (this.isV3Hero && wDef.gripArchetype === 'ranged_gun' && this.z <= 0) {
+      this.sprite.stop();
+      this.sprite.setFrame(59);
+    }
+    const pos = this.getWorldMuzzlePos(weaponType);
+
+    if (rp?.muzzleFrame !== undefined && this.scene.textures.exists('fx-weapons')) {
+      const flash = this.scene.add.sprite(pos.x, pos.y, 'fx-weapons', rp.muzzleFrame);
+      flash.setFlipX(this.facing === -1);
+      flash.setDepth(this.groundY + 6);
+      flash.setScale(0.92);
+      this.scene.tweens.add({
+        targets: flash,
+        scaleX: 1.24,
+        scaleY: 1.24,
+        alpha: 0,
+        duration: 95,
+        ease: 'Quad.easeOut',
+        onComplete: () => flash.destroy()
+      });
+    }
+
+    // Ejecting spinning brass casings for Berlin SMG (capped & disabled in Pi Perf Mode)
+    if (
+      rp?.casingColor &&
+      !featureFlags.isEnabled('piPerformanceMode') &&
+      this.activeCasings.length < 8 &&
+      this.scene.textures.exists('fx-weapons')
+    ) {
+      const cx = Math.round(pos.x - this.facing * 16);
+      const cy = Math.round(pos.y - 2);
+      const cs = this.scene.add.sprite(cx, cy, 'fx-weapons', FX_WEAPON_FRAMES.brass_casing);
+      cs.setScale(0.62);
+      cs.setDepth(this.groundY + 2);
+      this.activeCasings.push({
+        sprite: cs,
+        x: cx,
+        y: cy,
+        vx: -this.facing * (44 + Math.random() * 34),
+        vy: -(88 + Math.random() * 44),
+        floorY: this.groundY + 2,
+        lifeMs: 560,
+        bounced: false,
+        spin: this.facing * (680 + Math.random() * 240)
+      });
+    }
+
+    return pos;
+  }
+
+  /** Expressive portrait mood for 4-frame animated HUD portraits (0: neutral, 1: active, 2: shout/hurt -> f3). */
   public getPortraitMood(): 0 | 1 | 2 {
     if (
       this.state === 'finisher' ||
@@ -498,6 +689,7 @@ export class FighterEntity {
       this.state === 'weapon_swing_2' ||
       this.state === 'weapon_jump' ||
       this.state === 'weapon_throw' ||
+      this.state === 'weapon_shoot' ||
       this.state === 'jump_kick' ||
       this.state === 'victory'
     ) {
@@ -605,6 +797,8 @@ export class FighterEntity {
       this.playAnim('knockdown', false);
     } else {
       this.setState('hurt', 220);
+      // 80ms post-hit grace prevents overlapping enemies/bolts from double-chunking on adjacent frames (#163 Sec 3B #5)
+      this.invulnMs = Math.max(this.invulnMs, 80);
       this.vx = dirFrom * 64;
       this.playAnim('hurt', false);
     }
@@ -620,46 +814,11 @@ export class FighterEntity {
   }
 
   public shouldFireWeaponThrow(): boolean {
-    if (this.state === 'weapon_throw' && !this.weaponThrowFired && this.getStateProgress() >= 0.3) {
+    if (this.state === 'weapon_throw' && !this.weaponThrowFired && this.getStateProgress() >= 0.28) {
       this.weaponThrowFired = true;
       return true;
     }
     return false;
-  }
-
-  private getScaledSockets(): ScaledHeroSockets {
-    if (this.cachedSockets && this.cachedSocketsId === this.fighterId) {
-      return this.cachedSockets;
-    }
-    const raw = WEAPON_SOCKETS[this.fighterId] as ExtendedHeroSockets;
-    // Automatically scale 1.5x if weaponSockets.ts is still on legacy 80x80 coords (idle.y < 42)
-    const s = raw.idle.y < 42 ? 1.5 : 1.0;
-    const sc = (p: FistSocket): FistSocket => ({ x: p.x * s, y: p.y * s });
-    const idle = sc(raw.idle);
-    const walk = sc(raw.walk);
-    const jab = sc(raw.jab);
-    const cross = sc(raw.cross);
-    const weaponWindup = raw.weaponWindup ? sc(raw.weaponWindup) : { x: idle.x - 10, y: idle.y + 8 };
-    const weaponMid = raw.weaponMid ? sc(raw.weaponMid) : undefined;
-    const weaponCleave = raw.weaponCleave ? sc(raw.weaponCleave) : { x: cross.x + 8, y: cross.y - 2 };
-    const blitz = raw.blitz ? sc(raw.blitz) : { x: cross.x + 10, y: cross.y - 4 };
-    const jump = raw.jump ? sc(raw.jump) : { x: idle.x + 6, y: idle.y + 6 };
-    const result: ScaledHeroSockets = {
-      idle,
-      walk,
-      jab,
-      cross,
-      walkFrames: raw.walkFrames?.map(sc),
-      sprintFrames: raw.sprintFrames?.map(sc),
-      weaponWindup,
-      weaponMid,
-      weaponCleave,
-      blitz,
-      jump
-    };
-    this.cachedSocketsId = this.fighterId;
-    this.cachedSockets = result;
-    return result;
   }
 
   private spawnSlashArc(
@@ -790,13 +949,13 @@ export class FighterEntity {
     });
   }
 
-  private spawnWeaponEcho(wx: number, wy: number, angleDeg: number, slashColor: number): void {
+  private spawnWeaponEcho(wx: number, wy: number, worldAngleDeg: number, slashColor: number): void {
     if (!this.weaponSprite || !this.equippedWeapon) return;
     if (!featureFlags.isEnabled('hitSparksAndTrails') || featureFlags.isEnabled('piPerformanceMode')) return;
     const echo = this.scene.add.sprite(wx, wy, 'held-weapons', this.weaponSprite.frame.name);
     echo.setOrigin(this.weaponSprite.originX, this.weaponSprite.originY);
     echo.setFlipX(this.weaponSprite.flipX);
-    echo.setAngle(this.facing * angleDeg);
+    echo.setAngle(worldAngleDeg);
     echo.setTint(slashColor);
     echo.setAlpha(0.42);
     echo.setDepth(this.groundY + 0.2);
@@ -808,16 +967,29 @@ export class FighterEntity {
     });
   }
 
-  private spawnFootDust(): void {
+  public spawnFootDust(scale = 0.55): void {
     if (!featureFlags.isEnabled('hitSparksAndTrails') || featureFlags.isEnabled('piPerformanceMode')) return;
-    const puff = this.scene.add.ellipse(
-      Math.round(this.worldX - this.facing * 10),
-      Math.round(this.groundY - 2),
-      12,
-      5,
-      0xdbe4f5,
-      0.42
-    );
+    const dx = Math.round(this.worldX - this.facing * 10);
+    const dy = Math.round(this.groundY - 2);
+    if (this.scene.textures.exists('fx')) {
+      const puff = this.scene.add.sprite(dx, dy, 'fx', FX_FRAMES.dust_puff[0]);
+      puff.setScale(scale);
+      puff.setAlpha(0.68);
+      puff.setDepth(this.groundY - 0.4);
+      this.scene.tweens.add({
+        targets: puff,
+        x: dx - this.facing * 12,
+        y: dy - 4,
+        scaleX: scale * 1.45,
+        scaleY: scale * 1.25,
+        alpha: 0,
+        duration: 200,
+        ease: 'Quad.easeOut',
+        onComplete: () => puff.destroy()
+      });
+      return;
+    }
+    const puff = this.scene.add.ellipse(dx, dy, 12, 5, 0xdbe4f5, 0.42);
     puff.setDepth(this.groundY - 0.4);
     this.scene.tweens.add({
       targets: puff,
@@ -853,6 +1025,40 @@ export class FighterEntity {
     });
   }
 
+  private updateCasings(dtSec: number, dtMs: number): void {
+    if (this.activeCasings.length === 0) return;
+    let write = 0;
+    for (let i = 0; i < this.activeCasings.length; i++) {
+      const c = this.activeCasings[i];
+      c.lifeMs -= dtMs;
+      if (c.lifeMs <= 0 || !c.sprite.active) {
+        c.sprite.destroy();
+        continue;
+      }
+      c.x += c.vx * dtSec;
+      c.y += c.vy * dtSec;
+      c.vy += 540 * dtSec;
+      if (c.y >= c.floorY) {
+        c.y = c.floorY;
+        if (!c.bounced) {
+          c.bounced = true;
+          c.vy = -c.vy * 0.36;
+          c.vx *= 0.55;
+        } else {
+          c.vy = 0;
+          c.vx *= 0.7;
+        }
+      }
+      c.sprite.setPosition(Math.round(c.x), Math.round(c.y));
+      c.sprite.angle += c.spin * dtSec;
+      if (c.lifeMs < 180) {
+        c.sprite.setAlpha(Math.max(0, c.lifeMs / 180));
+      }
+      this.activeCasings[write++] = c;
+    }
+    this.activeCasings.length = write;
+  }
+
   public updateVisuals(dtSec: number, dtMs: number, walkMinY: number, walkMaxY: number, minX: number, maxX: number): void {
     // Bench teammate regen
     const pState = sessionStore.state.players[this.playerIndex];
@@ -874,12 +1080,22 @@ export class FighterEntity {
     if (this.backAttackScoreCooldownMs > 0) {
       this.backAttackScoreCooldownMs = Math.max(0, this.backAttackScoreCooldownMs - dtMs);
     }
+    if (this.weaponFireCooldownMs > 0) this.weaponFireCooldownMs = Math.max(0, this.weaponFireCooldownMs - dtMs);
+    if (this.weaponRecoilMs > 0) this.weaponRecoilMs = Math.max(0, this.weaponRecoilMs - dtMs);
+    if (this.weaponFlourishMs > 0) this.weaponFlourishMs = Math.max(0, this.weaponFlourishMs - dtMs);
     if (this.landingCushionMs > 0) {
       this.landingCushionMs = Math.max(0, this.landingCushionMs - dtMs);
       if (this.landingCushionMs === 0 && this.state === 'idle' && this.isV2Hero) {
         this.playAnim('idle', true);
       }
     }
+    if (this.state === 'idle' && this.z <= 0) {
+      this.idleElapsedMs += dtMs;
+    } else {
+      this.idleElapsedMs = 0;
+    }
+
+    this.updateCasings(dtSec, dtMs);
 
     // Always accumulate stateElapsedMs so untimed states (jump, grapple) can measure exact elapsed ms
     this.stateElapsedMs =
@@ -904,10 +1120,13 @@ export class FighterEntity {
       this.groundY += this.vy * speedFactor * dtSec;
       if (this.dodgeDustCount === 0 && p >= 0.04) {
         this.dodgeDustCount = 1;
-        this.spawnFootDust();
+        this.spawnFootDust(0.55);
       } else if (this.dodgeDustCount === 1 && p >= 0.45) {
         this.dodgeDustCount = 2;
-        this.spawnFootDust();
+        this.spawnFootDust(0.55);
+      } else if (this.dodgeDustCount === 2 && p >= 0.88) {
+        this.dodgeDustCount = 3;
+        this.spawnFootDust(0.55);
       }
       if (this.dodgeAfterimageCount === 0 && p >= 0.16) {
         this.dodgeAfterimageCount = 1;
@@ -916,7 +1135,6 @@ export class FighterEntity {
         this.dodgeAfterimageCount = 2;
         this.spawnDodgeAfterimage();
       }
-      // 32-frame legacy heroes (Arin Batch 1) use a crisp tucked-roll squash; 56-frame V2 heroes use native dodge frames!
       if (!this.isV2Hero) {
         this.sprite.stop();
         this.sprite.setFrame(p < 0.72 ? HERO_FRAMES.pickup[0] : HERO_FRAMES.walk[2]);
@@ -931,10 +1149,9 @@ export class FighterEntity {
       this.sprintDustAccumMs += dtMs;
       if (this.sprintDustAccumMs >= 175) {
         this.sprintDustAccumMs = 0;
-        this.spawnFootDust();
+        this.spawnFootDust(0.55);
         fmSynth.sfx('sprint_step');
       }
-      // 32-frame legacy heroes get a crisp 6-deg sprint lean; 56-frame V2 heroes already draw 20-deg sprint frames!
       this.sprite.setAngle(this.isV2Hero ? 0 : this.facing * 6);
     } else {
       if (this.sprite.angle !== 0) this.sprite.setAngle(0);
@@ -943,7 +1160,7 @@ export class FighterEntity {
         this.dustAccumMs += dtMs;
         if (this.dustAccumMs >= 85) {
           this.dustAccumMs = 0;
-          this.spawnFootDust();
+          this.spawnFootDust(0.55);
         }
       } else if (this.state === 'hurt' || this.state === 'knockdown' || this.state === 'ko') {
         this.worldX += this.vx * dtSec;
@@ -954,7 +1171,7 @@ export class FighterEntity {
       }
     }
 
-    // Physics-driven 4-frame V2 jump arc (32 takeoff -> 11 rise -> 33 apex -> 12 fall per #108)
+    // ---- DETERMINISTIC PROGRESS-DRIVEN FRAMES (Zero Telekinetic Weapon Drift!) ----
     if (this.state === 'jump' && this.isV2Hero) {
       this.sprite.stop();
       const jumpFrame =
@@ -969,6 +1186,39 @@ export class FighterEntity {
     } else if (this.state === 'idle' && this.isV2Hero && this.landingCushionMs > 0) {
       this.sprite.stop();
       this.sprite.setFrame(32);
+    } else if (this.state === 'pickup' && this.isV3Hero && this.weaponFlourishMs > 0 && this.equippedWeapon) {
+      this.sprite.stop();
+      const fFrame = p < 0.34 ? 14 : p < 0.68 ? 62 : 63;
+      this.sprite.setFrame(fFrame);
+    } else if (this.isV2Hero && this.isWeaponAttackState()) {
+      this.sprite.stop();
+      if (this.state === 'weapon_swing_1' || this.state === 'weapon_swing') {
+        this.sprite.setFrame(p < 0.24 ? 22 : p < 0.44 ? 46 : p < 0.72 ? 23 : 49);
+      } else if (this.state === 'weapon_swing_2') {
+        this.sprite.setFrame(p < 0.24 ? 23 : p < 0.5 ? 46 : p < 0.78 ? 22 : 49);
+      } else if (this.state === 'weapon_swing_3') {
+        this.sprite.setFrame(p < 0.16 ? 19 : p < 0.34 ? 22 : p < 0.5 ? 46 : p < 0.78 ? 23 : 45);
+      } else if (this.state === 'weapon_jump') {
+        this.sprite.setFrame(p < 0.22 ? 33 : p < 0.48 ? 46 : 23);
+      } else if (this.state === 'weapon_blitz') {
+        if (this.isV3Hero) {
+          this.sprite.setFrame(p < 0.28 ? 62 : 63);
+        } else {
+          this.sprite.setFrame(p < 0.25 ? 34 : p < 0.55 ? 21 : p < 0.78 ? 37 : 21);
+        }
+      } else if (this.state === 'weapon_throw') {
+        if (this.isV3Hero) {
+          this.sprite.setFrame(p < 0.28 ? 60 : 61);
+        } else {
+          this.sprite.setFrame(p < 0.28 ? 22 : p < 0.58 ? 46 : 17);
+        }
+      } else if (this.state === 'weapon_shoot') {
+        if (this.isV3Hero) {
+          this.sprite.setFrame(this.weaponRecoilMs > 0 ? 59 : 58);
+        } else {
+          this.sprite.setFrame(this.weaponRecoilMs > 0 ? 17 : 16);
+        }
+      }
     }
 
     // Keep moving hitbox anchored cleanly to fighter during blitz/air strikes
@@ -1019,17 +1269,20 @@ export class FighterEntity {
     this.worldX = Math.max(minX, Math.min(maxX, this.worldX));
     this.groundY = Math.max(walkMinY, Math.min(walkMaxY, this.groundY));
 
-    // ---- VELOCITY-COUPLED WALK & SPRINT STRIDE LOCK (Dynamic for 8f Arin, 10f V2 Walk, 6f V2 Sprint!) ----
+    // ---- VELOCITY-COUPLED WALK & SPRINT STRIDE LOCK (Calibrated #167 Sec 3: 74px Danny/Arin, 80px Brian, 1.45x Sprint!) ----
     if (this.sprite?.anims) {
       if ((this.state === 'walk' || this.state === 'sprint') && dtSec > 0.0001) {
         const dx = this.worldX - this.prevWorldX;
         const dy = this.groundY - this.prevGroundY;
         const effSpeed = Math.hypot(dx, dy * 1.35) / dtSec;
-        const stridePx = this.def.strideCyclePx ?? this.sizeProfile.strideCyclePx;
+        const rawStride = this.def.strideCyclePx ?? this.sizeProfile.strideCyclePx;
+        const baseStride =
+          this.fighterId === 'brian' ? 80 : this.fighterId === 'danny' || this.fighterId === 'arin' ? 74 : rawStride;
+        const stridePx = baseStride * (this.state === 'sprint' ? 1.45 : 1.0);
         const animFrames = this.sprite.anims.currentAnim?.frames.length || HERO_FRAMES.walk.length;
         const baseFps = this.sprite.anims.currentAnim?.frameRate || 15;
         const targetFps = (effSpeed / Math.max(1, stridePx)) * animFrames;
-        const maxScale = this.state === 'sprint' ? 1.95 : 1.45;
+        const maxScale = this.state === 'sprint' ? 1.45 : 1.4;
         const minScale = this.state === 'sprint' ? 0.65 : 0.55;
         this.sprite.anims.timeScale = Phaser.Math.Clamp(targetFps / baseFps, minScale, maxScale);
       } else {
@@ -1084,178 +1337,131 @@ export class FighterEntity {
       this.sprite.setAlpha(1);
     }
 
-    // ---- SMOOTH INTERPOLATED FIST-SOCKET WEAPON CURVES + SLASH TRAILS ----
-    const hideWeapon =
+    // ---- 3-LAYER FRAME-LOCKED WEAPON & FOREGROUND HAND-CLASP RIG (resolveWeaponRigTransform) ----
+    const forceHideWeapon =
       !this.weaponSprite ||
       !this.equippedWeapon ||
-      this.state === 'knockdown' ||
-      this.state === 'ko' ||
-      this.state === 'dodge' ||
       this.state === 'back_attack' ||
-      this.state === 'throw' ||
-      this.state === 'special_def' ||
-      this.state === 'special_off' ||
       (this.state === 'weapon_throw' && this.weaponThrowFired);
 
-    if (!hideWeapon && this.weaponSprite && this.equippedWeapon) {
-      const sockets = this.getScaledSockets();
+    if (!forceHideWeapon && this.weaponSprite && this.equippedWeapon) {
       const wDef = ITEM_DEFS[this.equippedWeapon];
+      const arch: WeaponGripArchetype = wDef.gripArchetype ?? 'melee_light';
       const slashColor = wDef.slashColor ?? 0x48e0f0;
-      let sockX = sockets.idle.x;
-      let sockY = sockets.idle.y;
-      let angleDeg = -26 + Math.sin(this.scene.time.now * 0.004) * 2.5;
+      const rawFrame = Number(this.sprite.frame?.name);
+      const displayedFrame = Number.isFinite(rawFrame) ? rawFrame : 8;
 
-      if (this.state === 'walk' || this.state === 'sprint') {
-        // Generic anim-sequence index works cleanly for 8f Arin walk, 10f V2 walk (incl. f29/30!), and 6f V2 sprint!
-        const animIdx = this.sprite.anims.currentFrame ? Math.max(0, this.sprite.anims.currentFrame.index - 1) : 0;
-        const framesArr =
-          this.state === 'sprint'
-            ? (sockets.sprintFrames && sockets.sprintFrames.length > 0 ? sockets.sprintFrames : sockets.walkFrames)
-            : sockets.walkFrames;
-        const frameCount = framesArr && framesArr.length > 0 ? framesArr.length : 8;
-        const cycleIdx = animIdx % frameCount;
-        const wf = framesArr?.[cycleIdx];
-        if (wf) {
-          sockX = wf.x;
-          sockY = wf.y;
-        } else {
-          const sway = Math.sin((cycleIdx / frameCount) * Math.PI * 2);
-          sockX = sockets.walk.x + sway * 3;
-          sockY = sockets.walk.y + Math.abs(sway) * 2;
-        }
-        angleDeg =
-          this.state === 'sprint'
-            ? -12 + Math.sin((cycleIdx / frameCount) * Math.PI * 2) * 8
-            : -24 + Math.sin((cycleIdx / frameCount) * Math.PI * 2) * 6;
-      } else if (this.state === 'weapon_swing_1' || this.state === 'weapon_swing') {
-        if (p < 0.24) {
-          const t = easeInCubic(p / 0.24);
-          sockX = lerp(sockets.idle.x, sockets.weaponWindup.x, t);
-          sockY = lerp(sockets.idle.y, sockets.weaponWindup.y, t);
-          angleDeg = lerp(-26, -82, t);
-        } else if (p < 0.58) {
-          const t = easeOutExpo((p - 0.24) / 0.34);
-          const mid = sockets.weaponMid ?? sockets.weaponCleave;
-          sockX = t < 0.5 ? lerp(sockets.weaponWindup.x, mid.x, t * 2) : lerp(mid.x, sockets.weaponCleave.x, (t - 0.5) * 2);
-          sockY = t < 0.5 ? lerp(sockets.weaponWindup.y, mid.y, t * 2) : lerp(mid.y, sockets.weaponCleave.y, (t - 0.5) * 2);
-          angleDeg = lerp(-82, 78, t);
-          if (!this.slashTrailSpawned) {
-            this.slashTrailSpawned = true;
-            this.spawnSlashArc(rx + lungeX, Math.round(this.groundY - this.z - sockY), 'forehand', slashColor);
+      const inp = this.rigInputScratch;
+      inp.heroId = this.fighterId;
+      inp.state = this.state;
+      inp.frameIdx = displayedFrame;
+      inp.progress = p;
+      inp.timeMs = this.scene.time.now;
+      inp.facing = this.facing;
+      inp.anchorX = rx + lungeX;
+      inp.anchorY = Math.round(this.groundY - this.z);
+      inp.spriteScale = this.sizeProfile.displayScale;
+      inp.gripArchetype = arch;
+      inp.weaponId = this.equippedWeapon;
+      inp.gripX = wDef.gripX;
+      inp.gripY = wDef.gripY;
+      inp.muzzleX = wDef.muzzleX;
+      inp.muzzleY = wDef.muzzleY;
+      inp.weaponScale = 1;
+      inp.recoilPx = this.weaponRecoilMs > 0 ? (wDef.rangedProfile?.recoilPx ?? 3) : 0;
+
+      const rig = resolveWeaponRigTransform(inp, this.rigOutScratch);
+      this.lastMuzzleX = rig.muzzleX;
+      this.lastMuzzleY = rig.muzzleY;
+
+      if (rig.visible) {
+        const gripX = wDef.gripX ?? (arch === 'ranged_gun' ? 16 : arch === 'thrown_pack' ? 18 : HELD_WEAPONS_SHEET.gripX);
+        const gripY = wDef.gripY ?? (arch === 'ranged_gun' ? 38 : arch === 'thrown_pack' ? 44 : HELD_WEAPONS_SHEET.gripY);
+        const gripRight = gripX / HELD_WEAPONS_SHEET.frameWidth;
+        const gripYNorm = gripY / HELD_WEAPONS_SHEET.frameHeight;
+
+        // Layer 2: Held Weapon (supports behindBody = -0.15 for Arin's heavy shoulder-rest!)
+        this.weaponSprite.setVisible(true);
+        this.weaponSprite.setOrigin(this.facing === 1 ? gripRight : 1 - gripRight, gripYNorm);
+        this.weaponSprite.setFlipX(this.facing === -1);
+        this.weaponSprite.setPosition(rig.x, rig.y);
+        this.weaponSprite.setAngle(rig.worldAngleDeg);
+        this.weaponSprite.setScale(this.sizeProfile.displayScale);
+        this.weaponSprite.setAlpha(this.sprite.alpha);
+        this.weaponSprite.setDepth(this.groundY + rig.weaponDepthOff);
+
+        const lowAmmo =
+          arch === 'ranged_gun'
+            ? this.weaponUses > 0 && this.weaponUses <= Math.max(2, Math.ceil((wDef.durability ?? 16) * 0.2))
+            : this.weaponUses === 1;
+        if (lowAmmo) {
+          if (Math.floor(this.scene.time.now / 160) % 2 === 0) {
+            this.weaponSprite.setTint(0xffb84d);
+          } else {
+            this.weaponSprite.clearTint();
           }
-        } else {
-          const t = (p - 0.58) / 0.42;
-          sockX = lerp(sockets.weaponCleave.x, sockets.cross.x, t);
-          sockY = lerp(sockets.weaponCleave.y, sockets.cross.y, t);
-          angleDeg = lerp(78, 58, t);
-        }
-      } else if (this.state === 'weapon_swing_2') {
-        if (p < 0.24) {
-          const t = easeInCubic(p / 0.24);
-          sockX = lerp(sockets.cross.x, sockets.cross.x - 6, t);
-          sockY = lerp(sockets.cross.y, sockets.weaponCleave.y - 6, t);
-          angleDeg = lerp(58, 86, t);
-        } else if (p < 0.6) {
-          const t = easeOutExpo((p - 0.24) / 0.36);
-          sockX = lerp(sockets.cross.x - 6, sockets.weaponCleave.x + 2, t);
-          sockY = lerp(sockets.weaponCleave.y - 6, sockets.jab.y + 8, t);
-          angleDeg = lerp(86, -66, t);
-          if (!this.slashTrailSpawned) {
-            this.slashTrailSpawned = true;
-            this.spawnSlashArc(rx + lungeX, Math.round(this.groundY - this.z - sockY), 'backhand', slashColor);
-          }
-        } else {
-          const t = (p - 0.6) / 0.4;
-          sockX = lerp(sockets.weaponCleave.x + 2, sockets.weaponWindup.x + 6, t);
-          sockY = lerp(sockets.jab.y + 8, sockets.weaponWindup.y + 2, t);
-          angleDeg = lerp(-66, -74, t);
-        }
-      } else if (this.state === 'weapon_swing_3') {
-        if (p < 0.32) {
-          const t = easeInCubic(p / 0.32);
-          sockX = lerp(sockets.weaponWindup.x, sockets.weaponWindup.x - 4, t);
-          sockY = lerp(sockets.weaponWindup.y, sockets.weaponWindup.y + 14, t);
-          angleDeg = lerp(-64, -130, t);
-        } else if (p < 0.66) {
-          const t = easeOutQuart((p - 0.32) / 0.34);
-          sockX = lerp(sockets.weaponWindup.x - 4, sockets.weaponCleave.x + 6, t);
-          sockY = lerp(sockets.weaponWindup.y + 14, sockets.weaponCleave.y - 8, t);
-          angleDeg = lerp(-130, 102, t);
-          if (!this.slashTrailSpawned) {
-            this.slashTrailSpawned = true;
-            this.spawnSlashArc(rx + lungeX, Math.round(this.groundY - this.z - sockets.idle.y), 'cleave', slashColor);
-          }
-        } else {
-          const t = (p - 0.66) / 0.34;
-          sockX = lerp(sockets.weaponCleave.x + 6, sockets.cross.x, t);
-          sockY = lerp(sockets.weaponCleave.y - 8, sockets.cross.y - 4, t);
-          angleDeg = lerp(102, 88, t);
-        }
-      } else if (this.state === 'weapon_blitz' || this.state === 'blitz') {
-        sockX = sockets.blitz.x;
-        sockY = sockets.blitz.y;
-        angleDeg = 46;
-        if (this.state === 'weapon_blitz' && !this.slashTrailSpawned && p >= 0.16) {
-          this.slashTrailSpawned = true;
-          this.spawnSlashArc(rx, Math.round(this.groundY - this.z - sockY), 'blitz', slashColor);
-        }
-      } else if (this.state === 'weapon_jump') {
-        const t = easeOutQuart(Math.min(1, p * 1.45));
-        sockX = lerp(sockets.weaponWindup.x, sockets.weaponCleave.x, t);
-        sockY = lerp(sockets.jump.y + 8, sockets.jump.y - 10, t);
-        angleDeg = lerp(-95, 80, t);
-        if (!this.slashTrailSpawned && p >= 0.14) {
-          this.slashTrailSpawned = true;
-          this.spawnSlashArc(rx, Math.round(this.groundY - this.z - sockY), 'jump', slashColor);
-        }
-      } else if (this.state === 'weapon_throw') {
-        const t = easeInCubic(Math.min(1, p / 0.3));
-        sockX = lerp(sockets.idle.x, sockets.weaponWindup.x - 6, t);
-        sockY = lerp(sockets.idle.y, sockets.weaponWindup.y + 8, t);
-        angleDeg = lerp(-26, -115, t);
-      } else if (this.state === 'jab1' || this.state === 'jab2') {
-        sockX = sockets.jab.x;
-        sockY = sockets.jab.y;
-        angleDeg = 42;
-      } else if (this.state === 'jump' || this.state === 'jump_kick') {
-        sockX = sockets.jump.x;
-        sockY = sockets.jump.y;
-        angleDeg = -48;
-      }
-
-      const wx = Math.round(rx + lungeX + this.facing * sockX);
-      const wy = Math.round(this.groundY - this.z - sockY);
-      const gripRight = HELD_WEAPONS_SHEET.gripX / HELD_WEAPONS_SHEET.frameWidth;
-      const gripY = HELD_WEAPONS_SHEET.gripY / HELD_WEAPONS_SHEET.frameHeight;
-
-      this.weaponSprite.setVisible(true);
-      this.weaponSprite.setOrigin(this.facing === 1 ? gripRight : 1 - gripRight, gripY);
-      this.weaponSprite.setFlipX(this.facing === -1);
-      this.weaponSprite.setPosition(wx, wy);
-      this.weaponSprite.setAngle(this.facing * angleDeg);
-      this.weaponSprite.setDepth(this.groundY + 0.5);
-
-      if (this.weaponUses === 1) {
-        if (Math.floor(this.scene.time.now / 160) % 2 === 0) {
-          this.weaponSprite.setTint(0xffb84d);
         } else {
           this.weaponSprite.clearTint();
         }
-      } else {
-        this.weaponSprite.clearTint();
-      }
 
-      if (this.isWeaponAttackState() && this.state !== 'weapon_throw') {
-        if (this.weaponEchoCount === 0 && p >= 0.3) {
-          this.weaponEchoCount = 1;
-          this.spawnWeaponEcho(wx, wy, angleDeg, slashColor);
-        } else if (this.weaponEchoCount === 1 && p >= 0.48) {
-          this.weaponEchoCount = 2;
-          this.spawnWeaponEcho(wx, wy, angleDeg, slashColor);
+        // Layer 3: Foreground Hand/Glove Clasp Overlay locked 1:1 to handle at weapon.depth + 0.1
+        if (this.handClaspSprite) {
+          if (rig.claspVisible) {
+            this.handClaspSprite.setVisible(true);
+            this.handClaspSprite.setFrame(rig.claspFrame);
+            this.handClaspSprite.setFlipX(this.facing === -1);
+            this.handClaspSprite.setPosition(rig.x, rig.y);
+            this.handClaspSprite.setAngle(rig.worldAngleDeg);
+            this.handClaspSprite.setScale(this.sizeProfile.displayScale);
+            this.handClaspSprite.setAlpha(this.sprite.alpha);
+            this.handClaspSprite.setDepth(this.weaponSprite.depth + 0.1);
+          } else {
+            this.handClaspSprite.setVisible(false);
+          }
         }
+
+        // Slash arcs & weapon echoes for melee swings / melee blitz / weapon jump
+        const isMeleeSwing = arch === 'melee_light' || arch === 'melee_heavy';
+        if (!this.slashTrailSpawned) {
+          if ((this.state === 'weapon_swing_1' || this.state === 'weapon_swing') && p >= 0.24) {
+            this.slashTrailSpawned = true;
+            this.spawnSlashArc(rx + lungeX, rig.y, 'forehand', slashColor);
+          } else if (this.state === 'weapon_swing_2' && p >= 0.24) {
+            this.slashTrailSpawned = true;
+            this.spawnSlashArc(rx + lungeX, rig.y, 'backhand', slashColor);
+          } else if (this.state === 'weapon_swing_3' && p >= 0.34) {
+            this.slashTrailSpawned = true;
+            this.spawnSlashArc(rx + lungeX, Math.round(this.groundY - this.z - 52), 'cleave', slashColor);
+          } else if (this.state === 'weapon_jump' && p >= 0.16) {
+            this.slashTrailSpawned = true;
+            this.spawnSlashArc(rx, rig.y, 'jump', slashColor);
+          } else if (this.state === 'weapon_blitz' && isMeleeSwing && p >= 0.26) {
+            this.slashTrailSpawned = true;
+            this.spawnSlashArc(rx, rig.y, 'blitz', slashColor);
+          }
+        }
+
+        if (
+          this.isWeaponAttackState() &&
+          this.state !== 'weapon_throw' &&
+          this.state !== 'weapon_shoot' &&
+          (isMeleeSwing || this.state !== 'weapon_blitz')
+        ) {
+          if (this.weaponEchoCount === 0 && p >= 0.3) {
+            this.weaponEchoCount = 1;
+            this.spawnWeaponEcho(rig.x, rig.y, rig.worldAngleDeg, slashColor);
+          } else if (this.weaponEchoCount === 1 && p >= 0.48) {
+            this.weaponEchoCount = 2;
+            this.spawnWeaponEcho(rig.x, rig.y, rig.worldAngleDeg, slashColor);
+          }
+        }
+      } else {
+        this.weaponSprite.setVisible(false);
+        this.handClaspSprite?.setVisible(false);
       }
-    } else if (this.weaponSprite) {
-      this.weaponSprite.setVisible(false);
+    } else {
+      this.weaponSprite?.setVisible(false);
+      this.handClaspSprite?.setVisible(false);
     }
 
     // ---- PERSISTENT CORVID SPIRIT AURA (Generic for ALL heroes #1-#6!) ----
@@ -1329,6 +1535,10 @@ export class FighterEntity {
 
   public destroy(): void {
     this.releaseGrapple();
+    for (let i = 0; i < this.activeCasings.length; i++) {
+      this.activeCasings[i].sprite.destroy();
+    }
+    this.activeCasings.length = 0;
     this.sprite.destroy();
     this.shadow.destroy();
     this.locatorRing.destroy();
@@ -1337,5 +1547,6 @@ export class FighterEntity {
       this.corvidFeathers[i].destroy();
     }
     this.weaponSprite?.destroy();
+    this.handClaspSprite?.destroy();
   }
 }

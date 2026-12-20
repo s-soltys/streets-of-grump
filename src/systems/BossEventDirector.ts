@@ -1,29 +1,47 @@
 import Phaser from 'phaser';
 import { fmSynth, type CombatIntensityLevel } from '../audio/fmSynth';
+import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
 import { ENEMY_DEFS } from '../data/enemies';
 import { EnemyEntity } from '../entities/Enemy';
 import type { FighterEntity } from '../entities/Fighter';
 import type { EnemyType, StageDef, WaveDef } from '../types/game';
 import type { CameraDirector } from './CameraDirector';
 import type { CombatSystem } from './CombatSystem';
+import { featureFlags } from './FeatureFlags';
 import { settingsStore, transitionToScene } from './SettingsStore';
 
 /**
- * Modular Boss Choreography, Duo Coordination & Dynamic Intensity Director (v2.0).
+ * Modular Boss Choreography, Duo Coordination, Arcade Splash Cards & Dynamic Intensity Director (v3.0).
  *
  * Extracted from StageScene.ts so brawler boss events (Hanma Duo coordination & Yujiro
  * sky-drop, W2-2 Baki scripted defeat -> CorvidRitualScene, J.K. Scowling Phase 2 &
- * Retcon Meteors, and dynamic music intensity) remain isolated and reusable by future
- * `RoamingBossScene` templates.
+ * Retcon Meteors, 0.9s Arcade Boss Splash Freeze-Frame Cards, and dynamic music intensity)
+ * remain isolated and reusable by future `RoamingBossScene` templates.
  */
 
 export const BOSS_TAGLINES: Partial<Record<EnemyType, string>> = {
   jock: 'BARRAS BRAWLER',
   conehead: 'DUKE OF THE CLYDE',
   sven: 'GUARDIAN OF THE DOOR',
-  baki: 'THE GRAPPLER',
+  baki: 'SON OF OGRE',
   yujiro: 'THE OGRE',
   jk: 'EMPRESS OF RETCON'
+};
+
+const SPLASH_BOSS_PORTRAIT_ANIM: Partial<Record<EnemyType, string>> = {
+  conehead: 'portrait-boss-conehead-anim',
+  sven: 'portrait-boss-sven-anim',
+  baki: 'portrait-boss-baki-anim',
+  yujiro: 'portrait-boss-yujiro-anim',
+  jk: 'portrait-boss-jk-anim'
+};
+
+const SPLASH_BOSS_ACCENT: Partial<Record<EnemyType, number>> = {
+  conehead: 0xf97316,
+  sven: 0x38bdf8,
+  baki: 0xf59e0b,
+  yujiro: 0xef4444,
+  jk: 0xc084fc
 };
 
 export interface BossEventDirectorCallbacks {
@@ -43,6 +61,7 @@ export interface BossEventDirectorCallbacks {
   onJustEvade: (fighter: FighterEntity) => void;
   onPlayerDamaged?: (playerIndex: 0 | 1) => void;
   onBossBanter: (bossKey: string) => void;
+  onDefeatBurst?: (enemy: EnemyEntity, stage: number) => void;
 }
 
 export class BossEventDirector {
@@ -65,6 +84,12 @@ export class BossEventDirector {
   public combatIntensityLevel: CombatIntensityLevel = 0;
   private readonly meteorTimers = new Set<Phaser.Time.TimerEvent>();
   private readonly meteorRings = new Set<Phaser.GameObjects.Ellipse>();
+
+  // Stylized 0.9s Arcade Boss Title Card / Splash Freeze-Frame (#169 Sec 3 #1)
+  private splashContainer: Phaser.GameObjects.Container | null = null;
+  private splashRemainingMs = 0;
+  private splashElapsedMs = 0;
+  private readonly splashTweens: Phaser.Tweens.Tween[] = [];
 
   constructor(scene: Phaser.Scene, cb: BossEventDirectorCallbacks) {
     this.scene = scene;
@@ -92,7 +117,166 @@ export class BossEventDirector {
     this.scriptedDefeatTriggered = false;
     this.scriptedDefeatDelayMs = -1;
     this.combatIntensityLevel = 0;
+    this.dismissBossSplashCard();
     this.clearPendingMeteors();
+  }
+
+  public isSplashCardActive(): boolean {
+    return this.splashRemainingMs > 0 && Boolean(this.splashContainer?.active);
+  }
+
+  /**
+   * Advances the 0.9s Boss Splash Card freeze-frame. Returns true while active so StageScene
+   * holds combat briefly, auto-dismissing immediately on Attack/Start after a 140ms safety beat.
+   */
+  public updateSplashCard(dtMs: number, skipPressed: boolean): boolean {
+    if (!this.isSplashCardActive()) return false;
+    this.splashElapsedMs += dtMs;
+    this.splashRemainingMs -= dtMs;
+    if ((skipPressed && this.splashElapsedMs >= 140) || this.splashRemainingMs <= 0) {
+      this.dismissBossSplashCard();
+      return false;
+    }
+    return true;
+  }
+
+  public dismissBossSplashCard(): void {
+    this.splashRemainingMs = 0;
+    this.splashElapsedMs = 0;
+    for (let i = 0; i < this.splashTweens.length; i++) {
+      this.splashTweens[i].stop();
+    }
+    this.splashTweens.length = 0;
+    if (this.splashContainer) {
+      if (this.splashContainer.active) this.splashContainer.destroy();
+      this.splashContainer = null;
+    }
+  }
+
+  private showBossSplashCard(bossType: EnemyType, displayName: string, epithet: string): void {
+    if (!featureFlags.isEnabled('bossIntroCards') || featureFlags.isEnabled('piPerformanceMode')) return;
+    const animKey = SPLASH_BOSS_PORTRAIT_ANIM[bossType];
+    if (!animKey) return;
+
+    this.dismissBossSplashCard();
+    const accent = SPLASH_BOSS_ACCENT[bossType] ?? 0xef4444;
+    const bDef = ENEMY_DEFS[bossType];
+
+    const container = this.scene.add
+      .container(0, 0)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.BANNER + 15);
+
+    // Subtle dark dramatic dim + top/bottom arcade cinema bars
+    const dim = this.scene.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x05030c, 0.56);
+    const topBar = this.scene.add.rectangle(CENTER_X, 24, GAME_WIDTH, 48, 0x090512, 0.92);
+    const botBar = this.scene.add.rectangle(CENTER_X, GAME_HEIGHT - 24, GAME_WIDTH, 48, 0x090512, 0.92);
+
+    // Diagonal crimson/gold anime slash ribbon across center screen
+    const ribbon = this.scene.add.graphics();
+    ribbon.fillStyle(0x16050e, 0.94);
+    ribbon.beginPath();
+    ribbon.moveTo(-24, 134);
+    ribbon.lineTo(GAME_WIDTH + 24, 108);
+    ribbon.lineTo(GAME_WIDTH + 24, 244);
+    ribbon.lineTo(-24, 270);
+    ribbon.closePath();
+    ribbon.fillPath();
+
+    ribbon.lineStyle(3, accent, 0.95);
+    ribbon.lineBetween(-24, 134, GAME_WIDTH + 24, 108);
+    ribbon.lineStyle(3, 0xffcf44, 0.95);
+    ribbon.lineBetween(-24, 270, GAME_WIDTH + 24, 244);
+
+    // Crisp horizontal speedlines behind text
+    ribbon.fillStyle(accent, 0.22);
+    ribbon.fillRect(0, 152, GAME_WIDTH, 3);
+    ribbon.fillStyle(0xffcf44, 0.18);
+    ribbon.fillRect(0, 212, GAME_WIDTH, 2);
+    ribbon.fillStyle(0xffffff, 0.12);
+    ribbon.fillRect(40, 184, GAME_WIDTH - 80, 2);
+
+    // 96x96 Boss Portrait locked on f3 dramatic battle-roar frame
+    const portX = 104;
+    const portY = 186;
+    const portPlate = this.scene.add
+      .rectangle(portX, portY, 106, 106, 0x090612, 0.98)
+      .setStrokeStyle(3, 0xffcf44);
+    const portAccentFrame = this.scene.add
+      .rectangle(portX, portY, 112, 112, 0x000000, 0)
+      .setStrokeStyle(2, accent, 0.9);
+
+    let portrait: Phaser.GameObjects.Image;
+    if (this.scene.textures.exists(animKey)) {
+      const has4f = this.scene.textures.get(animKey).frameTotal - 1 >= 4;
+      portrait = this.scene.add.image(portX, portY, animKey, has4f ? 3 : 2).setDisplaySize(96, 96);
+    } else if (bDef.portraitKey && this.scene.textures.exists(bDef.portraitKey)) {
+      portrait = this.scene.add.image(portX, portY, bDef.portraitKey).setDisplaySize(96, 96);
+    } else {
+      portrait = this.scene.add.image(portX, portY, bDef.hudKey ?? 'hud-boss_cone').setDisplaySize(96, 96);
+    }
+
+    const textGroup = this.scene.add.container(312, 184);
+    const warnLbl = this.scene.add
+      .bitmapText(0, -34, FONT_SMALL, 'BOSS CHALLENGER', 8)
+      .setOrigin(0.5)
+      .setTint(0xff4c4c);
+    const safeName = displayName.toUpperCase().slice(0, 16);
+    const nameSize = safeName.length > 12 ? 12 : 24;
+    const nameTxt = this.scene.add
+      .bitmapText(0, -4, FONT_MED, safeName, nameSize)
+      .setOrigin(0.5)
+      .setTint(0xffcf44);
+    const epiTxt = this.scene.add
+      .bitmapText(0, 24, FONT_SMALL, `"${epithet.toUpperCase().slice(0, 26)}"`, 8)
+      .setOrigin(0.5)
+      .setTint(0x9be2ff);
+    const skipHint = this.scene.add
+      .bitmapText(GAME_WIDTH - 14, GAME_HEIGHT - 16, FONT_SMALL, 'HIT/START: SKIP', 8)
+      .setOrigin(1, 0.5)
+      .setTint(0x9ca4c0);
+    textGroup.add([warnLbl, nameTxt, epiTxt]);
+
+    container.add([dim, ribbon, topBar, botBar, portAccentFrame, portPlate, portrait, textGroup, skipHint]);
+
+    // Snappy diagonal slash-in animation (140ms) -> 620ms dramatic hold -> 140ms snap-out = 900ms total
+    ribbon.x = -64;
+    portPlate.x = portX - 54;
+    portAccentFrame.x = portX - 54;
+    portrait.x = portX - 54;
+    textGroup.x = 376;
+
+    this.splashTweens.push(
+      this.scene.tweens.add({
+        targets: ribbon,
+        x: 0,
+        duration: 140,
+        ease: 'Cubic.easeOut'
+      }),
+      this.scene.tweens.add({
+        targets: [portPlate, portAccentFrame, portrait],
+        x: portX,
+        duration: 150,
+        ease: 'Back.easeOut'
+      }),
+      this.scene.tweens.add({
+        targets: textGroup,
+        x: 312,
+        duration: 155,
+        ease: 'Back.easeOut'
+      }),
+      this.scene.tweens.add({
+        targets: container,
+        alpha: 0,
+        delay: 760,
+        duration: 140,
+        ease: 'Quad.easeIn'
+      })
+    );
+
+    this.splashContainer = container;
+    this.splashRemainingMs = 900;
+    this.splashElapsedMs = 0;
   }
 
   public onWaveStart(wave: WaveDef): void {
@@ -114,8 +298,12 @@ export class BossEventDirector {
     this.bossHudKey = bDef?.hudKey;
     this.bossBannerMs = 2800;
 
-    if (bossSpawn) {
+    if (bossSpawn && bDef) {
       const bType = bossSpawn.type;
+      const epithet = this.bossTagline ?? bDef.displayName;
+      if (SPLASH_BOSS_PORTRAIT_ANIM[bType]) {
+        this.showBossSplashCard(bType, bossSpawn.nameOverride ?? bDef.displayName, epithet);
+      }
       if (bType === 'conehead' || bType === 'sven' || bType === 'baki') {
         this.trackTimer(2900, () => {
           if (!this.cb.isStageClearOrContinue() && !this.scriptedDefeatTriggered) {
@@ -167,13 +355,15 @@ export class BossEventDirector {
     this.bossBannerMs = 2800;
     this.scene.cameras?.main?.flash(260, 220, 40, 40);
     this.cb.addShake(4.6, 340);
-    this.cb.triggerHitZoom(1.045, 160);
+    this.cb.triggerHitZoom(1.04, 160);
+    this.showBossSplashCard('yujiro', 'YUJIRO HANMA', BOSS_TAGLINES.yujiro ?? 'THE OGRE');
 
     const camDir = this.cb.getCameraDirector();
     const dropX = Math.min(camDir.lockMaxX - 60, camDir.lockMinX + 410);
     const yujiro = new EnemyEntity(this.scene, 'yujiro', dropX, 284, settingsStore.get().difficulty, 'YUJIRO HANMA');
     yujiro.onGroundImpact = this.cb.onGroundImpact;
     yujiro.onWallBounce = this.cb.onWallBounce;
+    yujiro.onDefeatBurst = this.cb.onDefeatBurst;
     yujiro.startSkyDrop(240);
     this.cb.getEnemies().push(yujiro);
     this.cb.setLastHitEnemy(yujiro);
@@ -186,6 +376,7 @@ export class BossEventDirector {
   public triggerScriptedDefeat(): void {
     if (this.scriptedDefeatTriggered) return;
     this.scriptedDefeatTriggered = true;
+    this.dismissBossSplashCard();
     this.scriptedDefeatDelayMs = 1250;
     this.bossBanner = 'DEFEATED?!';
     this.bossTagline = 'OVERWHELMING POWER';
@@ -411,6 +602,7 @@ export class BossEventDirector {
   }
 
   public destroy(): void {
+    this.dismissBossSplashCard();
     this.clearPendingMeteors();
     this.combatIntensityLevel = 0;
     fmSynth.setCombatIntensity(0);

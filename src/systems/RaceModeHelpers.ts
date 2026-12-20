@@ -503,3 +503,147 @@ export class RaceHudSnapshotBuilder {
     return s;
   }
 }
+
+interface DamageBatchSlot {
+  active: boolean;
+  targetId: number;
+  sum: number;
+  x: number;
+  y: number;
+  color: number;
+  timerMs: number;
+}
+
+/**
+ * Zero-allocation per-target rolling damage-number accumulator for racing modes.
+ * Batches rapid multi-hit fire (e.g. Ninja Brian kunai + Spread Shot) into clean
+ * summed popups flushing at most once every `flushIntervalMs` (default 220ms)
+ * with +-10px horizontal jitter so boss sprites & bullets remain unobstructed.
+ */
+export class RaceDamageBatcher {
+  private readonly slots: DamageBatchSlot[] = [];
+  private readonly flushIntervalMs: number;
+  private readonly jitterPx: number;
+
+  constructor(maxSlots = 8, flushIntervalMs = 220, jitterPx = 10) {
+    this.flushIntervalMs = flushIntervalMs;
+    this.jitterPx = jitterPx;
+    for (let i = 0; i < maxSlots; i++) {
+      this.slots.push({
+        active: false,
+        targetId: 0,
+        sum: 0,
+        x: 0,
+        y: 0,
+        color: 0xffe066,
+        timerMs: 0
+      });
+    }
+  }
+
+  public reset(): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      this.slots[i].active = false;
+      this.slots[i].sum = 0;
+      this.slots[i].timerMs = 0;
+    }
+  }
+
+  public add(
+    targetId: number,
+    damage: number,
+    x: number,
+    y: number,
+    color: number,
+    onOverflowFlush?: (sum: number, x: number, y: number, color: number) => void
+  ): void {
+    let freeSlot: DamageBatchSlot | null = null;
+    let oldestSlot: DamageBatchSlot = this.slots[0];
+
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (s.active) {
+        if (s.targetId === targetId) {
+          s.sum += damage;
+          s.x = x;
+          s.y = y;
+          s.color = color;
+          return;
+        }
+        if (!oldestSlot.active || s.timerMs < oldestSlot.timerMs) {
+          oldestSlot = s;
+        }
+      } else if (!freeSlot) {
+        freeSlot = s;
+      }
+    }
+
+    const slot = freeSlot ?? oldestSlot;
+    if (slot.active && onOverflowFlush) {
+      this.emitSlot(slot, onOverflowFlush);
+    }
+    slot.active = true;
+    slot.targetId = targetId;
+    slot.sum = damage;
+    slot.x = x;
+    slot.y = y;
+    slot.color = color;
+    slot.timerMs = this.flushIntervalMs;
+  }
+
+  public update(
+    dtMs: number,
+    onFlush: (sum: number, x: number, y: number, color: number) => void
+  ): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (!s.active) continue;
+      s.timerMs -= dtMs;
+      if (s.timerMs <= 0) {
+        this.emitSlot(s, onFlush);
+      }
+    }
+  }
+
+  public flushTarget(
+    targetId: number,
+    onFlush: (sum: number, x: number, y: number, color: number) => void
+  ): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (s.active && s.targetId === targetId) {
+        this.emitSlot(s, onFlush);
+        return;
+      }
+    }
+  }
+
+  public flushAll(
+    onFlush: (sum: number, x: number, y: number, color: number) => void
+  ): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (s.active) {
+        this.emitSlot(s, onFlush);
+      }
+    }
+  }
+
+  private emitSlot(
+    slot: DamageBatchSlot,
+    onFlush: (sum: number, x: number, y: number, color: number) => void
+  ): void {
+    const sum = slot.sum;
+    const jitter = Math.round((Math.random() * 2 - 1) * this.jitterPx);
+    const x = slot.x + jitter;
+    const y = slot.y;
+    const color = slot.color;
+    slot.active = false;
+    slot.sum = 0;
+    slot.timerMs = 0;
+    if (sum > 0) {
+      onFlush(sum, x, y, color);
+    }
+  }
+}
+

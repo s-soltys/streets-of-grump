@@ -3,17 +3,18 @@ import { fmSynth } from '../audio/fmSynth';
 import { FONT_SMALL, GAME_WIDTH } from '../config/display';
 import type { HudBanterPayload } from '../types/game';
 import { featureFlags } from './FeatureFlags';
+import { PortraitTalkController, resolvePortraitAnimKey } from './PortraitTalkController';
 
 /**
- * Non-blocking In-Stage Comic Banter Overlay (v2.0 — hosted inside `HudScene`).
+ * Non-blocking In-Stage Comic Banter Overlay (v2.2 — hosted inside `HudScene`).
  *
  * Layout: Bottom-right box `x = 282..474, y = 306..356` (`192x50`), leaving a clean
  * 6px gutter right of the Bottom-Left Enemy/Boss HP panel (`x = 8..276`) and well below
  * the Combo Counter (`y = 119..149`) in both 1P and 2P modes across `StageScene`,
  * `HorizontalRaceScene`, and `VerticalRaceScene`.
  *
- * Follows the v2.0 Portrait Anti-Fidget Standard: calm syllable cadence (185ms dwell,
- * zero per-letter strobe, zero vertical bounce on animated strips).
+ * Uses shared `PortraitTalkController` for smooth 3-state vowel/syllable-aware mouth
+ * envelopes (`0 -> 1 -> 2 -> 1 -> 0`), resting cleanly on `f0` (zero `f3` rage snaps!).
  */
 
 const BOX_W = 192;
@@ -21,18 +22,6 @@ const BOX_H = 50;
 const TARGET_X = 282 + BOX_W / 2; // 378 (spans 282..474)
 const TARGET_Y = 306 + BOX_H / 2; // 331 (spans 306..356)
 const HIDDEN_X = GAME_WIDTH + BOX_W / 2 + 12;
-
-const PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
-  'portrait-danny': 'portrait-danny-anim',
-  'portrait-brian': 'portrait-brian-anim',
-  'portrait-arin': 'portrait-arin-anim',
-  'portrait-boss_cone': 'portrait-boss-conehead-anim',
-  'portrait-boss_sven': 'portrait-boss-sven-anim',
-  'portrait-boss_baki': 'portrait-boss-baki-anim',
-  'portrait-boss_yujiro': 'portrait-boss-yujiro-anim',
-  'portrait-jk': 'portrait-boss-jk-anim',
-  'portrait-corvid_elder': 'portrait-corvid-elder-anim'
-};
 
 const NORMAL_THROTTLE_MS = 6500;
 const PRIORITY_THROTTLE_MS = 2500;
@@ -46,13 +35,15 @@ export class BanterOverlay {
   private readonly portrait: Phaser.GameObjects.Image;
   private readonly speakerText: Phaser.GameObjects.BitmapText;
   private readonly bodyText: Phaser.GameObjects.BitmapText;
+  private readonly portraitTalk = new PortraitTalkController();
 
   private activeTween: Phaser.Tweens.Tween | null = null;
   private hideTimer: Phaser.Time.TimerEvent | null = null;
-  private cadenceTimer: Phaser.Time.TimerEvent | null = null;
   private lastShownAtMs = -99999;
   private lastShownWasPriority = false;
   private activePayload: HudBanterPayload | null = null;
+  private activeAnimKey: string | null = null;
+  private activeText = '';
   private bossBannerBlocking = false;
   private dimmed = false;
   private visibleActive = false;
@@ -84,6 +75,7 @@ export class BanterOverlay {
 
     this.container.add([this.bg, this.portBorder, this.portrait, this.speakerText, this.bodyText]);
 
+    this.scene.events.on(Phaser.Scenes.Events.UPDATE, this.onSceneUpdate, this);
     this.unsubFlag = featureFlags.subscribeKey('inStageBanter', (enabled) => {
       if (!enabled) this.hideImmediately();
     });
@@ -119,34 +111,20 @@ export class BanterOverlay {
     this.activePayload = payload;
     this.clearTimers();
 
+    const clippedText = payload.text.slice(0, 48);
+    this.activeText = clippedText;
     this.bg.setStrokeStyle(1, payload.accentColor);
     this.portBorder.setStrokeStyle(1, payload.accentColor);
     this.speakerText.setText(payload.speaker.slice(0, 16)).setTint(payload.accentColor);
-    this.bodyText.setText(payload.text.slice(0, 48));
+    this.bodyText.setText(clippedText);
 
-    const animKey = this.resolveAnimKey(payload.portraitKey);
-    const isSilent = payload.text.trimStart().startsWith('...');
-    const restFrame: 0 | 2 = payload.mood === 2 && !isSilent ? 2 : 0;
+    const animKey = resolvePortraitAnimKey(this.scene, payload.portraitKey);
+    this.activeAnimKey = animKey;
+    // Calm 0->1->2->1->0 speech envelope resting cleanly on f0 (never snaps to f3 rage!)
+    this.portraitTalk.startLine(payload.portraitKey, clippedText, 0);
 
     if (animKey) {
-      // Calm syllable-paced talk burst (3 beats @ 190ms, then calm rest — zero rapid strobing!)
-      const startFrame = isSilent ? restFrame : 1;
-      this.portrait.setTexture(animKey, startFrame).setDisplaySize(32, 32);
-      if (!isSilent) {
-        let step = 0;
-        const seq: Array<0 | 1 | 2> = [0, 1, restFrame];
-        this.cadenceTimer = this.scene.time.addEvent({
-          delay: 190,
-          repeat: seq.length - 1,
-          callback: () => {
-            if (!this.portrait.active || !this.visibleActive) return;
-            const f = seq[Math.min(step++, seq.length - 1)];
-            if (featureFlags.isEnabled('animatedPortraits') && this.scene.textures.exists(animKey)) {
-              this.portrait.setTexture(animKey, f).setDisplaySize(32, 32);
-            }
-          }
-        });
-      }
+      this.portrait.setTexture(animKey, 0).setDisplaySize(32, 32);
     } else if (this.scene.textures.exists(payload.portraitKey)) {
       this.portrait.setTexture(payload.portraitKey).setDisplaySize(32, 32);
     }
@@ -174,10 +152,21 @@ export class BanterOverlay {
     return true;
   }
 
-  private resolveAnimKey(portraitKey: string): string | null {
-    if (!featureFlags.isEnabled('animatedPortraits')) return null;
-    const mapped = PORTRAIT_ANIM_MAP[portraitKey] ?? `${portraitKey}-anim`;
-    return this.scene.textures.exists(mapped) ? mapped : null;
+  private onSceneUpdate(_time: number, delta: number): void {
+    if (!this.visibleActive || !this.portrait.active || !this.activePayload) return;
+
+    const animKey = this.activeAnimKey;
+    if (animKey && featureFlags.isEnabled('animatedPortraits') && this.scene.textures.exists(animKey)) {
+      const frame = this.portraitTalk.updateTimed(Math.min(delta, 50), this.activeText);
+      if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== frame) {
+        this.portrait.setTexture(animKey, frame).setDisplaySize(32, 32);
+      }
+    } else if (
+      this.scene.textures.exists(this.activePayload.portraitKey) &&
+      this.portrait.texture.key !== this.activePayload.portraitKey
+    ) {
+      this.portrait.setTexture(this.activePayload.portraitKey).setDisplaySize(32, 32);
+    }
   }
 
   private slideOut(): void {
@@ -195,6 +184,8 @@ export class BanterOverlay {
         this.activeTween = null;
         this.visibleActive = false;
         this.activePayload = null;
+        this.activeAnimKey = null;
+        this.activeText = '';
         if (this.container.active) this.container.setVisible(false);
       }
     });
@@ -209,16 +200,14 @@ export class BanterOverlay {
       this.hideTimer.remove(false);
       this.hideTimer = null;
     }
-    if (this.cadenceTimer) {
-      this.cadenceTimer.remove(false);
-      this.cadenceTimer = null;
-    }
   }
 
   public hideImmediately(): void {
     this.clearTimers();
     this.visibleActive = false;
     this.activePayload = null;
+    this.activeAnimKey = null;
+    this.activeText = '';
     if (this.container.active) {
       this.container.setVisible(false).setPosition(HIDDEN_X, TARGET_Y);
     }
@@ -229,9 +218,12 @@ export class BanterOverlay {
   }
 
   public destroy(): void {
+    this.scene.events.off(Phaser.Scenes.Events.UPDATE, this.onSceneUpdate, this);
     this.unsubFlag();
     this.clearTimers();
     this.activePayload = null;
+    this.activeAnimKey = null;
+    this.activeText = '';
     if (this.container.active) {
       this.container.destroy();
     }

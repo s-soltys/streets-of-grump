@@ -19,9 +19,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import math
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw
 
 SHEET_W = 1344
@@ -222,6 +223,36 @@ def draw_cloth_ribbon(
         draw.polygon(collar_pts, fill=HOODIE_COLLAR_FILL, outline=HOODIE_COLLAR_OUTLINE)
 
 
+def solve_leg_ik(
+    hip: Tuple[float, float],
+    ankle: Tuple[float, float],
+    thigh_len: float,
+    shin_len: float,
+    knee_forward_sign: float = 1.0,
+) -> Tuple[Tuple[float, float], Tuple[float, float]]:
+    """
+    Analytical 2-bone leg IK so grounded idle/aim/recoil frames keep BOTH boots
+    100.0% bolted to the exact same floor pixel while hips/chest breathe or recoil!
+    """
+    hx, hy = hip
+    ax, ay = ankle
+    dx, dy = ax - hx, ay - hy
+    raw_d = math.hypot(dx, dy)
+    min_d = abs(thigh_len - shin_len) + 2.0
+    max_d = thigh_len + shin_len - 1.5
+    d = max(min_d, min(max_d, raw_d))
+    base_ang = math.atan2(dx, dy)  # angle from straight down (+Y), + = right (+X)
+    cos_a = max(-1.0, min(1.0, (thigh_len * thigh_len + d * d - shin_len * shin_len) / (2.0 * thigh_len * d)))
+    alpha = math.acos(cos_a)
+    thigh_ang = base_ang + knee_forward_sign * alpha
+    knee = (hx + math.sin(thigh_ang) * thigh_len, hy + math.cos(thigh_ang) * thigh_len)
+    if raw_d > max_d:
+        final_ankle = (hx + (dx / raw_d) * d, hy + (dy / raw_d) * d)
+    else:
+        final_ankle = (ax, ay)
+    return knee, final_ankle
+
+
 def draw_mannequin_3q(
     draw: ImageDraw.ImageDraw,
     hero: str,
@@ -229,17 +260,20 @@ def draw_mannequin_3q(
     ground_y: float,
     scale: float,
     pose: Dict,
-) -> None:
+) -> Dict[str, Any]:
     """
-    Render a volumetric 3/4 brawler mannequin into a cell.
+    Render a volumetric 3/4 brawler mannequin into a cell and return exact joint coordinates
+    (near_hand, far_hand, head_c, hip, ground_y, nominal_h) for Guide-Anchored socket extraction!
 
     Pose dict keys (all angles in deg from straight down; + swings forward/right):
-      hip_dx, hip_dy     : pelvis offset from (cx, ground_y - 134*scale)
+      hip_dx, hip_dy     : pelvis offset from (cx, ground_y - 122*scale)
       spine_lean         : forward tilt in deg (+ = lean forward right)
       chest_twist        : 3/4 chest turn offset (-1..+1 shifts shoulders/sternum)
       head_tilt          : head pitch/yaw offset (optional)
       near_thigh, near_shin, near_foot : angles for near/right leg (ORANGE)
       far_thigh, far_shin, far_foot    : angles for far/left leg (CYAN)
+      pin_feet_ik        : optional ((near_ankle_dx, near_ankle_dy), (far_ankle_dx, far_ankle_dy))
+                           in unscaled offsets from (cx, ground_y) — solves 2-bone knee IK!
       near_uarm, near_farm             : angles for near/right arm (ORANGE)
       far_uarm, far_farm               : angles for far/left arm (CYAN)
       cape_phase, cape_billow, cape_lift, spin_wrap : cloth secondary motion
@@ -286,7 +320,22 @@ def draw_mannequin_3q(
         ky = rcy - math.sin(deg2rad(rot)) * 18 * rs
         draw_capsule(draw, (rcx, rcy + 6 * rs), (kx, ky), 12.5 * rs, 9.5 * rs, NEAR_FILL, NEAR_OUTLINE, 2)
         draw_capsule(draw, (kx, ky), (rcx + 12 * rs, rcy + 24 * rs), 9.5 * rs, 7.5 * rs, NEAR_FILL, NEAR_OUTLINE, 2)
-        return
+        mh = round(226 * s, 2)
+        nh = [round(rcx + 12 * rs, 2), round(rcy + 18 * rs, 2)]
+        fh = [round(rcx - 10 * rs, 2), round(rcy + 12 * rs, 2)]
+        return {
+            "tuck_roll": True,
+            "near_hand": nh,
+            "far_hand": fh,
+            "head_c": [round(hx, 2), round(hy, 2)],
+            "hip": [round(rcx, 2), round(rcy, 2)],
+            "ground_y": round(ground_y, 2),
+            "mannequin_h": mh,
+            "near_rel_head": [round((nh[0] - hx) / mh, 4), round((ground_y - nh[1]) / mh, 4)],
+            "near_rel_hip": [round((nh[0] - rcx) / mh, 4), round((ground_y - nh[1]) / mh, 4)],
+            "far_rel_head": [round((fh[0] - hx) / mh, 4), round((ground_y - fh[1]) / mh, 4)],
+            "far_rel_hip": [round((fh[0] - rcx) / mh, 4), round((ground_y - fh[1]) / mh, 4)],
+        }
 
     thigh_len = (54 if is_arin else 56) * s
     shin_len = (52 if is_arin else 54) * s
@@ -295,35 +344,45 @@ def draw_mannequin_3q(
     farm_len = 38 * s
 
     hip_x = cx + pose.get("hip_dx", 0.0) * s
-    hip_y = ground_y - 122 * s + pose.get("hip_dy", 0.0) * s
+    hip_y = ground_y - 116 * s + pose.get("hip_dy", 0.0) * s
     spine_lean = pose.get("spine_lean", 8.0)
     twist = pose.get("chest_twist", 0.0)
     look_back = bool(pose.get("look_back", False))
 
-    # Pelvis joint offsets (3/4 oblique separation between near & far hip!)
-    far_hip = (hip_x + (7 + twist * 4) * s * torso_w_mult, hip_y - 2 * s)
-    near_hip = (hip_x - (8 + twist * 4) * s * torso_w_mult, hip_y + 2 * s)
+    # Pelvis joint offsets (3/4 oblique horizontal separation, near-level vertical +-0.6*s
+    # so Step A [near stance] and Step B [far stance] NEVER produce an asymmetric vertical limp!)
+    far_hip = (hip_x + (7 + twist * 4) * s * torso_w_mult, hip_y - 0.6 * s)
+    near_hip = (hip_x - (8 + twist * 4) * s * torso_w_mult, hip_y + 0.6 * s)
 
-    # Legs kinematics
-    far_knee = rot_pt(far_hip[0], far_hip[1], thigh_len, pose["far_thigh"])
-    far_ankle = rot_pt(far_knee[0], far_knee[1], shin_len, pose["far_shin"])
-    near_knee = rot_pt(near_hip[0], near_hip[1], thigh_len, pose["near_thigh"])
-    near_ankle = rot_pt(near_knee[0], near_knee[1], shin_len, pose["near_shin"])
-
-    # Pin lowest foot exactly to ground_y unless airborne!
-    if pose.get("pin_lowest_foot", True):
-        lowest_y = max(far_ankle[1], near_ankle[1]) + 10 * s
-        dy_shift = (ground_y - lowest_y) - pose.get("air_y_offset", 0.0) * s
+    # Legs kinematics: either analytical 2-bone IK (for 0px foot-slide Idle/Aim/Recoil!) or FK
+    pin_feet_ik = pose.get("pin_feet_ik")
+    if pin_feet_ik is not None:
+        (na_dx, na_dy), (fa_dx, fa_dy) = pin_feet_ik
+        target_near_ankle = (cx + na_dx * s, ground_y - 10 * s + na_dy * s)
+        target_far_ankle = (cx + fa_dx * s, ground_y - 10 * s + fa_dy * s)
+        near_knee, near_ankle = solve_leg_ik(near_hip, target_near_ankle, thigh_len, shin_len, knee_forward_sign=1.0)
+        far_knee, far_ankle = solve_leg_ik(far_hip, target_far_ankle, thigh_len, shin_len, knee_forward_sign=1.0)
+        dy_shift = 0.0
     else:
-        dy_shift = -pose.get("air_y_offset", 0.0) * s
+        far_knee = rot_pt(far_hip[0], far_hip[1], thigh_len, pose["far_thigh"])
+        far_ankle = rot_pt(far_knee[0], far_knee[1], shin_len, pose["far_shin"])
+        near_knee = rot_pt(near_hip[0], near_hip[1], thigh_len, pose["near_thigh"])
+        near_ankle = rot_pt(near_knee[0], near_knee[1], shin_len, pose["near_shin"])
 
-    hip_y += dy_shift
-    far_hip = (far_hip[0], far_hip[1] + dy_shift)
-    near_hip = (near_hip[0], near_hip[1] + dy_shift)
-    far_knee = (far_knee[0], far_knee[1] + dy_shift)
-    far_ankle = (far_ankle[0], far_ankle[1] + dy_shift)
-    near_knee = (near_knee[0], near_knee[1] + dy_shift)
-    near_ankle = (near_ankle[0], near_ankle[1] + dy_shift)
+        # Pin lowest foot exactly to ground_y unless airborne!
+        if pose.get("pin_lowest_foot", True):
+            lowest_y = max(far_ankle[1], near_ankle[1]) + 10 * s
+            dy_shift = (ground_y - lowest_y) - pose.get("air_y_offset", 0.0) * s
+        else:
+            dy_shift = -pose.get("air_y_offset", 0.0) * s
+
+        hip_y += dy_shift
+        far_hip = (far_hip[0], far_hip[1] + dy_shift)
+        near_hip = (near_hip[0], near_hip[1] + dy_shift)
+        far_knee = (far_knee[0], far_knee[1] + dy_shift)
+        far_ankle = (far_ankle[0], far_ankle[1] + dy_shift)
+        near_knee = (near_knee[0], near_knee[1] + dy_shift)
+        near_ankle = (near_ankle[0], near_ankle[1] + dy_shift)
 
     # Spine -> shoulders & neck (note: spine goes UP, so angle = 180 - spine_lean)
     sh_center = rot_pt(hip_x, hip_y, torso_len, 180.0 - spine_lean)
@@ -473,6 +532,40 @@ def draw_mannequin_3q(
         fill=NEAR_FILL, outline=NEAR_OUTLINE, width=2,
     )
 
+    # Compute top of skull/hair for exact mannequin height normalization -> Guide-Anchored socket extraction!
+    crown_r = (34.0 if hero == "danny" else (25.0 if is_arin else 20.0)) * s
+    top_y = head_c[1] - crown_r
+    bot_y = max(near_ankle[1], far_ankle[1]) + 10.0 * s
+    mannequin_h = max(60.0, bot_y - top_y)
+    return {
+        "near_hand": [round(near_hand[0], 2), round(near_hand[1], 2)],
+        "far_hand": [round(far_hand[0], 2), round(far_hand[1], 2)],
+        "head_c": [round(head_c[0], 2), round(head_c[1], 2)],
+        "hip": [round(hip_x, 2), round(hip_y, 2)],
+        "near_ankle": [round(near_ankle[0], 2), round(near_ankle[1], 2)],
+        "far_ankle": [round(far_ankle[0], 2), round(far_ankle[1], 2)],
+        "ground_y": round(ground_y, 2),
+        "top_y": round(top_y, 2),
+        "bot_y": round(bot_y, 2),
+        "mannequin_h": round(mannequin_h, 2),
+        "near_rel_head": [
+            round((near_hand[0] - head_c[0]) / mannequin_h, 4),
+            round((bot_y - near_hand[1]) / mannequin_h, 4),
+        ],
+        "near_rel_hip": [
+            round((near_hand[0] - hip_x) / mannequin_h, 4),
+            round((bot_y - near_hand[1]) / mannequin_h, 4),
+        ],
+        "far_rel_head": [
+            round((far_hand[0] - head_c[0]) / mannequin_h, 4),
+            round((bot_y - far_hand[1]) / mannequin_h, 4),
+        ],
+        "far_rel_hip": [
+            round((far_hand[0] - hip_x) / mannequin_h, 4),
+            round((bot_y - far_hand[1]) / mannequin_h, 4),
+        ],
+    }
+
 
 def build_grid_canvas(cols: int, rows: int) -> Tuple[Image.Image, ImageDraw.ImageDraw, int, int]:
     img = Image.new("RGB", (SHEET_W, SHEET_H), BG_COLOR)
@@ -492,110 +585,141 @@ def build_grid_canvas(cols: int, rows: int) -> Tuple[Image.Image, ImageDraw.Imag
     return img, draw, cw, ch
 
 
-def build_walk10_guide(hero: str) -> Image.Image:
+def _record_cell_joint(
+    cell_idx: int,
+    hero_frame: Optional[int],
+    label: str,
+    joints: Dict[str, Any],
+    c: int,
+    r: int,
+    cw: int,
+    ch: int,
+) -> Dict[str, Any]:
+    ox, oy = c * cw, r * ch
+    nh = joints["near_hand"]
+    fh = joints["far_hand"]
+    return {
+        "cell": cell_idx,
+        "hero_frame": hero_frame,
+        "label": label,
+        "near_hand_cell": [round(nh[0] - ox, 2), round(nh[1] - oy, 2)],
+        "far_hand_cell": [round(fh[0] - ox, 2), round(fh[1] - oy, 2)],
+        "near_rel_head": joints["near_rel_head"],
+        "near_rel_hip": joints["near_rel_hip"],
+        "far_rel_head": joints["far_rel_head"],
+        "far_rel_hip": joints["far_rel_hip"],
+        "mannequin_h": joints["mannequin_h"],
+    }
+
+
+def _tri_wave(deg: float) -> float:
+    """Piecewise-linear triangle wave in [-1, +1] peaking at 0 deg (+1) and 180 deg (-1)."""
+    d = deg % 360.0
+    return (1.0 - d / 90.0) if d <= 180.0 else (-1.0 + (d - 180.0) / 90.0)
+
+
+def build_walk10_guide(hero: str) -> Tuple[Image.Image, List[Dict[str, Any]]]:
     """
-    Sheet 1 (5x2 = 10 poses): True 3/4 Organic Bipedal Walk Cycle!
-      Row 0 (W0..W4): Step A — NEAR (Orange) leg leads forward, FAR (Cyan) arm swings forward
-      Row 1 (W5..W9): Step B — FAR (Cyan) leg leads forward, NEAR (Orange) arm swings boldly forward!
+    Sheet 1 (5x2 = 10 poses): Wave 6B Fixed True 3/4 Organic Bipedal Walk Cycle!
+      - Continuous C1 full-360-deg gait (36 deg per frame across W0..W9) with blended
+        triangle/cosine thigh sweep + quadrature knee-flex -> uniform frame-to-frame
+        motion delta across ALL 10 transitions (ZERO W4~=W5 / W8~=W9 / W9~=W0 double-clutch
+        stalls and ZERO leg snaps!).
+      - Subtle 3/4 pelvis perspective bias (+3.5 deg near, -2.5 deg far) compensates for
+        the oblique near/far hip horizontal offset so Step A and Step B have balanced
+        stride openings.
+      - Natural -36 deg phase-lagged heroic 3/4 arm counter-swing keeps broad 3/4 chest
+        volume (torsoRet >= 0.90 on ALL 3 heroes!) and cleanly separates passing frames W3 vs W8!
     """
     img, draw, cw, ch = build_grid_canvas(5, 2)
     scale = 1.12 if hero == "danny" else 1.16
+    walk_hero_frames = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
 
-    # 5 kinematic phases for one half-step (lead_leg, trail_leg, lead_arm, trail_arm)
-    # Note: In Step A, lead_leg=NEAR(Orange), trail_leg=FAR(Cyan), lead_arm=FAR(Cyan), trail_arm=NEAR(Orange)!
-    half_step = [
-        # 0: Contact (heel strike front, toe push back, balanced athletic swing)
-        dict(lead_th=24, lead_sh=18, lead_ft=-16, trl_th=-18, trl_sh=-26, trl_ft=22,
-             la_u=24, la_f=72, ta_u=-26, ta_f=6, lean=8.5, twist=0.55, billow=1.02, lift=-2.0),
-        # 1: Down / Load (weight absorbs into bent front knee! Lowest hip, rich arm swing)
-        dict(lead_th=34, lead_sh=-6, lead_ft=0, trl_th=-14, trl_sh=-42, trl_ft=34,
-             la_u=32, la_f=84, ta_u=-34, ta_f=-4, lean=10.0, twist=0.68, billow=1.08, lift=-6.0),
-        # 2: Passing (planted leg upright under hip, swinging knee tucked crisp & curved guard arms!)
-        dict(lead_th=5, lead_sh=-2, lead_ft=0, trl_th=26, trl_sh=-50, trl_ft=18,
-             la_u=16, la_f=70, ta_u=-8, ta_f=44, lean=8.0, twist=0.15, billow=0.98, lift=-3.0),
-        # 3: High-Knee / Push-Off (PEAK vertical rise! planted heel lifting, swinging knee drives forward)
-        dict(lead_th=-10, lead_sh=-16, lead_ft=16, trl_th=42, trl_sh=-20, trl_ft=10,
-             la_u=-10, la_f=38, ta_u=18, ta_f=72, lean=9.0, twist=-0.40, billow=1.02, lift=1.0),
-        # 4: Reach / Pre-Contact (front shin unfolding to strike, rear foot lifting off)
-        dict(lead_th=-16, lead_sh=-28, lead_ft=26, trl_th=30, trl_sh=12, trl_ft=-12,
-             la_u=-22, la_f=14, ta_u=26, ta_f=78, lean=9.5, twist=-0.55, billow=1.06, lift=-1.0),
-    ]
+    # Quadrature knee-flex & boot-angle tables indexed by 36-deg step (0..9 across full 360-deg cycle)
+    kf_table = [8.0, 20.0, 12.0, 12.0, 22.0, 44.0, 56.0, 50.0, 40.0, 20.0]
+    ft_table = [-12.0, 0.0, 0.0, 10.0, 20.0, 30.0, 24.0, 16.0, 6.0, -6.0]
 
+    def _leg_angles(deg: float, persp_bias: float) -> Tuple[float, float, float]:
+        d = deg % 360.0
+        idx = int(round(d / 36.0)) % 10
+        w = 0.72 * _tri_wave(d) + 0.28 * math.cos(math.radians(d))
+        th = 4.0 + persp_bias + 20.2 * w
+        kf = kf_table[idx]
+        return th, th - kf, ft_table[idx]
+
+    joints_list: List[Dict[str, Any]] = []
     for i in range(10):
         c, r = i % 5, i // 5
         cx = (c + 0.52) * cw
         gy = int((r + 0.89) * ch)
-        st = half_step[i % 5]
-        # Phase-lagged continuous 10-frame S-wave for cape/scarf (+2 frame overlap lag!)
+
+        deg_near = (i * 36.0) % 360.0
+        deg_far = (deg_near + 180.0) % 360.0
+        nth, nsh, nft = _leg_angles(deg_near, persp_bias=3.5)
+        fth, fsh, fft = _leg_angles(deg_far, persp_bias=-2.5)
+
+        # Natural -36 deg phase-lagged heroic brawler arm counter-swing (broad 3/4 chest across ALL 10f!)
+        w_arm = math.cos(math.radians(deg_near - 36.0))
+        w_farm = math.cos(math.radians(deg_near - 46.0))
+        near_u = 6.0 - 32.0 * w_arm
+        near_f = 60.0 - 36.0 * w_farm
+        far_u = 18.0 + 30.0 * w_arm
+        far_f = 78.0 + 34.0 * w_farm
+
+        ra = math.radians(deg_near)
+        twist = 0.56 * w_arm
+        # Continuous 10-frame phase-lagged S-wave with subtle stride-coupled billow (zero seam at r==1!)
         cape_phase = ((i - 2) / 10.0) * math.tau
-        if r == 0:
-            # Step A: NEAR (Orange) leg leads, FAR (Cyan) arm swings forward
-            near_u, near_f = st["ta_u"], st["ta_f"]
-            far_u, far_f = st["la_u"], st["la_f"]
-            if hero == "arin" and i in (3, 4):
-                # Arin has no cape/scarf: strong forward brawler fist swing + rear elbow counter-swing
-                # so 3/4 heavy brawler torso silhouette holds full volume across Step A -> B!
-                near_u = 48 if i == 3 else 56
-                near_f = 84 if i == 3 else 88
-                far_u = -48 if i == 3 else -62
-                far_f = -28 if i == 3 else -46
-            pose = dict(
-                near_thigh=st["lead_th"], near_shin=st["lead_sh"], near_foot=st["lead_ft"],
-                far_thigh=st["trl_th"], far_shin=st["trl_sh"], far_foot=st["trl_ft"],
-                far_uarm=far_u, far_farm=far_f,
-                near_uarm=near_u, near_farm=near_f,
-                spine_lean=st["lean"], chest_twist=st["twist"],
-                cape_phase=cape_phase, cape_billow=st["billow"], cape_lift=st["lift"],
-            )
-        else:
-            # Step B: FAR (Cyan) leg leads, NEAR (Orange) arm swings BOLDLY forward!
-            near_u, near_f = st["la_u"], st["la_f"]
-            far_u, far_f = st["ta_u"], st["ta_f"]
-            if hero == "arin" and i in (5, 6, 7):
-                # Bold heavy-brawler near-fist reach & visible trailing far-arm counter-swing!
-                if i == 5:
-                    near_u, near_f, far_u, far_f = 58, 86, -64, -50
-                elif i == 6:
-                    near_u, near_f, far_u, far_f = 64, 90, -68, -54
-                else:  # i == 7 passing
-                    near_u, near_f, far_u, far_f = 46, 84, -46, -28
-            pose = dict(
-                far_thigh=st["lead_th"], far_shin=st["lead_sh"], far_foot=st["lead_ft"],
-                near_thigh=st["trl_th"], near_shin=st["trl_sh"], near_foot=st["trl_ft"],
-                near_uarm=near_u, near_farm=near_f,
-                far_uarm=far_u, far_farm=far_f,
-                spine_lean=st["lean"], chest_twist=-st["twist"],
-                cape_phase=cape_phase, cape_billow=st["billow"] + 0.04, cape_lift=st["lift"],
-            )
-        draw_mannequin_3q(draw, hero, cx, gy, scale, pose)
+        cape_billow = 1.04 + 0.06 * math.sin(ra) + 0.02 * math.sin(2.0 * ra)
+        cape_lift = -2.0 + 2.5 * math.cos(ra) + 1.2 * math.cos(2.0 * ra)
 
-    return img
+        pose = dict(
+            near_thigh=nth, near_shin=nsh, near_foot=nft,
+            far_thigh=fth, far_shin=fsh, far_foot=fft,
+            near_uarm=near_u, near_farm=near_f,
+            far_uarm=far_u, far_farm=far_f,
+            spine_lean=9.0 + 0.6 * math.sin(2.0 * ra),
+            chest_twist=twist,
+            pin_lowest_foot=True,
+            cape_phase=cape_phase,
+            cape_billow=cape_billow,
+            cape_lift=cape_lift,
+        )
+        j = draw_mannequin_3q(draw, hero, cx, gy, scale, pose)
+        joints_list.append(_record_cell_joint(i, walk_hero_frames[i], f"walk_{i}", j, c, r, cw, ch))
+
+    return img, joints_list
 
 
-def build_loco_guide(hero: str) -> Image.Image:
+def build_loco_guide(hero: str) -> Tuple[Image.Image, List[Dict[str, Any]]]:
     """
     Sheet 2 (5x2 = 10 poses):
-      Cells 0..5: 6-Frame High-Velocity Sprint (S0..S5, 22 deg lean, streaming cape/scarf!)
-      Cells 6..9: 4-Frame Tactical Dodge / Combat Roll (D0 crouch dive -> D1 tuck spin -> D2 low exit -> D3 uncoil!)
+      Cells 0..5: Wave 6B Fixed 6-Frame High-Velocity Sprint (S0..S5, evenly spaced 0/60/120 deg,
+                  locked 22-deg forward head/torso lean, deep crouched Drive knee so SP1
+                  NEVER pops backward or upright!).
+      Cells 6..9: 4-Frame Tactical Dodge / Combat Roll (D0 crouch dive -> D1 tuck spin -> D2 exit -> D3 uncoil!).
     """
     img, draw, cw, ch = build_grid_canvas(5, 2)
     scale = 1.10 if hero == "danny" else 1.14
 
+    # Evenly spaced 60-deg phases (0, 60, 120, 180, 240, 300 deg) with consistent crouched hip height!
+    # Notice: Contact (0) -> Crouched Drive (60, deep load-knee!) -> Airborne Flight (120) -> symmetric Step B!
     sprint_half = [
-        # Contact (deep athletic lunge absorb)
-        dict(lead_th=42, lead_sh=10, lead_ft=-10, trl_th=-34, trl_sh=-74, trl_ft=40,
-             la_u=46, la_f=112, ta_u=-48, ta_f=12, lean=21.0, twist=0.8, air=0.0, billow=1.42, lift=-26.0),
-        # Drive / Push-off (explosive rear leg thrust)
-        dict(lead_th=-14, lead_sh=-26, lead_ft=25, trl_th=58, trl_sh=-40, trl_ft=15,
-             la_u=-18, la_f=42, ta_u=32, ta_f=104, lean=24.0, twist=-0.3, air=4.0, billow=1.50, lift=-32.0),
-        # Flight (airborne wide scissor stride, cape horizontal!)
-        dict(lead_th=-34, lead_sh=-68, lead_ft=38, trl_th=50, trl_sh=14, trl_ft=-12,
-             la_u=-44, la_f=20, ta_u=52, ta_f=116, lean=22.0, twist=-0.85, air=16.0, billow=1.58, lift=-38.0),
+        # 0 (0 deg): Contact-Load (front knee bent absorbing impact, rear heel tucked back)
+        dict(lead_th=42.0, lead_sh=6.0, lead_ft=-8.0, trl_th=-28.0, trl_sh=-74.0, trl_ft=34.0,
+             la_u=44.0, la_f=108.0, ta_u=-42.0, ta_f=18.0, lean=22.0, twist=0.62, air=0.0, billow=1.46, lift=-26.0),
+        # 1 (60 deg): Low Crouched Drive / Push-Off (load knee deeply bent -> head stays LOW & FORWARD!)
+        dict(lead_th=12.0, lead_sh=-32.0, lead_ft=8.0, trl_th=24.0, trl_sh=-54.0, trl_ft=24.0,
+             la_u=14.0, la_f=86.0, ta_u=-10.0, ta_f=58.0, lean=22.0, twist=0.05, air=1.0, billow=1.52, lift=-30.0),
+        # 2 (120 deg): Explosive Mid-Air Flight / Push-Drive (rear leg pushing back, front knee driving high!)
+        dict(lead_th=-26.0, lead_sh=-48.0, lead_ft=28.0, trl_th=52.0, trl_sh=-12.0, trl_ft=6.0,
+             la_u=-36.0, la_f=28.0, ta_u=40.0, ta_f=104.0, lean=22.0, twist=-0.56, air=6.0, billow=1.58, lift=-34.0),
     ]
 
+    joints_list: List[Dict[str, Any]] = []
     for i in range(6):
         c, r = i % 5, i // 5
-        cx = (c + (0.49 if hero == "arin" else 0.54)) * cw
+        cx = (c + (0.50 if hero == "arin" else 0.53)) * cw
         gy = int((r + 0.89) * ch)
         st = sprint_half[i % 3]
         cape_phase = (i / 6.0) * math.tau
@@ -617,7 +741,8 @@ def build_loco_guide(hero: str) -> Image.Image:
                 spine_lean=st["lean"], chest_twist=-st["twist"], air_y_offset=st["air"],
                 cape_phase=cape_phase, cape_billow=st["billow"], cape_lift=st["lift"],
             )
-        draw_mannequin_3q(draw, hero, cx, gy, scale, pose)
+        j = draw_mannequin_3q(draw, hero, cx, gy, scale, pose)
+        joints_list.append(_record_cell_joint(i, 34 + i, f"sprint_{i}", j, c, r, cw, ch))
 
     # Cells 6..9 (Row 1, cols 1..4): 4-Frame Tactical Dodge / Roll
     dodge_poses = [
@@ -640,43 +765,53 @@ def build_loco_guide(hero: str) -> Image.Image:
         c, r = (idx + 1), 1
         cx = (c + 0.50) * cw
         gy = int((r + 0.89) * ch)
-        draw_mannequin_3q(draw, hero, cx, gy, scale, dpose)
+        j = draw_mannequin_3q(draw, hero, cx, gy, scale, dpose)
+        joints_list.append(_record_cell_joint(6 + idx, 40 + idx, f"dodge_{idx}", j, c, r, cw, ch))
 
-    return img
+    return img, joints_list
 
 
-def build_idle_jump_guide(hero: str) -> Image.Image:
+def build_idle_jump_guide(hero: str) -> Tuple[Image.Image, List[Dict[str, Any]]]:
     """
     Sheet 3 (4x2 = 8 poses):
-      Row 0 (I0..I3): 4-Frame Smooth Breathing 3/4 Idle (planted feet, subtle chest breath + living cape/scarf breeze!)
-      Row 1 (J0..J3): 4-Frame Complete Jump Arc (J0 crouch takeoff -> J1 rise -> J2 apex hang -> J3 fall reach!)
+      Row 0 (I0..I3): Wave 6B Fixed 4-Frame Smooth Breathing 3/4 Idle — BOTH FEET 100% IK-PINNED
+                      to identical floor coords (0.0px boot sliding!), breathing gently through
+                      chest, shoulders, fists, and flowing cape/scarf only!
+      Row 1 (J0..J3): 4-Frame Complete Jump Arc (J0 crouch takeoff -> J1 rise -> J2 apex -> J3 fall!)
     """
     img, draw, cw, ch = build_grid_canvas(4, 2)
     scale = 1.14 if hero == "danny" else 1.18
+    idle_hero_frames = [8, 9, 10, 31]
+    jump_hero_frames = [32, 11, 33, 12]
 
-    # Row 0: Rock-steady 4-frame breathing idle (feet fixed, gentle knee/shoulder breath + flowing cloth)
+    # Exact IK-pinned ankle targets relative to (cx, ground_y) — IDENTICAL across ALL 4 idle frames!
+    pinned_idle_feet = ((-34.0, 0.0), (30.0, 0.0))
+
+    # Row 0: Rock-steady 4-frame breathing idle (boots bolted to floor via IK, gentle breath!)
     idle_poses = [
         # I0: Neutral brawler guard
-        dict(near_thigh=-20, near_shin=-14, near_foot=0, far_thigh=26, far_shin=8, far_foot=0,
+        dict(pin_feet_ik=pinned_idle_feet, hip_dy=0.0, near_foot=0, far_foot=0,
              near_uarm=-8, near_farm=86, far_uarm=30, far_farm=112,
              spine_lean=4.0, chest_twist=0.30, cape_phase=0.0, cape_billow=0.92, cape_lift=0.0),
-        # I1: Inhale (subtle shoulder/chest rise, knees slightly straighter, cape catches breeze)
-        dict(near_thigh=-18, near_shin=-11, near_foot=0, far_thigh=23, far_shin=6, far_foot=0,
+        # I1: Inhale (subtle -2.5px pelvis/chest rise, arms breathe up +4 deg, cape catches breeze)
+        dict(pin_feet_ik=pinned_idle_feet, hip_dy=-2.5, near_foot=0, far_foot=0,
              near_uarm=-10, near_farm=92, far_uarm=33, far_farm=118,
-             spine_lean=3.0, chest_twist=0.32, cape_phase=1.57, cape_billow=1.02, cape_lift=-4.0),
-        # I2: Peak breath + breeze crest
-        dict(near_thigh=-17, near_shin=-10, near_foot=0, far_thigh=22, far_shin=5, far_foot=0,
-             near_uarm=-6, near_farm=94, far_uarm=35, far_farm=120,
-             spine_lean=3.5, chest_twist=0.28, cape_phase=3.14, cape_billow=1.08, cape_lift=-6.0),
-        # I3: Gentle exhale settle
-        dict(near_thigh=-22, near_shin=-16, near_foot=0, far_thigh=28, far_shin=10, far_foot=0,
+             spine_lean=3.2, chest_twist=0.31, cape_phase=1.57, cape_billow=1.02, cape_lift=-4.0),
+        # I2: Peak breath + breeze crest (-4.0px rise, widest chest breath)
+        dict(pin_feet_ik=pinned_idle_feet, hip_dy=-4.0, near_foot=0, far_foot=0,
+             near_uarm=-7, near_farm=94, far_uarm=35, far_farm=120,
+             spine_lean=3.0, chest_twist=0.29, cape_phase=3.14, cape_billow=1.08, cape_lift=-6.0),
+        # I3: Gentle exhale settle (+1.5px lower settle, shoulders relaxed)
+        dict(pin_feet_ik=pinned_idle_feet, hip_dy=1.5, near_foot=0, far_foot=0,
              near_uarm=-6, near_farm=82, far_uarm=28, far_farm=108,
-             spine_lean=5.0, chest_twist=0.30, cape_phase=4.71, cape_billow=0.96, cape_lift=-2.0),
+             spine_lean=4.6, chest_twist=0.30, cape_phase=4.71, cape_billow=0.96, cape_lift=-2.0),
     ]
+    joints_list: List[Dict[str, Any]] = []
     for c, pose in enumerate(idle_poses):
         cx = (c + 0.50) * cw
         gy = int(0.89 * ch)
-        draw_mannequin_3q(draw, hero, cx, gy, scale, pose)
+        j = draw_mannequin_3q(draw, hero, cx, gy, scale, pose)
+        joints_list.append(_record_cell_joint(c, idle_hero_frames[c], f"idle_{c}", j, c, 0, cw, ch))
 
     # Row 1: Complete 4-frame Jump Arc
     jump_poses = [
@@ -700,12 +835,13 @@ def build_idle_jump_guide(hero: str) -> Image.Image:
     for c, pose in enumerate(jump_poses):
         cx = (c + 0.50) * cw
         gy = int(1.89 * ch)
-        draw_mannequin_3q(draw, hero, cx, gy, scale, pose)
+        j = draw_mannequin_3q(draw, hero, cx, gy, scale, pose)
+        joints_list.append(_record_cell_joint(4 + c, jump_hero_frames[c], f"jump_{c}", j, c, 1, cw, ch))
 
-    return img
+    return img, joints_list
 
 
-def build_combat_guide(hero: str) -> Image.Image:
+def build_combat_guide(hero: str) -> Tuple[Image.Image, List[Dict[str, Any]]]:
     """
     Sheet 4 (4x2 = 8 poses): Critical Combat Windups, Combo Bridges, Breakdowns & Back-Attack!
       Row 0: C0 Coiled Jab Windup (f16) | C1 Jab Recoil Bridge (f49) | C2 Clean Jab2 Cross (f18) | C3 Finisher Mid-Chamber (f44)
@@ -713,6 +849,8 @@ def build_combat_guide(hero: str) -> Image.Image:
     """
     img, draw, cw, ch = build_grid_canvas(4, 2)
     scale = 1.14 if hero == "danny" else 1.18
+    row0_frames = [(16, "jab_windup"), (49, "jab_recoil"), (18, "jab2"), (44, "finisher_mid")]
+    row1_frames = [(45, "finisher_follow"), (46, "weapon_mid"), (51, "back_attack"), (47, "special_def_1")]
 
     row0 = [
         # C0 (f16): REAL Coiled Jab Anticipation (rear shoulder pulled back, weight loaded!)
@@ -743,7 +881,6 @@ def build_combat_guide(hero: str) -> Image.Image:
              near_uarm=66, near_farm=106, far_uarm=-34, far_farm=20,
              spine_lean=12.0, chest_twist=-0.45, cape_phase=2.6, cape_billow=1.36, cape_lift=-18.0),
         # C6 (f51): Unarmed Back-Attack
-        # Arin: crisp horizontal chest-height reverse back-elbow thrust to LEFT!
         (
             dict(near_thigh=-24, near_shin=-14, near_foot=0, far_thigh=34, far_shin=8, far_foot=0,
                  near_uarm=-94, near_farm=72, far_uarm=26, far_farm=98,
@@ -756,8 +893,6 @@ def build_combat_guide(hero: str) -> Image.Image:
                       cape_phase=1.2, cape_billow=1.25, cape_lift=-12.0)
         ),
         # C7 (f47): Special Alt Frame
-        # Danny: mid-twirl 360 spin; Arin: grounded wide-stance Max Grump Rage surge matching f24;
-        # Brian: crouched crimson-glare shuriken surge
         (
             dict(near_thigh=16, near_shin=-14, near_foot=0, far_thigh=-18, far_shin=-24, far_foot=12,
                  near_uarm=-72, near_farm=-86, far_uarm=74, far_farm=92,
@@ -775,12 +910,189 @@ def build_combat_guide(hero: str) -> Image.Image:
         ),
     ]
 
+    joints_list: List[Dict[str, Any]] = []
     for c, pose in enumerate(row0):
-        draw_mannequin_3q(draw, hero, (c + 0.48) * cw, int(0.89 * ch), scale, pose)
+        j = draw_mannequin_3q(draw, hero, (c + 0.48) * cw, int(0.89 * ch), scale, pose)
+        fidx, flbl = row0_frames[c]
+        joints_list.append(_record_cell_joint(c, fidx, flbl, j, c, 0, cw, ch))
     for c, pose in enumerate(row1):
-        draw_mannequin_3q(draw, hero, (c + 0.50) * cw, int(1.89 * ch), scale, pose)
+        j = draw_mannequin_3q(draw, hero, (c + 0.50) * cw, int(1.89 * ch), scale, pose)
+        fidx, flbl = row1_frames[c]
+        joints_list.append(_record_cell_joint(4 + c, fidx, flbl, j, c, 1, cw, ch))
 
-    return img
+    return img, joints_list
+
+
+def build_weapons_guide(hero: str) -> Tuple[Image.Image, List[Dict[str, Any]]]:
+    """
+    Sheet 5 (4x2 = 8 poses): Wave 6B Row 7 Dedicated Weapon Mastery Frames (f56..f63)!
+      Row 0:
+        0 (f56): weapon_idle_ready   — 3/4 armed ready stance, dominant NEAR hand poised clearly for grip!
+        1 (f57): weapon_heavy_rest   — Arin over-shoulder rest | Danny two-hand low guard | Brian low kendo guard!
+        2 (f58): weapon_aim          — Braced 3/4 horizontal shooting stance (lead NEAR arm level at chest)!
+        3 (f59): weapon_fire_recoil  — Snappy 1-frame kickback (same pinned feet, torso -6 deg, wrist up+back)!
+      Row 1:
+        4 (f60): weapon_throw_windup — Poised rear-cocked throwing windup!
+        5 (f61): weapon_throw_release— Crisp forward release snap-flick (open releasing hand)!
+        6 (f62): weapon_special_0    — Per-hero Signature Weapon Special Windup!
+        7 (f63): weapon_special_1    — Per-hero Signature Weapon Special Peak!
+    """
+    img, draw, cw, ch = build_grid_canvas(4, 2)
+    scale = 1.14 if hero == "danny" else 1.18
+    wpn_meta = [
+        (56, "weapon_idle_ready"),
+        (57, "weapon_heavy_rest"),
+        (58, "weapon_aim"),
+        (59, "weapon_fire_recoil"),
+        (60, "weapon_throw_windup"),
+        (61, "weapon_throw_release"),
+        (62, "weapon_special_0"),
+        (63, "weapon_special_1"),
+    ]
+
+    # Exact IK-pinned wide shooting stance so f58 <-> f59 recoil alternates with 0px boot jitter!
+    aim_feet_ik = ((-38.0, 0.0), (36.0, 0.0))
+
+    # Cell 0 (f56): weapon_idle_ready — dominant NEAR (Orange) hand poised clearly forward, FAR off-hand poised back-guard
+    p_ready = dict(
+        pin_feet_ik=((-34.0, 0.0), (32.0, 0.0)), hip_dy=1.0, near_foot=0, far_foot=0,
+        near_uarm=26, near_farm=86, far_uarm=20, far_farm=122,
+        spine_lean=6.0, chest_twist=-0.18, cape_phase=0.5, cape_billow=0.98, cape_lift=-2.0,
+    )
+
+    # Cell 1 (f57): weapon_heavy_rest — hero-signature weighty carry!
+    if hero == "arin":
+        # Arin: cocky over-shoulder rest (NEAR hand raised right beside shoulder/collar for behind-body blade!)
+        p_heavy = dict(
+            pin_feet_ik=((-36.0, 0.0), (34.0, 0.0)), hip_dy=2.0, near_foot=0, far_foot=0,
+            near_uarm=-28, near_farm=154, far_uarm=24, far_farm=48,
+            spine_lean=-2.0, chest_twist=0.35, cape_phase=1.0, cape_billow=1.0, cape_lift=0.0,
+        )
+    elif hero == "danny":
+        # Danny: glam-rock two-hand low ready guard (NEAR + FAR hands framing hilt cleanly!)
+        p_heavy = dict(
+            pin_feet_ik=((-38.0, 0.0), (36.0, 0.0)), hip_dy=3.5, near_foot=0, far_foot=0,
+            near_uarm=28, near_farm=86, far_uarm=20, far_farm=98,
+            spine_lean=7.0, chest_twist=-0.20, cape_phase=1.2, cape_billow=1.06, cape_lift=-4.0,
+        )
+    else:  # brian
+        # Brian: low-ready shinobi kendo guard (poised athletic crouch, both hands near central hilt)
+        p_heavy = dict(
+            pin_feet_ik=((-40.0, 0.0), (38.0, 0.0)), hip_dy=8.0, near_foot=0, far_foot=0,
+            near_uarm=28, near_farm=86, far_uarm=14, far_farm=98,
+            spine_lean=12.0, chest_twist=-0.15, cape_phase=1.4, cape_billow=1.10, cape_lift=-8.0,
+        )
+
+    # Cell 2 (f58): weapon_aim — braced 3/4 horizontal shooting stance (lead NEAR arm level at chest!)
+    p_aim = dict(
+        pin_feet_ik=aim_feet_ik, hip_dy=3.0, near_foot=0, far_foot=0,
+        near_uarm=56, near_farm=92, far_uarm=70, far_farm=94,
+        spine_lean=9.0, chest_twist=-0.38, cape_phase=2.0, cape_billow=1.05, cape_lift=-4.0,
+    )
+
+    # Cell 3 (f59): weapon_fire_recoil — snappy 1-frame kickback (SAME pinned feet, torso -6 deg, wrist up+back!)
+    p_recoil = dict(
+        pin_feet_ik=aim_feet_ik, hip_dy=3.0, near_foot=0, far_foot=0,
+        near_uarm=42, near_farm=106, far_uarm=60, far_farm=104,
+        spine_lean=3.0, chest_twist=-0.22, head_tilt=-4.0,
+        cape_phase=3.2, cape_billow=1.28, cape_lift=-16.0,
+    )
+
+    # Cell 4 (f60): weapon_throw_windup — rear-cocked poised throw windup, FAR arm sighting target!
+    p_thw_wind = dict(
+        near_thigh=-32, near_shin=-24, near_foot=0, far_thigh=34, far_shin=8, far_foot=0,
+        near_uarm=-126, near_farm=-158, far_uarm=68, far_farm=92,
+        spine_lean=-5.0, chest_twist=0.78, cape_phase=1.0, cape_billow=1.12, cape_lift=-8.0,
+    )
+
+    # Cell 5 (f61): weapon_throw_release — crisp forward release snap-flick!
+    p_thw_rel = dict(
+        near_thigh=-34, near_shin=-42, near_foot=22, far_thigh=44, far_shin=-4, far_foot=0,
+        near_uarm=80, near_farm=86, far_uarm=-44, far_farm=-18,
+        spine_lean=18.0, chest_twist=-0.76, cape_phase=3.8, cape_billow=1.40, cape_lift=-22.0,
+    )
+
+    # Cells 6 & 7 (f62, f63): Per-Hero Signature Weapon Special!
+    if hero == "danny":
+        # Danny: Guitar-sling windup -> Iconic kneeling Starlight Power-Slide!
+        p_sp0 = dict(
+            near_thigh=-34, near_shin=-22, near_foot=0, far_thigh=38, far_shin=4, far_foot=0,
+            near_uarm=-44, near_farm=16, far_uarm=48, far_farm=98,
+            spine_lean=-4.0, chest_twist=0.65, cape_phase=1.8, cape_billow=1.34, cape_lift=-18.0,
+        )
+        p_sp1 = dict(
+            near_thigh=76, near_shin=-10, near_foot=0, far_thigh=-32, far_shin=-104, far_foot=38,
+            near_uarm=74, near_farm=88, far_uarm=-40, far_farm=-12,
+            spine_lean=10.0, chest_twist=-0.65, cape_phase=4.6, cape_billow=1.55, cape_lift=-30.0,
+        )
+    elif hero == "brian":
+        # Brian: Deep crouched Shadow Iaido sheath -> Blinding horizontal Shadow-Dash Slash!
+        p_sp0 = dict(
+            near_thigh=-48, near_shin=-68, near_foot=14, far_thigh=66, far_shin=-16, far_foot=0,
+            near_uarm=-38, near_farm=28, far_uarm=-6, far_farm=66,
+            spine_lean=22.0, chest_twist=0.55, cape_phase=2.2, cape_billow=1.38, cape_lift=-24.0,
+        )
+        p_sp1 = dict(
+            near_thigh=-50, near_shin=-70, near_foot=28, far_thigh=68, far_shin=-4, far_foot=0,
+            near_uarm=84, near_farm=90, far_uarm=-56, far_farm=-34,
+            spine_lean=26.0, chest_twist=-0.82, cape_phase=5.0, cape_billow=1.62, cape_lift=-36.0,
+        )
+    else:  # arin
+        # Arin: Roaring overhead two-handed heave -> Seismic Chinbreaker Slam!
+        p_sp0 = dict(
+            near_thigh=-34, near_shin=-18, near_foot=0, far_thigh=38, far_shin=4, far_foot=0,
+            near_uarm=154, near_farm=168, far_uarm=148, far_farm=172,
+            spine_lean=-6.0, chest_twist=0.25, cape_phase=1.6, cape_billow=1.15, cape_lift=-10.0,
+        )
+        p_sp1 = dict(
+            near_thigh=-38, near_shin=-62, near_foot=18, far_thigh=58, far_shin=-12, far_foot=0,
+            near_uarm=54, near_farm=36, far_uarm=48, far_farm=32,
+            spine_lean=26.0, chest_twist=-0.50, cape_phase=4.4, cape_billow=1.25, cape_lift=-16.0,
+        )
+
+    row0 = [p_ready, p_heavy, p_aim, p_recoil]
+    row1 = [p_thw_wind, p_thw_rel, p_sp0, p_sp1]
+
+    joints_list: List[Dict[str, Any]] = []
+    for c, pose in enumerate(row0):
+        j = draw_mannequin_3q(draw, hero, (c + 0.50) * cw, int(0.89 * ch), scale, pose)
+        fidx, flbl = wpn_meta[c]
+        joints_list.append(_record_cell_joint(c, fidx, flbl, j, c, 0, cw, ch))
+    for c, pose in enumerate(row1):
+        j = draw_mannequin_3q(draw, hero, (c + 0.50) * cw, int(1.89 * ch), scale, pose)
+        fidx, flbl = wpn_meta[4 + c]
+        joints_list.append(_record_cell_joint(4 + c, fidx, flbl, j, c, 1, cw, ch))
+
+    return img, joints_list
+
+
+def compute_hero_guide_sockets(hero: str) -> Dict[str, Any]:
+    """
+    Compute exact mannequin (near_hand, far_hand) guide sockets across all 5 pose-guide sheets
+    for a hero without requiring disk I/O (used directly by extract_ai_sprites.py as well!).
+    """
+    _, j_walk = build_walk10_guide(hero)
+    _, j_loco = build_loco_guide(hero)
+    _, j_ij = build_idle_jump_guide(hero)
+    _, j_cbt = build_combat_guide(hero)
+    _, j_wpn = build_weapons_guide(hero)
+
+    by_frame: Dict[str, Dict[str, Any]] = {}
+    for entry in (j_walk + j_loco + j_ij + j_cbt + j_wpn):
+        if entry["hero_frame"] is not None:
+            by_frame[str(entry["hero_frame"])] = entry
+
+    return {
+        "hero": hero,
+        "sheets": {
+            "walk10": j_walk,
+            "loco": j_loco,
+            "idle_jump": j_ij,
+            "combat": j_cbt,
+            "weapons": j_wpn,
+        },
+        "by_frame": by_frame,
+    }
 
 
 def generate_guides_for_hero(hero: str, out_dir: Path) -> Dict[str, Path]:
@@ -790,19 +1102,50 @@ def generate_guides_for_hero(hero: str, out_dir: Path) -> Dict[str, Path]:
         "loco": out_dir / f"guide_{hero}_loco.png",
         "idle_jump": out_dir / f"guide_{hero}_idle_jump.png",
         "combat": out_dir / f"guide_{hero}_combat.png",
+        "weapons": out_dir / f"guide_{hero}_weapons.png",
+        "sockets": out_dir / f"guide_{hero}_sockets.json",
     }
-    build_walk10_guide(hero).save(outputs["walk10"])
-    build_loco_guide(hero).save(outputs["loco"])
-    build_idle_jump_guide(hero).save(outputs["idle_jump"])
-    build_combat_guide(hero).save(outputs["combat"])
+    im_walk, j_walk = build_walk10_guide(hero)
+    im_loco, j_loco = build_loco_guide(hero)
+    im_ij, j_ij = build_idle_jump_guide(hero)
+    im_cbt, j_cbt = build_combat_guide(hero)
+    im_wpn, j_wpn = build_weapons_guide(hero)
+
+    im_walk.save(outputs["walk10"])
+    im_loco.save(outputs["loco"])
+    im_ij.save(outputs["idle_jump"])
+    im_cbt.save(outputs["combat"])
+    im_wpn.save(outputs["weapons"])
+
+    by_frame: Dict[str, Dict[str, Any]] = {}
+    for entry in (j_walk + j_loco + j_ij + j_cbt + j_wpn):
+        if entry["hero_frame"] is not None:
+            by_frame[str(entry["hero_frame"])] = entry
+
+    payload = {
+        "hero": hero,
+        "sheets": {
+            "walk10": j_walk,
+            "loco": j_loco,
+            "idle_jump": j_ij,
+            "combat": j_cbt,
+            "weapons": j_wpn,
+        },
+        "by_frame": by_frame,
+    }
+    outputs["sockets"].write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
     for key, p in outputs.items():
-        print(f"Wrote {p} ({SHEET_W}x{SHEET_H}) [{hero}:{key}]")
+        if p.suffix == ".png":
+            print(f"Wrote {p} ({SHEET_W}x{SHEET_H}) [{hero}:{key}]")
+        else:
+            print(f"Wrote {p} ({len(by_frame)} guided hero frames) [{hero}:{key}]")
     return outputs
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate 3/4 volumetric pose guides for HD hero animation sheets.")
-    parser.add_argument("--out-dir", type=Path, default=Path("/tmp/hero_hd_guides"))
+    parser = argparse.ArgumentParser(description="Generate 3/4 volumetric pose guides + socket telemetry for 64f HD hero sheets.")
+    parser.add_argument("--out-dir", type=Path, default=Path("/tmp/w6b_heroes/guides"))
     parser.add_argument("--heroes", nargs="+", default=["danny", "brian", "arin"])
     args = parser.parse_args()
     for hero in args.heroes:

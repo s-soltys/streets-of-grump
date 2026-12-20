@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
-import { STAGE_DEPTHS } from '../config/display';
+import { FONT_SMALL, STAGE_DEPTHS } from '../config/display';
 import { ITEM_DEFS, getWeaponTiming } from '../data/items';
-import { FX_FRAMES } from '../data/spriteFrames';
+import { FX_FRAMES, FX_WEAPON_FRAMES } from '../data/spriteFrames';
 import type { BikerEnemy } from '../entities/BikerEnemy';
 import type { EnemyEntity } from '../entities/Enemy';
 import type { FighterEntity } from '../entities/Fighter';
@@ -34,6 +34,8 @@ export interface CombatCallbacks {
   onHitVictim?: (enemy: EnemyEntity) => void;
   onWallJuggle?: (enemy: EnemyEntity, playerIndex: 0 | 1) => void;
   onPlayerHitEvent?: (playerIndex: 0 | 1, kind: 'lightHit' | 'heavyHit' | 'specialEvent') => void;
+  onSuperMeterDelta?: (playerIndex: 0 | 1, delta: number) => void;
+  onConeTossHit?: (x: number, y: number, playerIndex: 0 | 1) => void;
 }
 
 const SINGLE_FRAME_FX: Record<string, number> = {
@@ -182,9 +184,25 @@ export class CombatSystem {
     }
   }
 
+  /** Softened light damage numbers (0xe2e8f0, alpha 0.88, 460ms, +-7px X jitter) vs bold gold crits (#163 Sec 3A #1). */
   public showDamageNumber(dmg: number, x: number, y: number, crit = false): void {
     if (!featureFlags.isEnabled('damageNumbers')) return;
-    this.cb.onPopup(crit ? `${dmg}!` : `${dmg}`, x, y, crit ? 0xffe066 : 0xffffff);
+    const jitterX = Math.round((Math.random() * 2 - 1) * 7);
+    const t = this.scene.add
+      .bitmapText(Math.round(x + jitterX), Math.round(y), FONT_SMALL, crit ? `${dmg}!` : `${dmg}`, 8)
+      .setOrigin(0.5)
+      .setTint(crit ? 0xffe066 : 0xe2e8f0)
+      .setAlpha(crit ? 1 : 0.88)
+      .setDepth(STAGE_DEPTHS.POPUP - 1);
+    if (crit) t.setScale(1.15);
+    this.scene.tweens.add({
+      targets: t,
+      y: Math.round(y - (crit ? 26 : 20)),
+      alpha: 0,
+      duration: crit ? 520 : 460,
+      ease: 'Quad.easeOut',
+      onComplete: () => t.destroy()
+    });
   }
 
   public awardScoreAndCheck1Up(playerIndex: 0 | 1, amount: number, popupX: number, popupY: number): void {
@@ -353,10 +371,13 @@ export class CombatSystem {
           if (featureFlags.isEnabled('combatReadabilityHints')) {
             this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
           }
+          if (enemy.def.type === 'conehead') {
+            this.cb.onConeTossHit?.(enemy.worldX, popY - 14, fighter.playerIndex);
+          }
           this.showDamageNumber(dmg, fxX, fxY - 14, true);
           this.cb.onHitstop(92);
           this.cb.onShake(3.8, 175);
-          this.maybeHitZoom(1.035, 120);
+          this.maybeHitZoom(1.028, 120);
           this.cb.onArmorBreak?.(enemy, fighter.playerIndex);
           if (!isSpecialAttack) {
             this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
@@ -386,9 +407,9 @@ export class CombatSystem {
           this.spawnImpactSparks(fxX, fxY, hitDir, slashColor ?? 0xfacc15, 7, true);
           fmSynth.sfx('prop_glass_smash');
           this.cb.onPopup('SHATTER!', enemy.worldX, popY, 0xfacc15);
-          this.cb.onHitstop(92);
+          this.cb.onHitstop(86);
           this.cb.onShake(3.6, 160);
-          this.maybeHitZoom(1.035, 110);
+          this.maybeHitZoom(1.028, 110);
           if (!isSpecialAttack) {
             this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'heavyHit');
           }
@@ -408,13 +429,16 @@ export class CombatSystem {
           fmSynth.sfx(weaponProfile?.sfxHit ?? 'weapon_hit_metal');
           const hs =
             step === 3
-              ? (weaponTiming?.hitstop3Ms ?? 86)
+              ? (weaponTiming?.hitstop3Ms ?? 74)
               : step === 2
                 ? (weaponTiming?.hitstop2Ms ?? 58)
                 : (weaponTiming?.hitstop1Ms ?? 50);
           this.cb.onHitstop(hs);
-          this.cb.onShake(step === 3 ? 3.6 : step === 2 ? 2.1 : 1.5, step === 3 ? 160 : 85);
-          if (step === 3) this.maybeHitZoom(1.032, 110);
+          this.cb.onShake(step === 3 ? 3.4 : step === 2 ? 2.1 : 1.5, step === 3 ? 155 : 85);
+          // Strict spectacle-only hit-zoom (#163 Sec 3A #2): heavy weapon_swing_3 killing blows only!
+          if (step === 3 && weaponProfile?.weaponClass === 'heavy' && res.killed) {
+            this.maybeHitZoom(1.024, 110);
+          }
           if (!isSpecialAttack) {
             this.cb.onPlayerHitEvent?.(fighter.playerIndex, isHeavyStep ? 'heavyHit' : 'lightHit');
           }
@@ -474,7 +498,7 @@ export class CombatSystem {
           this.spawnImpactSparks(bk.worldX, bk.groundY - 38, hb.facing, 0xffcf44, 6, true);
           this.cb.onHitstop(86);
           this.cb.onShake(3.4, 160);
-          this.maybeHitZoom(1.035, 115);
+          this.maybeHitZoom(1.028, 115);
           this.awardScoreAndCheck1Up(fighter.playerIndex, 600, fighter.worldX, fighter.groundY - 96);
           this.cb.onPopup('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
           if (!isSpecialAttack) {
@@ -486,7 +510,7 @@ export class CombatSystem {
       }
     }
 
-    // 3. Check cheeky seagull! (height-fair melee check: low swoop or jumping attack)
+    // 3. Check cheeky seagull! (height-fair melee check + W1-2 Easter Egg: bonus cassette + NOT MY HAGGIS! +500)
     if (
       seagull &&
       !seagull.dead &&
@@ -499,7 +523,8 @@ export class CombatSystem {
         seagull.scareAway();
         this.awardScoreAndCheck1Up(fighter.playerIndex, 500, fighter.worldX, fighter.groundY - 96);
         this.spawnFx('hit_light', seagull.worldX, seagull.groundY - seagull.z);
-        this.cb.onPopup('SHOO! +500', seagull.worldX, seagull.groundY - 72, 0x38bdf8);
+        this.cb.onPopup('NOT MY HAGGIS! +500', seagull.worldX, seagull.groundY - 72, 0x38bdf8);
+        this.cb.onDropPickup('cassette', seagull.worldX, seagull.groundY);
       }
     }
 
@@ -527,7 +552,6 @@ export class CombatSystem {
         this.spawnFx('smoke', bx, by);
         this.spawnImpactSparks(bx, by, fighter.facing, breakColor, 6, true);
         if (isFinalShatter && !shatterFxPlayed) {
-          // Ensure glass shatter FX/SFX still fire even if final bottle use broke on guard/armor/biker!
           this.spawnFx('debris_glass', bx, by, fighter.facing === -1, breakColor, fighter.groundY + 11);
           fmSynth.sfx('prop_glass_smash');
           this.cb.onPopup('SHATTER!', bx, by - 28, 0xfacc15);
@@ -564,6 +588,311 @@ export class CombatSystem {
     return false;
   }
 
+  /** Detonates an Irn-Bru Fizz-Grenade (54x32 AoE knockdown, armorDmg:2, canBreakBlock, triggers hazard_drums). */
+  private detonateFizzGrenade(
+    proj: ProjectileEntity,
+    enemies: EnemyEntity[],
+    bikers: BikerEnemy[],
+    props?: PropEntity[]
+  ): void {
+    const gx = proj.worldX;
+    const gy = proj.groundY;
+    const rx = proj.aoeRadiusX || 54;
+    const ry = proj.aoeRadiusY || 32;
+
+    fmSynth.sfx('prop_glass_smash');
+    fmSynth.sfx('explosion');
+    this.cb.onShake(3.4, 170);
+
+    if (this.scene.textures.exists('fx-weapons')) {
+      const splash = this.scene.add
+        .sprite(Math.round(gx), Math.round(gy - 18), 'fx-weapons', FX_WEAPON_FRAMES.fizz_splash_0)
+        .setScale(1.38)
+        .setDepth(gy + 10);
+      if (this.scene.anims.exists('fx-weapons:fizz_splash')) {
+        splash.play('fx-weapons:fizz_splash');
+        splash.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => splash.destroy());
+      } else {
+        this.scene.tweens.add({
+          targets: splash,
+          scaleX: 1.7,
+          scaleY: 1.7,
+          alpha: 0,
+          duration: 210,
+          onComplete: () => splash.destroy()
+        });
+      }
+    }
+    this.spawnFx('shock_ring', gx, gy - 8, false, 0xf97316, gy + 8, 1.15);
+    this.spawnImpactSparks(gx, gy - 18, proj.facing, 0xf97316, 8, true);
+    this.cb.onPopup('FIZZ BOOM!', gx, gy - 68, 0xf97316);
+
+    let hitAny = false;
+    for (let i = 0; i < enemies.length; i++) {
+      const en = enemies[i];
+      if (en.dead || en.state === 'dying') continue;
+      const sp = en.sizeProfile;
+      if (
+        Math.abs(en.worldX - gx) <= rx + sp.hurtboxRadiusX * 0.5 &&
+        Math.abs(en.groundY - gy) <= ry + sp.hurtboxDepthY * 0.4
+      ) {
+        hitAny = true;
+        const dir: 1 | -1 = en.worldX >= gx ? 1 : -1;
+        const effDmg = Math.max(1, Math.round(proj.damage * (en.def.isBoss ? proj.bossDamageMult : 1.0)));
+        const res = en.takeDamage(effDmg, dir, true, true, proj.armorDamage);
+        this.cb.onHitVictim?.(en);
+        const fxY = en.groundY + sp.hitFxOffsetY;
+        const popY = en.groundY - sp.popupOffsetY;
+        this.spawnFx('hit_heavy', en.worldX, fxY, dir === -1, 0xf97316, en.groundY + 9, sp.hitFlashScale);
+        this.showDamageNumber(effDmg, en.worldX, fxY - 12, true);
+        if (res.armorBroken) {
+          fmSynth.sfx('armor_break');
+          if (featureFlags.isEnabled('combatReadabilityHints')) {
+            this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
+          }
+          this.maybeHitZoom(1.028, 115);
+          this.cb.onArmorBreak?.(en, proj.playerIndex);
+        } else if (res.poiseCounter && featureFlags.isEnabled('combatReadabilityHints')) {
+          this.cb.onPopup('POISE!', en.worldX, popY, 0xfacc15);
+        }
+        this.cb.onSuperMeterDelta?.(proj.playerIndex, 3);
+        this.cb.onComboHit(proj.playerIndex, false);
+        if (res.killed) {
+          this.awardScoreAndCheck1Up(proj.playerIndex, en.def.scoreValue, en.worldX, en.groundY - 96);
+          if (en.def.isBoss) this.maybeHitZoom(1.04, 150);
+          fmSynth.sfx('ko_groan');
+        }
+        this.cb.onEnemyHit(en, res.killed, proj.playerIndex);
+      }
+    }
+
+    for (let i = 0; i < bikers.length; i++) {
+      const bk = bikers[i];
+      if (bk.dead || bk.state !== 'charge') continue;
+      if (Math.abs(bk.worldX - gx) <= rx + 24 && Math.abs(bk.groundY - gy) <= ry + 12) {
+        if (bk.knockedOffRider()) {
+          hitAny = true;
+          this.spawnFx('hit_heavy', bk.worldX, bk.groundY - 38, proj.facing === -1, 0xf97316);
+          this.maybeHitZoom(1.028, 115);
+          this.awardScoreAndCheck1Up(proj.playerIndex, 600, bk.worldX, bk.groundY - 92);
+          this.cb.onPopup('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
+          this.cb.onComboHit(proj.playerIndex, false);
+          this.cb.onBikerKnockOff(bk, proj.playerIndex);
+        }
+      }
+    }
+
+    if (props) {
+      for (let i = 0; i < props.length; i++) {
+        const prop = props[i];
+        if (prop.broken) continue;
+        if (Math.abs(prop.worldX - gx) <= rx + 18 && Math.abs(prop.groundY - gy) <= ry + 12) {
+          this.hitProp(prop, proj.damage, proj.facing, proj.playerIndex);
+        }
+      }
+    }
+
+    if (hitAny) {
+      this.cb.onHitstop(52);
+    }
+    proj.destroy();
+  }
+
+  /**
+   * Resolves Wave 6B shooting & multi-throw weapon projectiles (`bolt_laser`, `bolt_smg`,
+   * `bolt_arcane`, `grenade_lob`, and ranged `kunai`) with anti-cheese boss scaling & 0.35x meter gain.
+   */
+  public resolveRangedProjectile(
+    proj: ProjectileEntity,
+    enemies: EnemyEntity[],
+    bikers: BikerEnemy[],
+    seagull: SeagullEntity | null,
+    props?: PropEntity[]
+  ): boolean {
+    if (!proj.active) return false;
+
+    // 1. Parabolic Irn-Bru Fizz-Grenade: detonate on 2nd bounce or direct contact!
+    if (proj.kind === 'grenade_lob') {
+      if (proj.pendingDetonation) {
+        this.detonateFizzGrenade(proj, enemies, bikers, props);
+        return true;
+      }
+      if (proj.z <= 64) {
+        for (let i = 0; i < enemies.length; i++) {
+          const en = enemies[i];
+          if (en.dead || en.state === 'dying') continue;
+          const sp = en.sizeProfile;
+          if (
+            Math.abs(en.worldX - proj.worldX) <= sp.hurtboxRadiusX + 16 &&
+            Math.abs(en.groundY - proj.groundY) <= Math.max(18, sp.hurtboxDepthY + 2)
+          ) {
+            this.detonateFizzGrenade(proj, enemies, bikers, props);
+            return true;
+          }
+        }
+        for (let i = 0; i < bikers.length; i++) {
+          const bk = bikers[i];
+          if (bk.dead || bk.state !== 'charge') continue;
+          if (Math.abs(bk.worldX - proj.worldX) <= 38 && Math.abs(bk.groundY - proj.groundY) <= 22) {
+            this.detonateFizzGrenade(proj, enemies, bikers, props);
+            return true;
+          }
+        }
+        if (props) {
+          for (let i = 0; i < props.length; i++) {
+            const prop = props[i];
+            if (prop.broken) continue;
+            if (Math.abs(prop.worldX - proj.worldX) <= 24 && Math.abs(prop.groundY - proj.groundY) <= 20) {
+              this.detonateFizzGrenade(proj, enemies, bikers, props);
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    const color = proj.slashColor ?? 0x38bdf8;
+    const isKunai = proj.kind === 'kunai';
+
+    // 2. Enemies (+/-18px Z-hitband, anti-cheese boss scaling, Poise Counter & block respect!)
+    for (let i = 0; i < enemies.length; i++) {
+      const en = enemies[i];
+      if (en.dead || en.state === 'dying' || proj.hitIds.has(en)) continue;
+      const sp = en.sizeProfile;
+      if (
+        Math.abs(en.worldX - proj.worldX) <= sp.hurtboxRadiusX + 14 &&
+        Math.abs(en.groundY - proj.groundY) <= Math.max(18, sp.hurtboxDepthY + 4)
+      ) {
+        proj.hitIds.add(en);
+        const effDmg = Math.max(1, Math.round(proj.damage * (en.def.isBoss ? proj.bossDamageMult : 1.0)));
+        const res = en.takeDamage(effDmg, proj.facing, false, proj.canBreakBlock, proj.armorDamage);
+        this.cb.onHitVictim?.(en);
+
+        const fxY = en.groundY + sp.hitFxOffsetY;
+        const popY = en.groundY - sp.popupOffsetY;
+
+        if (res.blocked) {
+          this.spawnFx('hit_light', proj.worldX, fxY, proj.facing === -1, 0x99eeff, en.groundY + 8, 0.85);
+          this.spawnImpactSparks(proj.worldX, fxY, proj.facing, 0x99eeff, 3);
+          fmSynth.sfx('block_clang');
+          this.cb.onPopup('BLOCK!', en.worldX, popY, 0x99eeff);
+          proj.destroy();
+          return true;
+        }
+
+        this.spawnFx(
+          proj.kind === 'bolt_arcane' || isKunai ? 'hit_heavy' : 'hit_light',
+          proj.worldX,
+          fxY,
+          proj.facing === -1,
+          color,
+          en.groundY + 8,
+          Math.min(1.1, sp.hitFlashScale)
+        );
+        this.spawnImpactSparks(proj.worldX, fxY, proj.facing, color, isKunai ? 4 : 3);
+
+        if (res.armorBroken) {
+          fmSynth.sfx('armor_break');
+          if (featureFlags.isEnabled('combatReadabilityHints')) {
+            this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
+          }
+          this.maybeHitZoom(1.028, 115);
+          this.cb.onArmorBreak?.(en, proj.playerIndex);
+        } else if (res.armored) {
+          fmSynth.sfx('armor_absorb');
+          if (featureFlags.isEnabled('combatReadabilityHints')) {
+            this.cb.onPopup('ARMOR!', en.worldX, popY, 0xf59e0b);
+          }
+        } else if (res.poiseCounter) {
+          fmSynth.sfx('armor_absorb');
+          if (featureFlags.isEnabled('combatReadabilityHints')) {
+            this.cb.onPopup('POISE!', en.worldX, popY, 0xfacc15);
+          }
+        } else {
+          fmSynth.sfx(proj.sfxHit ?? (isKunai ? 'weapon_hit_blade' : 'hit_light'));
+        }
+
+        // Crisp subtle feedback without stalling rapid fire + anti-cheese 0.35x super meter gain
+        this.cb.onHitstop(isKunai ? 32 : proj.kind === 'bolt_smg' ? 16 : 22);
+        this.cb.onShake(isKunai ? 1.5 : 0.9, 65);
+        this.showDamageNumber(effDmg, en.worldX, fxY - 10, false);
+        this.cb.onSuperMeterDelta?.(proj.playerIndex, 2);
+        this.cb.onComboHit(proj.playerIndex, false);
+
+        if (res.killed) {
+          this.awardScoreAndCheck1Up(proj.playerIndex, en.def.scoreValue, en.worldX, en.groundY - 96);
+          if (en.def.isBoss) this.maybeHitZoom(1.04, 150);
+          fmSynth.sfx('ko_groan');
+        }
+        this.cb.onEnemyHit(en, res.killed, proj.playerIndex);
+
+        if (!proj.piercing && proj.hitIds.size >= proj.maxPierce) {
+          proj.destroy();
+          return true;
+        }
+      }
+    }
+
+    // 3. Mounted bikers
+    for (let i = 0; i < bikers.length; i++) {
+      const bk = bikers[i];
+      if (bk.dead || bk.state !== 'charge' || proj.hitIds.has(bk)) continue;
+      if (Math.abs(bk.worldX - proj.worldX) <= 40 && Math.abs(bk.groundY - proj.groundY) <= 24) {
+        proj.hitIds.add(bk);
+        if (bk.knockedOffRider()) {
+          fmSynth.sfx(proj.sfxHit ?? 'hit_heavy');
+          this.spawnFx('hit_heavy', bk.worldX, bk.groundY - 38, proj.facing === -1, color);
+          this.spawnImpactSparks(bk.worldX, bk.groundY - 38, proj.facing, 0xffcf44, 5, true);
+          this.cb.onHitstop(52);
+          this.cb.onShake(2.6, 130);
+          this.maybeHitZoom(1.028, 115);
+          this.awardScoreAndCheck1Up(proj.playerIndex, 600, bk.worldX, bk.groundY - 92);
+          this.cb.onPopup('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
+          this.cb.onSuperMeterDelta?.(proj.playerIndex, 4);
+          this.cb.onComboHit(proj.playerIndex, false);
+          this.cb.onBikerKnockOff(bk, proj.playerIndex);
+          if (!proj.piercing && proj.hitIds.size >= proj.maxPierce) {
+            proj.destroy();
+            return true;
+          }
+        }
+      }
+    }
+
+    // 4. Seagull (W1-2 Easter Egg!)
+    if (seagull && !seagull.dead && seagull.state === 'swoop' && !proj.hitIds.has(seagull)) {
+      if (Math.abs(seagull.worldX - proj.worldX) <= 42 && Math.abs(seagull.groundY - proj.groundY) <= 32) {
+        proj.hitIds.add(seagull);
+        seagull.scareAway();
+        this.awardScoreAndCheck1Up(proj.playerIndex, 500, seagull.worldX, seagull.groundY - 82);
+        this.spawnFx('hit_light', seagull.worldX, seagull.groundY - seagull.z);
+        this.cb.onPopup('NOT MY HAGGIS! +500', seagull.worldX, seagull.groundY - 72, 0x38bdf8);
+        this.cb.onDropPickup('cassette', seagull.worldX, seagull.groundY);
+        proj.destroy();
+        return true;
+      }
+    }
+
+    // 5. Breakable props & hazard drums
+    if (props) {
+      for (let i = 0; i < props.length; i++) {
+        const prop = props[i];
+        if (prop.broken || proj.hitIds.has(prop)) continue;
+        if (Math.abs(prop.worldX - proj.worldX) <= 26 && Math.abs(prop.groundY - proj.groundY) <= 22) {
+          proj.hitIds.add(prop);
+          this.hitProp(prop, proj.damage, proj.facing, proj.playerIndex);
+          if (!proj.piercing && proj.hitIds.size >= proj.maxPierce) {
+            proj.destroy();
+            return true;
+          }
+        }
+      }
+    }
+
+    return false;
+  }
+
   /** Resolves a deliberately thrown weapon projectile against enemies, bikers, seagull, and breakable props. */
   public resolveThrownWeaponProjectile(
     proj: ProjectileEntity,
@@ -576,11 +905,16 @@ export class CombatSystem {
     const wDef = ITEM_DEFS[proj.weaponType];
     const isAmmoKunai = Boolean(wDef.weaponProfile?.ammoThrow);
     const isGlassShatter = Boolean(wDef.weaponProfile?.shatterOnLastHit);
+    const isRangedGunHurl = wDef.gripArchetype === 'ranged_gun';
     const slashColor = proj.slashColor ?? 0x48e0f0;
     const bounceDir: 1 | -1 = proj.facing === 1 ? -1 : 1;
 
     const finishImpact = (impactX: number, impactGroundY: number) => {
-      if (isAmmoKunai) {
+      if (isAmmoKunai || isRangedGunHurl) {
+        if (isRangedGunHurl) {
+          fmSynth.sfx('weapon_break');
+          this.spawnImpactSparks(impactX, impactGroundY - 38, proj.facing, slashColor, 6, true);
+        }
         proj.destroy();
         return;
       }
@@ -616,12 +950,15 @@ export class CombatSystem {
         const popY = enemy.groundY - sp.popupOffsetY;
         this.spawnFx('hit_heavy', enemy.worldX, fxY, proj.facing === -1, slashColor, enemy.groundY + 8, sp.hitFlashScale);
         this.spawnImpactSparks(enemy.worldX, fxY, proj.facing, slashColor, 6, true);
+        if (proj.weaponType === 'cone_bat') {
+          this.cb.onConeTossHit?.(enemy.worldX, popY - 14, proj.playerIndex);
+        }
         if (res.armorBroken) {
           fmSynth.sfx('armor_break');
           if (featureFlags.isEnabled('combatReadabilityHints')) {
             this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
           }
-          this.maybeHitZoom(1.035, 115);
+          this.maybeHitZoom(1.028, 115);
           this.cb.onArmorBreak?.(enemy, proj.playerIndex);
           this.cb.onPlayerHitEvent?.(proj.playerIndex, 'specialEvent');
         } else if (res.armored) {
@@ -633,12 +970,13 @@ export class CombatSystem {
           fmSynth.sfx(wDef.weaponProfile?.sfxHit ?? 'weapon_hit_metal');
           this.cb.onPlayerHitEvent?.(proj.playerIndex, 'heavyHit');
         }
-        this.cb.onHitstop(isGlassShatter ? 92 : 82);
-        this.cb.onShake(isGlassShatter ? 3.8 : 3.4, 155);
+        this.cb.onHitstop(isGlassShatter ? 84 : 76);
+        this.cb.onShake(isGlassShatter ? 3.6 : 3.2, 150);
         this.showDamageNumber(effDmg, enemy.worldX, fxY - 12, true);
         this.cb.onComboHit(proj.playerIndex);
         if (res.killed) {
           this.awardScoreAndCheck1Up(proj.playerIndex, enemy.def.scoreValue, enemy.worldX, enemy.groundY - 96);
+          if (enemy.def.isBoss) this.maybeHitZoom(1.04, 150);
           fmSynth.sfx('ko_groan');
         }
         this.cb.onEnemyHit(enemy, res.killed, proj.playerIndex);
@@ -656,9 +994,9 @@ export class CombatSystem {
           fmSynth.sfx(wDef.weaponProfile?.sfxHit ?? 'weapon_hit_metal');
           this.spawnFx('hit_heavy', bk.worldX, bk.groundY - 38, proj.facing === -1, slashColor);
           this.spawnImpactSparks(bk.worldX, bk.groundY - 38, proj.facing, 0xffcf44, 6, true);
-          this.cb.onHitstop(86);
+          this.cb.onHitstop(82);
           this.cb.onShake(3.4, 160);
-          this.maybeHitZoom(1.035, 115);
+          this.maybeHitZoom(1.028, 115);
           this.awardScoreAndCheck1Up(proj.playerIndex, 600, bk.worldX, bk.groundY - 92);
           this.cb.onPopup('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
           this.cb.onPlayerHitEvent?.(proj.playerIndex, 'specialEvent');
@@ -676,7 +1014,8 @@ export class CombatSystem {
         seagull.scareAway();
         this.awardScoreAndCheck1Up(proj.playerIndex, 500, seagull.worldX, seagull.groundY - 82);
         this.spawnFx('hit_light', seagull.worldX, seagull.groundY - seagull.z);
-        this.cb.onPopup('SHOO! +500', seagull.worldX, seagull.groundY - 72, 0x38bdf8);
+        this.cb.onPopup('NOT MY HAGGIS! +500', seagull.worldX, seagull.groundY - 72, 0x38bdf8);
+        this.cb.onDropPickup('cassette', seagull.worldX, seagull.groundY);
         finishImpact(seagull.worldX, seagull.groundY);
         return true;
       }

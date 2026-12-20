@@ -1,7 +1,7 @@
 import { hzOf } from './tracks';
 
 /**
- * Streets of Grump - Dual-Mode (Metal Slug Modern Band / Classic 16-Bit) Arcade SFX Engine (v2.1 - 60 SFX).
+ * Streets of Grump - Dual-Mode (Studio Modern / Classic 16-Bit) Arcade SFX Engine (v3.0 - 65 SFX).
  * Zero external samples, zero-click anti-pop envelopes, clean node disconnect GC hygiene,
  * anti-stacking rate guard, and organic pitch micro-variation in Modern mode.
  */
@@ -49,6 +49,11 @@ export type SfxName =
   | 'weapon_hit_metal'
   | 'weapon_hit_blade'
   | 'weapon_break'
+  | 'gun_laser'
+  | 'gun_smg'
+  | 'gun_arcane'
+  | 'grenade_bounce'
+  | 'gun_empty_click'
   | 'prop_glass_smash'
   | 'wall_bounce'
   | 'arcade_countdown'
@@ -93,6 +98,11 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'weapon_hit_metal', label: 'Metal Impact', category: 'Weapons' },
   { id: 'weapon_hit_blade', label: 'Blade Impact', category: 'Weapons' },
   { id: 'weapon_break', label: 'Weapon Break', category: 'Weapons' },
+  { id: 'gun_laser', label: 'Synth Blaster Shot', category: 'Weapons' },
+  { id: 'gun_smg', label: 'Berlin SMG Burst', category: 'Weapons' },
+  { id: 'gun_arcane', label: 'Arcane Repeater Shot', category: 'Weapons' },
+  { id: 'grenade_bounce', label: 'Fizz-Grenade Bounce', category: 'Weapons' },
+  { id: 'gun_empty_click', label: 'Empty Trigger Click', category: 'Weapons' },
   { id: 'block_clang', label: 'Shield Block', category: 'Combat' },
   { id: 'armor_absorb', label: 'Armor Absorb', category: 'Combat' },
   { id: 'armor_break', label: 'Armor Break', category: 'Combat' },
@@ -156,6 +166,10 @@ const COMBAT_PITCH_VARIED = new Set<SfxName>([
   'sprint_step',
   'back_attack',
   'rift_laser',
+  'gun_laser',
+  'gun_smg',
+  'gun_arcane',
+  'grenade_bounce',
   'corvid_caw',
   'crow_wing_flap',
   'colossus_stomp',
@@ -183,6 +197,11 @@ const SFX_COOLDOWN_MS: Partial<Record<SfxName, number>> = {
   super_burst: 180,
   bike_turbo: 140,
   rift_laser: 45,
+  gun_laser: 55,
+  gun_smg: 55,
+  gun_arcane: 55,
+  grenade_bounce: 50,
+  gun_empty_click: 90,
   ramp_jump: 120,
   wind_boost: 120,
   shield_pickup: 100,
@@ -1379,6 +1398,88 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       } else {
         playSubImpact(sc, 118, 30, 0.20, 0.48, t);
         playNoiseSweep(sc, 900, 160, 0.16, 'lowpass', 0.34, t, 1.0);
+      }
+      break;
+
+    case 'gun_laser':
+      if (m) {
+        // NSP Starlight Laser Pistol: warm melodic synth-plasma zap + tight low-mid kick, zero piercing hiss!
+        playSubImpact(sc, 210 * p, 64 * p, 0.062, 0.26, t);
+        playFmVoice(sc, 1120 * p, 0.095, 'triangle', 1.5, 340, 0.22, t, 260 * p, 0.18, {
+          type: 'lowpass',
+          f0: 3400,
+          f1: 880,
+          q: 1.4
+        });
+        playToneSweep(sc, 740 * p, 220 * p, 0.085, 'sine', 0.14, t + 0.005, 0.16);
+      } else {
+        playToneSweep(sc, 1180, 240, 0.082, 'square', 0.18, t, 0, 2800);
+        playToneSweep(sc, 240, 72, 0.055, 'triangle', 0.14, t);
+      }
+      break;
+
+    case 'gun_smg':
+      if (m) {
+        // Metal Slug Neon Pulse Carbine: punchy chesty pop + tight muzzle crack + tiny brass casing clink (55ms cooldown, pitch-varied!)
+        playSubImpact(sc, 195 * p, 56 * p, 0.048, 0.34, t);
+        playNoiseSweep(sc, 1950 * p, 620 * p, 0.042, 'bandpass', 0.30, t, 1.35, 0.12);
+        playToneSweep(sc, 320 * p, 95 * p, 0.038, 'triangle', 0.16, t);
+        playFmVoice(sc, 2650 * p, 0.022, 'sine', 2.4, 210, 0.045, t + 0.018, 1750 * p, 0.08);
+      } else {
+        playNoiseSweep(sc, 2100, 740, 0.042, 'bandpass', 0.28, t, 1.2);
+        playToneSweep(sc, 240, 68, 0.044, 'square', 0.18, t, 0, 1800);
+      }
+      break;
+
+    case 'gun_arcane':
+      if (m) {
+        // Crystal Spell-Caster: warm twin-bolt harmonic crystalline chime-zap + airy velvet shimmer!
+        playSubImpact(sc, 175 * p, 72 * p, 0.075, 0.20, t, 0.08);
+        playFmVoice(sc, 880 * p, 0.125, 'triangle', 2.0, 290, 0.20, t, 360 * p, 0.26, {
+          type: 'lowpass',
+          f0: 3600,
+          f1: 1100,
+          q: 1.2
+        });
+        playFmVoice(sc, 1320 * p, 0.115, 'sine', 2.5, 260, 0.14, t + 0.012, 540 * p, 0.28, {
+          type: 'lowpass',
+          f0: 3800,
+          f1: 1300,
+          q: 1.1
+        });
+        playNoiseSweep(sc, 2800 * p, 1100 * p, 0.065, 'bandpass', 0.10, t, 1.8, 0.20);
+      } else {
+        playToneSweep(sc, 880, 380, 0.09, 'triangle', 0.18, t);
+        playToneSweep(sc, 1320, 560, 0.09, 'square', 0.12, t + 0.015, 0, 2800);
+      }
+      break;
+
+    case 'grenade_bounce':
+      if (m) {
+        // Irn-Bru Fizz-Grenade bounce: metallic tin/glass canister clink + tactile bounce thump + crisp soda-fizz spritz!
+        playSubImpact(sc, 148 * p, 64 * p, 0.045, 0.22, t);
+        playFmVoice(sc, 680 * p, 0.075, 'triangle', 2.38, 320, 0.20, t, 460 * p, 0.18, {
+          type: 'lowpass',
+          f0: 3100,
+          f1: 1200
+        });
+        playFmVoice(sc, 1240 * p, 0.055, 'sine', 2.76, 220, 0.11, t + 0.004, 920 * p, 0.18);
+        playNoiseSweep(sc, 2900 * p, 1450 * p, 0.075, 'bandpass', 0.14, t + 0.008, 1.6, 0.14);
+      } else {
+        playToneSweep(sc, 620, 380, 0.065, 'triangle', 0.20, t);
+        playNoiseSweep(sc, 2600, 1200, 0.055, 'bandpass', 0.14, t + 0.008, 1.5);
+      }
+      break;
+
+    case 'gun_empty_click':
+      if (m) {
+        // Crisp dry mechanical trigger/slide empty click (clear tactile feedback, zero harshness)
+        playToneSweep(sc, 320, 135, 0.018, 'triangle', 0.18, t);
+        playNoiseSweep(sc, 1850, 920, 0.016, 'bandpass', 0.20, t, 2.4, 0.06);
+        playFmVoice(sc, 1380, 0.024, 'sine', 2.1, 180, 0.14, t + 0.014, 940, 0.08);
+      } else {
+        playToneSweep(sc, 380, 160, 0.020, 'square', 0.14, t, 0, 1800);
+        playNoiseSweep(sc, 1800, 900, 0.015, 'bandpass', 0.16, t + 0.012, 2.0);
       }
       break;
   }

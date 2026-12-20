@@ -22,6 +22,7 @@ export class PickupEntity {
   public pickupCooldownMs = 0;
   private ageMs = 0;
   private glintTimerMs = 0;
+  private sparkleTimerMs = 0;
   private bouncedOnce = false;
   private hintText: Phaser.GameObjects.BitmapText | null = null;
   private currentHint: 'PICK' | 'SWAP' | null = null;
@@ -75,6 +76,27 @@ export class PickupEntity {
     return !this.collected && this.pickupCooldownMs <= 0 && this.z < 28;
   }
 
+  /** Crisp 1-frame white flash + scale-pop feedback when collected (#169 Sec 3 #5). */
+  public playCollectFlash(): void {
+    const scene = this.sprite?.scene;
+    if (!scene || !this.sprite?.active) return;
+    const flash = scene.add.sprite(this.sprite.x, this.sprite.y, 'items', this.def.frame);
+    flash.setOrigin(0.5, 0.9);
+    flash.setDepth(this.groundY + 8);
+    flash.setTint(0xffffff);
+    flash.setTintMode(Phaser.TintModes.FILL);
+    scene.tweens.add({
+      targets: flash,
+      scaleX: 1.48,
+      scaleY: 1.48,
+      y: flash.y - 8,
+      alpha: 0,
+      duration: 120,
+      ease: 'Quad.easeOut',
+      onComplete: () => flash.destroy()
+    });
+  }
+
   private formatHintLabel(mode: 'PICK' | 'SWAP'): string {
     const pad = gamepadToast.isConnected();
     const rawGlyph = formatPromptGlyph(mode === 'SWAP' ? 'throw' : 'attack', pad);
@@ -107,7 +129,13 @@ export class PickupEntity {
     this.hintText.setVisible(true);
   }
 
-  public update(dtSec: number, dtMs: number, minX?: number, maxX?: number): void {
+  public update(
+    dtSec: number,
+    dtMs: number,
+    minX?: number,
+    maxX?: number,
+    magnetTargets?: ReadonlyArray<{ worldX: number; groundY: number; active: boolean }>
+  ): void {
     if (this.collected) return;
     this.ageMs += dtMs;
     if (this.pickupCooldownMs > 0) this.pickupCooldownMs = Math.max(0, this.pickupCooldownMs - dtMs);
@@ -139,6 +167,38 @@ export class PickupEntity {
       }
     }
 
+    // Gentle 44px magnetic glide toward nearest active player for score/heal/1UP pickups (#169 Sec 3 #5)
+    if (
+      this.z === 0 &&
+      this.canBePickedUp() &&
+      magnetTargets &&
+      magnetTargets.length > 0 &&
+      (this.def.kind === 'score' || this.def.kind === 'heal' || this.def.kind === 'oneup')
+    ) {
+      let bestDx = 0;
+      let bestDy = 0;
+      let bestDist = 44.01;
+      for (let i = 0; i < magnetTargets.length; i++) {
+        const t = magnetTargets[i];
+        if (!t.active) continue;
+        const dx = t.worldX - this.worldX;
+        const dy = t.groundY - this.groundY;
+        const d = Math.hypot(dx, dy);
+        if (d > 4 && d < bestDist) {
+          bestDist = d;
+          bestDx = dx;
+          bestDy = dy;
+        }
+      }
+      if (bestDist <= 44) {
+        const pull = 86 + (1 - bestDist / 44) * 58;
+        this.worldX += (bestDx / bestDist) * pull * dtSec;
+        this.groundY += (bestDy / bestDist) * pull * 0.72 * dtSec;
+        if (minX !== undefined) this.worldX = Math.max(minX, this.worldX);
+        if (maxX !== undefined) this.worldX = Math.min(maxX, this.worldX);
+      }
+    }
+
     const bob = this.z === 0 ? Math.round(Math.sin(this.ageMs * 0.006) * 1.5) : 0;
     const rx = Math.round(this.worldX);
     const ry = Math.round(this.groundY);
@@ -152,6 +212,30 @@ export class PickupEntity {
     if (this.hintText && this.hintText.visible) {
       const hintBob = Math.round(Math.sin(this.ageMs * 0.01) * 2);
       this.hintText.setPosition(rx, Math.round(this.groundY - 40 + hintBob));
+    }
+
+    // Subtle rising 2x2 gold/emerald sparkle twinkles on heal/score/1UP items (#169 Sec 3 #5)
+    if (
+      (this.def.kind === 'score' || this.def.kind === 'heal' || this.def.kind === 'oneup') &&
+      !featureFlags.isEnabled('piPerformanceMode')
+    ) {
+      this.sparkleTimerMs += dtMs;
+      if (this.sparkleTimerMs >= 320) {
+        this.sparkleTimerMs = 0;
+        const sc = this.sprite.scene;
+        const color = this.def.kind === 'heal' ? 0x4ade80 : 0xffcf44;
+        const sx = rx + Math.round((Math.random() - 0.5) * 20);
+        const sy = Math.round(this.groundY - this.z - 8 - Math.random() * 14);
+        const dot = sc.add.rectangle(sx, sy, 2, 2, color, 0.92).setDepth(this.groundY + 1.5);
+        sc.tweens.add({
+          targets: dot,
+          y: sy - 16,
+          alpha: 0,
+          duration: 360,
+          ease: 'Quad.easeOut',
+          onComplete: () => dot.destroy()
+        });
+      }
     }
 
     // Subtle retro sparkle blink on score/1UP items + periodic metallic glint on floor weapons

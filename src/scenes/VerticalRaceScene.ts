@@ -20,6 +20,7 @@ import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
   RaceContinueController,
+  RaceDamageBatcher,
   RaceHudSnapshotBuilder,
   applyRacePlayerDamage,
   awardRaceScore,
@@ -68,10 +69,10 @@ import type {
  *
  * 55-second vertical skyway ascent supporting full 1P + 2P Co-op:
  * - 5 vertical spire lanes (LANE_XS = [96, 168, 240, 312, 384]), bounds x=76..404, y=112..330
- * - 8-way steering (vx=225, vy=210) with +-10 deg roll bank & bank_L/R sprite frames
+ * - Normalized 8-way steering (vx=250, vy=210) with +-10 deg roll bank & bank_L/R sprite frames
  * - Upward auto-fire via RaceWeaponPatterns.ts (+2 angled +-22 deg wing shots & 25% faster
  *   cadence during 7.5s Spread-Shot Orb!)
- * - Jump: 280ms Arcane Barrel-Roll Vault (z=52px, 700ms CD) vaulting Arcane Lightning Walls
+ * - Jump: 360ms Arcane Barrel-Roll Vault (z=52px, 550ms CD) vaulting Arcane Lightning Walls
  * - Special / Dodge Button ONLY: Solar Updraft Turbo Ram (3.5s CD, 450ms surge, 380ms invuln)
  *   shattering Falling Obsidian Pillars & Swooping Gargoyles (SKY RAM! +400)
  * - Wind Boost Pads -> 3-5 Golden Star Gate chains, Arcane Aegis Shield Orb (70px bullet-clear),
@@ -85,24 +86,27 @@ const PLAYER_MIN_X = 76;
 const PLAYER_MAX_X = 404;
 const PLAYER_MIN_Y = 112;
 const PLAYER_MAX_Y = 330;
-const PLAYER_VX_MAX = 225;
+const PLAYER_VX_MAX = 250;
 const PLAYER_VY_MAX = 210;
 
 const PLAYFIELD_TOP_Y = 54;
-const WARNING_Y = 84;
-const WARNING_DURATION_MS = 550;
-const SPAWN_TOP_Y = 36;
+const WARNING_Y = 86;
+const WARNING_DURATION_MS = 950;
+const SPAWN_TOP_Y = 64;
 const DESPAWN_BOTTOM_Y = 404;
 const DESPAWN_TOP_Y = 40;
 
-const VAULT_DURATION_MS = 280;
-const VAULT_COOLDOWN_MS = 700;
+const VAULT_DURATION_MS = 360;
+const VAULT_COOLDOWN_MS = 550;
 const VAULT_PEAK_Z = 52;
 const SPREAD_DURATION_MS = 7500;
 const WIND_BOOST_DURATION_MS = 950;
-const WIND_BOOST_SCROLL_PX = 220;
-const TURBO_SCROLL_BOOST_PX = 190;
+const WIND_BOOST_SCROLL_PX = 115;
+const TURBO_SCROLL_BOOST_PX = 95;
 const SHIELD_CLEAR_RADIUS_PX = 70;
+const MAGNET_RADIUS_PX = 52;
+const GOLEM_BEAM_TELEGRAPH_MS = 1050;
+const HIT_ZOOM_COOLDOWN_MS = 350;
 
 const DEFAULT_BOSS_WARN_SEC = 34.0;
 const DEFAULT_BOSS_START_SEC = 37.0;
@@ -130,8 +134,8 @@ const DEFAULT_VRACE_CONFIG: VerticalRaceConfig = {
   scrollDirection: 'up',
   trackLength: 24500,
   durationSec: DEFAULT_ESCAPE_CLEAR_SEC,
-  baseScrollSpeed: 420,
-  boostScrollSpeed: 640,
+  baseScrollSpeed: 240,
+  boostScrollSpeed: 355,
   laneXs: DEFAULT_LANE_XS,
   roadMinX: 80,
   roadMaxX: 400,
@@ -174,6 +178,7 @@ interface PlayerSkiff {
   windBoostMs: number;
   hasShield: boolean;
   invulnMs: number;
+  graceInvulnMs: number;
   swapCooldownMs: number;
   hurtMoodMs: number;
   animMs: number;
@@ -198,6 +203,7 @@ interface PlayerSkiff {
 
 interface TopWarning {
   remainingMs: number;
+  totalMs: number;
   container: Phaser.GameObjects.Container;
   onExpire: () => void;
   done: boolean;
@@ -219,6 +225,7 @@ interface VerticalObstacle {
   visual: Phaser.GameObjects.GameObject;
   sprite: Phaser.GameObjects.Sprite | null;
   shadow: Phaser.GameObjects.GameObject | null;
+  halo: Phaser.GameObjects.GameObject | null;
   hitPlayerMask: number;
 }
 
@@ -265,6 +272,7 @@ interface VerticalEnemy {
   visual: Phaser.GameObjects.GameObject;
   sprite: Phaser.GameObjects.Sprite | null;
   shadow: Phaser.GameObjects.GameObject | null;
+  halo: Phaser.GameObjects.GameObject | null;
   lockGlint: Phaser.GameObjects.Arc | null;
 }
 
@@ -307,6 +315,7 @@ interface SpireGolemBoss {
   visual: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Sprite | null;
   shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
+  halo: Phaser.GameObjects.Ellipse;
 }
 
 interface SpeedStreak {
@@ -372,8 +381,8 @@ export class VerticalRaceScene extends Phaser.Scene {
   private nextChainId = 1;
   private gateChainStreaks = new Map<number, number>();
   private raceTimeSec = 0;
-  private scrollSpeedPx = 400;
-  private displayedSpeedKmh = 210;
+  private scrollSpeedPx = 220;
+  private displayedSpeedKmh = 193;
   private bossPhaseActive = false;
   private gatesCollected = 0;
   private p1ScoreAtStart = 0;
@@ -384,11 +393,20 @@ export class VerticalRaceScene extends Phaser.Scene {
   // Juice, HUD, Banter & Audio state
   private readonly hudBuilder = new RaceHudSnapshotBuilder();
   private readonly continueCtrl = new RaceContinueController();
+  private readonly damageBatcher = new RaceDamageBatcher(8, 220, 10);
+  private readonly onFlushDamageNumber = (sum: number, x: number, y: number, color: number): void => {
+    this.spawnPopup(String(sum), x, y, color, 420);
+  };
   private hitstopMs = 0;
   private shakeTimerMs = 0;
   private shakeDurationMs = 0;
   private shakeIntensity = 0;
   private hitZoomTween: Phaser.Tweens.Tween | null = null;
+  private lastHitZoomAtMs = -1000;
+  private clearSlowMoMs = 0;
+  private bossDefeatShudderMs = 0;
+  private bossBaseDefeatX = 0;
+  private bossBaseDefeatY = 0;
   private combatIntensity: CombatIntensityLevel = 0;
   private bossBanner: string | null = null;
   private bossTagline: string | undefined;
@@ -446,8 +464,8 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.hitSetPool.length = 0;
     this.targetCursor.next = 0;
     this.raceTimeSec = 0;
-    this.scrollSpeedPx = 400;
-    this.displayedSpeedKmh = 210;
+    this.scrollSpeedPx = this.getScheduledScrollSpeed(0);
+    this.displayedSpeedKmh = Math.round((this.scrollSpeedPx / 240) * 210);
     this.bossPhaseActive = false;
     this.gatesCollected = 0;
     this.p1ScoreAtStart = sessionStore.state.players[0].score;
@@ -457,6 +475,11 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.shakeDurationMs = 0;
     this.shakeIntensity = 0;
     this.hitZoomTween = null;
+    this.lastHitZoomAtMs = -1000;
+    this.clearSlowMoMs = 0;
+    this.bossDefeatShudderMs = 0;
+    this.bossBaseDefeatX = 0;
+    this.bossBaseDefeatY = 0;
     this.combatIntensity = 0;
     this.bossBanner = null;
     this.bossTagline = undefined;
@@ -464,6 +487,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.bossBannerMs = 0;
     this.hudBuilder.clearEnemy();
     this.continueCtrl.reset();
+    this.damageBatcher.reset();
     this.lastHudEnemyTimerMs = 0;
     this.comboCount = 0;
     this.comboTimerMs = 0;
@@ -553,8 +577,8 @@ export class VerticalRaceScene extends Phaser.Scene {
     // Support ?stage=w3-r&boss=1 deep-link jumping directly to Golem Warning!
     if (this.startAtBoss) {
       this.raceTimeSec = this.bossWarnSec - 0.15;
-      this.scrollSpeedPx = 520;
-      this.displayedSpeedKmh = 275;
+      this.scrollSpeedPx = 280;
+      this.displayedSpeedKmh = Math.round((280 / 240) * 210);
       for (let i = 0; i < this.schedule.length; i++) {
         if (this.schedule[i].atSec < this.bossWarnSec - 0.2) {
           this.schedule[i].fired = true;
@@ -664,6 +688,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.gateChainStreaks.clear();
     this.hudBuilder.clearEnemy();
     this.continueCtrl.reset();
+    this.damageBatcher.reset();
 
     this.scene.stop('HudScene');
   }
@@ -706,12 +731,13 @@ export class VerticalRaceScene extends Phaser.Scene {
         .setDepth(STAGE_DEPTHS.SKY);
     }
 
-    // 2. Central obsidian Spire bridge road (320x256 tiled at x=80..400, 1.0x scroll)
+    // 2. Central obsidian Spire bridge road (320x256 tiled at x=80..400, 1.0x scroll, darkened for figure-ground pop)
     const roadKey = this.raceConfig.roadKey ?? this.raceConfig.roadTextureKey ?? 'road-spire-ascent';
     if (this.textures.exists(roadKey)) {
       this.roadTile = this.add
         .tileSprite(80, PLAYFIELD_TOP_Y, 320, playH, roadKey)
         .setOrigin(0, 0)
+        .setTint(0x7c82a8)
         .setDepth(STAGE_DEPTHS.ROAD);
     } else {
       this.add
@@ -732,7 +758,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       .rectangle(400, PLAYFIELD_TOP_Y + playH * 0.5, 2, playH, 0x38bdf8, 0.52)
       .setDepth(STAGE_DEPTHS.ROAD_FX);
 
-    // 3. Left & Right Spire Gothic Walls (96x256 RGBA: left x=0..96, right flipX x=384..480 at 0.55x scroll)
+    // 3. Left & Right Spire Gothic Walls (96x256 RGBA: left x=0..96, right flipX x=384..480 at 0.78x scroll)
     const wallKey = this.raceConfig.wallKey ?? this.raceConfig.sideWallTextureKey ?? 'wall-spire-ascent';
     if (this.textures.exists(wallKey)) {
       this.leftWallTile = this.add
@@ -760,16 +786,18 @@ export class VerticalRaceScene extends Phaser.Scene {
     const count = piPerf ? 6 : 14;
     const palette = [0x48e0f0, 0xc084fc, 0xffcf44, 0x38bdf8];
 
+    // Restrict storm streaks strictly to outer sky flanks (x < 78 || x > 402) with ZERO lines over the 5 bridge lanes!
     for (let i = 0; i < count; i++) {
-      const x = 86 + Math.random() * 308;
+      const leftFlank = i % 2 === 0;
+      const x = leftFlank ? 12 + Math.random() * 62 : 406 + Math.random() * 62;
       const y = PLAYFIELD_TOP_Y + Math.random() * (GAME_HEIGHT - PLAYFIELD_TOP_Y);
-      const len = 14 + Math.random() * 26;
+      const len = 18 + Math.random() * 28;
       const rect = this.add
-        .rectangle(x, y, 2, len, palette[i % palette.length], 0.24)
-        .setDepth(STAGE_DEPTHS.ROAD_FX + 2);
+        .rectangle(x, y, 2, len, palette[i % palette.length], 0.36)
+        .setDepth(STAGE_DEPTHS.ROAD_FX + 5);
       this.speedStreaks.push({
         rect,
-        speedMult: 1.05 + Math.random() * 0.55,
+        speedMult: 1.4 + Math.random() * 0.6,
         baseLen: len
       });
     }
@@ -810,9 +838,10 @@ export class VerticalRaceScene extends Phaser.Scene {
     const shadowBaseScaleX = shadow.scaleX;
     const shadowBaseScaleY = shadow.scaleY;
 
+    // Cleanly positioned beneath rear thruster (y+16) with softer alpha so it never slices across skiff wings
     const locatorGlow = this.add
-      .ellipse(x, y + 10, 38, 14, locatorColor, playerIndex === 0 ? 0.2 : 0.26)
-      .setStrokeStyle(1, locatorColor, 0.65)
+      .ellipse(x, y + 16, 34, 12, locatorColor, playerIndex === 0 ? 0.14 : 0.18)
+      .setStrokeStyle(1, locatorColor, 0.45)
       .setDepth(STAGE_DEPTHS.ROAD_FX + 7);
 
     const root = this.add.container(x, y).setDepth(STAGE_DEPTHS.ROAD_FX + 18);
@@ -840,7 +869,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       skiffSprite = this.add
         .sprite(0, 0, 'vertical-bikes', frame)
         .setOrigin(0.5, 0.5)
-        .setScale(0.86);
+        .setScale(0.96);
       if (playerIndex === 1) {
         skiffSprite.setTint(0xd8f5ff);
       }
@@ -901,7 +930,8 @@ export class VerticalRaceScene extends Phaser.Scene {
       spreadMs: 0,
       windBoostMs: 0,
       hasShield: false,
-      invulnMs: 650,
+      invulnMs: 0,
+      graceInvulnMs: 650,
       swapCooldownMs: 0,
       hurtMoodMs: 0,
       animMs: 0,
@@ -964,7 +994,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.emitBanter(pickBanterPayload('stage_start', 'w3-r'));
     });
     add(1.8, () => {
-      this.spawnWindPadAndGateChain(ln(2), 4);
+      this.warnAndSpawnWindPadAndGateChain(ln(2), 4);
     });
 
     // --- 5-17s: Page-Swarms, Obsidian Pillars, Gargoyles, Lightning Wall, Twin Turrets + Spread Orb ---
@@ -1003,10 +1033,10 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.triggerStormCloudbreak();
     });
     add(17.8, () => {
-      this.spawnWindPadAndGateChain(ln(1), 5);
+      this.warnAndSpawnWindPadAndGateChain(ln(1), 5);
     });
     add(19.6, () => {
-      this.spawnWindPadAndGateChain(ln(3), 5);
+      this.warnAndSpawnWindPadAndGateChain(ln(3), 5);
     });
 
     // --- 21-34s: 3-Gargoyle V-Formation, Staggered Lightning Walls, Twin Turrets, Heal + Shield + Spread ---
@@ -1097,26 +1127,52 @@ export class VerticalRaceScene extends Phaser.Scene {
 
   // ==================== TOP-EDGE WARNINGS & SPAWNERS ====================
 
-  private addTopWarning(lanes: number[], label: string, color: number, onExpire: () => void): void {
+  private addTopWarning(
+    lanes: number[],
+    label: string,
+    color: number,
+    onExpire: () => void,
+    durationMs = WARNING_DURATION_MS
+  ): void {
     const container = this.add.container(0, 0).setDepth(STAGE_DEPTHS.BANNER - 10);
+    const badgeW = label.length > 2 ? 48 : 22;
+    const stripH = 76;
+    const stripY = WARNING_Y + 8 + stripH * 0.5;
     for (let i = 0; i < lanes.length; i++) {
       const lx = this.laneXs[clamp(lanes[i], 0, this.laneXs.length - 1)];
-      const badgeW = label.length > 2 ? 48 : 22;
+      // 76px tall translucent pulsing lane-preview strip descending from top warning badge
+      const stripBg = this.add
+        .rectangle(lx, stripY, 38, stripH, color, 0.18)
+        .setStrokeStyle(1, color, 0.45);
+      const stripRail = this.add.rectangle(lx, stripY, 2, stripH - 6, color, 0.55);
       const badge = this.add
-        .rectangle(lx, WARNING_Y, badgeW, 16, 0x16050c, 0.9)
+        .rectangle(lx, WARNING_Y, badgeW, 16, 0x16050c, 0.92)
         .setStrokeStyle(1, color);
       const txt = this.add
         .bitmapText(lx, WARNING_Y, FONT_SMALL, label, 8)
         .setOrigin(0.5)
         .setTint(color);
-      container.add([badge, txt]);
+      container.add([stripBg, stripRail, badge, txt]);
     }
     this.warnings.push({
-      remainingMs: WARNING_DURATION_MS,
+      remainingMs: durationMs,
+      totalMs: durationMs,
       container,
       onExpire,
       done: false
     });
+  }
+
+  private warnAndSpawnWindPadAndGateChain(laneIdx: number, gateCount: number): void {
+    this.addTopWarning(
+      [laneIdx],
+      '^^^',
+      0x3be07e,
+      () => {
+        this.spawnWindPadAndGateChain(laneIdx, gateCount);
+      },
+      500
+    );
   }
 
   private warnAndSpawnPillar(laneIdx: number): void {
@@ -1130,6 +1186,10 @@ export class VerticalRaceScene extends Phaser.Scene {
     const shadow = this.hasSoftShadow
       ? this.add.image(x + 4, startY + 14, 'shadow-soft').setDisplaySize(44, 16).setAlpha(0.55).setDepth(STAGE_DEPTHS.ROAD_FX + 5)
       : this.add.ellipse(x + 4, startY + 14, 40, 14, 0x05050a, 0.48).setDepth(STAGE_DEPTHS.ROAD_FX + 5);
+    const halo = this.add
+      .ellipse(x, startY + 2, 44, 46, 0xff4c4c, 0.24)
+      .setStrokeStyle(1.5, 0xffcf44, 0.88)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 10);
 
     let visual: Phaser.GameObjects.GameObject;
     let sprite: Phaser.GameObjects.Sprite | null = null;
@@ -1164,6 +1224,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       visual,
       sprite,
       shadow,
+      halo,
       hitPlayerMask: 0
     });
   }
@@ -1219,6 +1280,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       visual: cont,
       sprite: null,
       shadow: null,
+      halo: null,
       hitPlayerMask: 0
     });
   }
@@ -1226,7 +1288,11 @@ export class VerticalRaceScene extends Phaser.Scene {
   private spawnWindPadAndGateChain(laneIdx: number, gateCount: number): void {
     const x = this.laneXs[clamp(laneIdx, 0, this.laneXs.length - 1)];
 
-    // 1. Emerald-Cyan Wind Boost Pad
+    // 1. Emerald-Cyan Wind Boost Pad + friendly ground halo
+    const padHalo = this.add
+      .ellipse(x, SPAWN_TOP_Y, 50, 58, 0x3be07e, 0.22)
+      .setStrokeStyle(2, 0x48e0f0, 0.88)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 7);
     let padVisual: Phaser.GameObjects.GameObject;
     if (this.hasVerticalHazards) {
       padVisual = this.add
@@ -1258,14 +1324,15 @@ export class VerticalRaceScene extends Phaser.Scene {
       visual: padVisual,
       sprite: null,
       shadow: null,
+      halo: padHalo,
       hitPlayerMask: 0
     });
 
-    // 2. Chain of 3-5 Golden Star Gates positioned above the Wind Pad so the boost launches right through them!
+    // 2. Chain of 3-5 Golden Star Gates tightly spaced (54px -> clears inside 950ms Wind Boost!)
     const chainId = this.nextChainId++;
     this.gateChainStreaks.set(chainId, 0);
     for (let i = 0; i < gateCount; i++) {
-      const gy = SPAWN_TOP_Y - 76 - i * 68;
+      const gy = SPAWN_TOP_Y - 62 - i * 54;
       this.spawnStarGate(x, gy, chainId);
     }
   }
@@ -1336,6 +1403,10 @@ export class VerticalRaceScene extends Phaser.Scene {
   private spawnGargoyle(laneIdx: number): void {
     const x = this.laneXs[clamp(laneIdx, 0, this.laneXs.length - 1)];
     const shadow = this.add.ellipse(x, SPAWN_TOP_Y + 20, 28, 10, 0x05050a, 0.4).setDepth(STAGE_DEPTHS.ROAD_FX + 6);
+    const halo = this.add
+      .ellipse(x, SPAWN_TOP_Y + 2, 38, 30, 0xff4c4c, 0.24)
+      .setStrokeStyle(1.5, 0xffcf44, 0.85)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 13);
     const lockGlint = this.add
       .circle(x, SPAWN_TOP_Y + 10, 6, 0xff4c4c, 0.92)
       .setDepth(STAGE_DEPTHS.ROAD_FX + 22)
@@ -1364,7 +1435,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       x,
       y: SPAWN_TOP_Y,
       vx: 0,
-      vy: 205,
+      vy: 150,
       baseX: x,
       hoverTargetY: 132 + Math.random() * 38,
       weavePhase: Math.random() * Math.PI * 2,
@@ -1373,7 +1444,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       hp: 22,
       maxHp: 22,
       scoreValue: 300,
-      chargeMs: 620,
+      chargeMs: 850,
       hasFired: false,
       flashMs: 0,
       animMs: 0,
@@ -1382,6 +1453,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       visual,
       sprite,
       shadow,
+      halo,
       lockGlint
     });
   }
@@ -1395,6 +1467,15 @@ export class VerticalRaceScene extends Phaser.Scene {
   private spawnSpellTurret(laneIdx: number): void {
     const x = this.laneXs[clamp(laneIdx, 0, this.laneXs.length - 1)];
     const shadow = this.add.ellipse(x, SPAWN_TOP_Y + 14, 34, 12, 0x05050a, 0.45).setDepth(STAGE_DEPTHS.ROAD_FX + 6);
+    const halo = this.add
+      .ellipse(x, SPAWN_TOP_Y + 2, 42, 44, 0xff4c4c, 0.24)
+      .setStrokeStyle(1.5, 0xffcf44, 0.88)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 12);
+    const lockGlint = this.add
+      .circle(x, SPAWN_TOP_Y + 12, 6, 0xffcf44, 0.92)
+      .setStrokeStyle(1, 0xff4c4c)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 22)
+      .setVisible(false);
 
     let visual: Phaser.GameObjects.GameObject;
     let sprite: Phaser.GameObjects.Sprite | null = null;
@@ -1437,14 +1518,15 @@ export class VerticalRaceScene extends Phaser.Scene {
       visual,
       sprite,
       shadow,
-      lockGlint: null
+      halo,
+      lockGlint
     });
   }
 
   private spawnPageSwarmRibbon(fromLane: number, toLane: number, count: number): void {
     const startX = this.laneXs[clamp(fromLane, 0, this.laneXs.length - 1)];
     const endX = this.laneXs[clamp(toLane, 0, this.laneXs.length - 1)];
-    const vx = (endX - startX) * 0.52;
+    const vx = (endX - startX) * 0.38;
 
     for (let i = 0; i < count; i++) {
       this.trackTimer(i * 150, () => {
@@ -1459,7 +1541,7 @@ export class VerticalRaceScene extends Phaser.Scene {
           x: startX,
           y: SPAWN_TOP_Y,
           vx,
-          vy: 175,
+          vy: 130,
           baseX: startX,
           hoverTargetY: 0,
           weavePhase: i * 0.8,
@@ -1477,6 +1559,7 @@ export class VerticalRaceScene extends Phaser.Scene {
           visual: cont,
           sprite: null,
           shadow: null,
+          halo: null,
           lockGlint: null
         });
       });
@@ -1497,6 +1580,10 @@ export class VerticalRaceScene extends Phaser.Scene {
     const shadow = this.hasSoftShadow
       ? this.add.image(startX, startY + 28, 'shadow-soft').setDisplaySize(108, 28).setAlpha(0.65).setDepth(STAGE_DEPTHS.ROAD_FX + 10)
       : this.add.ellipse(startX, startY + 28, 102, 24, 0x05050a, 0.5).setDepth(STAGE_DEPTHS.ROAD_FX + 10);
+    const halo = this.add
+      .ellipse(startX, startY + 6, 108, 68, 0xff4c4c, 0.22)
+      .setStrokeStyle(2, 0xffcf44, 0.85)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 22);
 
     const visual = this.add.container(startX, startY).setDepth(STAGE_DEPTHS.ROAD_FX + 24);
     let sprite: Phaser.GameObjects.Sprite | null = null;
@@ -1536,7 +1623,8 @@ export class VerticalRaceScene extends Phaser.Scene {
       beamHitMask: 0,
       visual,
       sprite,
-      shadow
+      shadow,
+      halo
     };
 
     const bossHudName =
@@ -1581,6 +1669,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     const bobY = Math.sin(b.animMs * 0.006) * 3.5;
     b.visual.setPosition(Math.round(b.x), Math.round(b.y + bobY));
     b.shadow.setPosition(Math.round(b.x), Math.round(b.y + 30));
+    b.halo.setPosition(Math.round(b.x), Math.round(b.y + 6));
 
     if (b.sprite && this.hasVerticalHazards) {
       const overdriveVisual = b.phase2Triggered || b.attackState === 'beam_fire' || b.attackState === 'radial_ring';
@@ -1594,6 +1683,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.safeSfx('golem_roar');
       this.safeSfx('boss_transform');
       this.addShake(4.2, 320);
+      this.triggerHitZoom(1.04, 150);
       this.spawnPopup('GOLEM OVERDRIVE!', b.x, b.y + 42, 0xf472b6);
       this.emitBanter(pickBanterPayload('boss_phase', 'golem_p2', 'brian'));
       this.fireGolemRadialRing(b);
@@ -1618,7 +1708,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         b.beamLanes[1] = l0 + 1;
         b.targetX = clamp((this.laneXs[l0] + this.laneXs[l0 + 1]) * 0.5, 136, 344);
         b.attackState = 'beam_telegraph';
-        b.attackTimerMs = 750;
+        b.attackTimerMs = GOLEM_BEAM_TELEGRAPH_MS;
         b.beamHitMask = 0;
         this.buildGolemBeamVisuals(b, false);
         this.safeSfx('boss_alert');
@@ -1644,7 +1734,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         this.fireGolemRadialRing(b);
       }
     } else if (b.attackState === 'beam_telegraph') {
-      const windup = clamp(1 - b.attackTimerMs / 750, 0, 1);
+      const windup = clamp(1 - b.attackTimerMs / GOLEM_BEAM_TELEGRAPH_MS, 0, 1);
       const scaleX = 0.45 + 0.55 * windup;
       for (let bi = 0; bi < b.beamTelegraphBands.length; bi++) {
         b.beamTelegraphBands[bi].setScale(scaleX, 1);
@@ -1664,10 +1754,10 @@ export class VerticalRaceScene extends Phaser.Scene {
         const sk = this.skiffs[i];
         const pBit = 1 << sk.playerIndex;
         if (sk.downWaiting || (b.beamHitMask & pBit) !== 0) continue;
-        if (sk.turboInvulnMs > 0 || sk.vaultMs > 0 || sk.invulnMs > 0) continue;
+        if (sk.turboInvulnMs > 0 || sk.vaultMs > 0 || sk.invulnMs > 0 || sk.graceInvulnMs > 0) continue;
         for (let li = 0; li < b.beamLanes.length; li++) {
           const lx = this.laneXs[b.beamLanes[li]];
-          if (Math.abs(sk.x - lx) <= 22 && sk.y > b.y + 18) {
+          if (Math.abs(sk.x - lx) <= 17 && sk.y > b.y + 18) {
             b.beamHitMask |= pBit;
             this.damagePlayerSkiff(sk, 16);
             break;
@@ -1702,7 +1792,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   private fireGolemRadialRing(b: SpireGolemBoss): void {
     this.safeSfx('rift_laser');
     const count = 8;
-    const speed = 132;
+    const speed = 115;
     const baseAngle = (b.cycleIndex % 2) * (Math.PI / 8);
     for (let i = 0; i < count; i++) {
       const ang = baseAngle + (i * Math.PI * 2) / count;
@@ -1754,8 +1844,22 @@ export class VerticalRaceScene extends Phaser.Scene {
     if (!b || b.defeated || b.escaped) return;
     b.defeated = true;
     b.hp = 0;
+    this.damageBatcher.flushAll(this.onFlushDamageNumber);
+    const bossHudName =
+      this.raceConfig.bossName && this.raceConfig.bossName.length <= 14
+        ? this.raceConfig.bossName
+        : 'SPIRE GOLEM';
+    this.hudBuilder.setEnemy(
+      bossHudName,
+      0,
+      b.maxHp,
+      2,
+      true,
+      this.raceConfig.bossHudKey ?? 'hud-jk'
+    );
     this.clearGolemBeamVisuals(b);
     this.clearAllEnemyHazards();
+    this.fadeOutRemainingRoadProps();
 
     this.awardScore(killerPlayerIndex, 4500, b.x, b.y + 18);
     if (this.skiffs.length > 1) {
@@ -1763,27 +1867,62 @@ export class VerticalRaceScene extends Phaser.Scene {
       sessionStore.addScore(other, 2250);
     }
     this.spawnPopup('+4500 BOSS BONUS!', CENTER_X, 146, 0xffcf44);
-    this.triggerHitZoom(1.045, 160);
+    this.triggerHitZoom(1.04, 170);
     this.hitstopMs = 85;
-    this.addShake(5.2, 420);
+    this.addShake(5.2, 520);
     this.safeSfx('golem_roar');
+    this.safeSfx('explosion');
 
-    for (let i = 0; i < 6; i++) {
-      this.trackTimer(i * 150, () => {
-        const ex = b.x + (Math.random() - 0.5) * 76;
-        const ey = b.y + (Math.random() - 0.5) * 52;
+    // Dramatic 0.45s 0.38x slow-mo shatter-shudder (+-4px shake + white flash bursts)
+    this.clearSlowMoMs = 450;
+    this.bossDefeatShudderMs = 850;
+    this.bossBaseDefeatX = b.visual.x;
+    this.bossBaseDefeatY = b.visual.y;
+
+    const burstDelays = [120, 280, 440, 620, 740];
+    for (let i = 0; i < burstDelays.length; i++) {
+      this.trackTimer(burstDelays[i], () => {
+        const ex = this.bossBaseDefeatX + (Math.random() - 0.5) * 76;
+        const ey = this.bossBaseDefeatY + (Math.random() - 0.5) * 52;
         this.safeSfx('explosion');
-        this.spawnFx('hit_heavy', ex, ey, 0xffcf44, 1.25);
-        this.spawnSparks(ex, ey, 0xffcf44, 6);
+        this.spawnFx('hit_heavy', ex, ey, i % 2 === 0 ? 0xffffff : 0xffcf44, 1.25);
+        this.spawnSparks(ex, ey, i % 2 === 0 ? 0xffffff : 0xffcf44, 7);
+        this.addShake(3.8, 160);
       });
     }
 
-    this.trackTween({
-      targets: [b.visual, b.shadow],
-      alpha: 0,
-      y: '-=26',
-      duration: 950,
-      ease: 'Quad.easeIn'
+    // Huge final shock_ring explosion & collapse at t = 850ms!
+    this.trackTimer(850, () => {
+      this.bossDefeatShudderMs = 0;
+      b.visual.setPosition(Math.round(this.bossBaseDefeatX), Math.round(this.bossBaseDefeatY));
+      if (b.sprite) {
+        b.sprite.clearTint();
+        b.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
+      }
+      this.safeSfx('explosion');
+      this.safeSfx('boss_transform');
+      this.addShake(5.6, 360);
+      this.spawnFx('shock_ring', this.bossBaseDefeatX, this.bossBaseDefeatY, 0xffcf44, 2.25);
+      this.spawnFx('shock_ring', this.bossBaseDefeatX, this.bossBaseDefeatY, 0xc084fc, 1.7);
+      this.spawnFx('hit_heavy', this.bossBaseDefeatX, this.bossBaseDefeatY, 0xffffff, 1.65);
+      this.spawnSparks(this.bossBaseDefeatX, this.bossBaseDefeatY, 0xffcf44, 14);
+      const flash = this.add
+        .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0xffffff, 0.45)
+        .setDepth(STAGE_DEPTHS.OVERLAY - 4);
+      this.trackTween({
+        targets: flash,
+        alpha: 0,
+        duration: 260,
+        ease: 'Quad.easeOut',
+        onComplete: () => flash.destroy()
+      });
+      this.trackTween({
+        targets: [b.visual, b.shadow, b.halo],
+        alpha: 0,
+        y: '-=26',
+        duration: 280,
+        ease: 'Quad.easeIn'
+      });
     });
 
     this.beginStageClearSequence(true);
@@ -1796,14 +1935,16 @@ export class VerticalRaceScene extends Phaser.Scene {
       b.escaped = true;
       this.clearGolemBeamVisuals(b);
       this.trackTween({
-        targets: [b.visual, b.shadow],
+        targets: [b.visual, b.shadow, b.halo],
         y: '-=90',
         alpha: 0,
         duration: 700,
         ease: 'Quad.easeIn'
       });
     }
+    this.damageBatcher.flushAll(this.onFlushDamageNumber);
     this.clearAllEnemyHazards();
+    this.fadeOutRemainingRoadProps();
 
     this.safeSfx('wind_boost');
     this.addShake(3.6, 300);
@@ -1816,17 +1957,73 @@ export class VerticalRaceScene extends Phaser.Scene {
   }
 
   private beginStageClearSequence(killedBoss: boolean): void {
-    this.stageClearDelayMs = 2400;
+    this.stageClearDelayMs = killedBoss ? 2650 : 2400;
     this.setMusicIntensity(0);
-    fmSynth.playTrack('stage_clear');
+    if (killedBoss) {
+      // Delay stage_clear fanfare by 650ms so Golem shatter explosions ring out first!
+      this.trackTimer(650, () => {
+        fmSynth.playTrack('stage_clear');
+      });
+    } else {
+      fmSynth.playTrack('stage_clear');
+    }
     this.bossBanner = killedBoss ? 'GOLEM SHATTERED!' : 'SUMMIT BREACHED!';
     this.bossTagline = 'APPROACHING RETCON THRONE';
     this.bossHudKey = undefined;
-    this.bossBannerMs = 950;
+    this.bossBannerMs = killedBoss ? 1250 : 950;
     // Emit vr_clear_danny after short clear banner dismisses so BanterOverlay displays cleanly
-    this.trackTimer(1020, () => {
+    this.trackTimer(killedBoss ? 1320 : 1020, () => {
       this.emitBanter(pickBanterPayload('wave_clear', 'w3-r', 'danny'));
     });
+  }
+
+  private fadeOutRemainingRoadProps(): void {
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const ob = this.obstacles[i];
+      if (ob.dead) continue;
+      const targets: Phaser.GameObjects.GameObject[] = [ob.visual];
+      if (ob.shadow) targets.push(ob.shadow);
+      if (ob.halo) targets.push(ob.halo);
+      this.trackTween({
+        targets,
+        alpha: 0,
+        duration: 300,
+        ease: 'Quad.easeOut',
+        onComplete: () => this.destroyObstacle(ob)
+      });
+    }
+    for (let i = 0; i < this.starGates.length; i++) {
+      const g = this.starGates[i];
+      if (g.dead) continue;
+      this.trackTween({
+        targets: g.visual,
+        alpha: 0,
+        duration: 300,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (!g.dead) {
+            g.dead = true;
+            g.visual.destroy();
+          }
+        }
+      });
+    }
+    for (let i = 0; i < this.pickups.length; i++) {
+      const pk = this.pickups[i];
+      if (pk.dead) continue;
+      this.trackTween({
+        targets: pk.container,
+        alpha: 0,
+        duration: 300,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (!pk.dead) {
+            pk.dead = true;
+            pk.container.destroy(true);
+          }
+        }
+      });
+    }
   }
 
   private clearAllEnemyHazards(): void {
@@ -1904,9 +2101,20 @@ export class VerticalRaceScene extends Phaser.Scene {
       return;
     }
 
-    // 4. Stage Clear Rocket-Up Celebration
+    // 4. Stage Clear Rocket-Up Celebration (live shake decay + Golem slow-mo shatter + obstacle scroll-off!)
     if (this.stageClearDelayMs > 0) {
       this.stageClearDelayMs -= dtMs;
+      this.updateCameraShake(dtMs);
+      this.damageBatcher.update(dtMs, this.onFlushDamageNumber);
+
+      let simScale = 1;
+      if (this.clearSlowMoMs > 0) {
+        this.clearSlowMoMs = Math.max(0, this.clearSlowMoMs - dtMs);
+        simScale = 0.38;
+      }
+      const simDtMs = dtMs * simScale;
+      const simDtSec = dtSec * simScale;
+
       if (this.bossBannerMs > 0) {
         this.bossBannerMs -= dtMs;
         if (this.bossBannerMs <= 0) {
@@ -1915,13 +2123,69 @@ export class VerticalRaceScene extends Phaser.Scene {
           this.bossHudKey = undefined;
         }
       }
-      this.updateCorridorScroll(dtSec, this.scrollSpeedPx * 1.3);
-      this.updateSparks(dtSec, dtMs);
+
+      // Golem shatter-shudder (+-4px rapid shake + white flash bursts) until t=850ms final blast
+      if (this.boss && this.boss.defeated && this.bossDefeatShudderMs > 0) {
+        this.bossDefeatShudderMs = Math.max(0, this.bossDefeatShudderMs - dtMs);
+        const sx = Math.round((Math.random() * 2 - 1) * 4);
+        const sy = Math.round((Math.random() * 2 - 1) * 4);
+        this.boss.visual.setPosition(
+          Math.round(this.bossBaseDefeatX + sx),
+          Math.round(this.bossBaseDefeatY + sy)
+        );
+        if (this.boss.sprite) {
+          const flashOn = Math.floor(this.bossDefeatShudderMs / 65) % 2 === 0;
+          if (flashOn) {
+            this.boss.sprite.setTint(0xffffff);
+            this.boss.sprite.setTintMode(Phaser.TintModes.FILL);
+          } else {
+            this.boss.sprite.clearTint();
+            this.boss.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
+          }
+        }
+      }
+
+      const clearScrollSpeed = this.scrollSpeedPx * 1.3;
+      this.updateCorridorScroll(simDtSec, clearScrollSpeed);
+
+      // Keep remaining fading bridge obstacles scrolling smoothly off-screen (zero frozen props!)
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const ob = this.obstacles[i];
+        if (ob.dead) continue;
+        const speedMult = ob.kind === 'obsidian_pillar' ? 0.68 : ob.kind === 'lightning_wall' ? 0.72 : 0.76;
+        ob.y += clearScrollSpeed * speedMult * simDtSec;
+        if (ob.visual instanceof Phaser.GameObjects.Container || ob.visual instanceof Phaser.GameObjects.Sprite) {
+          ob.visual.y = Math.round(ob.y);
+        }
+        if (ob.shadow && 'y' in ob.shadow) (ob.shadow as Phaser.GameObjects.Image).y = Math.round(ob.y + 14);
+        if (ob.halo && 'y' in ob.halo) {
+          (ob.halo as Phaser.GameObjects.Ellipse).y = Math.round(ob.y + (ob.kind === 'obsidian_pillar' ? 2 : 0));
+        }
+        if (ob.y > DESPAWN_BOTTOM_Y + ob.halfH) this.destroyObstacle(ob);
+      }
+      compactInPlace(this.obstacles, isNotDead);
+
+      for (let i = 0; i < this.starGates.length; i++) {
+        const g = this.starGates[i];
+        if (g.dead) continue;
+        g.y += clearScrollSpeed * 0.76 * simDtSec;
+        if (g.sprite) g.sprite.y = Math.round(g.y);
+        else if (g.visual instanceof Phaser.GameObjects.Container) g.visual.y = Math.round(g.y);
+      }
+      for (let i = 0; i < this.pickups.length; i++) {
+        const pk = this.pickups[i];
+        if (pk.dead) continue;
+        pk.y += clearScrollSpeed * 0.5 * simDtSec;
+        pk.container.y = Math.round(pk.y);
+      }
+
+      this.updateSparks(simDtSec, simDtMs);
       for (let i = 0; i < this.skiffs.length; i++) {
         const sk = this.skiffs[i];
         if (!sk.downWaiting) {
-          sk.y = Math.max(70, sk.y - 170 * dtSec);
-          sk.animMs += dtMs;
+          const ascentRate = this.bossDefeatShudderMs > 0 ? 45 : 175;
+          sk.y = Math.max(70, sk.y - ascentRate * simDtSec);
+          sk.animMs += simDtMs;
           this.syncSkiffVisualTransform(sk, 0);
         }
       }
@@ -1983,7 +2247,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     }
     const targetScroll = baseSpeed + extraScroll;
     this.scrollSpeedPx += (targetScroll - this.scrollSpeedPx) * Math.min(1, 6.8 * dtSec);
-    const targetKmh = (this.scrollSpeedPx / 400) * 210;
+    const targetKmh = (this.scrollSpeedPx / 240) * 210;
     this.displayedSpeedKmh += (targetKmh - this.displayedSpeedKmh) * Math.min(1, 5.5 * dtSec);
 
     // Fire scripted encounters
@@ -2015,40 +2279,42 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.updateSpireGolem(dtSec, dtMs);
     this.updateProjectiles(dtSec, dtMs);
     this.updateSparks(dtSec, dtMs);
+    this.damageBatcher.update(dtMs, this.onFlushDamageNumber);
     this.updateCameraShake(dtMs);
     this.syncDynamicAudioIntensity();
     this.emitHudSnapshot();
   }
 
   private getScheduledScrollSpeed(tSec: number): number {
-    if (tSec < 5) return 400;
-    if (tSec < 17) return 430;
-    if (tSec < 21) return 500;
-    return 520;
+    if (tSec < 5) return 220;
+    if (tSec < 17) return 240;
+    if (tSec < 21) return 265;
+    return 280;
   }
 
   private updateCorridorScroll(dtSec: number, pxPerSec: number): void {
     // Player ascends UP -> textures scroll DOWNWARD (tilePositionY decreases)
     if (this.skyTile) {
-      this.skyTile.tilePositionY -= pxPerSec * 0.18 * dtSec;
-      this.skyTile.tilePositionX += 12 * dtSec;
+      this.skyTile.tilePositionY -= pxPerSec * 0.24 * dtSec;
+      this.skyTile.tilePositionX += 14 * dtSec;
     }
     this.roadTile.tilePositionY -= pxPerSec * dtSec;
     if (this.leftWallTile) {
-      this.leftWallTile.tilePositionY -= pxPerSec * 0.55 * dtSec;
+      this.leftWallTile.tilePositionY -= pxPerSec * 0.78 * dtSec;
     }
     if (this.rightWallTile) {
-      this.rightWallTile.tilePositionY -= pxPerSec * 0.55 * dtSec;
+      this.rightWallTile.tilePositionY -= pxPerSec * 0.78 * dtSec;
     }
 
-    const boostScale = clamp(pxPerSec / 400, 1, 1.85);
+    const boostScale = clamp(pxPerSec / 240, 1, 1.85);
     for (let i = 0; i < this.speedStreaks.length; i++) {
       const st = this.speedStreaks[i];
       st.rect.y += pxPerSec * st.speedMult * dtSec;
       st.rect.height = Math.round(st.baseLen * boostScale);
       if (st.rect.y > GAME_HEIGHT + st.rect.height) {
         st.rect.y = PLAYFIELD_TOP_Y - st.rect.height;
-        st.rect.x = 86 + Math.random() * 308;
+        const leftFlank = i % 2 === 0;
+        st.rect.x = leftFlank ? 12 + Math.random() * 62 : 406 + Math.random() * 62;
       }
     }
   }
@@ -2058,7 +2324,9 @@ export class VerticalRaceScene extends Phaser.Scene {
       const w = this.warnings[i];
       if (w.done) continue;
       w.remainingMs -= dtMs;
-      w.container.setVisible(Math.floor(w.remainingMs / 75) % 2 === 0);
+      const elapsed = w.totalMs - w.remainingMs;
+      const pulse = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(elapsed * 0.024));
+      w.container.setAlpha(pulse);
       if (w.remainingMs <= 0) {
         w.done = true;
         w.container.destroy(true);
@@ -2100,6 +2368,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     if (skiff.fireCooldownMs > 0) skiff.fireCooldownMs = Math.max(0, skiff.fireCooldownMs - dtMs);
     if (skiff.swapCooldownMs > 0) skiff.swapCooldownMs = Math.max(0, skiff.swapCooldownMs - dtMs);
     if (skiff.invulnMs > 0) skiff.invulnMs = Math.max(0, skiff.invulnMs - dtMs);
+    if (skiff.graceInvulnMs > 0) skiff.graceInvulnMs = Math.max(0, skiff.graceInvulnMs - dtMs);
     if (skiff.hurtMoodMs > 0) skiff.hurtMoodMs = Math.max(0, skiff.hurtMoodMs - dtMs);
     if (skiff.turboInvulnMs > 0) skiff.turboInvulnMs = Math.max(0, skiff.turboInvulnMs - dtMs);
     if (skiff.vaultCooldownMs > 0) skiff.vaultCooldownMs = Math.max(0, skiff.vaultCooldownMs - dtMs);
@@ -2134,7 +2403,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.activateTurboRam(skiff);
     }
 
-    // 3. Arcane Barrel-Roll Vault (Jump: 280ms invuln z=52px, 700ms CD, 0 HP)
+    // 3. Arcane Barrel-Roll Vault (Jump: 360ms invuln z=52px, 550ms CD, 0 HP)
     if (inp.justJump && skiff.vaultMs <= 0 && skiff.vaultCooldownMs <= 0) {
       skiff.vaultMs = VAULT_DURATION_MS;
       skiff.vaultCooldownMs = VAULT_COOLDOWN_MS;
@@ -2147,10 +2416,20 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.firePlayerWeapon(skiff);
     }
 
-    // 5. 8-Way Steering + Solar Updraft forward surge
+    // 5. Normalized 8-Way Steering with light accel smoothing + Solar Updraft forward surge
+    let mx = inp.moveX;
+    let my = inp.moveY;
+    const mag = Math.hypot(mx, my);
+    if (mag > 1) {
+      mx /= mag;
+      my /= mag;
+    }
     const surgeVy = skiff.turboActiveMs > 0 ? -140 : 0;
-    skiff.vx = inp.moveX * PLAYER_VX_MAX;
-    skiff.vy = inp.moveY * PLAYER_VY_MAX + surgeVy;
+    const targetVx = mx * PLAYER_VX_MAX;
+    const targetVy = my * PLAYER_VY_MAX + surgeVy;
+    const accelAlpha = Math.min(1, 20 * dtSec);
+    skiff.vx += (targetVx - skiff.vx) * accelAlpha;
+    skiff.vy += (targetVy - skiff.vy) * accelAlpha;
 
     const minX = this.raceConfig.playerMinX ?? PLAYER_MIN_X;
     const maxX = this.raceConfig.playerMaxX ?? PLAYER_MAX_X;
@@ -2161,10 +2440,10 @@ export class VerticalRaceScene extends Phaser.Scene {
     skiff.y = clamp(skiff.y + skiff.vy * dtSec, minY, maxY);
 
     // 6. Smooth +-10 deg roll bank on horizontal steering
-    const targetBank = inp.moveX * 10;
+    const targetBank = mx * 10;
     skiff.bankAngle += (targetBank - skiff.bankAngle) * Math.min(1, 15 * dtSec);
 
-    this.syncSkiffVisualTransform(skiff, inp.moveX);
+    this.syncSkiffVisualTransform(skiff, mx);
   }
 
   private syncSkiffVisualTransform(skiff: PlayerSkiff, moveX: number): void {
@@ -2186,7 +2465,8 @@ export class VerticalRaceScene extends Phaser.Scene {
     skiff.shadow.setScale(skiff.shadowBaseScaleX * shScale, skiff.shadowBaseScaleY * shScale);
     skiff.shadow.setAlpha(0.62 * shScale);
 
-    skiff.locatorGlow.setPosition(Math.round(skiff.x), Math.round(skiff.y + 8));
+    // Positioned cleanly beneath rear thruster (y+16) so it never cuts across the skiff wings!
+    skiff.locatorGlow.setPosition(Math.round(skiff.x), Math.round(skiff.y + 16));
     skiff.locatorGlow.setScale(shScale);
 
     // Thruster flame animation (dirty-checked setFillStyle)
@@ -2219,7 +2499,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       skiff.spreadAura.setAlpha(expiringBlink);
     }
 
-    // Invulnerability blink (never invisible during Turbo or Vault)
+    // Invulnerability blink ONLY on damage/respawn invuln (never on stage-start spawn grace!)
     if (skiff.invulnMs > 0 && !turboOn && skiff.vaultMs <= 0) {
       skiff.root.setAlpha(Math.floor(skiff.invulnMs / 60) % 2 === 0 ? 0.35 : 1);
     } else {
@@ -2369,9 +2649,10 @@ export class VerticalRaceScene extends Phaser.Scene {
 
   private fireEnemyOrb(x: number, y: number, vx: number, vy: number, damage: number, color = 0xc084fc): void {
     const cont = this.add.container(x, y).setDepth(STAGE_DEPTHS.ROAD_FX + 21);
-    const outer = this.add.circle(0, 0, 6, color, 0.88).setStrokeStyle(1, 0xfdf4ff);
-    const core = this.add.circle(0, 0, 3, 0xff4c4c);
-    cont.add([outer, core]);
+    const rim = this.add.circle(0, 0, 7.5, 0x090514, 0.96);
+    const outer = this.add.circle(0, 0, 5.5, color, 0.95).setStrokeStyle(1, 0xffcf44, 0.85);
+    const core = this.add.circle(0, 0, 3.5, 0xffffff, 1);
+    cont.add([rim, outer, core]);
 
     this.projectiles.push({
       owner: 'enemy',
@@ -2383,7 +2664,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       damage,
       piercing: false,
       radius: 7,
-      lifeMs: 3200,
+      lifeMs: 3600,
       dead: false,
       hitIds: null,
       visual: cont
@@ -2397,7 +2678,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       const ob = this.obstacles[i];
       if (ob.dead) continue;
 
-      const speedMult = ob.kind === 'obsidian_pillar' ? 0.78 : ob.kind === 'lightning_wall' ? 0.84 : 0.92;
+      const speedMult = ob.kind === 'obsidian_pillar' ? 0.68 : ob.kind === 'lightning_wall' ? 0.72 : 0.76;
       ob.y += this.scrollSpeedPx * speedMult * dtSec;
 
       if (ob.flashMs > 0) {
@@ -2414,17 +2695,21 @@ export class VerticalRaceScene extends Phaser.Scene {
       if (ob.shadow && 'y' in ob.shadow) {
         (ob.shadow as Phaser.GameObjects.Image).y = Math.round(ob.y + 14);
       }
+      if (ob.halo && 'y' in ob.halo) {
+        (ob.halo as Phaser.GameObjects.Ellipse).y = Math.round(ob.y + (ob.kind === 'obsidian_pillar' ? 2 : 0));
+      }
 
       if (ob.y > DESPAWN_BOTTOM_Y + ob.halfH) {
         this.destroyObstacle(ob);
         continue;
       }
 
+      const pad = ob.kind === 'boost_pad' ? 16 : 10;
       for (let si = 0; si < this.skiffs.length; si++) {
         const sk = this.skiffs[si];
         if (sk.downWaiting) continue;
-        const inX = Math.abs(sk.x - ob.x) <= ob.halfW + 15;
-        const inY = Math.abs(sk.y - ob.y) <= ob.halfH + 15;
+        const inX = Math.abs(sk.x - ob.x) <= ob.halfW + pad;
+        const inY = Math.abs(sk.y - ob.y) <= ob.halfH + pad;
         if (!inX || !inY) continue;
         const pBit = 1 << sk.playerIndex;
 
@@ -2432,7 +2717,7 @@ export class VerticalRaceScene extends Phaser.Scene {
           if ((ob.hitPlayerMask & pBit) === 0) {
             ob.hitPlayerMask |= pBit;
             sk.windBoostMs = Math.max(sk.windBoostMs, WIND_BOOST_DURATION_MS);
-            sk.invulnMs = Math.max(sk.invulnMs, 650);
+            sk.graceInvulnMs = Math.max(sk.graceInvulnMs, 650);
             this.safeSfx('wind_boost');
             this.spawnFx('shock_ring', sk.x, sk.y, 0x3be07e, 1.05);
             this.spawnSparks(sk.x, sk.y + 10, 0x48e0f0, 6);
@@ -2472,7 +2757,6 @@ export class VerticalRaceScene extends Phaser.Scene {
             this.spawnPopup('SKY RAM! +400', ob.x, ob.y - 30, 0xffcf44);
             this.registerComboHit(sk.playerIndex);
             this.addShake(2.8, 120);
-            this.triggerHitZoom(1.03, 95);
             this.destroyObstacle(ob);
             break;
           } else if (sk.vaultMs <= 0 && (ob.hitPlayerMask & pBit) === 0) {
@@ -2491,21 +2775,40 @@ export class VerticalRaceScene extends Phaser.Scene {
     ob.dead = true;
     ob.visual.destroy();
     ob.shadow?.destroy();
+    ob.halo?.destroy();
   }
 
   private updateStarGates(dtSec: number, dtMs: number): void {
-    const moveDy = this.scrollSpeedPx * 0.92 * dtSec;
+    const moveDy = this.scrollSpeedPx * 0.76 * dtSec;
+    const magnetPull = Math.min(1, 8.5 * dtSec);
     for (let i = 0; i < this.starGates.length; i++) {
       const g = this.starGates[i];
       if (g.dead) continue;
       g.y += moveDy;
       g.animMs += dtMs;
 
+      // Gentle 52px arcade magnet glide toward nearest living skiff
+      let magnetSkiff: PlayerSkiff | null = null;
+      let bestDist = MAGNET_RADIUS_PX;
+      for (let si = 0; si < this.skiffs.length; si++) {
+        const sk = this.skiffs[si];
+        if (sk.downWaiting) continue;
+        const d = Math.hypot(sk.x - g.x, sk.y - g.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          magnetSkiff = sk;
+        }
+      }
+      if (magnetSkiff) {
+        g.x += (magnetSkiff.x - g.x) * magnetPull;
+        g.y += (magnetSkiff.y - g.y) * magnetPull;
+      }
+
       if (g.sprite && this.hasRaceHazards) {
         g.sprite.setFrame(Math.floor(g.animMs / 120) % 2 === 0 ? 3 : 4);
-        g.sprite.y = Math.round(g.y);
+        g.sprite.setPosition(Math.round(g.x), Math.round(g.y));
       } else if (g.visual instanceof Phaser.GameObjects.Container) {
-        g.visual.y = Math.round(g.y);
+        g.visual.setPosition(Math.round(g.x), Math.round(g.y));
         g.visual.setScale(0.88 + 0.12 * Math.sin(g.animMs * 0.015), 1);
       }
 
@@ -2518,7 +2821,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       for (let si = 0; si < this.skiffs.length; si++) {
         const sk = this.skiffs[si];
         if (sk.downWaiting) continue;
-        if (Math.abs(sk.x - g.x) <= 30 && Math.abs(sk.y - g.y) <= 28) {
+        if (Math.abs(sk.x - g.x) <= 38 && Math.abs(sk.y - g.y) <= 34) {
           g.dead = true;
           g.visual.destroy();
 
@@ -2541,12 +2844,31 @@ export class VerticalRaceScene extends Phaser.Scene {
   }
 
   private updatePickups(dtSec: number, dtMs: number): void {
-    const moveDy = this.scrollSpeedPx * 0.42 * dtSec;
+    const moveDy = this.scrollSpeedPx * 0.50 * dtSec;
+    const magnetPull = Math.min(1, 8.5 * dtSec);
     for (let i = 0; i < this.pickups.length; i++) {
       const pk = this.pickups[i];
       if (pk.dead) continue;
       pk.y += moveDy;
       pk.bobPhase += dtMs * 0.008;
+
+      // Gentle 52px arcade magnet glide toward nearest living skiff
+      let magnetSkiff: PlayerSkiff | null = null;
+      let bestDist = MAGNET_RADIUS_PX;
+      for (let si = 0; si < this.skiffs.length; si++) {
+        const sk = this.skiffs[si];
+        if (sk.downWaiting) continue;
+        const d = Math.hypot(sk.x - pk.x, sk.y - pk.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          magnetSkiff = sk;
+        }
+      }
+      if (magnetSkiff) {
+        pk.x += (magnetSkiff.x - pk.x) * magnetPull;
+        pk.y += (magnetSkiff.y - pk.y) * magnetPull;
+      }
+
       pk.container.setPosition(Math.round(pk.x + Math.sin(pk.bobPhase) * 4), Math.round(pk.y));
 
       if (pk.y > DESPAWN_BOTTOM_Y) {
@@ -2558,7 +2880,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       for (let si = 0; si < this.skiffs.length; si++) {
         const sk = this.skiffs[si];
         if (sk.downWaiting) continue;
-        if (Math.abs(sk.x - pk.x) <= 28 && Math.abs(sk.y - pk.y) <= 28) {
+        if (Math.abs(sk.x - pk.x) <= 36 && Math.abs(sk.y - pk.y) <= 34) {
           pk.dead = true;
           pk.container.destroy(true);
 
@@ -2623,7 +2945,7 @@ export class VerticalRaceScene extends Phaser.Scene {
             en.lockGlint.setPosition(Math.round(en.x), Math.round(en.y + 14));
           }
           if (en.sprite && this.hasVerticalHazards) {
-            en.sprite.setFrame(en.chargeMs < 300 ? 6 : 5);
+            en.sprite.setFrame(en.chargeMs < 400 ? 6 : 5);
           }
           if (en.chargeMs <= 0) {
             en.lockGlint?.setVisible(false);
@@ -2631,11 +2953,11 @@ export class VerticalRaceScene extends Phaser.Scene {
             const dx = (target ? target.x : CENTER_X) - en.x;
             const dy = (target ? target.y : 290) - en.y;
             const dist = Math.max(1, Math.hypot(dx, dy));
-            const spd = 250;
+            const spd = 175;
             this.safeSfx('rift_laser');
             this.fireEnemyOrb(en.x, en.y + 14, (dx / dist) * spd, (dy / dist) * spd, 12, 0xf97316);
             en.state = 'retreat';
-            en.vy = 235;
+            en.vy = 160;
           }
         } else {
           en.y += en.vy * dtSec;
@@ -2643,12 +2965,20 @@ export class VerticalRaceScene extends Phaser.Scene {
       } else if (en.kind === 'spell_turret') {
         en.y += en.vy * dtSec;
         en.chargeMs -= dtMs;
+        if (!en.hasFired && en.lockGlint) {
+          const telegraphing = en.y >= 88 && en.chargeMs > 0 && en.chargeMs <= 450;
+          en.lockGlint.setVisible(telegraphing && Math.floor(en.animMs / 60) % 2 === 0);
+          if (telegraphing) {
+            en.lockGlint.setPosition(Math.round(en.x), Math.round(en.y + 12));
+          }
+        }
         if (!en.hasFired && en.y >= 115 && en.chargeMs <= 0) {
           en.hasFired = true;
+          en.lockGlint?.setVisible(false);
           const target = pickLivingPlayer(this.skiffs, this.targetCursor);
           const baseAng = Math.atan2((target ? target.y : 280) - en.y, (target ? target.x : CENTER_X) - en.x);
           this.safeSfx('rift_laser');
-          const spd = 225;
+          const spd = 160;
           this.fireEnemyOrb(en.x, en.y + 12, Math.cos(baseAng - 0.22) * spd, Math.sin(baseAng - 0.22) * spd, 12);
           this.fireEnemyOrb(en.x, en.y + 12, Math.cos(baseAng + 0.22) * spd, Math.sin(baseAng + 0.22) * spd, 12);
         }
@@ -2668,17 +2998,27 @@ export class VerticalRaceScene extends Phaser.Scene {
       if (en.shadow && 'setPosition' in en.shadow) {
         (en.shadow as Phaser.GameObjects.Image).setPosition(Math.round(en.x), Math.round(en.y + 18));
       }
+      if (en.halo && 'setPosition' in en.halo) {
+        (en.halo as Phaser.GameObjects.Ellipse).setPosition(Math.round(en.x), Math.round(en.y + 2));
+      }
 
       if (en.y > DESPAWN_BOTTOM_Y || en.x < 40 || en.x > GAME_WIDTH - 40) {
         this.destroyEnemy(en);
         continue;
       }
 
-      // Contact collision against player skiffs
+      // Contact collision against player skiffs (generous Solar Ram, forgiving damage hurtbox!)
       for (let si = 0; si < this.skiffs.length; si++) {
         const sk = this.skiffs[si];
         if (sk.downWaiting) continue;
-        const hitR = en.kind === 'page_swarm' ? 18 : 24;
+        const hitR =
+          sk.turboActiveMs > 0
+            ? en.kind === 'page_swarm'
+              ? 22
+              : 26
+            : en.kind === 'page_swarm'
+              ? 14
+              : 18;
         if (Math.abs(sk.x - en.x) <= hitR && Math.abs(sk.y - en.y) <= hitR) {
           if (sk.turboActiveMs > 0) {
             this.killEnemy(en, sk.playerIndex, true);
@@ -2705,7 +3045,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       en.sprite.setTintMode(Phaser.TintModes.FILL);
     }
     if (featureFlags.isEnabled('damageNumbers')) {
-      this.spawnPopup(String(dmg), en.x, en.y - 22, 0xffffff);
+      this.damageBatcher.add(en.id, dmg, en.x, en.y - 22, 0xffffff, this.onFlushDamageNumber);
     }
     this.registerComboHit(playerIndex);
 
@@ -2721,6 +3061,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     }
 
     if (en.hp <= 0) {
+      this.damageBatcher.flushTarget(en.id, this.onFlushDamageNumber);
       this.killEnemy(en, playerIndex, false);
     } else {
       this.safeSfx('hit_light');
@@ -2738,7 +3079,6 @@ export class VerticalRaceScene extends Phaser.Scene {
     if (viaRam) {
       this.spawnPopup(`SKY RAM! +${pts}`, en.x, en.y - 28, 0xffcf44);
       this.addShake(2.6, 110);
-      this.triggerHitZoom(1.03, 95);
       this.registerComboHit(playerIndex);
     } else {
       this.spawnPopup(`+${pts}`, en.x, en.y - 24, 0xffe066);
@@ -2762,6 +3102,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     en.dead = true;
     en.visual.destroy();
     en.shadow?.destroy();
+    en.halo?.destroy();
     en.lockGlint?.destroy();
   }
 
@@ -2826,10 +3167,11 @@ export class VerticalRaceScene extends Phaser.Scene {
         this.safeSfx('hit_light');
         this.spawnSparks(pr.x, pr.y, 0xffcf44, 3);
         if (featureFlags.isEnabled('damageNumbers')) {
-          this.spawnPopup(String(pr.damage), pr.x, pr.y - 16, 0xffe066);
+          this.damageBatcher.add(-999, pr.damage, pr.x, pr.y - 16, 0xffe066, this.onFlushDamageNumber);
         }
         this.registerComboHit(pr.playerIndex);
         if (b.hp <= 0) {
+          this.damageBatcher.flushTarget(-999, this.onFlushDamageNumber);
           this.defeatSpireGolem(pr.playerIndex);
         }
         if (!pr.piercing) {
@@ -2890,10 +3232,10 @@ export class VerticalRaceScene extends Phaser.Scene {
     for (let i = 0; i < this.skiffs.length; i++) {
       const sk = this.skiffs[i];
       if (sk.downWaiting) continue;
-      if (Math.abs(pr.x - sk.x) <= 17 && Math.abs(pr.y - sk.y) <= 17) {
+      if (Math.abs(pr.x - sk.x) <= 12 && Math.abs(pr.y - sk.y) <= 12) {
         if (sk.vaultMs > 0) continue; // Barrel-Roll Vault sails right over enemy orbs!
         this.destroyProjectile(pr);
-        if (sk.turboInvulnMs <= 0 && sk.invulnMs <= 0) {
+        if (sk.turboInvulnMs <= 0 && sk.invulnMs <= 0 && sk.graceInvulnMs <= 0) {
           this.damagePlayerSkiff(sk, pr.damage);
         } else {
           this.spawnSparks(pr.x, pr.y, 0x48e0f0, 4);
@@ -2906,7 +3248,15 @@ export class VerticalRaceScene extends Phaser.Scene {
   // ==================== DAMAGE, SHIELD BLOCK, LIVES & CONTINUE ====================
 
   private damagePlayerSkiff(skiff: PlayerSkiff, dmg: number): void {
-    if (skiff.invulnMs > 0 || skiff.turboInvulnMs > 0 || skiff.vaultMs > 0 || skiff.downWaiting) return;
+    if (
+      skiff.invulnMs > 0 ||
+      skiff.graceInvulnMs > 0 ||
+      skiff.turboInvulnMs > 0 ||
+      skiff.vaultMs > 0 ||
+      skiff.downWaiting
+    ) {
+      return;
+    }
 
     // Arcane Aegis Shield absorbs 1 full hit + 70px bullet-clearing shockwave!
     if (skiff.hasShield) {
@@ -3097,7 +3447,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     compactInPlace(this.sparks, isSparkAlive);
   }
 
-  private spawnPopup(text: string, x: number, y: number, color = 0xffcf44): void {
+  private spawnPopup(text: string, x: number, y: number, color = 0xffcf44, durationMs = 680): void {
     const cx = clamp(Math.round(x), 62, GAME_WIDTH - 62);
     const cy = clamp(Math.round(y), 74, GAME_HEIGHT - 24);
     const label = this.add
@@ -3109,7 +3459,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       targets: label,
       y: cy - 22,
       alpha: 0,
-      duration: 680,
+      duration: durationMs,
       ease: 'Quad.easeOut',
       onComplete: () => label.destroy()
     });
@@ -3143,9 +3493,9 @@ export class VerticalRaceScene extends Phaser.Scene {
     if (!featureFlags.isEnabled('dynamicHitZoom') || featureFlags.isEnabled('piPerformanceMode')) return;
     const cam = this.cameras?.main;
     if (!cam) return;
-    this.hitZoomTween?.stop();
-    this.hitZoomTween = null;
-    cam.setZoom(1);
+    const now = this.time.now;
+    if (this.hitZoomTween || now - this.lastHitZoomAtMs < HIT_ZOOM_COOLDOWN_MS) return;
+    this.lastHitZoomAtMs = now;
     this.hitZoomTween = this.tweens.add({
       targets: cam,
       zoom: scale,
@@ -3187,8 +3537,53 @@ export class VerticalRaceScene extends Phaser.Scene {
             alpha: 0,
             duration: 240,
             ease: 'Quad.easeIn',
-            onComplete: () => card.destroy()
+            onComplete: () => {
+              card.destroy();
+              this.showAscendCue();
+            }
           });
+        });
+      }
+    });
+  }
+
+  private showAscendCue(): void {
+    // Crisp upward ASCEND ^^^ badge shown cleanly AFTER the intro card fades (replaces wrong horizontal GO >>>)
+    const cue = this.add.container(CENTER_X, 110).setDepth(STAGE_DEPTHS.BANNER - 2).setAlpha(0);
+    const pill = this.add
+      .rectangle(0, 0, 126, 20, 0x070914, 0.86)
+      .setStrokeStyle(1, 0x3be07e, 0.92);
+    const txt = this.add
+      .bitmapText(0, 0, FONT_SMALL, 'ASCEND ^^^', 8)
+      .setOrigin(0.5)
+      .setTint(0x3be07e);
+    cue.add([pill, txt]);
+
+    this.trackTween({
+      targets: cue,
+      y: 102,
+      alpha: 1,
+      duration: 200,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.trackTween({
+          targets: cue,
+          y: 96,
+          duration: 260,
+          yoyo: true,
+          repeat: 2,
+          ease: 'Sine.easeInOut',
+          onComplete: () => {
+            if (!cue.active) return;
+            this.trackTween({
+              targets: cue,
+              y: 88,
+              alpha: 0,
+              duration: 220,
+              ease: 'Quad.easeIn',
+              onComplete: () => cue.destroy()
+            });
+          }
         });
       }
     });
@@ -3237,7 +3632,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     const snap = this.hudBuilder.build(
       this.stageDef.stageNumber,
       Math.max(0, Math.ceil(this.escapeClearSec - this.raceTimeSec)),
-      this.raceTimeSec < 2.2 && !this.startAtBoss,
+      false,
       this.bossBanner,
       this.bossTagline,
       this.bossHudKey,

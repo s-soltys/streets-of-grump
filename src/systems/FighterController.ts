@@ -16,11 +16,13 @@ import type { SuperMeterSystem } from './SuperMeterSystem';
 import type { TeamAssistSystem } from './TeamAssistSystem';
 
 /**
- * Modular Brawler Player State Machine & Moveset Controller (v2.0).
+ * Modular Brawler Player State Machine & Moveset Controller (v3.0).
  *
- * Extracted from StageScene.ts to keep player movement, combos, weapon swings/throws,
+ * Handles unarmed combos, 3-step melee weapon combos, hold-or-tap `ranged_gun` auto-fire
+ * (`synth_blaster`, `berlin_smg`, `arcane_repeater`), immediate Attack `thrown_pack` throws
+ * (`kunai`, `kunai_pack`, `irnbru_bombs`), per-hero Signature Weapon Blitzes (`f62->f63`),
  * grapples, Tactical Dodge/Evade Roll, True Sprint + Running Blitz, Unarmed Back-Attack,
- * Tag Assist calls, and classic/Star-Meter Specials cleanly decoupled and maintainable.
+ * Tag Assist calls, Hero-Swap Tag Flash Beam, and classic/Star-Meter Specials.
  */
 
 export interface FighterControllerContext {
@@ -35,6 +37,7 @@ export interface FighterControllerContext {
   getPickups: () => PickupEntity[];
   getProjectiles: () => ProjectileEntity[];
   markSpecialProjectile?: (proj: ProjectileEntity) => void;
+  onNeedStar?: (playerIndex: 0 | 1) => void;
   isScriptedDefeatTriggered: () => boolean;
   isPlayerDownWaiting: (playerIndex: 0 | 1) => boolean;
   clearPlayerDownWaiting: (playerIndex: 0 | 1) => void;
@@ -68,6 +71,7 @@ export class FighterController {
     if (this.ctx.superMeter.isModeEnabled()) {
       if (!this.ctx.superMeter.spend(fighter.playerIndex)) {
         fmSynth.sfx('menu_move');
+        this.ctx.onNeedStar?.(fighter.playerIndex);
         if (featureFlags.isEnabled('combatReadabilityHints')) {
           this.ctx.spawnPopup('NEED STAR!', fighter.worldX, fighter.groundY - 84, 0x48e0f0);
         }
@@ -85,6 +89,240 @@ export class FighterController {
     const cost = Math.max(1, Math.round(classicHpCost * spMult));
     fighter.hp = Math.max(1, fighter.hp - cost);
     return 'classic';
+  }
+
+  private findTargetGroundYInCone(fighter: FighterEntity): number | undefined {
+    let targetGroundY: number | undefined;
+    let bestScore = Infinity;
+    const enemies = this.ctx.getEnemies();
+    for (let i = 0; i < enemies.length; i++) {
+      const en = enemies[i];
+      if (en.dead || en.state === 'dying') continue;
+      const dx = (en.worldX - fighter.worldX) * fighter.facing;
+      const dy = Math.abs(en.groundY - fighter.groundY);
+      if (dx > 12 && dx <= 380 && dy <= 42) {
+        const sc = dy * 4 + dx * 0.25;
+        if (sc < bestScore) {
+          bestScore = sc;
+          targetGroundY = en.groundY;
+        }
+      }
+    }
+    return targetGroundY;
+  }
+
+  private clampWalkY(y: number): number {
+    const stageDef = this.ctx.getStageDef();
+    const bounds = this.ctx.getBounds();
+    const minY = bounds.getMinPlayerY ? bounds.getMinPlayerY() : stageDef.walkMinY;
+    const maxY = bounds.getMaxPlayerY ? bounds.getMaxPlayerY() : stageDef.walkMaxY;
+    return Math.max(minY, Math.min(maxY, y));
+  }
+
+  private fireRangedGunRound(fighter: FighterEntity, moveX: number, midAir = false): boolean {
+    const wType = fighter.equippedWeapon;
+    if (!wType) return false;
+    const wDef = ITEM_DEFS[wType];
+    const rp = wDef.rangedProfile;
+    if (!rp || wDef.gripArchetype !== 'ranged_gun') return false;
+
+    if (fighter.weaponUses <= 0) {
+      fmSynth.sfx('gun_empty_click');
+      fighter.dropWeapon(false);
+      return false;
+    }
+    if (fighter.weaponFireCooldownMs > 0) return false;
+
+    if (moveX !== 0) fighter.facing = moveX > 0 ? 1 : -1;
+    this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
+    if (!midAir) {
+      fighter.z = 0;
+      fighter.vz = 0;
+      fighter.vx = 0;
+      fighter.vy = 0;
+      const shootDur = Math.max(115, Math.min(205, rp.cadenceMs));
+      fighter.setState('weapon_shoot', shootDur);
+    }
+
+    fighter.weaponFireCooldownMs = rp.cadenceMs;
+    const muzzle = fighter.spawnMuzzleFlashAndCasing(wType);
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const baseDmg = Math.max(1, Math.round(wDef.value * dmgScale));
+    const baseZ = Math.max(14, Math.min(76, Math.round(fighter.groundY - muzzle.y)));
+    fmSynth.sfx(rp.sfxFire);
+
+    if (wType === 'arcane_repeater') {
+      // Twin parallel piercing violet-cyan crystal bolts (+/-7px Y)
+      const offsets = [-7, 7];
+      for (let i = 0; i < offsets.length; i++) {
+        this.ctx.getProjectiles().push(
+          new ProjectileEntity(
+            this.ctx.scene,
+            'player',
+            'bolt_arcane',
+            fighter.playerIndex,
+            muzzle.x,
+            this.clampWalkY(fighter.groundY + offsets[i]),
+            baseZ,
+            fighter.facing,
+            baseDmg,
+            {
+              weaponType: wType,
+              speed: rp.projectileSpeed,
+              pierceCount: rp.pierceCount ?? 2,
+              bossDamageMult: rp.bossDamageMult,
+              armorDamage: rp.armorDamage,
+              canBreakBlock: rp.canBreakBlock,
+              projectileFrame: rp.projectileFrame,
+              slashColor: wDef.slashColor,
+              sfxHit: rp.sfxHit,
+              isRangedWeapon: true
+            }
+          )
+        );
+      }
+    } else if (wType === 'berlin_smg') {
+      fighter.smgShotCount += 1;
+      const zJitter = Math.round((Math.random() * 2 - 1) * 3);
+      const armorDmg = fighter.smgShotCount % 3 === 0 ? 1 : 0;
+      this.ctx.getProjectiles().push(
+        new ProjectileEntity(
+          this.ctx.scene,
+          'player',
+          'bolt_smg',
+          fighter.playerIndex,
+          muzzle.x,
+          fighter.groundY,
+          Math.max(12, baseZ + zJitter),
+          fighter.facing,
+          baseDmg,
+          {
+            weaponType: wType,
+            speed: rp.projectileSpeed,
+            pierceCount: rp.pierceCount ?? 1,
+            bossDamageMult: rp.bossDamageMult,
+            armorDamage: armorDmg,
+            canBreakBlock: rp.canBreakBlock,
+            projectileFrame: rp.projectileFrame,
+            slashColor: wDef.slashColor,
+            sfxHit: rp.sfxHit,
+            isRangedWeapon: true
+          }
+        )
+      );
+    } else {
+      // NSP Starlight Laser Pistol (`synth_blaster`)
+      this.ctx.getProjectiles().push(
+        new ProjectileEntity(
+          this.ctx.scene,
+          'player',
+          'bolt_laser',
+          fighter.playerIndex,
+          muzzle.x,
+          fighter.groundY,
+          baseZ,
+          fighter.facing,
+          baseDmg,
+          {
+            weaponType: wType,
+            speed: rp.projectileSpeed,
+            pierceCount: rp.pierceCount ?? 1,
+            bossDamageMult: rp.bossDamageMult,
+            armorDamage: rp.armorDamage,
+            canBreakBlock: rp.canBreakBlock,
+            projectileFrame: rp.projectileFrame,
+            slashColor: wDef.slashColor,
+            sfxHit: rp.sfxHit,
+            isRangedWeapon: true
+          }
+        )
+      );
+    }
+
+    fighter.weaponUses = Math.max(0, fighter.weaponUses - 1);
+    if (fighter.weaponUses <= 0 && midAir) {
+      fmSynth.sfx('gun_empty_click');
+      fighter.dropWeapon(false);
+    }
+    return true;
+  }
+
+  private launchThrownPackProjectile(fighter: FighterEntity, overrideX?: number, overrideZ?: number): void {
+    const wType = fighter.equippedWeapon;
+    if (!wType) return;
+    const wDef = ITEM_DEFS[wType];
+    const rp = wDef.rangedProfile;
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const muzzle = fighter.getWorldMuzzlePos(wType);
+    const spawnX = overrideX ?? muzzle.x;
+    const spawnZ = overrideZ ?? Math.max(18, Math.round(fighter.groundY - muzzle.y));
+
+    if (wType === 'irnbru_bombs' && rp) {
+      const dmg = Math.max(1, Math.round(wDef.value * dmgScale));
+      this.ctx.getProjectiles().push(
+        new ProjectileEntity(
+          this.ctx.scene,
+          'player',
+          'grenade_lob',
+          fighter.playerIndex,
+          spawnX,
+          fighter.groundY,
+          Math.max(30, spawnZ),
+          fighter.facing,
+          dmg,
+          {
+            weaponType: wType,
+            speed: rp.projectileSpeed,
+            vz: 265,
+            gravityZ: 760,
+            aoeRadiusX: rp.aoeRadiusX ?? 54,
+            aoeRadiusY: rp.aoeRadiusY ?? 32,
+            bossDamageMult: rp.bossDamageMult,
+            armorDamage: rp.armorDamage,
+            canBreakBlock: rp.canBreakBlock,
+            projectileFrame: rp.projectileFrame,
+            slashColor: wDef.slashColor,
+            sfxHit: rp.sfxHit,
+            isRangedWeapon: true
+          }
+        )
+      );
+    } else if (rp) {
+      // kunai / kunai_pack fast piercing whip-throw
+      const dmg = Math.max(1, Math.round(wDef.value * dmgScale));
+      const targetGroundY = this.findTargetGroundYInCone(fighter);
+      this.ctx.getProjectiles().push(
+        new ProjectileEntity(
+          this.ctx.scene,
+          'player',
+          'kunai',
+          fighter.playerIndex,
+          spawnX,
+          fighter.groundY,
+          Math.max(36, spawnZ),
+          fighter.facing,
+          dmg,
+          {
+            weaponType: wType,
+            speed: rp.projectileSpeed,
+            pierceCount: rp.pierceCount ?? 1,
+            bossDamageMult: rp.bossDamageMult,
+            armorDamage: rp.armorDamage,
+            canBreakBlock: rp.canBreakBlock,
+            projectileFrame: rp.projectileFrame,
+            slashColor: wDef.slashColor,
+            sfxHit: rp.sfxHit,
+            targetGroundY,
+            isRangedWeapon: true
+          }
+        )
+      );
+    }
+
+    fighter.weaponUses = Math.max(0, fighter.weaponUses - 1);
+    if (fighter.weaponUses <= 0) {
+      fighter.dropWeapon(false);
+    }
   }
 
   private startWeaponSwing(fighter: FighterEntity, step: 1 | 2 | 3): void {
@@ -160,42 +398,40 @@ export class FighterController {
   private startWeaponThrowState(fighter: FighterEntity, moveX: number): void {
     if (!fighter.equippedWeapon) return;
     if (moveX !== 0) fighter.facing = moveX > 0 ? 1 : -1;
+    const wDef = ITEM_DEFS[fighter.equippedWeapon];
     const timing = getWeaponTiming(fighter.equippedWeapon);
     this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
     fighter.z = 0;
     fighter.vz = 0;
     fighter.vx = 0;
     fighter.vy = 0;
-    fighter.setState('weapon_throw', timing.throwMs);
+    const dur =
+      wDef.gripArchetype === 'thrown_pack' && wDef.rangedProfile
+        ? Math.min(timing.throwMs, Math.max(165, wDef.rangedProfile.cadenceMs))
+        : timing.throwMs;
+    fighter.setState('weapon_throw', dur);
     fighter.playAnim('weapon_throw', false);
-    fmSynth.sfx('weapon_throw');
+    fmSynth.sfx(wDef.gripArchetype === 'thrown_pack' && wDef.rangedProfile ? wDef.rangedProfile.sfxFire : 'weapon_throw');
   }
 
   private launchWeaponThrow(fighter: FighterEntity): void {
     const wType = fighter.equippedWeapon;
     if (!wType) return;
     const wDef = ITEM_DEFS[wType];
+    if (wDef.gripArchetype === 'thrown_pack' && wDef.rangedProfile) {
+      this.launchThrownPackProjectile(fighter);
+      return;
+    }
+
     const profile = wDef.weaponProfile;
     const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
-    const throwDmg = Math.max(1, Math.round((24 + wDef.value * (profile?.throwMult ?? 1.4)) * dmgScale));
-
-    // Find best enemy in facing cone for weaponThrowAssist (+/-22px Z-lane homing)
-    let targetGroundY: number | undefined;
-    let bestScore = Infinity;
-    const enemies = this.ctx.getEnemies();
-    for (let i = 0; i < enemies.length; i++) {
-      const en = enemies[i];
-      if (en.dead || en.state === 'dying') continue;
-      const dx = (en.worldX - fighter.worldX) * fighter.facing;
-      const dy = Math.abs(en.groundY - fighter.groundY);
-      if (dx > 12 && dx <= 380 && dy <= 42) {
-        const sc = dy * 4 + dx * 0.25;
-        if (sc < bestScore) {
-          bestScore = sc;
-          targetGroundY = en.groundY;
-        }
-      }
-    }
+    // Loaded gun hurl (#168 Sec 4): 26 + ammo knockdown stun!
+    const rawThrowDmg =
+      wDef.gripArchetype === 'ranged_gun'
+        ? 26 + fighter.weaponUses
+        : 24 + wDef.value * (profile?.throwMult ?? 1.4);
+    const throwDmg = Math.max(1, Math.round(rawThrowDmg * dmgScale));
+    const targetGroundY = this.findTargetGroundYInCone(fighter);
 
     this.ctx.getProjectiles().push(
       new ProjectileEntity(
@@ -284,35 +520,268 @@ export class FighterController {
     return true;
   }
 
+  /** Fires per-hero signature ranged/thrown/melee weapon special burst on weapon_blitz (`f62->f63`, #168 Sec 2B & 4). */
+  private triggerWeaponBlitzPayload(fighter: FighterEntity): void {
+    const wType = fighter.equippedWeapon;
+    if (!wType) return;
+    const wDef = ITEM_DEFS[wType];
+    const rp = wDef.rangedProfile;
+    const arch = wDef.gripArchetype ?? 'melee_light';
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+
+    if (arch === 'ranged_gun' && rp) {
+      const muzzle = fighter.spawnMuzzleFlashAndCasing(wType);
+      const baseZ = Math.max(16, Math.min(72, Math.round(fighter.groundY - muzzle.y)));
+      const baseDmg = Math.max(1, Math.round(wDef.value * dmgScale));
+
+      if (wType === 'berlin_smg') {
+        // Sliding 5-round strafe burst spaced 48ms apart!
+        const shots = Math.min(5, fighter.weaponUses);
+        for (let s = 0; s < shots; s++) {
+          this.ctx.scene.time.delayedCall(s * 48, () => {
+            if (!fighter.sprite.active || fighter.state !== 'weapon_blitz' || !fighter.equippedWeapon) return;
+            const m = fighter.spawnMuzzleFlashAndCasing('berlin_smg');
+            fmSynth.sfx('gun_smg');
+            fighter.smgShotCount += 1;
+            const zJit = Math.round((Math.random() * 2 - 1) * 4);
+            this.ctx.getProjectiles().push(
+              new ProjectileEntity(
+                this.ctx.scene,
+                'player',
+                'bolt_smg',
+                fighter.playerIndex,
+                m.x,
+                fighter.groundY,
+                Math.max(12, Math.round(fighter.groundY - m.y) + zJit),
+                fighter.facing,
+                baseDmg,
+                {
+                  weaponType: 'berlin_smg',
+                  speed: rp.projectileSpeed,
+                  pierceCount: 1,
+                  bossDamageMult: rp.bossDamageMult,
+                  armorDamage: fighter.smgShotCount % 3 === 0 ? 1 : 0,
+                  canBreakBlock: false,
+                  projectileFrame: rp.projectileFrame,
+                  slashColor: wDef.slashColor,
+                  sfxHit: rp.sfxHit,
+                  isRangedWeapon: true
+                }
+              )
+            );
+            fighter.weaponUses = Math.max(0, fighter.weaponUses - 1);
+            if (fighter.weaponUses <= 0) {
+              fmSynth.sfx('gun_empty_click');
+              fighter.dropWeapon(false);
+            }
+          });
+        }
+      } else {
+        // synth_blaster 3-bolt starlight fan OR arcane_repeater 3-bolt wide piercing spread (costs up to 3 ammo)
+        const shots = Math.min(3, fighter.weaponUses);
+        const offsets = shots === 3 ? [-20, 0, 20] : shots === 2 ? [-12, 12] : [0];
+        fmSynth.sfx(rp.sfxFire);
+        for (let i = 0; i < offsets.length; i++) {
+          this.ctx.getProjectiles().push(
+            new ProjectileEntity(
+              this.ctx.scene,
+              'player',
+              rp.projectileKind,
+              fighter.playerIndex,
+              muzzle.x,
+              this.clampWalkY(fighter.groundY + offsets[i]),
+              baseZ,
+              fighter.facing,
+              baseDmg,
+              {
+                weaponType: wType,
+                speed: rp.projectileSpeed,
+                pierceCount: rp.pierceCount ?? 1,
+                bossDamageMult: rp.bossDamageMult,
+                armorDamage: rp.armorDamage,
+                canBreakBlock: rp.canBreakBlock,
+                projectileFrame: rp.projectileFrame,
+                slashColor: wDef.slashColor,
+                sfxHit: rp.sfxHit,
+                isRangedWeapon: true
+              }
+            )
+          );
+        }
+        fighter.weaponUses = Math.max(0, fighter.weaponUses - shots);
+        if (fighter.weaponUses <= 0) {
+          fmSynth.sfx('gun_empty_click');
+          fighter.dropWeapon(false);
+        }
+      }
+      return;
+    }
+
+    if (arch === 'thrown_pack' && rp) {
+      const muzzle = fighter.getWorldMuzzlePos(wType);
+      const dmg = Math.max(1, Math.round(wDef.value * dmgScale));
+      if (wType === 'irnbru_bombs') {
+        // Twin fizz-bomb toss (short + far arc)
+        const count = Math.min(2, fighter.weaponUses);
+        const speeds = count === 2 ? [195, 295] : [250];
+        fmSynth.sfx(rp.sfxFire);
+        for (let i = 0; i < speeds.length; i++) {
+          this.ctx.getProjectiles().push(
+            new ProjectileEntity(
+              this.ctx.scene,
+              'player',
+              'grenade_lob',
+              fighter.playerIndex,
+              muzzle.x,
+              fighter.groundY,
+              36,
+              fighter.facing,
+              dmg,
+              {
+                weaponType: wType,
+                speed: speeds[i],
+                vz: 255 + i * 28,
+                gravityZ: 760,
+                aoeRadiusX: rp.aoeRadiusX ?? 54,
+                aoeRadiusY: rp.aoeRadiusY ?? 32,
+                bossDamageMult: rp.bossDamageMult,
+                armorDamage: rp.armorDamage,
+                canBreakBlock: true,
+                projectileFrame: rp.projectileFrame,
+                slashColor: wDef.slashColor,
+                sfxHit: rp.sfxHit,
+                isRangedWeapon: true
+              }
+            )
+          );
+        }
+        fighter.weaponUses = Math.max(0, fighter.weaponUses - count);
+        if (fighter.weaponUses <= 0) fighter.dropWeapon(false);
+      } else {
+        // 3-kunai Shadow Fan!
+        const count = Math.min(3, fighter.weaponUses);
+        const offsets = count === 3 ? [-22, 0, 22] : count === 2 ? [-14, 14] : [0];
+        fmSynth.sfx(rp.sfxFire);
+        for (let i = 0; i < offsets.length; i++) {
+          this.ctx.getProjectiles().push(
+            new ProjectileEntity(
+              this.ctx.scene,
+              'player',
+              'kunai',
+              fighter.playerIndex,
+              muzzle.x,
+              this.clampWalkY(fighter.groundY + offsets[i]),
+              40,
+              fighter.facing,
+              dmg,
+              {
+                weaponType: wType,
+                speed: rp.projectileSpeed,
+                pierceCount: rp.pierceCount ?? 2,
+                bossDamageMult: rp.bossDamageMult,
+                armorDamage: rp.armorDamage,
+                canBreakBlock: false,
+                projectileFrame: rp.projectileFrame,
+                slashColor: wDef.slashColor,
+                sfxHit: rp.sfxHit,
+                isRangedWeapon: true
+              }
+            )
+          );
+        }
+        fighter.weaponUses = Math.max(0, fighter.weaponUses - count);
+        if (fighter.weaponUses <= 0) fighter.dropWeapon(false);
+      }
+      return;
+    }
+
+    // Melee Hero Signature Flair on weapon_blitz (`f62 -> f63`)!
+    if (fighter.fighterId === 'danny') {
+      // Danny STARLIGHT SLIDE: fires a gold-cyan crescent wave forward!
+      const wave = new ProjectileEntity(
+        this.ctx.scene,
+        'player',
+        'star_blast',
+        fighter.playerIndex,
+        fighter.worldX + fighter.facing * 32,
+        fighter.groundY,
+        36,
+        fighter.facing,
+        Math.max(1, Math.round(wDef.value * 0.9 * dmgScale))
+      );
+      this.ctx.getProjectiles().push(wave);
+      this.ctx.combat.spawnFx('star_burst', fighter.worldX + fighter.facing * 24, fighter.groundY - 34, fighter.facing === -1, 0xffe066, fighter.groundY + 7, 0.85);
+    } else if (fighter.fighterId === 'arin') {
+      // Arin CHINBREAKER SLAM: seismic amber shock_ring burst!
+      fmSynth.sfx('boss_slam');
+      this.ctx.combat.spawnFx('shock_ring', fighter.worldX + fighter.facing * 32, fighter.groundY - 10, false, 0xf59e0b, fighter.groundY + 8, 1.15);
+      this.ctx.combat.spawnImpactSparks(fighter.worldX + fighter.facing * 32, fighter.groundY - 14, fighter.facing, 0xffcf44, 6, true);
+    }
+  }
+
   private startBlitzMove(fighter: FighterEntity, dir: 1 | -1, fromSprint: boolean): void {
     this.ctx.inputMgr.consumeBlitzWindow(fighter.playerIndex);
     this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
     fighter.facing = dir;
+    const spdMult = sessionStore.getTeamModifiers().speedMultiplier;
     const baseSpeed = fromSprint ? 278 : 252;
-    fighter.vx = dir * baseSpeed * sessionStore.getTeamModifiers().speedMultiplier;
+    fighter.vx = dir * baseSpeed * spdMult;
     fighter.vy = 0;
 
     if (fighter.equippedWeapon) {
       const wDef = ITEM_DEFS[fighter.equippedWeapon];
+      const arch = wDef.gripArchetype ?? 'melee_light';
       const timing = getWeaponTiming(fighter.equippedWeapon);
+
+      if (arch === 'ranged_gun' || arch === 'thrown_pack') {
+        const dur = fighter.equippedWeapon === 'berlin_smg' ? 360 : 310;
+        fighter.vx = dir * (fighter.equippedWeapon === 'berlin_smg' ? 215 : 170) * spdMult;
+        fighter.setState('weapon_blitz', dur);
+        fighter.playAnim('weapon_blitz', false);
+        return;
+      }
+
+      // Melee Hero Signature Weapon Blitz (Danny Starlight Slide / Brian Shadow Iaido / Arin Chinbreaker Slam)
+      if (fighter.fighterId === 'brian') {
+        fighter.vx = dir * 315 * spdMult;
+      }
       fighter.setState('weapon_blitz', timing.blitzMs);
       fighter.playAnim('weapon_blitz', false);
       fmSynth.sfx('weapon_cleave');
+      const arinBonusReach = fighter.fighterId === 'arin' ? 16 : 0;
+      const arinBonusDepth = fighter.fighterId === 'arin' ? 8 : 0;
       fighter.triggerHitbox(
-        62 + (wDef.rangeBonus ?? 24),
-        28,
+        62 + (wDef.rangeBonus ?? 24) + arinBonusReach,
+        28 + arinBonusDepth,
         Math.round(fighter.def.damage.blitz + wDef.value),
         true,
         true,
         {
           isWeapon: true,
           swingStep: 3,
-          activeStartPct: 0.18,
-          activeEndPct: 0.72,
-          armorDamage: 2,
+          activeStartPct: 0.2,
+          activeEndPct: 0.74,
+          armorDamage: fighter.fighterId === 'arin' ? 3 : 2,
           canBreakBlock: true
         }
       );
+
+      // Brian Shadow Iaido crimson dash echoes
+      if (fighter.fighterId === 'brian' && !featureFlags.isEnabled('piPerformanceMode')) {
+        for (let g = 1; g <= 2; g++) {
+          this.ctx.scene.time.delayedCall(g * 55, () => {
+            if (!fighter.sprite.active) return;
+            const ghost = this.ctx.scene.add.sprite(fighter.sprite.x, fighter.sprite.y, fighter.def.textureKey, fighter.isV3Hero ? 63 : 21);
+            ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+            ghost.setFlipX(fighter.facing === -1);
+            ghost.setScale(fighter.sprite.scaleX, fighter.sprite.scaleY);
+            ghost.setTint(0xe63946);
+            ghost.setAlpha(0.52);
+            ghost.setDepth(fighter.groundY - 0.5);
+            this.ctx.scene.tweens.add({ targets: ghost, alpha: 0, duration: 200, onComplete: () => ghost.destroy() });
+          });
+        }
+      }
     } else {
       fighter.setState('blitz', 300);
       fighter.playAnim('blitz', false);
@@ -352,7 +821,8 @@ export class FighterController {
       if (!pk.canBePickedUp()) continue;
       const dx = Math.abs(pk.worldX - fighter.worldX);
       const dy = Math.abs(pk.groundY - fighter.groundY);
-      if (dx <= 36 && dy <= 24) {
+      // Unified 44x28 pickup grab radius matching PICK/SWAP hint radius (#163 Sec 3B #1)
+      if (dx <= 44 && dy <= 28) {
         const d = dx + dy * 1.4;
         if (d < bestDist) {
           bestDist = d;
@@ -385,12 +855,10 @@ export class FighterController {
     const paid = this.tryPaySpecialCost(fighter, 8);
     if (!paid) return false;
     this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
-    // 300ms invuln on a 360ms move keeps full active protection while preventing infinite back-to-back invuln spam
     fighter.invulnMs = 300;
     fighter.setState('special_def', 360);
     fighter.playAnim('special_def', false);
     fmSynth.sfx(paid === 'super' ? 'super_burst' : 'special');
-    // Symmetric 360-deg centered radial escape hitbox hits flanking enemies front AND behind!
     fighter.triggerHitbox(148, 40, fighter.def.damage.specialDef, true, true, {
       activeStartPct: 0.08,
       activeEndPct: 0.78,
@@ -428,8 +896,75 @@ export class FighterController {
     const next = this.getNextLivingTeammate(fighter.playerIndex, fighter.fighterId);
     if (!next) return false;
     this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
+
+    // Capture outgoing hero pose for 2-ghost dash-back trail (#169 Sec 3 #2)
+    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const oldTex = fighter.def.textureKey;
+    const oldFrame = fighter.sprite.frame?.name ?? HERO_FRAMES.idle[0];
+    const oldAccent = fighter.def.accentColor;
+    const oldX = fighter.sprite.x;
+    const oldY = fighter.sprite.y;
+    const oldFlip = fighter.sprite.flipX;
+    const oldSx = fighter.sprite.scaleX;
+    const oldSy = fighter.sprite.scaleY;
+    const oldFacing = fighter.facing;
+
+    if (!piPerf) {
+      for (let g = 0; g < 2; g++) {
+        const ghost = this.ctx.scene.add.sprite(oldX, oldY, oldTex, oldFrame);
+        ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+        ghost.setFlipX(oldFlip);
+        ghost.setScale(oldSx, oldSy);
+        ghost.setTint(oldAccent);
+        ghost.setAlpha(0.58 - g * 0.14);
+        ghost.setDepth(fighter.groundY - 0.5);
+        this.ctx.scene.tweens.add({
+          targets: ghost,
+          x: Math.round(oldX - oldFacing * (22 + g * 18)),
+          alpha: 0,
+          duration: 185 + g * 40,
+          ease: 'Quad.easeOut',
+          onComplete: () => ghost.destroy()
+        });
+      }
+    }
+
     fighter.swapTo(next);
     fmSynth.sfx('swap');
+
+    // Hero-accent vertical Tag Flash Beam (32x110, 180ms ease-out) + incoming squash-pop (1.08 -> 1.0)!
+    const beamX = Math.round(fighter.worldX);
+    const beamY = Math.round(fighter.groundY - 52);
+    if (!piPerf) {
+      const outerBeam = this.ctx.scene.add
+        .rectangle(beamX, beamY, 32, 110, fighter.def.accentColor, 0.72)
+        .setDepth(fighter.groundY + 8);
+      const innerBeam = this.ctx.scene.add
+        .rectangle(beamX, beamY, 12, 110, 0xffffff, 0.88)
+        .setDepth(fighter.groundY + 8.5);
+      this.ctx.scene.tweens.add({
+        targets: [outerBeam, innerBeam],
+        scaleX: 0.08,
+        alpha: 0,
+        duration: 180,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          outerBeam.destroy();
+          innerBeam.destroy();
+        }
+      });
+
+      const ds = fighter.sizeProfile.displayScale;
+      fighter.sprite.setScale(ds * 1.08, ds * 0.94);
+      this.ctx.scene.tweens.add({
+        targets: fighter.sprite,
+        scaleX: ds,
+        scaleY: ds,
+        duration: 160,
+        ease: 'Quad.easeOut'
+      });
+    }
+
     this.ctx.combat.spawnFx(
       'swap_warp',
       fighter.worldX,
@@ -448,8 +983,11 @@ export class FighterController {
     const def = pk.def;
     const stageDef = this.ctx.getStageDef();
     const bounds = this.ctx.getBounds();
-    fighter.setState('pickup', 110);
-    fighter.invulnMs = Math.max(fighter.invulnMs, 110); // Brief classic SoR2 grab-protection i-frames
+    const isWeaponPickup = def.kind === 'weapon';
+
+    pk.playCollectFlash();
+    fighter.setState('pickup', isWeaponPickup && fighter.isV3Hero ? 220 : 110);
+    fighter.invulnMs = Math.max(fighter.invulnMs, isWeaponPickup ? 180 : 110);
     fighter.playAnim('pickup', false);
     if (def.kind === 'heal') {
       if (fighter.hp >= fighter.maxHp) {
@@ -483,7 +1021,7 @@ export class FighterController {
         const bounceDir: 1 | -1 = fighter.facing === 1 ? -1 : 1;
         this.ctx.getPickups().push(new PickupEntity(this.ctx.scene, fighter.equippedWeapon, dropX, dropY, true, fighter.weaponUses, 400, bounceDir));
       }
-      fighter.equipWeapon(def.type as WeaponType, pk.remainingUses);
+      fighter.equipWeapon(def.type as WeaponType, pk.remainingUses, true);
       fmSynth.sfx('pickup_weapon');
       this.ctx.spawnPopup(def.label, fighter.worldX, fighter.groundY - 82, def.slashColor ?? 0x48e0f0);
       this.ctx.emitBanter('weapon_pickup', def.type, fighter.fighterId);
@@ -545,15 +1083,19 @@ export class FighterController {
       return;
     }
 
-    // Drive-By Tag Assist Strike (non-blocking: active hero keeps full control!)
+    // Drive-By Tag Assist Strike (with clean Hero Swap fallback if Swap+Attack chord fired while Assist on cooldown!)
     if (inp.justAssist) {
       const isChord = this.ctx.inputMgr.isSwapAttackChord(fighter.playerIndex);
       if (isChord) {
+        const fromSwap = this.ctx.inputMgr.wasSwapPressedInChord(fighter.playerIndex);
         this.ctx.inputMgr.consumeSwapAttackChord(fighter.playerIndex);
-        // Prevent 1-3 frame Swap-then-Attack stagger from firing BOTH Hero Swap AND Tag Assist!
         const swapCd = sessionStore.getTeamModifiers().swapCooldownMs;
+        let summoned = false;
         if (fighter.swapCooldownMs <= swapCd - 80) {
-          this.ctx.teamAssist.trySummon(fighter, this.ctx.getEnemies());
+          summoned = this.ctx.teamAssist.trySummon(fighter, this.ctx.getEnemies());
+        }
+        if (!summoned && fromSwap && this.performHeroSwap(fighter)) {
+          return;
         }
       } else {
         this.ctx.teamAssist.trySummon(fighter, this.ctx.getEnemies());
@@ -565,13 +1107,15 @@ export class FighterController {
     }
 
     // 60ms Attack+Jump universal 4-button chord startup-cancel:
-    //  - Armed   -> clean weapon_throw out of weapon_swing_1 / jump startup
+    //  - Armed   -> clean weapon_throw out of weapon_swing_1 / weapon_shoot / jump startup
     //  - Unarmed -> clean Unarmed Back-Attack out of jab1 / jump startup!
     const chordNow = this.ctx.inputMgr.isAttackJumpChord(fighter.playerIndex);
     if (chordNow) {
       if (
         fighter.equippedWeapon !== null &&
-        ((fighter.state === 'weapon_swing_1' && fighter.stateElapsedMs <= 70 && !fighter.hitConnectedThisState) ||
+        (((fighter.state === 'weapon_swing_1' || fighter.state === 'weapon_shoot') &&
+          fighter.stateElapsedMs <= 70 &&
+          !fighter.hitConnectedThisState) ||
           (fighter.state === 'jump' && fighter.stateElapsedMs <= 70))
       ) {
         this.ctx.inputMgr.consumeAttackJumpChord(fighter.playerIndex);
@@ -607,87 +1151,146 @@ export class FighterController {
       }
     }
 
+    // Active Metal-Slug-style hold-to-fire `weapon_shoot` recovery/auto-fire loop!
+    if (fighter.state === 'weapon_shoot') {
+      fighter.stateTimerMs -= dtMs;
+      if (inp.justDodge && this.startDodgeRoll(fighter, inp)) return;
+      if (inp.justSpecial) {
+        if (inp.moveX !== 0) this.triggerOffensiveSpecial(fighter, inp.moveX);
+        else this.triggerDefensiveSpecial(fighter);
+        return;
+      }
+      if (inp.justJump) {
+        const spdMult = sessionStore.getTeamModifiers().speedMultiplier;
+        fighter.vx = inp.moveX * fighter.def.walkSpeedX * spdMult * 0.92;
+        fighter.vy = inp.moveY * fighter.def.walkSpeedY * spdMult * 0.55;
+        fighter.vz = fighter.def.jumpVelocity;
+        fighter.setState('jump', 0);
+        fighter.playAnim('jump', false);
+        fmSynth.sfx('jump');
+        return;
+      }
+      if (inp.justThrow && fighter.equippedWeapon && fighter.weaponUses > 0) {
+        this.startWeaponThrowState(fighter, inp.moveX);
+        return;
+      }
+      if (inp.attack && fighter.equippedWeapon && fighter.weaponUses > 0 && fighter.weaponFireCooldownMs <= 0) {
+        this.fireRangedGunRound(fighter, inp.moveX, false);
+        return;
+      }
+      if (fighter.stateTimerMs <= 0) {
+        if (fighter.equippedWeapon && fighter.weaponUses <= 0) {
+          fmSynth.sfx('gun_empty_click');
+          this.ctx.combat.spawnFx('smoke', fighter.worldX + fighter.facing * 20, fighter.groundY - 40);
+          fighter.dropWeapon(false);
+        }
+        fighter.setState('idle', 0);
+        fighter.playAnim('idle', true);
+      }
+      return;
+    }
+
     if (fighter.isAttackLockedState()) {
       fighter.stateTimerMs -= dtMs;
       const p = fighter.getStateProgress();
 
-      // Responsive SoR4/TMNT Dodge cancel out of late light-jab / weapon-swing recovery (earlier at p>=0.50 on hit!)
-      if (
-        inp.justDodge &&
-        (p >= 0.65 || (fighter.hitConnectedThisState && p >= 0.5)) &&
-        (fighter.state === 'jab1' ||
-          fighter.state === 'jab2' ||
-          fighter.state === 'weapon_swing_1' ||
-          fighter.state === 'weapon_swing_2') &&
-        this.startDodgeRoll(fighter, inp)
-      ) {
-        return;
-      }
-
-      // Responsive combo buffer: opens early (15%) or immediately on hit connection so fast/on-impact presses never drop!
-      if (
-        inp.justAttack &&
-        (p >= 0.15 || fighter.hitConnectedThisState) &&
-        (fighter.state === 'jab1' ||
-          fighter.state === 'jab2' ||
-          fighter.state === 'weapon_swing_1' ||
-          fighter.state === 'weapon_swing_2')
-      ) {
-        fighter.comboQueued = true;
-      }
-
-      if (fighter.shouldFireSpecialProjectile()) {
-        const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
-        const spProj = new ProjectileEntity(
-          this.ctx.scene,
-          'player',
-          fighter.def.offProjectileKind,
-          fighter.playerIndex,
-          fighter.worldX + fighter.facing * 30,
-          fighter.groundY,
-          40,
-          fighter.facing,
-          Math.max(1, Math.round(fighter.def.damage.specialOff * dmgScale))
-        );
-        this.ctx.markSpecialProjectile?.(spProj);
-        this.ctx.getProjectiles().push(spProj);
-        this.ctx.spawnCorvidSurge(fighter, true);
-      }
-
-      if (fighter.shouldFireWeaponThrow()) {
-        this.launchWeaponThrow(fighter);
-      }
-
-      if (fighter.stateTimerMs <= 0 || fighter.canHitCancel()) {
-        if (fighter.state === 'weapon_swing_1' && fighter.comboQueued && fighter.equippedWeapon) {
-          this.startWeaponSwing(fighter, 2);
-        } else if (fighter.state === 'weapon_swing_2' && fighter.comboQueued && fighter.equippedWeapon) {
-          this.startWeaponSwing(fighter, 3);
-        } else if (fighter.state === 'jab1' && fighter.comboQueued) {
-          fighter.setState('jab2', 200);
-          fighter.playAnim('jab2', false);
-          fmSynth.sfx('punch_light');
-          fighter.triggerHitbox(60, 24, fighter.def.damage.jab2, false, false, {
-            activeStartPct: 0.16,
-            activeEndPct: 0.68
-          });
-        } else if (fighter.state === 'jab2' && fighter.comboQueued) {
-          fighter.setState('finisher', 300);
-          fighter.playAnim('finisher', false);
-          fmSynth.sfx('punch_heavy');
-          fighter.triggerHitbox(68, 28, fighter.def.damage.finisher, true, true, {
-            activeStartPct: 0.24,
-            activeEndPct: 0.7,
-            armorDamage: 2,
-            canBreakBlock: true
-          });
-          this.ctx.spawnCorvidSurge(fighter, false);
-        } else {
+      // Allow snappy attack/dodge cancel out of late weapon pickup flourish (>120ms)
+      if (fighter.state === 'pickup' && fighter.weaponFlourishMs > 0 && fighter.stateElapsedMs >= 120) {
+        if (inp.justDodge && this.startDodgeRoll(fighter, inp)) return;
+        if (inp.justAttack) {
+          fighter.setState('idle', 0);
+          // Fall through cleanly to attack handling below!
+        } else if (fighter.stateTimerMs <= 0) {
           fighter.setState('idle', 0);
           fighter.playAnim('idle', true);
+          return;
+        } else {
+          return;
         }
+      } else {
+        // Responsive SoR4/TMNT Dodge cancel out of late light-jab / weapon-swing recovery (earlier at p>=0.50 on hit!)
+        if (
+          inp.justDodge &&
+          (p >= 0.65 || (fighter.hitConnectedThisState && p >= 0.5)) &&
+          (fighter.state === 'jab1' ||
+            fighter.state === 'jab2' ||
+            fighter.state === 'weapon_swing_1' ||
+            fighter.state === 'weapon_swing_2') &&
+          this.startDodgeRoll(fighter, inp)
+        ) {
+          return;
+        }
+
+        // Responsive combo buffer: opens early (15%) or immediately on hit connection so fast/on-impact presses never drop!
+        if (
+          inp.justAttack &&
+          (p >= 0.15 || fighter.hitConnectedThisState) &&
+          (fighter.state === 'jab1' ||
+            fighter.state === 'jab2' ||
+            fighter.state === 'weapon_swing_1' ||
+            fighter.state === 'weapon_swing_2')
+        ) {
+          fighter.comboQueued = true;
+        }
+
+        if (fighter.shouldFireSpecialProjectile()) {
+          const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+          const spProj = new ProjectileEntity(
+            this.ctx.scene,
+            'player',
+            fighter.def.offProjectileKind,
+            fighter.playerIndex,
+            fighter.worldX + fighter.facing * 30,
+            fighter.groundY,
+            40,
+            fighter.facing,
+            Math.max(1, Math.round(fighter.def.damage.specialOff * dmgScale))
+          );
+          this.ctx.markSpecialProjectile?.(spProj);
+          this.ctx.getProjectiles().push(spProj);
+          this.ctx.spawnCorvidSurge(fighter, true);
+        }
+
+        if (fighter.shouldFireWeaponThrow()) {
+          this.launchWeaponThrow(fighter);
+        }
+
+        if (fighter.state === 'weapon_blitz' && !fighter.weaponBlitzBurstFired && p >= 0.28) {
+          fighter.weaponBlitzBurstFired = true;
+          this.triggerWeaponBlitzPayload(fighter);
+        }
+
+        if (fighter.stateTimerMs <= 0 || fighter.canHitCancel()) {
+          if (fighter.state === 'weapon_swing_1' && fighter.comboQueued && fighter.equippedWeapon) {
+            this.startWeaponSwing(fighter, 2);
+          } else if (fighter.state === 'weapon_swing_2' && fighter.comboQueued && fighter.equippedWeapon) {
+            this.startWeaponSwing(fighter, 3);
+          } else if (fighter.state === 'jab1' && fighter.comboQueued) {
+            fighter.setState('jab2', 200);
+            fighter.playAnim('jab2', false);
+            fmSynth.sfx('punch_light');
+            fighter.triggerHitbox(60, 24, fighter.def.damage.jab2, false, false, {
+              activeStartPct: 0.16,
+              activeEndPct: 0.68
+            });
+          } else if (fighter.state === 'jab2' && fighter.comboQueued) {
+            fighter.setState('finisher', 300);
+            fighter.playAnim('finisher', false);
+            fmSynth.sfx('punch_heavy');
+            fighter.triggerHitbox(68, 28, fighter.def.damage.finisher, true, true, {
+              activeStartPct: 0.24,
+              activeEndPct: 0.7,
+              armorDamage: 2,
+              canBreakBlock: true
+            });
+            this.ctx.spawnCorvidSurge(fighter, false);
+          } else {
+            fighter.setState('idle', 0);
+            fighter.playAnim('idle', true);
+          }
+        }
+        return;
       }
-      return;
     }
 
     if (fighter.state === 'grapple' && fighter.grappleTarget) {
@@ -777,6 +1380,16 @@ export class FighterController {
       if (fighter.state === 'jump' && inp.justAttack) {
         if (fighter.equippedWeapon) {
           const wDef = ITEM_DEFS[fighter.equippedWeapon];
+          const arch = wDef.gripArchetype ?? 'melee_light';
+          if (arch === 'ranged_gun') {
+            this.fireRangedGunRound(fighter, inp.moveX, true);
+            return;
+          }
+          if (arch === 'thrown_pack' && wDef.rangedProfile) {
+            fmSynth.sfx(wDef.rangedProfile.sfxFire);
+            this.launchThrownPackProjectile(fighter, fighter.worldX + fighter.facing * 24, Math.max(38, fighter.z + 36));
+            return;
+          }
           const timing = getWeaponTiming(fighter.equippedWeapon);
           fighter.setState('weapon_jump', timing.jumpMs);
           fighter.playAnim('weapon_jump', false);
@@ -825,7 +1438,6 @@ export class FighterController {
     // Dedicated Weapon Throw / Pickup Swap (V/I/T/M/RB)
     if (inp.justThrow) {
       const nearPk = this.findNearestPickup(fighter);
-      // When already holding a weapon, dedicated Throw only swaps with nearby weapons (never hijacked by food/score!)
       const allowPickupOnThrow =
         nearPk !== null && (fighter.equippedWeapon === null || nearPk.def.kind === 'weapon');
       if (allowPickupOnThrow && nearPk) {
@@ -836,7 +1448,6 @@ export class FighterController {
         this.startWeaponThrowState(fighter, inp.moveX);
         return;
       }
-      // Gamepad RB seamlessly falls back to Swap Hero when unarmed & not standing on a pickup
       if (this.ctx.inputMgr.isGamepadRbJustDown(fighter.playerIndex) && this.performHeroSwap(fighter)) {
         return;
       }
@@ -889,22 +1500,39 @@ export class FighterController {
       return;
     }
 
-    if (inp.justAttack) {
-      const enemies = this.ctx.getEnemies();
-      const nearPickup = this.findNearestPickup(fighter);
-      const frontThreat = this.hasFrontMeleeThreat(fighter);
-      const shouldGrabPickup =
-        nearPickup !== null &&
-        !frontThreat &&
-        !(nearPickup.def.kind === 'heal' && fighter.hp >= fighter.maxHp && enemies.some((e) => !e.dead && e.state !== 'dying')) &&
-        !(nearPickup.def.kind === 'weapon' && fighter.equippedWeapon !== null && enemies.some((e) => !e.dead && e.state !== 'dying' && Math.abs(e.worldX - fighter.worldX) < 110));
+    const equippedArch = fighter.equippedWeapon ? (ITEM_DEFS[fighter.equippedWeapon].gripArchetype ?? 'melee_light') : null;
+    const autoFireHold =
+      inp.attack &&
+      !inp.justAttack &&
+      fighter.equippedWeapon !== null &&
+      ((equippedArch === 'ranged_gun' && fighter.weaponFireCooldownMs <= 0) || equippedArch === 'thrown_pack');
 
-      if (shouldGrabPickup && nearPickup) {
-        this.collectPickup(fighter, nearPickup);
-        return;
+    if (inp.justAttack || autoFireHold) {
+      if (inp.justAttack) {
+        const enemies = this.ctx.getEnemies();
+        const nearPickup = this.findNearestPickup(fighter);
+        const frontThreat = this.hasFrontMeleeThreat(fighter);
+        const shouldGrabPickup =
+          nearPickup !== null &&
+          !frontThreat &&
+          !(nearPickup.def.kind === 'heal' && fighter.hp >= fighter.maxHp && enemies.some((e) => !e.dead && e.state !== 'dying')) &&
+          !(nearPickup.def.kind === 'weapon' && fighter.equippedWeapon !== null && enemies.some((e) => !e.dead && e.state !== 'dying' && Math.abs(e.worldX - fighter.worldX) < 110));
+
+        if (shouldGrabPickup && nearPickup) {
+          this.collectPickup(fighter, nearPickup);
+          return;
+        }
       }
 
       if (fighter.equippedWeapon) {
+        if (equippedArch === 'ranged_gun') {
+          this.fireRangedGunRound(fighter, inp.moveX, false);
+          return;
+        }
+        if (equippedArch === 'thrown_pack') {
+          this.startWeaponThrowState(fighter, inp.moveX);
+          return;
+        }
         this.startWeaponSwing(fighter, 1);
         return;
       }

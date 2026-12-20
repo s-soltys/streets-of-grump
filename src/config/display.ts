@@ -1,5 +1,5 @@
 /**
- * Canonical Modern-Retro Display, Safe-Zone, and Depth Constants (v1.2).
+ * Canonical Modern-Retro Display, Safe-Zone, and Depth Constants (v3.0).
  *
  * Internal canvas: 480x360 (4:3, exact 1.5x scale over legacy 320x240).
  *  - Desktop 2x integer scale: 960x720
@@ -25,7 +25,7 @@ export const FONT_MED = 'arcade12';
 export const PORTRAIT_SIZE = 96;
 export const HUD_ICON_SIZE = 36;
 
-export const GAME_VERSION_LABEL = 'V1.2: MODERN-RETRO';
+export const GAME_VERSION_LABEL = 'V3.0: BIRTHDAY EDITION';
 
 /**
  * Unified z-depth bands across StageScene (480x360).

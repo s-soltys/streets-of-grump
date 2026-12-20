@@ -99,7 +99,7 @@ export class WorldMapScene extends Phaser.Scene {
 
     // Sleek glowing hub beacons + 3 persisted stage rank chips (S/A/B/C) & best score summary per world
     WORLDS.forEach((w) => {
-      const done = sessionStore.state.clearedWorlds.includes(w.index + 1);
+      const done = sessionStore.state.clearedWorlds.includes(w.index + 1) || w.index < this.clearedWorld;
       const isNext = w.index === nextIdx;
       const col = done ? 0x3be07e : isNext ? 0xffcf44 : 0x5c6896;
 
@@ -113,9 +113,14 @@ export class WorldMapScene extends Phaser.Scene {
         .setAngle(45)
         .setStrokeStyle(1, 0x0b0d18);
 
-      // World tag & name neatly positioned below the island silhouette
+      // World tag & name neatly backed by a compact dark pill for high readability over island art
+      const worldTag = `W${w.index + 1} ${w.name.split(' ')[0]}`;
+      const namePillW = Math.min(126, Math.max(88, worldTag.length * 10 + 10));
       this.add
-        .bitmapText(w.mapX, w.mapY + 25, FONT_MED, `W${w.index + 1} ${w.name.split(' ')[0]}`, 12)
+        .rectangle(w.mapX, w.mapY + 25, namePillW, 16, 0x070914, 0.8)
+        .setStrokeStyle(1, done ? 0x2d7a4f : isNext ? 0x8c6d1f : 0x2e3652, 0.75);
+      this.add
+        .bitmapText(w.mapX, w.mapY + 25, FONT_MED, worldTag, 12)
         .setOrigin(0.5)
         .setTint(done ? 0x3be07e : isNext ? 0xffcf44 : 0xbac4df);
 
@@ -152,10 +157,15 @@ export class WorldMapScene extends Phaser.Scene {
           : isNext
             ? 'NEXT!'
             : 'LOCKED';
+      const statusTint = anyPersisted ? 0xffcf44 : done ? 0x3be07e : isNext ? 0xffa4c4 : 0x8f9bb8;
+      const statusPillW = Math.max(54, statusLabel.length * 8 + 12);
       this.add
-        .bitmapText(w.mapX, w.mapY + 56, FONT_SMALL, statusLabel, 8)
+        .rectangle(w.mapX, w.mapY + 57, statusPillW, 13, 0x070914, 0.88)
+        .setStrokeStyle(1, statusTint, 0.65);
+      this.add
+        .bitmapText(w.mapX, w.mapY + 57, FONT_SMALL, statusLabel, 8)
         .setOrigin(0.5)
-        .setTint(anyPersisted ? 0xffcf44 : done ? 0x3be07e : isNext ? 0xffa4c4 : 0x7c86a8);
+        .setTint(statusTint);
 
       if (isNext) {
         this.arrivalRing = halo;

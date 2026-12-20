@@ -37,6 +37,15 @@ type PlannedEnemyMove = 'attack1' | 'attack2' | 'charge' | 'slam' | 'guard' | 't
 
 const ENEMY_GRAVITY_Z = 960; // 1.5x of legacy 640
 
+/** Wave 6B (#167 Sec 2) calibrated 8f 3/4 walk stride cycles for bosses (7.6-11.7 fps). */
+const BOSS_STRIDE_PX: Partial<Record<EnemyType, number>> = {
+  baki: 74,
+  sven: 82,
+  conehead: 82,
+  yujiro: 84,
+  jk: 84
+};
+
 export class EnemyEntity {
   public readonly scene: Phaser.Scene;
   public readonly def: EnemyDef;
@@ -77,6 +86,7 @@ export class EnemyEntity {
   public flankSign: 1 | -1 = 1;
   public onGroundImpact?: (x: number, groundY: number, heavy: boolean) => void;
   public onWallBounce?: (x: number, groundY: number, z: number, wallSide: -1 | 1) => void;
+  public onDefeatBurst?: (enemy: EnemyEntity, stage: number) => void;
 
   /** SoR4-style corner wall-bounce juggle window (max 2 follow-up pops per knockdown). */
   public wallBounceJuggleWindowMs = 0;
@@ -107,6 +117,10 @@ export class EnemyEntity {
   private knockedFlat = false;
   private baseTint = 0xffffff;
   private deathTimerMs = 0;
+  public defeatSubPhase: 'none' | 'boss_stagger' | 'boss_collapse' | 'normal_fall' = 'none';
+  private defeatElapsedMs = 0;
+  private defeatBurstStage = 0;
+  private normalShudderMs = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -371,27 +385,7 @@ export class EnemyEntity {
     this.hp = Math.max(floorHp, this.hp - effDmg);
 
     if (this.hp <= 0) {
-      this.clearSlamWarning();
-      this.clearTelegraphGlint();
-      this.superArmor = 0;
-      this.bossPoiseBurstMs = 0;
-      this.pendingRoarMs = 0;
-      this.wallBounceJuggleWindowMs = 0;
-      this.otgGraceMs = 0;
-      this.state = 'dying';
-      this.deathTimerMs = this.def.isFinalBoss ? 1900 : this.def.isBoss ? 1400 : 720;
-      this.facing = dirFrom === 1 ? -1 : 1;
-      const resist = this.sizeProfile.knockbackResist;
-      this.vx = dirFrom * Math.max(52, Math.round(138 * (1 - resist * 0.55)));
-      this.vz = this.def.isBoss ? 255 : 220;
-      this.z = Math.max(this.z, 3);
-      this.knockedFlat = false;
-      this.knockdownBounces = 0;
-      this.wallBouncedThisFall = false;
-      this.hitFlashMs = 100;
-      this.sprite.setTint(0xffffff);
-      this.sprite.setTintMode(Phaser.TintModes.FILL);
-      this.playAnim('knockdown', false);
+      this.enterDyingState(dirFrom);
       return { killed: true, blocked: false, wallJuggle: inWallJuggleWindow || undefined };
     }
 
@@ -521,6 +515,52 @@ export class EnemyEntity {
     return { killed: false, blocked: false };
   }
 
+  private enterDyingState(dirFrom: 1 | -1): void {
+    this.clearSlamWarning();
+    this.clearTelegraphGlint();
+    this.superArmor = 0;
+    this.bossPoiseBurstMs = 0;
+    this.pendingRoarMs = 0;
+    this.wallBounceJuggleWindowMs = 0;
+    this.otgGraceMs = 0;
+    this.state = 'dying';
+    this.facing = dirFrom === 1 ? -1 : 1;
+    const resist = this.sizeProfile.knockbackResist;
+    this.knockedFlat = false;
+    this.knockdownBounces = 0;
+    this.wallBouncedThisFall = false;
+    this.defeatElapsedMs = 0;
+    this.defeatBurstStage = 0;
+    this.normalShudderMs = 0;
+    this.hitFlashMs = 110;
+    this.sprite.setTint(0xffffff);
+    this.sprite.setTintMode(Phaser.TintModes.FILL);
+
+    if (this.def.isBoss) {
+      // Phase 1: Dramatic stagger-recoil + rapid shudder + 3 staggered bursts (0..750ms) -> Phase 2 collapse (750..1550ms)
+      this.defeatSubPhase = 'boss_stagger';
+      this.deathTimerMs = 1550;
+      this.vx = dirFrom * Math.max(58, Math.round(126 * (1 - resist * 0.45)));
+      this.vz = 195;
+      this.z = Math.max(this.z, 4);
+      this.playAnim('hurt', false);
+    } else {
+      this.defeatSubPhase = 'normal_fall';
+      this.deathTimerMs = 780;
+      this.vx = dirFrom * Math.max(52, Math.round(138 * (1 - resist * 0.55)));
+      this.vz = 220;
+      this.z = Math.max(this.z, 3);
+      this.playAnim('knockdown', false);
+    }
+  }
+
+  /** Auto-KO remaining minions cleanly in sync when a stage boss falls (#169 Sec 1B). */
+  public forceAutoKO(dirFrom: 1 | -1): void {
+    if (this.dead || this.state === 'dying') return;
+    this.hp = 0;
+    this.enterDyingState(dirFrom);
+  }
+
   public startGrappled(): void {
     this.clearSlamWarning();
     this.clearTelegraphGlint();
@@ -647,7 +687,8 @@ export class EnemyEntity {
       onBossSlam: (enemy: EnemyEntity, color: number) => void;
       onJkMeteor: (x: number, groundY: number) => void;
       onJkPhase2: (enemy: EnemyEntity) => void;
-    }
+    },
+    realDtMs = dtMs
   ): void {
     if (this.dead) return;
 
@@ -660,7 +701,7 @@ export class EnemyEntity {
     }
 
     if (this.hitFlashMs > 0) {
-      this.hitFlashMs -= dtMs;
+      this.hitFlashMs -= realDtMs;
       if (this.hitFlashMs <= 0) {
         if (this.baseTint !== 0xffffff) this.sprite.setTint(this.baseTint);
         else this.sprite.clearTint();
@@ -686,7 +727,99 @@ export class EnemyEntity {
     }
 
     if (this.state === 'dying') {
-      this.deathTimerMs -= dtMs;
+      this.defeatElapsedMs += realDtMs;
+
+      if (this.defeatSubPhase === 'boss_stagger' || this.defeatSubPhase === 'boss_collapse') {
+        // Iconic Streets of Rage 2/4 multi-phase Boss Defeat Drama (#166 / #169 Sec 1B)
+        if (this.defeatSubPhase === 'boss_stagger') {
+          // Rapid +-3px shudder + 3 staggered crimson/gold bursts during 0..750ms slow-mo stagger!
+          this.jitterOffsetX = Math.floor(this.defeatElapsedMs / 36) % 2 === 0 ? 3 : -3;
+          this.worldX += this.vx * dtSec;
+          this.vx *= Math.pow(0.18, dtSec);
+          if (this.z > 0 || this.vz > 0) {
+            this.z = Math.max(4, this.z + this.vz * dtSec);
+            this.vz -= ENEMY_GRAVITY_Z * 0.72 * dtSec;
+          }
+
+          if (this.defeatBurstStage === 0 && this.defeatElapsedMs >= 180) {
+            this.defeatBurstStage = 1;
+            this.hitFlashMs = 70;
+            this.sprite.setTint(0xffffff);
+            this.sprite.setTintMode(Phaser.TintModes.FILL);
+            this.onDefeatBurst?.(this, 1);
+          } else if (this.defeatBurstStage === 1 && this.defeatElapsedMs >= 380) {
+            this.defeatBurstStage = 2;
+            this.hitFlashMs = 70;
+            this.sprite.setTint(0xffffff);
+            this.sprite.setTintMode(Phaser.TintModes.FILL);
+            this.onDefeatBurst?.(this, 2);
+          } else if (this.defeatBurstStage === 2 && this.defeatElapsedMs >= 580) {
+            this.defeatBurstStage = 3;
+            this.hitFlashMs = 80;
+            this.sprite.setTint(0xffffff);
+            this.sprite.setTintMode(Phaser.TintModes.FILL);
+            this.onDefeatBurst?.(this, 3);
+          }
+
+          if (this.defeatElapsedMs >= 750) {
+            this.defeatSubPhase = 'boss_collapse';
+            this.jitterOffsetX = 0;
+            this.playAnim('knockdown', false);
+            this.vz = Math.min(this.vz, -40);
+          }
+        } else {
+          // Phase 2 (750..1550ms): heavy road crash + rebound + 2 defeat spark puffs + smooth dissolve
+          this.worldX += this.vx * dtSec;
+          this.vx *= Math.pow(0.08, dtSec);
+          if (this.z > 0 || this.vz > 0) {
+            this.z += this.vz * dtSec;
+            this.vz -= ENEMY_GRAVITY_Z * dtSec;
+            if (this.z <= 0) {
+              this.z = 0;
+              if (!this.knockedFlat && this.knockdownBounces === 0) {
+                this.knockdownBounces = 1;
+                this.vz = 112;
+                this.vx *= 0.42;
+                this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+                this.onGroundImpact?.(this.worldX, this.groundY, true);
+              } else {
+                this.vz = 0;
+                this.knockedFlat = true;
+                this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+                this.vx = 0;
+                this.onGroundImpact?.(this.worldX, this.groundY, false);
+              }
+            }
+          }
+
+          if (this.defeatBurstStage < 4 && this.defeatElapsedMs >= 1000) {
+            this.defeatBurstStage = 4;
+            this.onDefeatBurst?.(this, 4);
+          } else if (this.defeatBurstStage < 5 && this.defeatElapsedMs >= 1220) {
+            this.defeatBurstStage = 5;
+            this.onDefeatBurst?.(this, 5);
+          }
+
+          if (this.defeatElapsedMs >= 1150) {
+            const fade = Math.max(0, 1 - (this.defeatElapsedMs - 1150) / 400);
+            const blink = Math.floor(this.defeatElapsedMs / 48) % 2 === 0 ? 0.35 : 1;
+            this.sprite.setAlpha(fade * blink);
+            this.shadow.setAlpha(fade * 0.7);
+          }
+        }
+
+        if (this.defeatElapsedMs >= 1550) {
+          this.jitterOffsetX = 0;
+          this.dead = true;
+          this.destroy();
+          return;
+        }
+        this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX - 36, lockMaxX + 36);
+        return;
+      }
+
+      // Normal enemy visible fall, bounce, flat impact shudder, and smooth blink-dissolve (~780ms)
+      this.deathTimerMs -= realDtMs;
       this.worldX += this.vx * dtSec;
       this.vx *= Math.pow(0.08, dtSec);
       if (this.z > 0 || this.vz > 0) {
@@ -703,16 +836,25 @@ export class EnemyEntity {
           } else {
             this.vz = 0;
             this.knockedFlat = true;
+            this.normalShudderMs = 150;
             this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
             this.vx = 0;
             this.onGroundImpact?.(this.worldX, this.groundY, false);
           }
         }
       }
-      if (this.deathTimerMs < 460) {
-        this.sprite.setAlpha(Math.floor(this.deathTimerMs / 45) % 2 === 0 ? 0.15 : 1);
+      if (this.normalShudderMs > 0) {
+        this.normalShudderMs = Math.max(0, this.normalShudderMs - realDtMs);
+        this.jitterOffsetX = this.normalShudderMs > 0 ? (Math.floor(this.normalShudderMs / 28) % 2 === 0 ? 2 : -2) : 0;
+      }
+      if (this.deathTimerMs < 360) {
+        const fade = Math.max(0, this.deathTimerMs / 360);
+        const blink = Math.floor(this.deathTimerMs / 45) % 2 === 0 ? 0.25 : 1;
+        this.sprite.setAlpha(fade * blink);
+        this.shadow.setAlpha(fade * 0.7);
       }
       if (this.deathTimerMs <= 0) {
+        this.jitterOffsetX = 0;
         this.dead = true;
         this.destroy();
         return;
@@ -987,7 +1129,9 @@ export class EnemyEntity {
           this.clearSlamWarning();
           this.state = 'guard';
           this.stateTimerMs = this.def.isBoss ? 480 : 600;
-          if (this.def.guardFrame !== undefined && this.sprite.texture.frameTotal - 1 > this.def.guardFrame) {
+          if (this.def.isMidBoss && this.sprite.texture.frameTotal - 1 >= 16) {
+            this.playAnim('guard', false);
+          } else if (this.def.guardFrame !== undefined && this.sprite.texture.frameTotal - 1 > this.def.guardFrame) {
             this.sprite.stop();
             this.sprite.setFrame(this.def.guardFrame);
           } else {
@@ -1171,20 +1315,21 @@ export class EnemyEntity {
       this.plannedMove = this.chooseNextMove(absX, inMelee, inSpellRange, inChargeRange);
       this.state = 'windup';
       const isHard = this.difficulty === 'hard';
+      // Fair readable windup windows (#163 Sec 3B #3): slam 460/390, charge 360/300, grunt melee 240/200!
       if (this.plannedMove === 'slam') {
-        this.stateTimerMs = isHard ? 310 : 360;
+        this.stateTimerMs = isHard ? 390 : 460;
         if (this.def.isBoss) this.superArmor = Math.max(this.superArmor, this.getMaxSuperArmor());
         const slamColor =
           this.def.role === 'boss_sven' ? 0x38bdf8 : this.def.role === 'boss_yujiro' ? 0xef4444 : 0xf97316;
         this.showSlamWarning(slamColor);
       } else if (this.plannedMove === 'jk_meteor') {
-        this.stateTimerMs = isHard ? 260 : 310;
+        this.stateTimerMs = isHard ? 300 : 360;
         this.superArmor = Math.max(this.superArmor, this.getMaxSuperArmor());
       } else if (this.plannedMove === 'charge') {
-        this.stateTimerMs = isHard ? 240 : 280;
+        this.stateTimerMs = isHard ? 300 : 360;
         if (this.def.isBoss) this.superArmor = Math.max(this.superArmor, this.getMaxSuperArmor());
       } else {
-        this.stateTimerMs = this.def.isBoss ? (isHard ? 185 : 220) : (isHard ? 160 : 190);
+        this.stateTimerMs = this.def.isBoss ? (isHard ? 210 : 250) : (isHard ? 200 : 240);
       }
       // Heavy grunts get brief 1-hit poise during windup
       if (this.sizeProfile.sizeClass === 'heavy' && !this.def.isBoss) {
@@ -1237,16 +1382,16 @@ export class EnemyEntity {
     this.worldX = Math.max(minX, Math.min(maxX, this.worldX));
     this.groundY = Math.max(walkMinY, Math.min(walkMaxY, this.groundY));
 
-    // Velocity-coupled stride lock for enemies & bosses (dynamically syncs 4-frame grunts & 6-frame bosses!)
+    // Velocity-coupled stride lock calibrated for 8f 3/4 enemy & boss walks (#167 Sec 2)
     if ((this.state === 'walk' || this.state === 'enter') && dtSec > 0.0001) {
       const dx = this.worldX - this.prevWorldX;
       const dy = this.groundY - this.prevGroundY;
       const effSpeed = Math.hypot(dx, dy * 1.35) / dtSec;
-      const stridePx = this.sizeProfile.strideCyclePx;
-      const walkAnimFrames = this.scene.anims.get(`${this.def.textureKey}:walk`)?.frames.length ?? 4;
-      const baseFps = this.sprite.anims.currentAnim?.frameRate || 8;
+      const stridePx = BOSS_STRIDE_PX[this.def.type] ?? this.sizeProfile.strideCyclePx;
+      const walkAnimFrames = this.scene.anims.get(`${this.def.textureKey}:walk`)?.frames.length ?? 8;
+      const baseFps = this.sprite.anims.currentAnim?.frameRate || 10;
       const targetFps = (effSpeed / Math.max(1, stridePx)) * walkAnimFrames;
-      this.sprite.anims.timeScale = Phaser.Math.Clamp(targetFps / baseFps, 0.5, 1.45);
+      this.sprite.anims.timeScale = Phaser.Math.Clamp(targetFps / baseFps, 0.55, 1.5);
     } else {
       this.sprite.anims.timeScale = 1;
     }
@@ -1260,10 +1405,14 @@ export class EnemyEntity {
     this.shadow.setScale(this.shadowBaseScaleX * sc, this.shadowBaseScaleY * sc);
     this.shadow.setDepth(this.groundY - 1);
 
-    // Gentle hover bob for Empress J.K. Scowling!
+    // Gentle hover bob for Empress J.K. Scowling & floating Retcon Mage!
     const hover =
-      this.def.role === 'boss_jk' && this.state !== 'dying' && this.state !== 'knockdown'
-        ? Math.round(Math.sin(this.scene.time.now * 0.006) * 4) + 6
+      this.state !== 'dying' && this.state !== 'knockdown'
+        ? this.def.role === 'boss_jk'
+          ? Math.round(Math.sin(this.scene.time.now * 0.006) * 4) + 6
+          : this.def.type === 'blackmage'
+            ? Math.round(Math.sin(this.scene.time.now * 0.007) * 2) + 2
+            : 0
         : 0;
     this.sprite.setPosition(rx + this.jitterOffsetX, Math.round(this.groundY - this.z - hover));
     this.sprite.setFlipX(this.facing === -1);
