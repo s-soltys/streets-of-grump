@@ -12,15 +12,10 @@ import {
   applyRetroCameraFilters,
   isSceneTransitioning,
   playStageWipeIn,
-  settingsStore,
-  transitionToScene
+  settingsStore
 } from '../systems/SettingsStore';
-
-interface ClearData {
-  stageId: string;
-  timeLeft: number;
-  stageScore: number;
-}
+import { advanceAfterStageClear } from '../systems/StageRouter';
+import type { StageClearData } from '../types/game';
 
 type TallyPhase = 'clear' | 'time' | 'hp' | 'done';
 
@@ -32,6 +27,7 @@ export class StageClearScene extends Phaser.Scene {
   private clearBonus = 3000;
   private timeBonus = 0;
   private hpBonus = 0;
+  private row3Label = 'HP BONUS';
   private clearRem = 0;
   private timeRem = 0;
   private hpRem = 0;
@@ -63,7 +59,7 @@ export class StageClearScene extends Phaser.Scene {
     super({ key: 'StageClearScene' });
   }
 
-  public init(data: ClearData): void {
+  public init(data: StageClearData): void {
     this.stageId = data?.stageId ?? 'w1-1';
     this.timeLeft = Math.max(0, data?.timeLeft ?? 0);
     this.stageScore = Math.max(0, Math.round(data?.stageScore ?? 0));
@@ -72,13 +68,32 @@ export class StageClearScene extends Phaser.Scene {
     const p1 = sessionStore.state.players[0];
     const totalHp = p1.team.reduce((acc, m) => acc + Math.max(0, Math.round(m.hp)), 0);
     const totalMaxHp = Math.max(1, p1.team.reduce((acc, m) => acc + Math.max(1, Math.round(m.maxHp)), 0));
-    this.hpBonus = totalHp * 10;
+    const baseHpBonus = totalHp * 10;
+    if (data?.extraBonusLabel && typeof data.extraBonusValue === 'number') {
+      this.row3Label = data.extraBonusLabel.toUpperCase().slice(0, 14);
+      this.hpBonus = Math.max(0, Math.round(data.extraBonusValue));
+    } else {
+      this.row3Label = 'HP BONUS';
+      this.hpBonus = baseHpBonus;
+    }
 
+    const stage = getStageDef(this.stageId);
     const hpRatio = totalHp / totalMaxHp;
-    if (hpRatio >= 0.82 && this.timeLeft >= 38) this.gradeLetter = 'S';
-    else if (hpRatio >= 0.62 && this.timeLeft >= 20) this.gradeLetter = 'A';
-    else if (hpRatio >= 0.38) this.gradeLetter = 'B';
-    else this.gradeLetter = 'C';
+    if (stage.mode === 'horizontal_race') {
+      const totalStagePts = this.stageScore + this.clearBonus + this.timeBonus + this.hpBonus;
+      if (hpRatio >= 0.72 && totalStagePts >= 11000) this.gradeLetter = 'S';
+      else if (hpRatio >= 0.5 && totalStagePts >= 7500) this.gradeLetter = 'A';
+      else if (hpRatio >= 0.3) this.gradeLetter = 'B';
+      else this.gradeLetter = 'C';
+    } else if (hpRatio >= 0.82 && this.timeLeft >= 38) {
+      this.gradeLetter = 'S';
+    } else if (hpRatio >= 0.62 && this.timeLeft >= 20) {
+      this.gradeLetter = 'A';
+    } else if (hpRatio >= 0.38) {
+      this.gradeLetter = 'B';
+    } else {
+      this.gradeLetter = 'C';
+    }
 
     this.clearRem = this.clearBonus;
     this.timeRem = this.timeBonus;
@@ -190,7 +205,7 @@ export class StageClearScene extends Phaser.Scene {
       .setOrigin(1, 0)
       .setTint(0x3be07e);
 
-    this.add.bitmapText(162, 174, FONT_MED, 'HP BONUS', 12).setTint(0xdbe2f4);
+    this.add.bitmapText(162, 174, FONT_MED, this.row3Label, 12).setTint(0xdbe2f4);
     this.hpValText = this.add
       .bitmapText(426, 174, FONT_MED, String(this.hpRem).padStart(6, '0'), 12)
       .setOrigin(1, 0)
@@ -322,24 +337,7 @@ export class StageClearScene extends Phaser.Scene {
   private proceed(): void {
     if (isSceneTransitioning(this)) return;
     fmSynth.sfx('menu_select');
-    const stage = getStageDef(this.stageId);
-    if (stage.id === 'w2-3') {
-      sessionStore.unlockStoryNode('berlin_dome_hanmas', 'hanma_respect');
-      transitionToScene(this, 'CutsceneScene', { cutsceneId: 'berlin_hanma_exit' }, 200);
-    } else if (stage.worldClearAfter && stage.worldClearAfter < 3 && stage.nextCutsceneId) {
-      transitionToScene(
-        this,
-        'WorldMapScene',
-        { nextCutsceneId: stage.nextCutsceneId, clearedWorld: stage.worldClearAfter },
-        200
-      );
-    } else if (stage.nextCutsceneId) {
-      transitionToScene(this, 'CutsceneScene', { cutsceneId: stage.nextCutsceneId }, 200);
-    } else if (stage.nextStageId) {
-      transitionToScene(this, 'StageScene', { stageId: stage.nextStageId }, 200);
-    } else {
-      transitionToScene(this, 'EndingScene', undefined, 220);
-    }
+    advanceAfterStageClear(this, this.stageId);
   }
 
   public update(_time: number, delta: number): void {

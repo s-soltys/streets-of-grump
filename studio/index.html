@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Streets of Grump — Dev Content Studio (V1.2)</title>
+    <title>Streets of Grump — Dev Content Studio (V2.0)</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -27,11 +27,11 @@
 
     <header class="studio-header">
       <div class="studio-brand">
-        <span class="studio-badge">DEV STUDIO V1.2</span>
+        <span class="studio-badge">DEV STUDIO V2.0</span>
         <div>
           <h1>STREETS OF GRUMP</h1>
           <p class="studio-subtitle">
-            V1.2 Modern-Retro Content Browser · 480×360 · 32-Frame Sprites · 5-Layer Art · Hybrid Audio · Feature Flags
+            V2.0 Modern-Retro Content Browser · 480×360 · 56f HD Heroes · W2-R Rift Highway · Metal Slug Band Audio · 17 Feature Flags
           </p>
         </div>
       </div>
@@ -46,6 +46,13 @@
           href="../?stage=w2-3&amp;boss=1&amp;corvid=1"
         >
           TEST BAKI+YUJIRO
+        </a>
+        <a
+          class="studio-btn"
+          data-game-link="?stage=w2-r&amp;corvid=1"
+          href="../?stage=w2-r&amp;corvid=1"
+        >
+          TEST RIFT HIGHWAY
         </a>
       </div>
     </header>
@@ -117,11 +124,12 @@
             <div class="panel-inner">
               <div class="toolbar">
                 <div class="chip-row" id="char-filters" role="group" aria-label="Filter sprites">
-                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (28)</button>
-                  <button type="button" class="chip" data-filter="hero" aria-pressed="false">Heroes (32f)</button>
+                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (32)</button>
+                  <button type="button" class="chip" data-filter="hero" aria-pressed="false">Heroes (32f/56f HD)</button>
                   <button type="button" class="chip" data-filter="boss" aria-pressed="false">Bosses</button>
                   <button type="button" class="chip" data-filter="enemy" aria-pressed="false">Enemies</button>
                   <button type="button" class="chip" data-filter="biker" aria-pressed="false">Bikers &amp; Corvids</button>
+                  <button type="button" class="chip" data-filter="race" aria-pressed="false">Rift Highway (W2-R)</button>
                   <button type="button" class="chip" data-filter="world" aria-pressed="false">World Props, Items &amp; FX</button>
                 </div>
                 <div class="controls-row">
@@ -226,7 +234,7 @@
                       LIVE 5-LAYER PARALLAX STAGE COMPOSITE PREVIEWER (480×360 NATIVE)
                     </h2>
                     <p class="studio-subtitle">
-                      Driven directly by WORLDS + resolveStageVisuals() · Test seams, lock-dim readability, walkable lanes, and zero-skate hero stride
+                      Driven directly by WORLDS + resolveStageVisuals() · 10 stages (9 Brawler + W2-R Rift Highway Race) · Test seams, lock-dim, lanes &amp; zero-skate stride
                     </p>
                   </div>
                   <div class="controls-row">
@@ -252,6 +260,7 @@
                       STAGE
                       <select id="parallax-stage-select"></select>
                     </label>
+                    <span class="tag tag--race" id="parallax-mode-badge" hidden>RACE</span>
                     <button type="button" class="studio-btn" id="parallax-play-toggle" aria-pressed="true">
                       PLAYING
                     </button>
@@ -270,8 +279,8 @@
                     <label class="ctrl-label" for="parallax-hero-select">
                       HERO
                       <select id="parallax-hero-select">
-                        <option value="danny" selected>Danny (142px/s · 76px)</option>
-                        <option value="brian">Ninja Brian (166px/s · 84px)</option>
+                        <option value="danny" selected>Danny (142px/s · 70px)</option>
+                        <option value="brian">Ninja Brian (166px/s · 76px)</option>
                         <option value="arin">Arin (128px/s · 70px)</option>
                       </select>
                     </label>
@@ -342,16 +351,17 @@
               <div class="jukebox-deck" id="jukebox-deck" data-mix="modern" data-muffled="false" data-intensity="0">
                 <div class="jukebox-meta">
                   <div class="jukebox-kicker-row">
-                    <span class="meta-kicker" id="audio-engine-kicker">MODERN-RETRO HYBRID SYNTH</span>
-                    <span class="tag tag--bars" id="audio-mix-pill">STEREO FX · LIVE A/B</span>
+                    <span class="meta-kicker" id="audio-engine-kicker">METAL SLUG BAND ENGINE v2.0</span>
+                    <span class="tag tag--bars" id="audio-mix-pill">STEREO LIVE BAND · LIVE A/B</span>
                     <span class="tag tag--steps" id="audio-progress-pill" data-section="idle">BAR --/-- · IDLE</span>
                     <span class="tag tag--intensity" id="audio-intensity-pill" data-intensity="0">INTENSITY 0 · NORMAL</span>
                   </div>
                   <h2 id="now-playing-title">Select a track to play</h2>
                   <p id="now-playing-sub">
-                    17 multi-section compositions (up to 8 bars / 128 steps) · 45 dual-mode SFX · zero external audio
+                    19 multi-section compositions (up to 16 bars / 256 steps) · 56 dual-mode SFX · zero external audio
                     files
                   </p>
+                  <p id="now-playing-inspiration" class="now-playing-inspiration" hidden></p>
                 </div>
                 <canvas
                   id="spectrum-canvas"
@@ -367,7 +377,7 @@
                       id="btn-mix-modern"
                       aria-pressed="true"
                     >
-                      MODERN-RETRO HYBRID
+                      METAL SLUG BAND v2.0
                     </button>
                     <button
                       type="button"
@@ -432,12 +442,12 @@
 
               <div class="audio-split">
                 <div>
-                  <h3 class="section-heading" id="track-list-heading">SOUNDTRACK (17 TRACKS)</h3>
+                  <h3 class="section-heading" id="track-list-heading">SOUNDTRACK (19 TRACKS)</h3>
                   <div id="track-list" class="track-list"></div>
                 </div>
                 <div>
                   <div class="sfx-head-row">
-                    <h3 class="section-heading" id="sfx-board-heading" style="margin: 0;">SFX SOUNDBOARD</h3>
+                    <h3 class="section-heading" id="sfx-board-heading" style="margin: 0;">SFX SOUNDBOARD (56)</h3>
                     <div class="chip-row" id="sfx-filters" role="group" aria-label="Filter SFX category"></div>
                   </div>
                   <div id="sfx-board" class="sfx-board"></div>
@@ -496,7 +506,7 @@
             <div class="panel-inner">
               <div class="toolbar">
                 <div class="chip-row" id="flags-filters" role="group" aria-label="Filter feature flags by category">
-                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (12)</button>
+                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (17)</button>
                   <button type="button" class="chip" data-filter="visual" aria-pressed="false">Visual</button>
                   <button type="button" class="chip" data-filter="stage" aria-pressed="false">Stage</button>
                   <button type="button" class="chip" data-filter="combat" aria-pressed="false">Combat</button>

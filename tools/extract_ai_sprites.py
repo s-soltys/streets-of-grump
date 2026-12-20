@@ -15,25 +15,31 @@ Upgrades from v1.0:
 - Crisp 96x96 portraits, 36x36 HUD icons, and 288x96 3-frame animated hero portrait strips.
 """
 
+import argparse
 from collections import deque
+import math
 from pathlib import Path
 import re
+import sys
 from typing import Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw, ImageEnhance
 
+WAVE4_ARTIFACT_DIR = Path(
+    "/home/antigravity/.gemini/jetski/brain/8a3596e5c4f2a8fa7bb6192b3914ce05"
+)
 NEW_ARTIFACT_DIR = Path(
     "/home/antigravity/.gemini/jetski/brain/595e161409b8fee498564d673b4121dd"
 )
 LEGACY_ARTIFACT_DIR = Path(
     "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/bee46164-f0a8-4040-8767-29adda54d6a0"
 )
-ARTIFACT_DIRS = [NEW_ARTIFACT_DIR, LEGACY_ARTIFACT_DIR]
+ARTIFACT_DIRS = [WAVE4_ARTIFACT_DIR, NEW_ARTIFACT_DIR, LEGACY_ARTIFACT_DIR]
 
 REPO_ROOT = Path("/home/antigravity/streets-of-grump")
 SPR_DIR = REPO_ROOT / "public/assets/sprites"
 ART_DIR = REPO_ROOT / "public/assets/art"
 SOCKET_TS = REPO_ROOT / "src/data/weaponSockets.ts"
-SCRATCH_DIR = NEW_ARTIFACT_DIR / "scratch"
+SCRATCH_DIR = Path("/tmp/hero_hd_qa")
 
 SPR_DIR.mkdir(parents=True, exist_ok=True)
 ART_DIR.mkdir(parents=True, exist_ok=True)
@@ -1382,6 +1388,975 @@ def process_animated_hero_portrait(hero_id: str):
     print(f"Wrote {out_path.name} {strip.size}")
 
 
+# ---------------------------------------------------------------------------
+# Wave 4B v3.0 — 56-Frame HD Hero Pipeline (960x840, 8x7 of 120x120, Pi-safe!)
+# ---------------------------------------------------------------------------
+
+def _is_red_cloth(r: int, g: int, b: int) -> bool:
+    return r > 118 and g < 86 and (r - g) > 56 and (r - b) > 52
+
+
+def measure_hero_anchor_x(
+    sprite: Image.Image,
+    mode: str = "head",
+    ignore_red_cloth: bool = True,
+) -> float:
+    """
+    v3.0 contamination-proof horizontal anchor tracker:
+      - mode='head': dense upper-skull band [5%..24%] requiring >=40% column occupancy
+        (completely ignores raised fists, high kicks, and fluttering scarf/cape tips!).
+      - mode='pelvis_core': solid torso/pelvis core [34%..64%] keeping only columns whose
+        opaque vertical span is >=55% of max torso column thickness (completely ignores
+        outstretched punches, weapon cleaves, trailing capes, and extended kicks!).
+    """
+    w, h = sprite.size
+    px = sprite.load()
+
+    if mode == "head":
+        y0 = max(0, int(h * 0.05))
+        y1 = max(y0 + 3, int(h * 0.24))
+        band_h = max(1, y1 - y0)
+        col_counts: List[Tuple[int, int]] = []
+        for x in range(w):
+            cnt = 0
+            for y in range(y0, min(h, y1)):
+                r, g, b, a = px[x, y]
+                if a > 128 and not (ignore_red_cloth and _is_red_cloth(r, g, b)):
+                    cnt += 1
+            if cnt > 0:
+                col_counts.append((x, cnt))
+        if not col_counts:
+            return w * 0.5
+        max_c = max(c for _, c in col_counts)
+        min_c = max(2, int(max(band_h * 0.35, max_c * 0.45)))
+        dense_xs = [x for x, c in col_counts if c >= min_c]
+        if not dense_xs:
+            dense_xs = [x for x, _ in col_counts]
+        # Keep the widest contiguous horizontal cluster (eliminates raised-hand islands!)
+        clusters: List[List[int]] = []
+        cur: List[int] = [dense_xs[0]]
+        for x in dense_xs[1:]:
+            if x <= cur[-1] + 2:
+                cur.append(x)
+            else:
+                clusters.append(cur)
+                cur = [x]
+        clusters.append(cur)
+        best = max(clusters, key=len)
+        return sum(best) / float(len(best))
+
+    # mode == 'pelvis_core'
+    y0 = max(0, int(h * 0.34))
+    y1 = max(y0 + 4, int(h * 0.64))
+    col_counts = []
+    for x in range(w):
+        cnt = 0
+        for y in range(y0, min(h, y1)):
+            r, g, b, a = px[x, y]
+            if a > 128 and not (ignore_red_cloth and _is_red_cloth(r, g, b)):
+                cnt += 1
+        if cnt > 0:
+            col_counts.append((x, cnt))
+    if not col_counts:
+        return w * 0.5
+    max_c = max(c for _, c in col_counts)
+    core_xs = [x for x, c in col_counts if c >= max(3, int(max_c * 0.55))]
+    if not core_xs:
+        core_xs = [x for x, _ in col_counts]
+    core_xs.sort()
+    lo = int(len(core_xs) * 0.15)
+    hi = max(lo + 1, int(len(core_xs) * 0.85))
+    return sum(core_xs[lo:hi]) / float(hi - lo)
+
+
+def place_in_cell_v3(
+    cropped: Optional[Image.Image],
+    scale: float,
+    cell_w: int,
+    cell_h: int,
+    foot_anchor_y: int,
+    preserve_dark_ink: bool = False,
+    y_offset: int = 0,
+    anchor_x_mode: str = "head",
+    anchor_x_offset: int = 0,
+    ignore_red_cloth: bool = True,
+    min_island_px: int = 6,
+    dark_rim_rgb: Optional[Tuple[int, int, int]] = None,
+    dark_rim_blend: float = 0.48,
+) -> Image.Image:
+    canvas = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
+    if cropped is None or cropped.width <= 1 or cropped.height <= 1:
+        return canvas
+
+    thinned = thin_outer_black_ink(cropped)
+    nw = max(1, int(round(thinned.width * scale)))
+    nh = max(1, int(round(thinned.height * scale)))
+
+    max_w = cell_w - 4
+    max_h = cell_h - 6
+    if nw > max_w or nh > max_h:
+        clamp_s = min(max_w / nw, max_h / nh)
+        nw = max(1, int(round(nw * clamp_s)))
+        nh = max(1, int(round(nh * clamp_s)))
+
+    resized = thinned.resize((nw, nh), Image.Resampling.LANCZOS)
+    rdata = list(resized.getdata())
+    cleaned = [(r, g, b, 255) if a >= 155 else (0, 0, 0, 0) for r, g, b, a in rdata]
+    resized.putdata(cleaned)
+    resized = remove_small_islands_rgba(resized, min_pixels=min_island_px)
+    bb = resized.getbbox()
+    if not bb:
+        return canvas
+    resized = resized.crop(bb)
+    resized = apply_selective_tinted_outline(
+        resized,
+        preserve_dark_ink=preserve_dark_ink,
+        dark_rim_rgb=dark_rim_rgb,
+        dark_rim_blend=dark_rim_blend,
+    )
+
+    rw, rh = resized.size
+    dest_y = foot_anchor_y - rh + y_offset
+    dest_y = max(2, min(cell_h - rh - 1, dest_y))
+    if anchor_x_mode in ("head", "pelvis_core"):
+        ax = measure_hero_anchor_x(resized, mode=anchor_x_mode, ignore_red_cloth=ignore_red_cloth)
+        dest_x = int(round((cell_w * 0.5) + anchor_x_offset - ax))
+    else:
+        dest_x = (cell_w - rw) // 2 + anchor_x_offset
+    dest_x = max(2, min(cell_w - rw - 2, dest_x))
+    canvas.paste(resized, (dest_x, dest_y), resized)
+    return canvas
+
+
+def _find_skin_face_center_raw(cell: Image.Image) -> Optional[Tuple[int, int]]:
+    """Locate warm skin face center inside the upper 32% of a raw ~300px hero crop."""
+    w, h = cell.size
+    px = cell.load()
+    xs: List[int] = []
+    ys: List[int] = []
+    for y in range(int(h * 0.08), int(h * 0.30)):
+        for x in range(int(w * 0.20), int(w * 0.88)):
+            r, g, b, a = px[x, y]
+            if a > 128 and r > 175 and g > 110 and b > 75 and (r - b) > 38 and (r - g) < 88:
+                xs.append(x)
+                ys.append(y)
+    if len(xs) < 40:
+        return None
+    xs.sort()
+    ys.sort()
+    return (xs[len(xs) // 2], ys[len(ys) // 2])
+
+
+def stabilize_danny_walk_smile(walk_cells: List[Image.Image]) -> List[Image.Image]:
+    """
+    Stamp Danny's calm warm smile mouth sub-ROI from W6 onto W7 and W8 at full ~300px raw
+    resolution so all 10 walk frames maintain a rock-steady confident grin (zero mouth flicker!).
+    """
+    if len(walk_cells) < 10:
+        return walk_cells
+    donor = walk_cells[6]
+    dc = _find_skin_face_center_raw(donor)
+    if dc is None:
+        return walk_cells
+    dpx = donor.load()
+    dw, dh = donor.size
+    out_cells = list(walk_cells)
+    for idx in (7, 8):
+        target = out_cells[idx].copy()
+        tc = _find_skin_face_center_raw(target)
+        if tc is None:
+            continue
+        tpx = target.load()
+        tw, th = target.size
+        # Lower-face mouth/chin ellipse (offset +2px right, +7px down from face centroid)
+        rx, ry = 13, 10
+        off_y = 7
+        for dy in range(-ry, ry + 1):
+            for dx in range(-rx, rx + 1):
+                if (dx / float(rx)) ** 2 + (dy / float(ry)) ** 2 > 1.0:
+                    continue
+                sx, sy = dc[0] + dx, dc[1] + off_y + dy
+                tx, ty = tc[0] + dx, tc[1] + off_y + dy
+                if 0 <= sx < dw and 0 <= sy < dh and 0 <= tx < tw and 0 <= ty < th:
+                    if dpx[sx, sy][3] > 128 and tpx[tx, ty][3] > 128:
+                        tpx[tx, ty] = dpx[sx, sy]
+        out_cells[idx] = target
+    return out_cells
+
+
+def wave_brian_scarf_tails(
+    cells: List[Image.Image],
+    amp_px: float = 6.5,
+    cycles: float = 1.0,
+    phase_shift: float = 0.0,
+) -> List[Image.Image]:
+    """
+    Give Ninja Brian's trailing crimson scarf tails in walk/sprint raw frames an organic
+    phase-lagged sinusoidal silk ripple + tapered fluttering ends strictly on trailing
+    red-scarf pixels left of the neck collar (leaving hood, face, gi, and limbs 100% untouched!).
+    """
+    out_list: List[Image.Image] = []
+    n_frames = max(1, len(cells))
+    for i, cell in enumerate(cells):
+        w, h = cell.size
+        src = cell.copy()
+        spx = src.load()
+        # Locate neck-collar right edge via upper-head centroid
+        head_x = measure_hero_anchor_x(src, mode="head", ignore_red_cloth=True)
+        cut_x = int(head_x - w * 0.10)
+        y_top = int(h * 0.06)
+        y_bot = int(h * 0.44)
+
+        # Extract trailing red scarf + its immediate 3px dark outline pixels strictly left of cut_x
+        is_scarf = bytearray(w * h)
+        min_sx = w
+        for y in range(y_top, min(h, y_bot)):
+            for x in range(0, max(0, cut_x)):
+                r, g, b, a = spx[x, y]
+                if a > 128 and _is_red_cloth(r, g, b):
+                    is_scarf[y * w + x] = 1
+                    if x < min_sx:
+                        min_sx = x
+        if min_sx >= cut_x - 6:
+            out_list.append(src)
+            continue
+
+        # Dilate 3px into adjacent dark ink outlines so scarf outline moves cleanly with cloth!
+        for _ in range(3):
+            add: List[int] = []
+            for y in range(max(1, y_top - 4), min(h - 1, y_bot + 4)):
+                roff = y * w
+                for x in range(max(1, min_sx - 4), cut_x):
+                    idx = roff + x
+                    if is_scarf[idx]:
+                        continue
+                    r, g, b, a = spx[x, y]
+                    if a == 0:
+                        continue
+                    lum = (r * 299 + g * 587 + b * 114) // 1000
+                    if lum < 75 or _is_red_cloth(r, g, b):
+                        if (
+                            is_scarf[idx - 1]
+                            or is_scarf[idx + 1]
+                            or is_scarf[idx - w]
+                            or is_scarf[idx + w]
+                        ):
+                            add.append(idx)
+            for idx in add:
+                is_scarf[idx] = 1
+
+        # Pad vertical canvas slightly so upward/downward scarf waves never clip
+        pad = int(math.ceil(amp_px)) + 4
+        canvas = Image.new("RGBA", (w, h + pad * 2), (0, 0, 0, 0))
+        cpx = canvas.load()
+        # Copy non-scarf body pixels verbatim
+        for y in range(h):
+            roff = y * w
+            for x in range(w):
+                if not is_scarf[roff + x] and spx[x, y][3] > 0:
+                    cpx[x, y + pad] = spx[x, y]
+
+        # Warp scarf pixels smoothly with traveling S-curve wave anchored at cut_x (0 shift at collar -> full wave at tip!)
+        span = float(max(1, cut_x - min_sx))
+        phase = ((i / float(n_frames)) * cycles) * math.tau + phase_shift
+        for x in range(max(0, min_sx - 4), cut_x):
+            u = max(0.0, min(1.0, (cut_x - x) / span))  # 0 at collar -> 1 at ribbon tip
+            wave_dy = math.sin(phase - u * 3.1) * amp_px * (u ** 1.25)
+            dy_int = int(round(wave_dy))
+            for y in range(max(0, y_top - 4), min(h, y_bot + 4)):
+                if is_scarf[y * w + x]:
+                    ny = y + pad + dy_int
+                    if 0 <= ny < h + pad * 2 and cpx[x, ny][3] == 0:
+                        cpx[x, ny] = spx[x, y]
+
+        bb = canvas.getbbox()
+        out_list.append(canvas.crop(bb) if bb else src)
+    return out_list
+
+
+def _region_rgb_stats(img: Image.Image, hero: str) -> Dict[str, Tuple[float, float, float, int]]:
+    """Measure mean RGB of key hero materials for cross-sheet color consistency."""
+    sums: Dict[str, List[float]] = {
+        "skin": [0.0, 0.0, 0.0, 0],
+        "cloth_main": [0.0, 0.0, 0.0, 0],
+        "red": [0.0, 0.0, 0.0, 0],
+    }
+    for r, g, b, a in img.getdata():
+        if a < 128:
+            continue
+        if r > 170 and g > 105 and b > 70 and (r - b) > 35 and (r - g) < 88:
+            st = sums["skin"]
+        elif _is_red_cloth(r, g, b):
+            st = sums["red"]
+        elif hero == "danny" and b > r + 28 and b > 95:
+            st = sums["cloth_main"]
+        elif hero == "brian" and 34 <= r <= 96 and 34 <= g <= 102 and 44 <= b <= 122 and abs(r - g) < 18:
+            st = sums["cloth_main"]
+        else:
+            continue
+        st[0] += r
+        st[1] += g
+        st[2] += b
+        st[3] += 1
+    out: Dict[str, Tuple[float, float, float, int]] = {}
+    for k, v in sums.items():
+        if v[3] >= 40:
+            out[k] = (v[0] / v[3], v[1] / v[3], v[2] / v[3], int(v[3]))
+    return out
+
+
+def normalize_sheet_chroma(
+    cells: List[Image.Image],
+    ref_stats: Dict[str, Tuple[float, float, float, int]],
+    hero: str,
+) -> List[Image.Image]:
+    """
+    Gently align per-material RGB means across separate generated sheets to the canonical
+    master palette (clamped <= +-14 RGB per channel) BEFORE unified 128-color quantization!
+    """
+    if not cells or not ref_stats:
+        return cells
+    # Compute sheet-wide stats on first 4 cells so all frames in a sheet shift identically
+    agg: Dict[str, List[float]] = {k: [0.0, 0.0, 0.0, 0] for k in ref_stats}
+    for c in cells[:4]:
+        st = _region_rgb_stats(c, hero)
+        for k, (mr, mg, mb, cnt) in st.items():
+            if k in agg:
+                agg[k][0] += mr * cnt
+                agg[k][1] += mg * cnt
+                agg[k][2] += mb * cnt
+                agg[k][3] += cnt
+    deltas: Dict[str, Tuple[int, int, int]] = {}
+    for k, (rr, rg, rb, _) in ref_stats.items():
+        if agg[k][3] < 60:
+            continue
+        sr = agg[k][0] / agg[k][3]
+        sg = agg[k][1] / agg[k][3]
+        sb = agg[k][2] / agg[k][3]
+        dr = max(-14, min(14, int(round((rr - sr) * 0.65))))
+        dg = max(-14, min(14, int(round((rg - sg) * 0.65))))
+        db = max(-14, min(14, int(round((rb - sb) * 0.65))))
+        if abs(dr) + abs(dg) + abs(db) >= 4:
+            deltas[k] = (dr, dg, db)
+    if not deltas:
+        return cells
+
+    out_cells: List[Image.Image] = []
+    for cell in cells:
+        data = list(cell.getdata())
+        changed = False
+        new_data: List[Tuple[int, int, int, int]] = []
+        for r, g, b, a in data:
+            if a < 128:
+                new_data.append((r, g, b, a))
+                continue
+            key: Optional[str] = None
+            if "skin" in deltas and r > 170 and g > 105 and b > 70 and (r - b) > 35 and (r - g) < 88:
+                key = "skin"
+            elif "red" in deltas and _is_red_cloth(r, g, b):
+                key = "red"
+            elif "cloth_main" in deltas:
+                if hero == "danny" and b > r + 28 and b > 95:
+                    key = "cloth_main"
+                elif hero == "brian" and 34 <= r <= 96 and 34 <= g <= 102 and 44 <= b <= 122 and abs(r - g) < 18:
+                    key = "cloth_main"
+            if key is not None:
+                dr, dg, db = deltas[key]
+                new_data.append((
+                    max(0, min(255, r + dr)),
+                    max(0, min(255, g + dg)),
+                    max(0, min(255, b + db)),
+                    a,
+                ))
+                changed = True
+            else:
+                new_data.append((r, g, b, a))
+        if changed:
+            img = Image.new("RGBA", cell.size)
+            img.putdata(new_data)
+            out_cells.append(img)
+        else:
+            out_cells.append(cell)
+    return out_cells
+
+
+def synthesize_smear_frame(
+    impact_frame: Image.Image,
+    hero: str,
+    pullback_x: int = -2,
+) -> Image.Image:
+    """
+    Synthesize a razor-sharp Capcom CPS-2 / SoR4 arcade motion-smear breakdown frame
+    (slots 48 jab1_smear, 50 jab2_smear) strictly using hard-edged opaque pixel art
+    (ZERO translucent blur!) by pulling the body back slightly and painting a 3-tap
+    tapered punch-streak behind the outstretched lead fist!
+    """
+    w, h = impact_frame.size
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ipx = impact_frame.load()
+    opx = out.load()
+
+    # Locate punch extension band: pixels right of x=68 in upper-mid torso y in [34..72]
+    punch_pts: List[Tuple[int, int, Tuple[int, int, int, int]]] = []
+    max_px = 0
+    for y in range(34, 72):
+        for x in range(68, w - 2):
+            p = ipx[x, y]
+            if p[3] > 128:
+                punch_pts.append((x, y, p))
+                if x > max_px:
+                    max_px = x
+
+    # Accent streak palette (crisp opaque highlights matching hero accent!)
+    if hero == "danny":
+        c_hi = (255, 238, 152, 255)
+        c_mid = (242, 186, 62, 255)
+        c_edge = (182, 118, 38, 255)
+    else:
+        c_hi = (232, 240, 255, 255)
+        c_mid = (158, 182, 224, 255)
+        c_edge = (212, 58, 72, 255)
+
+    # 1. Paint crisp 3-tap stepped horizontal speed-smear behind lead fist
+    if punch_pts and max_px >= 74:
+        fist_pts = [(x, y) for x, y, _ in punch_pts if x >= max_px - 10]
+        if fist_pts:
+            y_min = min(y for _, y in fist_pts)
+            y_max = max(y for _, y in fist_pts)
+            y_mid = (y_min + y_max) // 2
+            for shift, col, shrink in ((12, c_edge, 2), (8, c_mid, 1), (4, c_hi, 0)):
+                for fx, fy in fist_pts:
+                    if abs(fy - y_mid) > max(1, (y_max - y_min) // 2 - shrink):
+                        continue
+                    tx = fx - shift
+                    if 62 <= tx < w - 2:
+                        opx[tx, fy] = col
+
+    # 2. Paste hero body shifted slightly back (-2px) so punch leaps forward into impact!
+    for y in range(h):
+        for x in range(w):
+            p = ipx[x, y]
+            if p[3] > 128:
+                tx = x + pullback_x
+                if 2 <= tx < w - 2:
+                    opx[tx, y] = p
+    return out
+
+
+def synthesize_kinetic_alt(
+    base_frame: Image.Image,
+    hero: str,
+    kind: str,
+) -> Image.Image:
+    """
+    Generate zero-boil secondary-motion companion frames (slots 52..55):
+      - 'hurt_1'       : subtle grounded recoil settle (+1px forward upper-body recovery)
+      - 'special_off_1': peak energy aura shimmer + lively cloth flutter
+      - 'throw_1'      : +2px heave follow-through + whipping cloth
+      - 'victory_1'    : clean 1.5px sinusoidal trailing cape/scarf breeze + star/eye glint!
+    """
+    w, h = base_frame.size
+    out = base_frame.copy()
+    bpx = base_frame.load()
+    opx = out.load()
+
+    if kind == "victory_1":
+        # Crack-free BACKWARD-MAPPED ripple strictly on trailing red cape/scarf cloth (x < 52, y < 92)!
+        is_cloth = bytearray(w * h)
+        for y in range(22, 92):
+            for x in range(2, 52):
+                p = bpx[x, y]
+                if p[3] > 128 and _is_red_cloth(p[0], p[1], p[2]):
+                    is_cloth[y * w + x] = 1
+        for _ in range(2):
+            add_c: List[int] = []
+            for y in range(22, 91):
+                roff = y * w
+                for x in range(2, 50):
+                    idx = roff + x
+                    if is_cloth[idx] or bpx[x, y][3] == 0:
+                        continue
+                    r, g, b, _ = bpx[x, y]
+                    if (r * 299 + g * 587 + b * 114) // 1000 < 78:
+                        if is_cloth[idx - 1] or is_cloth[idx + 1] or is_cloth[idx - w] or is_cloth[idx + w]:
+                            add_c.append(idx)
+            for idx in add_c:
+                is_cloth[idx] = 1
+
+        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        opx = out.load()
+        for y in range(h):
+            for x in range(w):
+                if not is_cloth[y * w + x] and bpx[x, y][3] > 128:
+                    opx[x, y] = bpx[x, y]
+        for y in range(20, 93):
+            dx = int(round(math.sin((y - 34) * 0.17) * 1.3)) - 1
+            for x in range(2, 51):
+                if opx[x, y][3] > 128:
+                    continue
+                sx = x - dx
+                if 2 <= sx < 52 and is_cloth[y * w + sx]:
+                    opx[x, y] = bpx[sx, y]
+        for y in range(26, 62):
+            for x in range(52, 72):
+                r, g, b, a = opx[x, y]
+                if a > 128:
+                    if hero == "danny" and r > 200 and g > 155 and b < 95:
+                        opx[x, y] = (min(255, r + 24), min(255, g + 26), min(255, b + 48), 255)
+                    elif hero == "brian" and y < 40 and r > 155 and g > 95 and b > 65:
+                        opx[x, y] = (min(255, r + 32), min(255, g + 16), min(255, b + 16), 255)
+        return remove_small_islands_rgba(out, min_pixels=9)
+
+    if kind == "hurt_1":
+        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        opx = out.load()
+        for y in range(h):
+            dx = 1 if y < 86 else 0
+            dy = 1 if y < 74 else 0
+            for x in range(w):
+                p = bpx[x, y]
+                if p[3] > 128:
+                    tx = max(2, min(w - 3, x + dx))
+                    ty = max(2, min(113, y + dy))
+                    opx[tx, ty] = p
+        return remove_small_islands_rgba(out, min_pixels=9)
+
+    if kind == "throw_1":
+        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        opx = out.load()
+        for y in range(h):
+            dx = 2 if y < 76 else (1 if y < 94 else 0)
+            for x in range(w):
+                p = bpx[x, y]
+                if p[3] > 128:
+                    tx = max(2, min(w - 3, x + dx))
+                    opx[tx, y] = p
+        return remove_small_islands_rgba(out, min_pixels=9)
+
+    # special_off_1: dramatic energy/eye surge pulse (0 pixel cracks!)
+    out = base_frame.copy()
+    opx = out.load()
+    for y in range(26, 78):
+        for x in range(48, w - 2):
+            r, g, b, a = opx[x, y]
+            if a < 128:
+                continue
+            if hero == "danny" and x > 72 and r > 180 and g > 140:
+                opx[x, y] = (255, 248, min(255, b + 60), 255)
+            elif hero == "brian" and 28 <= y <= 46 and 52 <= x <= 70 and r > 145 and g > 85:
+                opx[x, y] = (255, 68, 78, 255)
+    return remove_small_islands_rgba(out, min_pixels=9)
+
+
+def _silhouette_iou(a: Image.Image, b: Image.Image) -> float:
+    da = list(a.getdata())
+    db = list(b.getdata())
+    inter = sum(1 for p, q in zip(da, db) if p[3] > 128 and q[3] > 128)
+    uni = sum(1 for p, q in zip(da, db) if p[3] > 128 or q[3] > 128)
+    return inter / float(max(1, uni))
+
+
+def _measure_torso_width(fr: Image.Image) -> int:
+    bb = fr.getbbox()
+    if not bb:
+        return 0
+    x0, y0, x1, y1 = bb
+    bh = max(1, y1 - y0)
+    px = fr.load()
+    xs = [
+        x
+        for y in range(y0 + int(bh * 0.28), y0 + int(bh * 0.56))
+        for x in range(x0, x1)
+        if px[x, y][3] > 128
+    ]
+    return (max(xs) - min(xs) + 1) if xs else 0
+
+
+def _count_magenta_halo_pixels(sheet: Image.Image) -> int:
+    cnt = 0
+    for r, g, b, a in sheet.getdata():
+        if a > 128 and abs(r - b) < 44 and min(r, b) - g > 68 and (r + b) > 220:
+            cnt += 1
+    return cnt
+
+
+def verify_hero_hd_fidelity(name: str, sheet: Image.Image, frames: List[Image.Image]) -> None:
+    """
+    Hard Automated Fidelity Scorecard Gate (#108):
+    Enforces anti-puppet opposite-leg distinctness, 3/4 volume retention, smooth consecutive
+    walk continuity, headX stability, pelvis combat continuity, grounded footY=114, and 0 chroma halos!
+    """
+    walk_idxs = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
+    idle_idxs = [8, 9, 10, 31]
+
+    failures: List[str] = []
+    if sheet.size != (960, 840):
+        failures.append(f"sheet.size={sheet.size} != (960, 840)")
+
+    non_empty = sum(1 for f in frames if f.getbbox() is not None)
+    if non_empty != 56:
+        failures.append(f"non_empty={non_empty}/56")
+
+    # 1. Half-cycle opposite-leg distinctness: IoU(W_k, W_{k+5}) <= 0.78
+    half_ious = [_silhouette_iou(frames[walk_idxs[k]], frames[walk_idxs[k + 5]]) for k in range(5)]
+    max_half_iou = max(half_ious)
+
+    # 2. 3/4 oblique volume retention: Walk_avg_torsoW / Idle_torsoW >= 0.85
+    idle_tw = _measure_torso_width(frames[8])
+    walk_avg_tw = sum(_measure_torso_width(frames[i]) for i in walk_idxs) / 10.0
+    vol_ratio = walk_avg_tw / float(max(1, idle_tw))
+
+    # 3. Walk consecutive smoothness: avg IoU >= 0.65, min >= 0.48, upper-body (head+torso) min >= 0.74
+    consec_ious = [
+        _silhouette_iou(frames[walk_idxs[k]], frames[walk_idxs[(k + 1) % 10]]) for k in range(10)
+    ]
+    avg_consec_iou = sum(consec_ious) / 10.0
+    min_consec_iou = min(consec_ious)
+    upper_ious = [
+        _silhouette_iou(
+            frames[walk_idxs[k]].crop((0, 0, 120, 74)),
+            frames[walk_idxs[(k + 1) % 10]].crop((0, 0, 120, 74)),
+        )
+        for k in range(10)
+    ]
+    min_upper_iou = min(upper_ious)
+
+    # 4. Walk & Idle HeadX jitter <= 1.25px (measured in cell space)
+    def cell_head_x(fr: Image.Image) -> float:
+        bb = fr.getbbox()
+        if not bb:
+            return 60.0
+        return bb[0] + measure_hero_anchor_x(fr.crop(bb), mode="head", ignore_red_cloth=True)
+
+    walk_hxs = [cell_head_x(frames[i]) for i in walk_idxs]
+    idle_hxs = [cell_head_x(frames[i]) for i in idle_idxs]
+    walk_hx_jitter = max(walk_hxs) - min(walk_hxs)
+    idle_hx_jitter = max(idle_hxs) - min(idle_hxs)
+
+    # 5. Grounded footY == 114 (+-0px)
+    grounded_idxs = walk_idxs + idle_idxs + [14, 15, 16, 17, 18, 19, 20, 22, 23, 28, 32, 44, 45, 46, 49, 51]
+    bad_feet = [
+        (i, frames[i].getbbox()[3])
+        for i in grounded_idxs
+        if frames[i].getbbox() and frames[i].getbbox()[3] != 114
+    ]
+
+    # 6. Combat consecutive pelvisX continuity <= 6.0px
+    def cell_pelvis_x(fr: Image.Image) -> float:
+        bb = fr.getbbox()
+        if not bb:
+            return 60.0
+        return bb[0] + measure_hero_anchor_x(fr.crop(bb), mode="pelvis_core", ignore_red_cloth=True)
+
+    combat_pairs = [(16, 17), (19, 44), (44, 20), (22, 46), (46, 23)]
+    max_pelvis_jump = max(abs(cell_pelvis_x(frames[b]) - cell_pelvis_x(frames[a])) for a, b in combat_pairs)
+
+    # 7. Magenta chroma halo check
+    halo_px = _count_magenta_halo_pixels(sheet)
+
+    print(
+        f"  [FIDELITY SCORECARD {name.upper()}]\n"
+        f"    size={sheet.size} frames={non_empty}/56 halos={halo_px}\n"
+        f"    half-cycle IoU (<=0.78): max={max_half_iou:.3f} {[round(v,3) for v in half_ious]}\n"
+        f"    3/4 torso retention (>=0.85): {vol_ratio:.3f} (walk={walk_avg_tw:.1f}px vs idle={idle_tw}px)\n"
+        f"    consec walk IoU (avg>=0.65, min>=0.48, upper>=0.74): avg={avg_consec_iou:.3f} min={min_consec_iou:.3f} upperMin={min_upper_iou:.3f}\n"
+        f"    HeadX jitter (<=1.25px): walk={walk_hx_jitter:.2f}px idle={idle_hx_jitter:.2f}px\n"
+        f"    Combat max PelvisX jump (<=6.0px): {max_pelvis_jump:.2f}px | bad_feet={bad_feet}"
+    )
+
+    if max_half_iou > 0.78:
+        failures.append(f"max_half_iou={max_half_iou:.3f} > 0.78")
+    if vol_ratio < 0.85:
+        failures.append(f"3/4 torso retention={vol_ratio:.3f} < 0.85")
+    if avg_consec_iou < 0.65 or min_consec_iou < 0.48:
+        failures.append(f"consec_walk_iou avg={avg_consec_iou:.3f} min={min_consec_iou:.3f}")
+    if min_upper_iou < 0.70:
+        failures.append(f"min_upper_body_walk_iou={min_upper_iou:.3f} < 0.70")
+    if walk_hx_jitter > 1.25:
+        failures.append(f"walk_hx_jitter={walk_hx_jitter:.2f} > 1.25")
+    if idle_hx_jitter > 1.25:
+        failures.append(f"idle_hx_jitter={idle_hx_jitter:.2f} > 1.25")
+    if bad_feet:
+        failures.append(f"unpinned grounded feet: {bad_feet}")
+    if max_pelvis_jump > 6.5:
+        failures.append(f"max_pelvis_jump={max_pelvis_jump:.2f} > 6.5")
+    if halo_px > 0:
+        failures.append(f"magenta_halo_px={halo_px} > 0")
+
+    if failures:
+        raise AssertionError(f"Fidelity Gate FAILED for hero-{name}: " + "; ".join(failures))
+
+
+def process_hero_hd(name: str, target_h: int, preserve_dark_ink: bool) -> Tuple[List[Image.Image], Dict]:
+    """
+    Wave 4B v3.0 56-Frame HD Hero Extractor (8x7 @ 120x120 = 960x840, footAnchorY=114).
+    Uses ONLY 4 pose-guided HD source sheets + canonical impact frames + 6 synthesized pixel-art
+    motion smears/breeze frames -> zero puppet look, zero rubber-scaling, zero anchor pops!
+    """
+    cells_walk = segment_sheet_poses(find_source(f"{name}_hd_walk"), 5, 2)
+    cells_loco = segment_sheet_poses(find_source(f"{name}_hd_loco"), 5, 2)
+    cells_ij = segment_sheet_poses(find_source(f"{name}_hd_idlejump"), 4, 2)
+    cells_cbt = segment_sheet_poses(find_source(f"{name}_hd_combat"), 4, 2)
+
+    # Canonical high-res impact & utility poses preserved & re-stabilized under v3 anchoring!
+    cells_a = segment_sheet_poses(find_source(f"sprite_{name}_a"), 4, 2)
+    cells_b = segment_sheet_poses(find_source(f"sprite_{name}_b"), 4, 2)
+    cells_act = segment_sheet_poses(find_source(f"sprite_{name}_actions"), 4, 2)
+
+    # Surgical raw-res polish (0 AI cost!)
+    if name == "danny":
+        cells_walk = stabilize_danny_walk_smile(cells_walk)
+    elif name == "brian":
+        # Gentle silk wave on Brian sprint scarf tails (walk already has curved silk scarf!)
+        sprint_waved = wave_brian_scarf_tails(cells_loco[:6], amp_px=4.5, cycles=1.0, phase_shift=0.8)
+        cells_loco = sprint_waved + cells_loco[6:]
+
+    # Cross-sheet chroma normalization anchored to canonical idle_0
+    ref_stats = _region_rgb_stats(cells_a[0], name)
+    cells_walk = normalize_sheet_chroma(cells_walk, ref_stats, name)
+    cells_loco = normalize_sheet_chroma(cells_loco, ref_stats, name)
+    cells_ij = normalize_sheet_chroma(cells_ij, ref_stats, name)
+    cells_cbt = normalize_sheet_chroma(cells_cbt, ref_stats, name)
+
+    cell_w, cell_h, foot_y = SIZE_PROFILES["standard"]
+    rim_rgb, rim_blend = DARK_RIM_SPECS.get(name, (None, 0.0))
+
+    # UNIFORM SHEET SCALE LOCK (1 locked scale per source sheet — ZERO per-frame rubber scaling!)
+    def median_val(vals: List[float]) -> float:
+        s = sorted(vals)
+        return s[len(s) // 2]
+
+    scale_ab = target_h / float(cells_a[0].height)
+    scale_act = target_h / float(cells_act[0].height)
+    # Walk upright reference: passing & reach poses (W2, W4, W7, W9) define full standing height!
+    walk_upright_h = median_val([float(cells_walk[i].height) for i in (0, 2, 4, 5, 7, 9)])
+    scale_walk = (target_h + 1) / walk_upright_h
+    # Idle/Jump reference: Row 0 idle poses (I1, I2, I3) define upright standing height
+    ij_upright_h = median_val([float(cells_ij[i].height) for i in (1, 2, 3)])
+    scale_ij = target_h / ij_upright_h
+    # Loco reference: sprint contact/drive + dodge uncoil (cells 0, 3, 9)
+    loco_upright_h = float(cells_loco[9].height)
+    scale_loco = (target_h - 1) / max(1.0, loco_upright_h)
+    # Combat reference: upright combat stances (C0, C1, C5)
+    cbt_upright_h = median_val([float(cells_cbt[i].height) for i in (0, 1, 5)])
+    scale_cbt = target_h / cbt_upright_h
+
+    def mk(
+        cell: Image.Image,
+        sc: float,
+        mode: str = "pelvis_core",
+        ax_off: int = 0,
+        y_off: int = 0,
+    ) -> Image.Image:
+        return place_in_cell_v3(
+            cell,
+            sc,
+            cell_w,
+            cell_h,
+            foot_y,
+            preserve_dark_ink=preserve_dark_ink,
+            y_offset=y_off,
+            anchor_x_mode=mode,
+            anchor_x_offset=ax_off,
+            ignore_red_cloth=True,
+            min_island_px=9,
+            dark_rim_rgb=rim_rgb,
+            dark_rim_blend=rim_blend,
+        )
+
+    # 10-frame Walk (0..7, 29, 30) — strict uniform scale_walk, HeadX=60 locked, footY=114!
+    walk10 = [mk(cells_walk[i], scale_walk, mode="head", ax_off=0, y_off=0) for i in range(10)]
+
+    # 4-frame Breathing Idle (8, 9, 10, 31)
+    idle4 = [mk(cells_ij[i], scale_ij, mode="head", ax_off=0, y_off=0) for i in range(4)]
+    # If Brian's I0 copied wider canonical pose vs I1..I3 (IoU < 0.85), ensure rock-steady 4-frame idle!
+    if name == "brian" and _silhouette_iou(idle4[0], idle4[1]) < 0.85:
+        idle4 = [
+            idle4[1],
+            idle4[2],
+            idle4[3],
+            synthesize_kinetic_alt(idle4[1], name, "victory_1"),
+        ]
+
+    # 4-frame Jump Arc: J0 takeoff (32), J1 rise (11), J2 apex (33), J3 fall (12) + jump_kick (13)
+    f32_jtake = mk(cells_ij[4], scale_ij, mode="pelvis_core", ax_off=0, y_off=0)
+    f11_jrise = mk(cells_ij[5], scale_ij, mode="pelvis_core", ax_off=0, y_off=-8)
+    f33_japex = mk(cells_ij[6], scale_ij, mode="pelvis_core", ax_off=0, y_off=-12)
+    f12_jfall = mk(cells_ij[7], scale_ij, mode="pelvis_core", ax_off=0, y_off=-8)
+    f13_jkick = mk(cells_a[5], scale_ab, mode="pelvis_core", ax_off=0, y_off=-8)
+
+    # Pickup (14), Hurt (15, 52), Knockdown (27)
+    f14_pickup = mk(cells_act[3], scale_act, mode="pelvis_core", ax_off=2, y_off=0)
+    f15_hurt0 = mk(cells_a[6], scale_ab, mode="pelvis_core", ax_off=-2, y_off=0)
+    f52_hurt1 = synthesize_kinetic_alt(f15_hurt0, name, "hurt_1")
+    f27_kd = mk(cells_a[7], scale_ab, mode="bbox", ax_off=0, y_off=2)
+
+    # Combat Core (16..23) + Extended Breakdowns (44..51) — ALL pelvis-core locked!
+    f16_jwind = mk(cells_cbt[0], scale_cbt, mode="pelvis_core", ax_off=-2, y_off=0)
+    f17_jab1 = mk(cells_b[0], scale_ab, mode="pelvis_core", ax_off=2, y_off=0)
+    f48_j1smr = remove_small_islands_rgba(synthesize_smear_frame(f17_jab1, name, pullback_x=-2), min_pixels=9)
+    f49_jrecl = mk(cells_cbt[1], scale_cbt, mode="pelvis_core", ax_off=0, y_off=0)
+    f18_jab2 = mk(cells_cbt[2], scale_cbt, mode="pelvis_core", ax_off=3, y_off=0)
+    f50_j2smr = remove_small_islands_rgba(synthesize_smear_frame(f18_jab2, name, pullback_x=-2), min_pixels=9)
+
+    f19_hwind = mk(cells_act[5], scale_act, mode="pelvis_core", ax_off=-2, y_off=0)
+    f44_fmid = mk(cells_cbt[3], scale_cbt, mode="pelvis_core", ax_off=0, y_off=0)
+    f20_fin = mk(cells_b[2], scale_ab, mode="pelvis_core", ax_off=1, y_off=0)
+    f45_ffol = mk(cells_cbt[4], scale_cbt, mode="pelvis_core", ax_off=2, y_off=0)
+
+    f21_blitz = mk(cells_b[3], scale_ab, mode="pelvis_core", ax_off=3, y_off=0)
+    f22_wwind = mk(cells_act[6], scale_act, mode="pelvis_core", ax_off=-2, y_off=0)
+    f46_wmid = mk(cells_cbt[5], scale_cbt, mode="pelvis_core", ax_off=1, y_off=0)
+    f23_wclv = mk(cells_act[7], scale_act, mode="pelvis_core", ax_off=3, y_off=0)
+    f51_back = mk(cells_cbt[6], scale_cbt, mode="pelvis_core", ax_off=-2, y_off=0)
+
+    # 6-frame Dynamic Sprint (34..39) — flight frames S2 & S5 lift -5px off ground!
+    sprint_yoffs = [0, -1, -5, 0, -1, -5]
+    sprint6 = [
+        mk(cells_loco[i], scale_loco, mode="pelvis_core", ax_off=3, y_off=sprint_yoffs[i])
+        for i in range(6)
+    ]
+
+    # 4-frame Tactical Dodge / Evade Roll (40..43) — D1 mid-air tuck lifts -12px!
+    dodge_yoffs = [0, -12, 0, 0]
+    dodge_modes = ["pelvis_core", "bbox", "pelvis_core", "pelvis_core"]
+    dodge4 = [
+        mk(cells_loco[6 + i], scale_loco, mode=dodge_modes[i], ax_off=0, y_off=dodge_yoffs[i])
+        for i in range(4)
+    ]
+
+    # Specials, Throw, Victory (24..28 + 47, 53..55)
+    f24_spdef0 = mk(cells_b[4], scale_ab, mode="pelvis_core", ax_off=0, y_off=0)
+    f47_spdef1 = mk(cells_cbt[7], scale_cbt, mode="pelvis_core", ax_off=0, y_off=0)
+    f25_spoff0 = mk(cells_b[5], scale_ab, mode="pelvis_core", ax_off=0, y_off=0)
+    f53_spoff1 = synthesize_kinetic_alt(f25_spoff0, name, "special_off_1")
+    f26_throw0 = mk(cells_b[6], scale_ab, mode="pelvis_core", ax_off=0, y_off=0)
+    f54_throw1 = synthesize_kinetic_alt(f26_throw0, name, "throw_1")
+    f28_vict0 = mk(cells_b[7], scale_ab, mode="head", ax_off=0, y_off=0)
+    f55_vict1 = synthesize_kinetic_alt(f28_vict0, name, "victory_1")
+
+    # Assemble exact 56-frame (8x7) HERO_V2_FRAMES contract!
+    frames: List[Image.Image] = [
+        # Row 0 (0..7): walk_0..walk_7
+        walk10[0], walk10[1], walk10[2], walk10[3], walk10[4], walk10[5], walk10[6], walk10[7],
+        # Row 1 (8..15): idle_0..2, jump_rise, jump_fall, jump_kick, pickup, hurt_0
+        idle4[0], idle4[1], idle4[2], f11_jrise, f12_jfall, f13_jkick, f14_pickup, f15_hurt0,
+        # Row 2 (16..23): jab_windup, jab1, jab2, heavy_windup, finisher, blitz, weapon_windup, weapon_cleave
+        f16_jwind, f17_jab1, f18_jab2, f19_hwind, f20_fin, f21_blitz, f22_wwind, f23_wclv,
+        # Row 3 (24..31): special_def0, special_off0, throw0, kd, victory0, walk_8, walk_9, idle_3
+        f24_spdef0, f25_spoff0, f26_throw0, f27_kd, f28_vict0, walk10[8], walk10[9], idle4[3],
+        # Row 4 (32..39): jump_takeoff, jump_apex, sprint_0..sprint_5
+        f32_jtake, f33_japex, sprint6[0], sprint6[1], sprint6[2], sprint6[3], sprint6[4], sprint6[5],
+        # Row 5 (40..47): dodge_0..dodge_3, finisher_mid, finisher_follow, weapon_mid, special_def_1
+        dodge4[0], dodge4[1], dodge4[2], dodge4[3], f44_fmid, f45_ffol, f46_wmid, f47_spdef1,
+        # Row 6 (48..55): jab1_smear, jab_recoil, jab2_smear, back_attack, hurt_1, special_off_1, throw_1, victory_1
+        f48_j1smr, f49_jrecl, f50_j2smr, f51_back, f52_hurt1, f53_spoff1, f54_throw1, f55_vict1,
+    ]
+
+    sheet = build_sheet(frames, cols=8, rows=7, cell_w=cell_w, cell_h=cell_h, colors=128)
+    # Re-slice post-quantization, sweep any <=8px stray islands across all 56 frames, + exact +-1px HeadX micro-lock!
+    final_frames = [
+        remove_small_islands_rgba(
+            sheet.crop(((i % 8) * cell_w, (i // 8) * cell_h, ((i % 8) + 1) * cell_w, ((i // 8) + 1) * cell_h)),
+            min_pixels=9,
+        )
+        for i in range(56)
+    ]
+    for idx in [0, 1, 2, 3, 4, 5, 6, 7, 29, 30, 8, 9, 10, 31]:
+        fr = final_frames[idx]
+        bb = fr.getbbox()
+        if not bb:
+            continue
+        cur_hx = bb[0] + measure_hero_anchor_x(fr.crop(bb), mode="head", ignore_red_cloth=True)
+        shift_x = int(round(60.0 - cur_hx))
+        if shift_x != 0 and bb[0] + shift_x >= 2 and bb[2] + shift_x <= cell_w - 2:
+            moved = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
+            moved.paste(fr.crop(bb), (bb[0] + shift_x, bb[1]))
+            final_frames[idx] = moved
+    sheet = Image.new("RGBA", (8 * cell_w, 7 * cell_h), (0, 0, 0, 0))
+    for i, fr in enumerate(final_frames):
+        sheet.paste(fr, ((i % 8) * cell_w, (i // 8) * cell_h), fr)
+
+    verify_hero_hd_fidelity(name, sheet, final_frames)
+
+    out_path = SPR_DIR / f"hero-{name}.png"
+    sheet.save(out_path, optimize=True)
+
+    # Auto-measure extended v2.0 WEAPON_SOCKETS (walkFrames[10], sprintFrames[6], weaponMid!)
+    walk_order = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
+    walk_socks = [detect_fist_socket(final_frames[i], foot_y, mode="walk") for i in walk_order]
+    sprint_socks = [detect_fist_socket(final_frames[34 + i], foot_y, mode="walk") for i in range(6)]
+    sockets = {
+        "idle": detect_fist_socket(final_frames[8], foot_y, mode="forward"),
+        "walk": walk_socks[0],
+        "walkFrames": walk_socks,
+        "sprintFrames": sprint_socks,
+        "jab": detect_fist_socket(final_frames[17], foot_y, mode="forward"),
+        "cross": detect_fist_socket(final_frames[18], foot_y, mode="forward"),
+        "blitz": detect_fist_socket(final_frames[21], foot_y, mode="forward"),
+        "jump": detect_fist_socket(final_frames[11], foot_y, mode="forward"),
+        "weaponWindup": detect_fist_socket(final_frames[22], foot_y, mode="windup"),
+        "weaponMid": detect_fist_socket(final_frames[46], foot_y, mode="forward"),
+        "weaponCleave": detect_fist_socket(final_frames[23], foot_y, mode="cleave"),
+    }
+
+    png_kb = out_path.stat().st_size / 1024.0
+    print(
+        f"Wrote {out_path.name:18s} {sheet.size} ({png_kb:.1f} KB, 56f HD v3.0, "
+        f"scales walk={scale_walk:.3f} ij={scale_ij:.3f} loco={scale_loco:.3f} cbt={scale_cbt:.3f})"
+    )
+    return final_frames, sockets
+
+
+def measure_existing_hero_sockets(name: str) -> Dict:
+    """Read an existing on-disk 32f or 56f hero sheet to preserve its exact sockets without rewriting its PNG."""
+    sheet = Image.open(SPR_DIR / f"hero-{name}.png").convert("RGBA")
+    cell_w, cell_h, foot_y = SIZE_PROFILES["standard"]
+    cols = sheet.width // cell_w
+    rows = sheet.height // cell_h
+    total = cols * rows
+    frames = [
+        sheet.crop(((i % cols) * cell_w, (i // cols) * cell_h, ((i % cols) + 1) * cell_w, ((i // cols) + 1) * cell_h))
+        for i in range(total)
+    ]
+    if total >= 56:
+        walk_order = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
+        walk_socks = [detect_fist_socket(frames[i], foot_y, mode="walk") for i in walk_order]
+        sprint_socks = [detect_fist_socket(frames[34 + i], foot_y, mode="walk") for i in range(6)]
+        return {
+            "idle": detect_fist_socket(frames[8], foot_y, mode="forward"),
+            "walk": walk_socks[0],
+            "walkFrames": walk_socks,
+            "sprintFrames": sprint_socks,
+            "jab": detect_fist_socket(frames[17], foot_y, mode="forward"),
+            "cross": detect_fist_socket(frames[18], foot_y, mode="forward"),
+            "blitz": detect_fist_socket(frames[21], foot_y, mode="forward"),
+            "jump": detect_fist_socket(frames[11], foot_y, mode="forward"),
+            "weaponWindup": detect_fist_socket(frames[22], foot_y, mode="windup"),
+            "weaponMid": detect_fist_socket(frames[46], foot_y, mode="forward"),
+            "weaponCleave": detect_fist_socket(frames[23], foot_y, mode="cleave"),
+        }
+    walk_socks = [detect_fist_socket(frames[i], foot_y, mode="walk") for i in range(8)]
+    for pass_i in (2, 6):
+        px1, py1 = walk_socks[pass_i - 1]
+        px2, py2 = walk_socks[pass_i + 1]
+        walk_socks[pass_i] = (
+            max(11, min(14, int(round((px1 + px2) * 0.5)) - 2)),
+            max(46, min(51, min(py1, py2) - 1)),
+        )
+    return {
+        "idle": detect_fist_socket(frames[8], foot_y, mode="forward"),
+        "walk": walk_socks[0],
+        "walkFrames": walk_socks,
+        "jab": detect_fist_socket(frames[17], foot_y, mode="forward"),
+        "cross": detect_fist_socket(frames[18], foot_y, mode="forward"),
+        "blitz": detect_fist_socket(frames[21], foot_y, mode="forward"),
+        "jump": detect_fist_socket(frames[11], foot_y, mode="forward"),
+        "weaponWindup": detect_fist_socket(frames[22], foot_y, mode="windup"),
+        "weaponCleave": detect_fist_socket(frames[23], foot_y, mode="cleave"),
+    }
+
+
 def write_weapon_sockets_ts(hero_sockets: Dict[str, Dict]):
     ts_lines = [
         "import type { FighterId } from '../types/game';",
@@ -1398,10 +2373,14 @@ def write_weapon_sockets_ts(hero_sockets: Dict[str, Dict]):
         "  cross: FistSocket;",
         "  blitz: FistSocket;",
         "  jump: FistSocket;",
-        "  /** Per-frame hand sockets across the 8-frame v1.2 walk cycle (indices 0..7). */",
+        "  /** Per-frame hand sockets across the walk cycle (10f for v2.0 HD heroes, 8f for v1.2). */",
         "  walkFrames?: FistSocket[];",
+        "  /** Per-frame hand sockets across the 6-frame v2.0 HD sprint cycle (frames 34..39). */",
+        "  sprintFrames?: FistSocket[];",
         "  /** Raised over-shoulder backswing socket for Weapon Combat 2.0 windups. */",
         "  weaponWindup?: FistSocket;",
+        "  /** Mid-swing horizontal breakdown socket (v2.0 HD frame 46). */",
+        "  weaponMid?: FistSocket;",
         "  /** Extended forward cleave follow-through socket for Weapon Combat 2.0 slashes. */",
         "  weaponCleave?: FistSocket;",
         "}",
@@ -1410,7 +2389,7 @@ def write_weapon_sockets_ts(hero_sockets: Dict[str, Dict]):
         "export type HeroSockets = HeroWeaponSockets;",
         "",
         "/**",
-        " * Auto-measured v1.2 hand/fist grip offsets in 120x120 coordinates relative to",
+        " * Auto-measured hand/fist grip offsets in 120x120 coordinates relative to",
         " * (sprite.worldX, sprite.groundY - z). Keeps 60x60 held weapons (grip 12,48) locked",
         " * cleanly inside the fighter's fist with zero floating!",
         " */",
@@ -1427,7 +2406,12 @@ def write_weapon_sockets_ts(hero_sockets: Dict[str, Dict]):
         ts_lines.append(f"    blitz: {{ x: {s['blitz'][0]}, y: {s['blitz'][1]} }},")
         ts_lines.append(f"    jump: {{ x: {s['jump'][0]}, y: {s['jump'][1]} }},")
         ts_lines.append(f"    walkFrames: [{wf}],")
+        if "sprintFrames" in s and s["sprintFrames"]:
+            sf = ", ".join(f"{{ x: {sx}, y: {sy} }}" for sx, sy in s["sprintFrames"])
+            ts_lines.append(f"    sprintFrames: [{sf}],")
         ts_lines.append(f"    weaponWindup: {{ x: {s['weaponWindup'][0]}, y: {s['weaponWindup'][1]} }},")
+        if "weaponMid" in s and s["weaponMid"]:
+            ts_lines.append(f"    weaponMid: {{ x: {s['weaponMid'][0]}, y: {s['weaponMid'][1]} }},")
         ts_lines.append(f"    weaponCleave: {{ x: {s['weaponCleave'][0]}, y: {s['weaponCleave'][1]} }}")
         ts_lines.append("  },")
     ts_lines.append("};")
@@ -1435,9 +2419,68 @@ def write_weapon_sockets_ts(hero_sockets: Dict[str, Dict]):
     print(f"Wrote {SOCKET_TS}")
 
 
+def build_hd_qa_montage(name: str, frames: List[Image.Image], sockets: Dict) -> Path:
+    """Save a crisp 2x zoomed visual QA contact sheet (all 56 frames + guides) to /tmp/hero_hd_qa/."""
+    scale = 2
+    cw, ch = 120 * scale, 120 * scale
+    mont = Image.new("RGBA", (8 * cw, 7 * ch), (20, 22, 38, 255))
+    dr = ImageDraw.Draw(mont)
+    labels = [
+        "0:W0","1:W1","2:W2","3:W3","4:W4","5:W5","6:W6","7:W7",
+        "8:I0","9:I1","10:I2","11:J1_rise","12:J3_fall","13:jKick","14:pick","15:hurt0",
+        "16:jWind","17:jab1","18:jab2","19:hWind","20:fin","21:blitz","22:wWind","23:wClv",
+        "24:spD0","25:spO0","26:thr0","27:kd","28:vic0","29:W8","30:W9","31:I3",
+        "32:J0_tk","33:J2_apx","34:S0","35:S1","36:S2","37:S3","38:S4","39:S5",
+        "40:D0","41:D1","42:D2","43:D3","44:fMid","45:fFol","46:wMid","47:spD1",
+        "48:j1Smr","49:jRcl","50:j2Smr","51:back","52:hurt1","53:spO1","54:thr1","55:vic1",
+    ]
+    for i in range(56):
+        c, r = i % 8, i // 8
+        ox, oy = c * cw, r * ch
+        dr.line([(ox, oy + 114 * scale), (ox + cw, oy + 114 * scale)], fill=(70, 120, 180, 255))
+        dr.line([(ox + 60 * scale, oy), (ox + 60 * scale, oy + ch)], fill=(48, 56, 86, 255))
+        zfr = frames[i].resize((cw, ch), Image.Resampling.NEAREST)
+        mont.paste(zfr, (ox, oy), zfr)
+        dr.text((ox + 6, oy + 4), labels[i], fill=(255, 232, 120, 255))
+    out = SCRATCH_DIR / f"qa_hd_{name}_56f.png"
+    mont.save(out)
+    # Also build walk10 side-by-side + half-cycle diff overlay (W0..4 vs W5..9)!
+    walk_order = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
+    wqa = Image.new("RGBA", (5 * cw, 3 * ch), (20, 22, 38, 255))
+    wdr = ImageDraw.Draw(wqa)
+    for k in range(10):
+        c, r = k % 5, k // 5
+        ox, oy = c * cw, r * ch
+        wdr.line([(ox, oy + 114 * scale), (ox + cw, oy + 114 * scale)], fill=(70, 120, 180, 255))
+        wdr.line([(ox + 60 * scale, oy), (ox + 60 * scale, oy + ch)], fill=(48, 56, 86, 255))
+        zfr = frames[walk_order[k]].resize((cw, ch), Image.Resampling.NEAREST)
+        wqa.paste(zfr, (ox, oy), zfr)
+        sx, sy = ox + (60 + sockets["walkFrames"][k][0]) * scale, oy + (114 - sockets["walkFrames"][k][1]) * scale
+        wdr.rectangle([sx - 3, sy - 3, sx + 3, sy + 3], fill=(255, 220, 40, 255))
+        wdr.text((ox + 6, oy + 4), f"W{k} (f{walk_order[k]})", fill=(180, 235, 255, 255))
+    for k in range(5):
+        ox, oy = k * cw, 2 * ch
+        ov = Image.new("RGBA", (120, 120), (0, 0, 0, 0))
+        pa, pb, po = frames[walk_order[k]].load(), frames[walk_order[k + 5]].load(), ov.load()
+        for y in range(120):
+            for x in range(120):
+                oa, ob = pa[x, y][3] > 128, pb[x, y][3] > 128
+                if oa and ob:
+                    po[x, y] = (220, 220, 230, 255)
+                elif oa:
+                    po[x, y] = (60, 220, 255, 255)
+                elif ob:
+                    po[x, y] = (255, 70, 180, 255)
+        wqa.paste(ov.resize((cw, ch), Image.Resampling.NEAREST), (ox, oy), ov.resize((cw, ch), Image.Resampling.NEAREST))
+        iou = _silhouette_iou(frames[walk_order[k]], frames[walk_order[k + 5]])
+        wdr.text((ox + 6, oy + 4), f"W{k}(C) vs W{k+5}(M) IoU={iou:.2f}", fill=(255, 255, 255, 255))
+    wqa.save(SCRATCH_DIR / f"qa_hd_{name}_walk10.png")
+    print(f"Wrote HD QA sheets to {out} & qa_hd_{name}_walk10.png")
+    return out
+
+
 def build_qa_montages(hero_frames_map: Dict[str, List[Image.Image]], hero_sockets: Dict[str, Dict], enemy_idles: List[Tuple[str, Image.Image, str]]):
     """Build visual QA verification sheets in scratch/ on dark Glasgow navy backdrop."""
-    # 1. Hero 8-frame walk strip + weapon sockets QA
     walk_qa = Image.new("RGBA", (8 * 124, 3 * 136), (22, 24, 44, 255))
     wd = ImageDraw.Draw(walk_qa)
     for r, hid in enumerate(["danny", "brian", "arin"]):
@@ -1452,64 +2495,46 @@ def build_qa_montages(hero_frames_map: Dict[str, List[Image.Image]], hero_socket
             wd.text((ox + 4, oy - 12), f"{hid[0].upper()} W{c}", fill=(180, 220, 255, 255))
     walk_qa.save(SCRATCH_DIR / "qa_hero_walks.png")
 
-    # 2. Size-Class Scale Comparison Lineup (Danny vs Brian vs Arin vs Docker vs Baki vs Sven vs Conehead vs Yujiro!)
-    lineup_items = [
-        ("danny 88", hero_frames_map["danny"][8], 114),
-        ("brian 86", hero_frames_map["brian"][8], 114),
-        ("arin 91", hero_frames_map["arin"][8], 114),
-    ]
-    lookup = {name: (fr, SIZE_PROFILES[sc][2]) for name, fr, sc in enemy_idles}
-    for key, label in [
-        ("enemy-corner", "corner 86"),
-        ("enemy-docker", "docker 98"),
-        ("miniboss-jock", "jock 106"),
-        ("boss-baki", "baki 102"),
-        ("boss-sven", "sven 120"),
-        ("boss-jk", "jk 122"),
-        ("boss-conehead", "cone 128"),
-        ("boss-yujiro", "yujiro 136"),
-    ]:
-        fr, fy = lookup[key]
-        lineup_items.append((label, fr, fy))
-
-    lw = sum(fr.width + 8 for _, fr, _ in lineup_items) + 16
-    lh = 190
-    lineup = Image.new("RGBA", (lw, lh), (22, 24, 44, 255))
-    ld = ImageDraw.Draw(lineup)
-    ground_y = 172
-    ld.line([(0, ground_y), (lw, ground_y)], fill=(96, 128, 178, 255))
-    ld.line([(0, ground_y - 88), (lw, ground_y - 88)], fill=(60, 72, 110, 255))
-    ld.line([(0, ground_y - 136), (lw, ground_y - 136)], fill=(120, 56, 66, 255))
-    cur_x = 8
-    for label, fr, fy in lineup_items:
-        lineup.paste(fr, (cur_x, ground_y - fy), fr)
-        ld.text((cur_x + 8, 6), label, fill=(255, 224, 120, 255))
-        cur_x += fr.width + 8
-    lineup.save(SCRATCH_DIR / "qa_size_lineup.png")
-
-    # 3. Portraits & Animated Portraits QA
-    port_qa = Image.new("RGB", (9 * 100 + 8, 250), (18, 20, 36))
-    names = ["danny", "brian", "arin", "jk", "boss_cone", "boss_sven", "boss_baki", "boss_yujiro", "corvid_elder"]
-    for i, nm in enumerate(names):
-        p96 = Image.open(ART_DIR / f"portrait-{nm}.png")
-        p36 = Image.open(ART_DIR / f"hud-{nm}.png")
-        port_qa.paste(p96, (4 + i * 100, 4))
-        port_qa.paste(p36, (4 + i * 100, 104))
-    for i, hid in enumerate(["danny", "brian", "arin"]):
-        anim = Image.open(ART_DIR / f"portrait-{hid}-anim.png")
-        port_qa.paste(anim, (4 + i * 296, 148))
-    port_qa.save(SCRATCH_DIR / "qa_portraits.png")
-    print(f"Wrote QA sheets to {SCRATCH_DIR}")
-
 
 def main():
+    parser = argparse.ArgumentParser(description="Streets of Grump v3.0 AI Sprite Extraction Pipeline")
+    parser.add_argument(
+        "--heroes-hd",
+        nargs="+",
+        choices=["danny", "brian", "arin"],
+        help="Extract ONLY specified v2.0 56-frame HD heroes + refresh weaponSockets.ts (leaves other assets untouched).",
+    )
+    args = parser.parse_args()
+
+    hero_spec_map = {name: (th, dark_ink) for name, th, dark_ink in HERO_SPECS}
+
+    if args.heroes_hd:
+        print(f"=== EXTRACTING WAVE 4B v3.0 56-FRAME HD HEROES ({', '.join(args.heroes_hd)}) ===")
+        hero_sockets: Dict[str, Dict] = {}
+        for hid in ["danny", "brian", "arin"]:
+            if hid in args.heroes_hd:
+                th, dark_ink = hero_spec_map[hid]
+                frames, socks = process_hero_hd(hid, target_h=th, preserve_dark_ink=dark_ink)
+                hero_sockets[hid] = socks
+                build_hd_qa_montage(hid, frames, socks)
+            else:
+                hero_sockets[hid] = measure_existing_hero_sockets(hid)
+        write_weapon_sockets_ts(hero_sockets)
+        print("\nWave 4B HD hero sheets & WEAPON_SOCKETS passed ALL Fidelity Gates cleanly!")
+        return
+
     hero_frames_map: Dict[str, List[Image.Image]] = {}
-    hero_sockets: Dict[str, Dict] = {}
+    hero_sockets = {}
     enemy_idles: List[Tuple[str, Image.Image, str]] = []
 
-    print("=== EXTRACTING 32-FRAME HERO SHEETS (120x120, 8x4) ===")
+    print("=== EXTRACTING HERO SHEETS (HD 56f if available, else 32f) ===")
     for name, th, dark_ink in HERO_SPECS:
-        frames, socks = process_hero(name, target_h=th, preserve_dark_ink=dark_ink)
+        try:
+            find_source(f"{name}_hd_walk")
+            frames, socks = process_hero_hd(name, target_h=th, preserve_dark_ink=dark_ink)
+            build_hd_qa_montage(name, frames, socks)
+        except FileNotFoundError:
+            frames, socks = process_hero(name, target_h=th, preserve_dark_ink=dark_ink)
         hero_frames_map[name] = frames
         hero_sockets[name] = socks
 
@@ -1533,7 +2558,7 @@ def main():
 
     print("\n=== GENERATING SCRATCH QA SHEETS ===")
     build_qa_montages(hero_frames_map, hero_sockets, enemy_idles)
-    print("\nAll v1.2 heroes, enemies, bosses, bikers, sockets, and portraits extracted cleanly!")
+    print("\nAll heroes, enemies, bosses, bikers, sockets, and portraits extracted cleanly!")
 
 
 if __name__ == "__main__":

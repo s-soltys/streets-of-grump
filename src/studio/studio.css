@@ -541,6 +541,10 @@ input[type='range'] {
   border-color: #2f5b8a;
 }
 
+.char-card[data-hd='true'] {
+  box-shadow: inset 0 2px 0 rgba(250, 204, 21, 0.55);
+}
+
 .char-card[data-category='npc'] {
   border-color: #5b2d8a;
 }
@@ -585,6 +589,10 @@ input[type='range'] {
   white-space: nowrap;
 }
 
+.tag[hidden] {
+  display: none;
+}
+
 .tag--hero { color: var(--accent-cyan); }
 .tag--boss { color: #f87171; }
 .tag--enemy { color: #cbd5f5; }
@@ -592,8 +600,12 @@ input[type='range'] {
 .tag--npc { color: #d8b4fe; }
 .tag--world { color: #67e8f9; }
 .tag--bars { color: #c084fc; background: rgba(168, 85, 247, 0.12); }
+.tag--bars-16 { color: #e9d5ff; background: rgba(168, 85, 247, 0.24); border-color: #c084fc; }
 .tag--steps { color: #48c9d6; background: rgba(72, 201, 214, 0.1); }
 .tag--new { color: #3be07e; background: rgba(59, 224, 126, 0.12); }
+.tag--v2 { color: #5eead4; background: rgba(20, 184, 166, 0.2); border-color: #2dd4bf; }
+.tag--hd { color: #fde047; background: rgba(250, 204, 21, 0.18); border-color: #facc15; }
+.tag--race { color: #7dd3fc; background: rgba(56, 189, 248, 0.18); border-color: #38bdf8; }
 .tag--visual { color: #38bdf8; }
 .tag--stage { color: #34d399; }
 .tag--combat { color: #fb923c; }
@@ -633,6 +645,7 @@ input[type='range'] {
   font-family: var(--font-mono);
   font-size: 0.6rem;
   font-weight: 700;
+  min-block-size: 24px;
   padding: 0.18rem 0.38rem;
   background: #10131f;
   color: var(--text-muted);
@@ -1150,10 +1163,28 @@ summary:focus-visible {
   gap: 0.45rem;
 }
 
+#audio-progress-pill[data-section='A'] {
+  color: #93c5fd;
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+}
+
+#audio-progress-pill[data-section='A2'] {
+  color: #5eead4;
+  border-color: #14b8a6;
+  background: rgba(20, 184, 166, 0.2);
+}
+
 #audio-progress-pill[data-section='B'] {
   color: #ffe59f;
   border-color: var(--accent-amber);
-  background: rgba(245, 185, 66, 0.16);
+  background: rgba(245, 185, 66, 0.2);
+}
+
+#audio-progress-pill[data-section='C'] {
+  color: #fda4af;
+  border-color: #fb7185;
+  background: rgba(251, 113, 133, 0.22);
 }
 
 #audio-progress-pill[data-section='idle'] {
@@ -1183,6 +1214,16 @@ summary:focus-visible {
   margin: 0;
   font-size: 0.72rem;
   color: var(--text-muted);
+}
+
+.now-playing-inspiration {
+  margin: 0.28rem 0 0;
+  font-size: 0.66rem;
+  color: #d8b4fe;
+}
+
+.now-playing-inspiration[hidden] {
+  display: none;
 }
 
 #spectrum-canvas {
@@ -1320,6 +1361,20 @@ summary:focus-visible {
   border-color: var(--accent-violet);
 }
 
+.track-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  min-width: 0;
+}
+
+.track-title-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .track-row strong {
   font-size: 0.78rem;
   color: var(--accent-amber);
@@ -1329,6 +1384,18 @@ summary:focus-visible {
   display: block;
   font-size: 0.65rem;
   color: var(--text-muted);
+}
+
+.track-inspiration {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 0.12rem;
+  padding: 0.1rem 0.38rem;
+  font-size: 0.59rem;
+  line-height: 1.3;
+  color: #ddd6fe;
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(167, 139, 250, 0.38);
 }
 
 .track-badges {
@@ -1376,6 +1443,10 @@ summary:focus-visible {
 
 .sfx-btn--new {
   border-color: #2c6e58;
+}
+
+.sfx-btn--v2 {
+  border-color: #1f7a73;
 }
 
 .sfx-btn small {
@@ -1426,6 +1497,13 @@ summary:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+}
+
+.node-head-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: none;
 }
 
 .node-card h3 {

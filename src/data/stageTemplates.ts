@@ -176,6 +176,15 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     ambientPreset: 'berlin_fight_dome',
     curbShadowAlpha: 0.38
   },
+  rift_highway: {
+    sky: skyLayer('sky-rift-highway', 28, { scrollFactorX: 0.16 }),
+    farLandmark: farLayer('far-berlin-skyline', { scrollFactorX: 0.36, tint: 0xd8b4fe }),
+    midground: midLayer('mid-berlin-street', { scrollFactorX: 0.68, alpha: 0.72, tint: 0xc4b5fd }),
+    road: roadLayer('road-rift-highway'),
+    foreground: fgLayer('fg-berlin-urban', { alpha: 0.34, lockDimAlpha: 0.12, tint: 0xc084fc }),
+    ambientPreset: 'rift_highway',
+    curbShadowAlpha: 0.28
+  },
   fantasy_emerald_meadow: {
     sky: skyLayer('sky-fantasy-meadow', 9),
     farLandmark: farLayer('far-fantasy-castle'),
@@ -269,6 +278,7 @@ const WEATHER_TO_PRESET: Record<StageWeather, AmbientPresetId> = {
   ubahn_express: 'berlin_ubahn_express',
   club_lights: 'berlin_fight_dome',
   baki_arena: 'berlin_fight_dome',
+  rift_highway: 'rift_highway',
   zelda_meadow: 'fantasy_emerald_meadow',
   airship_clouds: 'fantasy_sky_airship',
   throne_storm: 'fantasy_retcon_throne'

@@ -1,22 +1,31 @@
 import Phaser from 'phaser';
 import type { PlayerInputState } from '../types/game';
+import { featureFlags } from './FeatureFlags';
 
 interface PrevButtons {
   left: boolean;
   right: boolean;
+  up: boolean;
+  down: boolean;
   attack: boolean;
   jump: boolean;
   special: boolean;
   swap: boolean;
   throwBtn: boolean;
+  dodge: boolean;
+  assist: boolean;
   rb: boolean;
   start: boolean;
   lastLeftTapAt: number;
   lastRightTapAt: number;
+  lastUpTapAt: number;
+  lastDownTapAt: number;
   lastAttackAt: number;
   lastJumpAt: number;
+  lastSwapAt: number;
   blitzDir: 1 | -1 | 0;
   blitzWindowUntilMs: number;
+  sprintDir: 1 | -1 | 0;
 }
 
 interface GamepadScratch {
@@ -29,6 +38,8 @@ interface GamepadScratch {
   special: boolean;
   swap: boolean;
   throwBtn: boolean;
+  dodge: boolean;
+  assist: boolean;
   rb: boolean;
   start: boolean;
 }
@@ -39,10 +50,15 @@ interface HitstopLatch {
   justSpecial: boolean;
   justSwap: boolean;
   justThrow: boolean;
+  justDodge: boolean;
+  dodgeDirX: number;
+  dodgeDirY: number;
+  justAssist: boolean;
   justStart: boolean;
   justBlitzLeft: boolean;
   justBlitzRight: boolean;
   chordReady: boolean;
+  swapAttackChord: boolean;
   justRb: boolean;
 }
 
@@ -68,6 +84,14 @@ function makeEmptyInputState(): PlayerInputState {
     justSwap: false,
     throwBtn: false,
     justThrow: false,
+    dodge: false,
+    justDodge: false,
+    dodgeDirX: 0,
+    dodgeDirY: 0,
+    sprinting: false,
+    sprintDir: 0,
+    assist: false,
+    justAssist: false,
     justStart: false,
     justBlitzLeft: false,
     justBlitzRight: false,
@@ -83,10 +107,15 @@ function makeEmptyLatch(): HitstopLatch {
     justSpecial: false,
     justSwap: false,
     justThrow: false,
+    justDodge: false,
+    dodgeDirX: 0,
+    dodgeDirY: 0,
+    justAssist: false,
     justStart: false,
     justBlitzLeft: false,
     justBlitzRight: false,
     chordReady: false,
+    swapAttackChord: false,
     justRb: false
   };
 }
@@ -96,6 +125,7 @@ export class InputManager {
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
   private prev: [PrevButtons, PrevButtons];
   private chordReady: [boolean, boolean] = [false, false];
+  private swapAttackChordReady: [boolean, boolean] = [false, false];
   private justRbPressed: [boolean, boolean] = [false, false];
   private controlsDialog: HTMLDialogElement | null = null;
 
@@ -109,6 +139,8 @@ export class InputManager {
     special: false,
     swap: false,
     throwBtn: false,
+    dodge: false,
+    assist: false,
     rb: false,
     start: false
   };
@@ -122,13 +154,13 @@ export class InputManager {
 
     const kb = scene.input.keyboard;
     const names = [
-      'W', 'A', 'S', 'D',
+      'W', 'A', 'S', 'D', 'E', 'B', 'N', 'O',
       'F', 'G', 'H', 'R', 'T',
       'Z', 'X', 'C', 'V', 'Q', 'U', 'I', 'J', 'K', 'L', 'M',
       'UP', 'DOWN', 'LEFT', 'RIGHT',
       'ENTER', 'SPACE', 'TAB', 'ESC',
       'ONE', 'TWO', 'THREE', 'ZERO',
-      'NUMPAD_ONE', 'NUMPAD_TWO', 'NUMPAD_THREE', 'NUMPAD_FOUR', 'NUMPAD_ZERO',
+      'NUMPAD_ONE', 'NUMPAD_TWO', 'NUMPAD_THREE', 'NUMPAD_FOUR', 'NUMPAD_FIVE', 'NUMPAD_SIX', 'NUMPAD_ZERO',
       'FORWARD_SLASH', 'PERIOD', 'COMMA', 'SHIFT'
     ];
     if (kb) {
@@ -169,19 +201,27 @@ export class InputManager {
     return {
       left: false,
       right: false,
+      up: false,
+      down: false,
       attack: false,
       jump: false,
       special: false,
       swap: false,
       throwBtn: false,
+      dodge: false,
+      assist: false,
       rb: false,
       start: false,
       lastLeftTapAt: -9999,
       lastRightTapAt: -9999,
+      lastUpTapAt: -9999,
+      lastDownTapAt: -9999,
       lastAttackAt: -9999,
       lastJumpAt: -9999,
+      lastSwapAt: -9999,
       blitzDir: 0,
-      blitzWindowUntilMs: -9999
+      blitzWindowUntilMs: -9999,
+      sprintDir: 0
     };
   }
 
@@ -203,6 +243,8 @@ export class InputManager {
       out.special = false;
       out.swap = false;
       out.throwBtn = false;
+      out.dodge = false;
+      out.assist = false;
       out.rb = false;
       out.start = false;
       return out;
@@ -211,6 +253,10 @@ export class InputManager {
     const axisY = pad.axes[1]?.getValue() ?? 0;
     const btn = (i: number) => Boolean(pad.buttons[i]?.pressed);
     const rb = btn(5);
+    const lt = btn(6);
+    const rt = btn(7);
+    const assistEnabled = featureFlags.isEnabled('teamAssist');
+
     out.left = pad.left || btn(14) || axisX < -0.45;
     out.right = pad.right || btn(15) || axisX > 0.45;
     out.up = pad.up || btn(12) || axisY < -0.45;
@@ -220,6 +266,8 @@ export class InputManager {
     out.special = btn(3);           // Y / North
     out.swap = btn(4);              // LB shoulder always swaps
     out.throwBtn = rb;              // RB shoulder throws/grabs weapon
+    out.dodge = rt || (!assistEnabled && lt); // RT = Dodge Roll (LT falls back to Dodge if Team Assist is OFF)
+    out.assist = assistEnabled && lt;         // LT = Tag Assist Strike (LB+Attack chord also works on 4-button pads)
     out.rb = rb;
     out.start = btn(9);             // Start
     return out;
@@ -232,17 +280,24 @@ export class InputManager {
     l.justSpecial = false;
     l.justSwap = false;
     l.justThrow = false;
+    l.justDodge = false;
+    l.dodgeDirX = 0;
+    l.dodgeDirY = 0;
+    l.justAssist = false;
     l.justStart = false;
     l.justBlitzLeft = false;
     l.justBlitzRight = false;
     l.chordReady = false;
+    l.swapAttackChord = false;
     l.justRb = false;
   }
 
   private sampleInto(playerIndex: 0 | 1, twoPlayerMode: boolean, nowMs: number, out: PlayerInputState): void {
     if (this.controlsDialog?.open) {
       this.chordReady[playerIndex] = false;
+      this.swapAttackChordReady[playerIndex] = false;
       this.justRbPressed[playerIndex] = false;
+      this.prev[playerIndex].sprintDir = 0;
       this.clearLatch(playerIndex);
       out.left = false;
       out.right = false;
@@ -258,6 +313,14 @@ export class InputManager {
       out.justSwap = false;
       out.throwBtn = false;
       out.justThrow = false;
+      out.dodge = false;
+      out.justDodge = false;
+      out.dodgeDirX = 0;
+      out.dodgeDirY = 0;
+      out.sprinting = false;
+      out.sprintDir = 0;
+      out.assist = false;
+      out.justAssist = false;
       out.justStart = false;
       out.justBlitzLeft = false;
       out.justBlitzRight = false;
@@ -276,6 +339,8 @@ export class InputManager {
     let special = gp.special;
     let swap = gp.swap;
     let throwBtn = gp.throwBtn;
+    let dodge = gp.dodge;
+    let assist = gp.assist;
     let start = gp.start;
 
     if (playerIndex === 0) {
@@ -289,8 +354,11 @@ export class InputManager {
         special = special || this.down('C') || this.down('L') || this.down('H');
         swap = swap || this.down('Q') || this.down('U') || this.down('R') || this.down('TAB');
         throwBtn = throwBtn || this.down('V') || this.down('I') || this.down('T');
+        dodge = dodge || this.down('SHIFT') || this.down('B');
+        assist = assist || this.down('E');
         start = start || this.down('ENTER') || this.down('SPACE');
       } else {
+        // 2P Co-op P1: keeps SHIFT free for P2 Swap!
         left = left || this.down('A');
         right = right || this.down('D');
         up = up || this.down('W');
@@ -300,6 +368,8 @@ export class InputManager {
         special = special || this.down('H') || this.down('C');
         swap = swap || this.down('R') || this.down('Q') || this.down('TAB');
         throwBtn = throwBtn || this.down('T') || this.down('V');
+        dodge = dodge || this.down('B');
+        assist = assist || this.down('E');
         start = start || this.down('ENTER');
       }
     } else if (twoPlayerMode) {
@@ -312,20 +382,30 @@ export class InputManager {
       special = special || this.down('NUMPAD_THREE') || this.down('COMMA') || this.down('L');
       swap = swap || this.down('NUMPAD_ZERO') || this.down('SHIFT') || this.down('U');
       throwBtn = throwBtn || this.down('NUMPAD_FOUR') || this.down('M') || this.down('I');
+      dodge = dodge || this.down('N') || this.down('NUMPAD_SIX');
+      assist = assist || this.down('O') || this.down('NUMPAD_FIVE');
       start = start || this.down('NUMPAD_ZERO');
     }
+
+    const moveX = (right ? 1 : 0) - (left ? 1 : 0);
+    const moveY = (down ? 1 : 0) - (up ? 1 : 0);
 
     const p = this.prev[playerIndex];
     const justLeft = left && !p.left;
     const justRight = right && !p.right;
+    const justUp = up && !p.up;
+    const justDown = down && !p.down;
     const justAttack = attack && !p.attack;
     const justJump = jump && !p.jump;
     const justSpecial = special && !p.special;
-    const justSwap = swap && !p.swap;
+    let justSwap = swap && !p.swap;
     const justThrow = throwBtn && !p.throwBtn;
+    const justDodgeBtn = dodge && !p.dodge;
+    let justAssist = assist && !p.assist;
     const justRb = gp.rb && !p.rb;
     const justStart = start && !p.start;
 
+    // Double-tap Left/Right: opens classic 220ms Blitz window AND engages True Sprint Run while held!
     let justBlitzLeft = false;
     let justBlitzRight = false;
     if (justLeft) {
@@ -334,11 +414,15 @@ export class InputManager {
         p.lastLeftTapAt = -9999;
         p.blitzDir = -1;
         p.blitzWindowUntilMs = nowMs + BLITZ_WINDOW_MS;
+        p.sprintDir = -1;
       } else {
         p.lastLeftTapAt = nowMs;
         if (p.blitzDir === 1) {
           p.blitzDir = 0;
           p.blitzWindowUntilMs = -9999;
+        }
+        if (p.sprintDir === 1) {
+          p.sprintDir = 0;
         }
       }
     }
@@ -348,13 +432,24 @@ export class InputManager {
         p.lastRightTapAt = -9999;
         p.blitzDir = 1;
         p.blitzWindowUntilMs = nowMs + BLITZ_WINDOW_MS;
+        p.sprintDir = 1;
       } else {
         p.lastRightTapAt = nowMs;
         if (p.blitzDir === -1) {
           p.blitzDir = 0;
           p.blitzWindowUntilMs = -9999;
         }
+        if (p.sprintDir === -1) {
+          p.sprintDir = 0;
+        }
       }
+    }
+
+    // Sustain Sprint only while matching horizontal direction stays held without opposing direction
+    if (p.sprintDir === -1 && (!left || right)) {
+      p.sprintDir = 0;
+    } else if (p.sprintDir === 1 && (!right || left)) {
+      p.sprintDir = 0;
     }
 
     // Expire blitz window if time elapsed
@@ -362,15 +457,66 @@ export class InputManager {
       p.blitzDir = 0;
     }
 
+    // Double-tap Up/Down: universal Z-lane Tactical Dodge / Evade Roll (works on 4-button GamePi!)
+    let justDodgeUp = false;
+    let justDodgeDown = false;
+    if (justUp) {
+      if (nowMs - p.lastUpTapAt <= DOUBLE_TAP_MS) {
+        justDodgeUp = true;
+        p.lastUpTapAt = -9999;
+      } else {
+        p.lastUpTapAt = nowMs;
+      }
+    }
+    if (justDown) {
+      if (nowMs - p.lastDownTapAt <= DOUBLE_TAP_MS) {
+        justDodgeDown = true;
+        p.lastDownTapAt = -9999;
+      } else {
+        p.lastDownTapAt = nowMs;
+      }
+    }
+
+    let justDodge = false;
+    let dodgeDirX = 0;
+    let dodgeDirY = 0;
+    if (justDodgeBtn) {
+      justDodge = true;
+      dodgeDirX = moveX;
+      dodgeDirY = moveY;
+    } else if (justDodgeUp) {
+      justDodge = true;
+      dodgeDirX = moveX * 0.45;
+      dodgeDirY = -1;
+    } else if (justDodgeDown) {
+      justDodge = true;
+      dodgeDirX = moveX * 0.45;
+      dodgeDirY = 1;
+    }
+
     if (justAttack) p.lastAttackAt = nowMs;
     if (justJump) p.lastJumpAt = nowMs;
+    if (justSwap) p.lastSwapAt = nowMs;
 
-    // 60ms universal 4-button chord (Attack + Jump) for deliberate Weapon Throw on Pi handhelds
+    // 60ms universal 4-button chord (Attack + Jump): Weapon Throw when armed, Unarmed Back-Attack when unarmed!
     const attackJumpChord =
       (justAttack && jump && nowMs - p.lastJumpAt <= CHORD_WINDOW_MS) ||
       (justJump && attack && nowMs - p.lastAttackAt <= CHORD_WINDOW_MS) ||
       (justAttack && justJump);
     this.chordReady[playerIndex] = attackJumpChord;
+
+    // 60ms Swap + Attack chord (LB + Attack on 4-button handhelds / keyboards) -> Tag Assist Strike without hijacking swap
+    const swapAttackChord =
+      featureFlags.isEnabled('teamAssist') &&
+      ((justSwap && justAttack) ||
+        (justSwap && attack && nowMs - p.lastAttackAt <= CHORD_WINDOW_MS) ||
+        (justAttack && swap && nowMs - p.lastSwapAt <= CHORD_WINDOW_MS));
+    this.swapAttackChordReady[playerIndex] = swapAttackChord;
+    if (swapAttackChord) {
+      justAssist = true;
+      justSwap = false;
+    }
+
     this.justRbPressed[playerIndex] = justRb;
 
     out.left = left;
@@ -387,25 +533,37 @@ export class InputManager {
     out.justSwap = justSwap;
     out.throwBtn = throwBtn;
     out.justThrow = justThrow;
+    out.dodge = dodge;
+    out.justDodge = justDodge;
+    out.dodgeDirX = dodgeDirX;
+    out.dodgeDirY = dodgeDirY;
+    out.sprinting = p.sprintDir !== 0;
+    out.sprintDir = p.sprintDir;
+    out.assist = assist;
+    out.justAssist = justAssist;
     out.justStart = justStart;
     out.justBlitzLeft = justBlitzLeft;
     out.justBlitzRight = justBlitzRight;
-    out.moveX = (right ? 1 : 0) - (left ? 1 : 0);
-    out.moveY = (down ? 1 : 0) - (up ? 1 : 0);
+    out.moveX = moveX;
+    out.moveY = moveY;
 
     p.left = left;
     p.right = right;
+    p.up = up;
+    p.down = down;
     p.attack = attack;
     p.jump = jump;
     p.special = special;
     p.swap = swap;
     p.throwBtn = throwBtn;
+    p.dodge = dodge;
+    p.assist = assist;
     p.rb = gp.rb;
     p.start = start;
   }
 
   /**
-   * Keeps button edge detection, double-tap blitz timers, and 60ms chord timestamps alive
+   * Keeps button edge detection, double-tap blitz/dodge/sprint timers, and 60ms chord timestamps alive
    * while combat hitstop freezes gameplay, latching action presses until hitstop finishes!
    */
   public pollDuringHitstop(playerIndex: 0 | 1, twoPlayerMode: boolean, nowMs: number): void {
@@ -417,10 +575,17 @@ export class InputManager {
     if (out.justSpecial) l.justSpecial = true;
     if (out.justSwap) l.justSwap = true;
     if (out.justThrow) l.justThrow = true;
+    if (out.justDodge) {
+      l.justDodge = true;
+      l.dodgeDirX = out.dodgeDirX ?? 0;
+      l.dodgeDirY = out.dodgeDirY ?? 0;
+    }
+    if (out.justAssist) l.justAssist = true;
     if (out.justStart) l.justStart = true;
     if (out.justBlitzLeft) l.justBlitzLeft = true;
     if (out.justBlitzRight) l.justBlitzRight = true;
     if (this.chordReady[playerIndex]) l.chordReady = true;
+    if (this.swapAttackChordReady[playerIndex]) l.swapAttackChord = true;
     if (this.justRbPressed[playerIndex]) l.justRb = true;
   }
 
@@ -435,10 +600,21 @@ export class InputManager {
     if (l.justSpecial) out.justSpecial = true;
     if (l.justSwap) out.justSwap = true;
     if (l.justThrow) out.justThrow = true;
+    if (l.justDodge && !out.justDodge) {
+      out.justDodge = true;
+      out.dodgeDirX = l.dodgeDirX;
+      out.dodgeDirY = l.dodgeDirY;
+    }
+    if (l.justAssist) out.justAssist = true;
     if (l.justStart) out.justStart = true;
     if (l.justBlitzLeft) out.justBlitzLeft = true;
     if (l.justBlitzRight) out.justBlitzRight = true;
     if (l.chordReady) this.chordReady[playerIndex] = true;
+    if (l.swapAttackChord) {
+      this.swapAttackChordReady[playerIndex] = true;
+      out.justAssist = true;
+      out.justSwap = false;
+    }
     if (l.justRb) this.justRbPressed[playerIndex] = true;
     this.clearLatch(playerIndex);
 
@@ -461,16 +637,32 @@ export class InputManager {
     p.blitzWindowUntilMs = -9999;
   }
 
-  /** True on the tick a grounded player presses Attack + Jump within 60ms (4-button gamepad throw chord). */
+  /** Clears active Sprint hold when committing to Blitz, Dodge, or taking damage. */
+  public consumeSprint(playerIndex: 0 | 1): void {
+    this.prev[playerIndex].sprintDir = 0;
+  }
+
+  /** True on the tick a grounded player presses Attack + Jump within 60ms (Throw when armed, Back-Attack when unarmed). */
   public isAttackJumpChord(playerIndex: 0 | 1): boolean {
     return this.chordReady[playerIndex];
   }
 
-  /** Clears chord timestamps once consumed by Weapon Throw so jump/attack don't double-fire. */
+  /** Clears chord timestamps once consumed by Weapon Throw / Unarmed Back-Attack so jump/attack don't double-fire. */
   public consumeAttackJumpChord(playerIndex: 0 | 1): void {
     this.chordReady[playerIndex] = false;
     this.prev[playerIndex].lastAttackAt = -9999;
     this.prev[playerIndex].lastJumpAt = -9999;
+  }
+
+  /** True when Swap + Attack chord fired this tick (LB + Attack Assist on 4-button gamepads). */
+  public isSwapAttackChord(playerIndex: 0 | 1): boolean {
+    return this.swapAttackChordReady[playerIndex];
+  }
+
+  public consumeSwapAttackChord(playerIndex: 0 | 1): void {
+    this.swapAttackChordReady[playerIndex] = false;
+    this.prev[playerIndex].lastSwapAt = -9999;
+    this.prev[playerIndex].lastAttackAt = -9999;
   }
 
   /** True when gamepad RB was tapped this tick (allows fallback to Swap Hero when unarmed). */

@@ -1,7 +1,7 @@
 import { hzOf } from './tracks';
 
 /**
- * Streets of Grump — Dual-Mode (Modern-Retro Hybrid / Classic 16-Bit) Arcade SFX Engine (v1.2 Wave 2).
+ * Streets of Grump — Dual-Mode (Metal Slug Modern Band / Classic 16-Bit) Arcade SFX Engine (v2.0 — 56 SFX).
  * Zero external samples, zero-click anti-pop envelopes, clean node disconnect GC hygiene,
  * anti-stacking rate guard, and organic pitch micro-variation in Modern mode.
  */
@@ -51,7 +51,18 @@ export type SfxName =
   | 'weapon_break'
   | 'prop_glass_smash'
   | 'wall_bounce'
-  | 'arcade_countdown';
+  | 'arcade_countdown'
+  | 'dodge_roll'
+  | 'sprint_step'
+  | 'back_attack'
+  | 'assist_call'
+  | 'super_burst'
+  | 'bike_turbo'
+  | 'rift_laser'
+  | 'ramp_jump'
+  | 'banter_pop'
+  | 'crow_flock'
+  | 'crow_wing_flap';
 
 export interface SfxCatalogItem {
   id: SfxName;
@@ -66,6 +77,11 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'hit_heavy', label: 'Heavy Hit', category: 'Combat' },
   { id: 'wall_bounce', label: 'Wall Bounce', category: 'Combat' },
   { id: 'whoosh', label: 'Air Whoosh', category: 'Combat' },
+  { id: 'dodge_roll', label: 'Dodge Roll', category: 'Combat' },
+  { id: 'sprint_step', label: 'Sprint Step', category: 'Combat' },
+  { id: 'back_attack', label: 'Back Attack', category: 'Combat' },
+  { id: 'assist_call', label: 'Team Assist', category: 'Combat' },
+  { id: 'super_burst', label: 'Star Super Burst', category: 'Combat' },
   { id: 'sword_slash', label: 'Sword Slash', category: 'Weapons' },
   { id: 'weapon_swing_blunt', label: 'Blunt Swing', category: 'Weapons' },
   { id: 'weapon_cleave', label: 'Heavy Cleave', category: 'Weapons' },
@@ -84,6 +100,9 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'combo_cheer', label: 'Combo Cheer', category: 'Combat' },
   { id: 'combo_rank', label: 'Combo Rank Up', category: 'Combat' },
   { id: 'ko_groan', label: 'KO Groan', category: 'Combat' },
+  { id: 'bike_turbo', label: 'Bike Turbo Nitro', category: 'Racing' },
+  { id: 'rift_laser', label: 'Rift Shot / Laser', category: 'Racing' },
+  { id: 'ramp_jump', label: 'Boost Ramp Jump', category: 'Racing' },
   { id: 'crate_break', label: 'Crate Smash', category: 'World' },
   { id: 'prop_glass_smash', label: 'Glass/Crystal Smash', category: 'World' },
   { id: 'explosion', label: 'Barrel Boom', category: 'World' },
@@ -95,6 +114,7 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'oneup_fanfare', label: '1UP Extra Life', category: 'Pickups' },
   { id: 'go_chime', label: 'GO! Arrow', category: 'UI & Story' },
   { id: 'arcade_countdown', label: 'Countdown Tick', category: 'UI & Story' },
+  { id: 'banter_pop', label: 'Banter Pop', category: 'UI & Story' },
   { id: 'menu_move', label: 'Menu Move', category: 'UI & Story' },
   { id: 'menu_select', label: 'Menu Select', category: 'UI & Story' },
   { id: 'pause_toggle', label: 'Pause Chime', category: 'UI & Story' },
@@ -104,7 +124,9 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'boss_slam', label: 'Boss Tectonic Slam', category: 'Bosses & Story' },
   { id: 'boss_transform', label: 'Boss Transform', category: 'Bosses & Story' },
   { id: 'corvid_caw', label: 'Corvid Caw', category: 'Bosses & Story' },
-  { id: 'corvid_awaken', label: 'Corvid Awaken', category: 'Bosses & Story' }
+  { id: 'corvid_awaken', label: 'Corvid Awaken', category: 'Bosses & Story' },
+  { id: 'crow_flock', label: 'Crow Flock Liftoff', category: 'Bosses & Story' },
+  { id: 'crow_wing_flap', label: 'Crow Wing Flap', category: 'Bosses & Story' }
 ];
 
 export interface SfxContext {
@@ -122,6 +144,12 @@ const COMBAT_PITCH_VARIED = new Set<SfxName>([
   'hit_heavy',
   'wall_bounce',
   'whoosh',
+  'dodge_roll',
+  'sprint_step',
+  'back_attack',
+  'rift_laser',
+  'corvid_caw',
+  'crow_wing_flap',
   'sword_slash',
   'weapon_swing_blunt',
   'weapon_cleave',
@@ -135,6 +163,22 @@ const COMBAT_PITCH_VARIED = new Set<SfxName>([
   'crate_break',
   'prop_glass_smash'
 ]);
+
+const SFX_COOLDOWN_MS: Partial<Record<SfxName, number>> = {
+  score_tick: 30,
+  land_thud: 45,
+  dodge_roll: 65,
+  sprint_step: 115,
+  back_attack: 40,
+  assist_call: 120,
+  super_burst: 180,
+  bike_turbo: 140,
+  rift_laser: 45,
+  ramp_jump: 120,
+  banter_pop: 90,
+  crow_flock: 200,
+  crow_wing_flap: 75
+};
 
 const lastTriggerMs = new Map<SfxName, number>();
 
@@ -321,7 +365,7 @@ function playSubImpact(
 
 export function triggerSfx(name: SfxName, sc: SfxContext): void {
   const nowMs = performance.now();
-  const minCooldown = name === 'score_tick' ? 30 : name === 'land_thud' ? 45 : 25;
+  const minCooldown = SFX_COOLDOWN_MS[name] ?? 25;
   const prevMs = lastTriggerMs.get(name) ?? 0;
   if (nowMs - prevMs < minCooldown) return;
   lastTriggerMs.set(name, nowMs);
@@ -1012,18 +1056,18 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
 
     case 'corvid_caw':
       if (m) {
-        // Resonant gothic raven formant caw (filtered warm instead of raw square!)
-        playFmVoice(sc, 880, 0.24, 'sawtooth', 1.72, 400, 0.20, t, 460, 0.32, {
+        // Resonant gothic raven formant caw (pitch-varied per bird in CorvidRitualScene!)
+        playFmVoice(sc, 880 * p, 0.24, 'sawtooth', 1.72, 400, 0.20, t, 460 * p, 0.32, {
           type: 'bandpass',
-          f0: 1550,
-          f1: 760,
+          f0: 1550 * p,
+          f1: 760 * p,
           q: 2.2
         });
-        playNoiseSweep(sc, 1650, 720, 0.22, 'bandpass', 0.16, t + 0.02, 3.0, 0.28);
-        playFmVoice(sc, 740, 0.19, 'sawtooth', 1.5, 260, 0.15, t + 0.22, 410, 0.32, {
+        playNoiseSweep(sc, 1650 * p, 720 * p, 0.22, 'bandpass', 0.16, t + 0.02, 3.0, 0.28);
+        playFmVoice(sc, 740 * p, 0.19, 'sawtooth', 1.5, 260, 0.15, t + 0.22, 410 * p, 0.32, {
           type: 'lowpass',
-          f0: 2400,
-          f1: 1100,
+          f0: 2400 * p,
+          f1: 1100 * p,
           q: 1.6
         });
       } else {
@@ -1044,5 +1088,212 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
       playNoiseSweep(sc, 5000, 3200, 0.52, 'highpass', 0.2, t + 0.42, 0.8, m ? 0.38 : 0);
       break;
     }
+
+    case 'dodge_roll':
+      if (m) {
+        // Brisk grounded athletic evade roll: cloth-air swoop + crisp boot push-off + zippy wind flick
+        playNoiseSweep(sc, 1650 * p, 380 * p, 0.145, 'bandpass', 0.26, t, 1.6, 0.12);
+        playSubImpact(sc, 145 * p, 62 * p, 0.058, 0.20, t);
+        playToneSweep(sc, 260 * p, 520 * p, 0.095, 'triangle', 0.14, t + 0.012, 0.08, 1800);
+      } else {
+        playNoiseSweep(sc, 4200, 1600, 0.10, 'highpass', 0.20, t, 0.9);
+        playToneSweep(sc, 240, 460, 0.09, 'triangle', 0.15, t);
+      }
+      break;
+
+    case 'sprint_step':
+      if (m) {
+        // Subtle non-fatiguing sneaker-on-pavement sprint footstep (pitch-varied)
+        playSubImpact(sc, 108 * p, 44 * p, 0.034, 0.13, t);
+        playNoiseSweep(sc, 1450 * p, 620 * p, 0.028, 'bandpass', 0.11, t, 1.4, 0.04);
+      } else {
+        playNoiseSweep(sc, 1200, 500, 0.026, 'bandpass', 0.10, t, 1.2);
+        playToneSweep(sc, 110, 50, 0.028, 'triangle', 0.09, t);
+      }
+      break;
+
+    case 'back_attack':
+      if (m) {
+        // Snappy SoR2/4 unarmed reverse back-elbow / spinning back-kick whip!
+        playNoiseSweep(sc, 2800 * p, 760 * p, 0.078, 'bandpass', 0.28, t, 2.0, 0.10);
+        playFmVoice(sc, 390 * p, 0.068, 'triangle', 1.8, 280, 0.22, t, 140 * p, 0.08);
+        playSubImpact(sc, 175 * p, 65 * p, 0.060, 0.24, t);
+      } else {
+        playNoiseSweep(sc, 5800, 2200, 0.070, 'highpass', 0.24, t, 0.9);
+        playToneSweep(sc, 380, 110, 0.075, 'square', 0.18, t);
+      }
+      break;
+
+    case 'assist_call': {
+      // Energetic arcade drive-by Tag Assist sting (brighter & punchier than hero swap!)
+      const notes = ['E5', 'B5', 'E6'];
+      if (m) {
+        playNoiseSweep(sc, 1800, 5400, 0.095, 'bandpass', 0.18, t, 2.2, 0.20);
+        notes.forEach((n, idx) => {
+          const hz = hzOf(n);
+          playFmVoice(
+            sc,
+            hz,
+            idx === 2 ? 0.19 : 0.095,
+            'triangle',
+            2.0,
+            hz * 0.72,
+            idx === 2 ? 0.20 : 0.16,
+            t + idx * 0.032,
+            undefined,
+            0.30
+          );
+        });
+      } else {
+        playNoiseSweep(sc, 2400, 5200, 0.07, 'highpass', 0.14, t, 1.0);
+        notes.forEach((n, idx) => {
+          const hz = hzOf(n);
+          playToneSweep(sc, hz, hz, idx === 2 ? 0.14 : 0.05, 'square', 0.16, t + idx * 0.042);
+        });
+      }
+      break;
+    }
+
+    case 'super_burst': {
+      // Dramatic Star Super activation: seismic sub-drop + shimmering golden A-major surge + star air!
+      const chord = ['A4', 'C#5', 'E5', 'A5'];
+      if (m) {
+        playSubImpact(sc, 180, 28, 0.34, 0.56, t, 0.22);
+        chord.forEach((n, idx) => {
+          const hz = hzOf(n);
+          playFmVoice(
+            sc,
+            hz,
+            0.38,
+            idx === 0 ? 'sawtooth' : 'triangle',
+            2.0,
+            hz * 1.05,
+            0.14,
+            t + idx * 0.018,
+            hz * 1.01,
+            0.38,
+            { type: 'lowpass', f0: 1400, f1: 5600, q: 1.4 }
+          );
+        });
+        playNoiseSweep(sc, 5200, 2400, 0.22, 'highpass', 0.18, t + 0.02, 0.9, 0.34);
+      } else {
+        playSubImpact(sc, 175, 36, 0.28, 0.46, t);
+        ['A4', 'E5', 'A5'].forEach((n, idx) => {
+          const hz = hzOf(n);
+          playFmVoice(sc, hz, 0.30, 'sawtooth', 2.0, hz * 1.2, 0.16, t + idx * 0.02);
+        });
+        playNoiseSweep(sc, 4200, 1800, 0.18, 'highpass', 0.16, t, 0.9);
+      }
+      break;
+    }
+
+    case 'bike_turbo':
+      if (m) {
+        // Thrilling OutRun / Metal Slug nitro-bike turbo boost ignition!
+        playSubImpact(sc, 95, 190, 0.24, 0.34, t, 0.12);
+        playFmVoice(sc, 78, 0.36, 'sawtooth', 0.5, 320, 0.28, t, 265, 0.20, {
+          type: 'lowpass',
+          f0: 900,
+          f1: 3400,
+          q: 1.6
+        });
+        playNoiseSweep(sc, 600, 4400, 0.34, 'bandpass', 0.26, t, 2.4, 0.26);
+        playFmVoice(sc, 880, 0.16, 'sine', 2.0, 240, 0.14, t + 0.04, 1320, 0.28);
+      } else {
+        playToneSweep(sc, 85, 310, 0.30, 'sawtooth', 0.26, t);
+        playNoiseSweep(sc, 700, 3800, 0.28, 'bandpass', 0.22, t, 2.0);
+        playToneSweep(sc, 740, 1180, 0.14, 'square', 0.14, t + 0.04);
+      }
+      break;
+
+    case 'rift_laser':
+      if (m) {
+        // Crisp, non-fatiguing rapid-fire highway glam/kunai energy bolt (pitch-varied)
+        playFmVoice(sc, 1580 * p, 0.072, 'triangle', 1.5, 420, 0.19, t, 340 * p, 0.14, {
+          type: 'lowpass',
+          f0: 4800,
+          f1: 1200,
+          q: 1.3
+        });
+        playNoiseSweep(sc, 4600 * p, 2200 * p, 0.022, 'highpass', 0.09, t, 1.0, 0.08);
+      } else {
+        playToneSweep(sc, 1420, 280, 0.065, 'square', 0.16, t);
+      }
+      break;
+
+    case 'ramp_jump': {
+      // Exhilarating sky-high boost-ramp launch + ascending golden star-ring sparkle!
+      const sparkle = ['G5', 'B5', 'D6'];
+      if (m) {
+        playToneSweep(sc, 180, 920, 0.22, 'sawtooth', 0.20, t, 0.22, 3200);
+        playNoiseSweep(sc, 850, 3900, 0.24, 'bandpass', 0.18, t, 1.6, 0.20);
+        sparkle.forEach((n, idx) => {
+          const hz = hzOf(n);
+          playFmVoice(sc, hz, 0.14, 'sine', 3.0, hz * 0.65, 0.13, t + 0.03 + idx * 0.035, undefined, 0.30);
+        });
+      } else {
+        playToneSweep(sc, 200, 880, 0.19, 'square', 0.18, t);
+        playToneSweep(sc, 784, 1175, 0.12, 'triangle', 0.15, t + 0.06);
+      }
+      break;
+    }
+
+    case 'banter_pop':
+      if (m) {
+        // Snappy, friendly non-startling comic speech bubble pop for mid-stage banter
+        playToneSweep(sc, 360, 740, 0.055, 'sine', 0.16, t, 0.14);
+        playFmVoice(sc, 1175, 0.065, 'sine', 2.0, 120, 0.09, t + 0.012, undefined, 0.18);
+      } else {
+        playToneSweep(sc, 440, 780, 0.045, 'triangle', 0.15, t);
+      }
+      break;
+
+    case 'crow_flock':
+      if (m) {
+        // Dramatic multi-bird corvid murmuration liftoff rush + distant atmospheric raven calls!
+        const flapOffsets = [0, 0.055, 0.125, 0.21];
+        flapOffsets.forEach((off, idx) => {
+          const st = t + off;
+          playNoiseSweep(
+            sc,
+            480 + idx * 90,
+            1350 - idx * 140,
+            0.16,
+            'bandpass',
+            0.22 - idx * 0.025,
+            st,
+            1.5,
+            0.34
+          );
+          playSubImpact(sc, 118 - idx * 6, 48, 0.075, 0.14, st, 0.12);
+        });
+        playFmVoice(sc, 790, 0.22, 'sawtooth', 1.65, 290, 0.12, t + 0.09, 440, 0.38, {
+          type: 'bandpass',
+          f0: 1400,
+          f1: 780,
+          q: 2.2
+        });
+        playFmVoice(sc, 920, 0.19, 'sawtooth', 1.55, 260, 0.10, t + 0.24, 510, 0.38, {
+          type: 'bandpass',
+          f0: 1550,
+          f1: 820,
+          q: 2.3
+        });
+      } else {
+        playNoiseSweep(sc, 540, 1200, 0.18, 'bandpass', 0.22, t, 1.5);
+        playNoiseSweep(sc, 680, 920, 0.18, 'bandpass', 0.20, t + 0.09, 1.5);
+        playFmVoice(sc, 820, 0.18, 'sawtooth', 1.6, 300, 0.12, t + 0.10, 460);
+      }
+      break;
+
+    case 'crow_wing_flap':
+      if (m) {
+        // Soft, warm feathered single-bird wing downstroke (pitch-varied for staggered liftoffs)
+        playNoiseSweep(sc, 520 * p, 240 * p, 0.115, 'bandpass', 0.17, t, 1.7, 0.22);
+        playSubImpact(sc, 98 * p, 48 * p, 0.060, 0.12, t, 0.08);
+      } else {
+        playNoiseSweep(sc, 680, 260, 0.095, 'bandpass', 0.17, t, 1.6);
+      }
+      break;
   }
 }

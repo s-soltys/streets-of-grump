@@ -10,7 +10,8 @@
     "build:prod": "VITE_DISABLE_STUDIO=true vite build",
     "build:standalone": "VITE_DISABLE_STUDIO=true vite build && python3 tools/build_standalone.py",
     "preview": "vite preview --port 4173",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "qa:assets": "python3 tools/qa_asset_harness.py"
   },
   "dependencies": {
     "phaser": "^4.3.0"

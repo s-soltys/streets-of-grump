@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { fmSynth } from '../audio/fmSynth';
 import { STAGE_DEPTHS } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
 import { resolveEntitySize } from '../data/entitySizes';
@@ -46,6 +47,8 @@ export interface HitboxOptions {
   activeEndPct?: number;
   canBreakBlock?: boolean;
   centered?: boolean;
+  /** Places hitbox directly behind the fighter (used by Unarmed Back-Attack without mutating facing). */
+  behind?: boolean;
 }
 
 interface ExtendedHeroSockets {
@@ -54,7 +57,9 @@ interface ExtendedHeroSockets {
   jab: FistSocket;
   cross: FistSocket;
   walkFrames?: readonly FistSocket[];
+  sprintFrames?: readonly FistSocket[];
   weaponWindup?: FistSocket;
+  weaponMid?: FistSocket;
   weaponCleave?: FistSocket;
   blitz?: FistSocket;
   jump?: FistSocket;
@@ -66,7 +71,9 @@ interface ScaledHeroSockets {
   jab: FistSocket;
   cross: FistSocket;
   walkFrames?: readonly FistSocket[];
+  sprintFrames?: readonly FistSocket[];
   weaponWindup: FistSocket;
+  weaponMid?: FistSocket;
   weaponCleave: FistSocket;
   blitz: FistSocket;
   jump: FistSocket;
@@ -96,6 +103,8 @@ export class FighterEntity {
   public def: FighterDef;
   public fighterId: FighterId;
   public sizeProfile: EntitySizeProfile;
+  /** True when the active fighter's texture is a v2.0 56-frame HD spritesheet (`frameTotal - 1 >= 56`). */
+  public isV2Hero = false;
 
   public readonly sprite: Phaser.GameObjects.Sprite;
   public readonly shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
@@ -126,7 +135,10 @@ export class FighterEntity {
   public invulnMs = 0;
   public hitFlashMs = 0;
   public swapCooldownMs = 0;
+  public dodgeCooldownMs = 0;
+  public assistCooldownMs = 0;
   public corvidSurgeCooldownMs = 0;
+  public dodgeEvadedThisRoll = false;
   public attackHitId = 0;
   public activeHitbox: AttackHitbox | null = null;
   public hitTargets = new Set<object>();
@@ -147,6 +159,10 @@ export class FighterEntity {
   private slashTrailSpawned = false;
   private weaponEchoCount = 0;
   private dustAccumMs = 0;
+  private sprintDustAccumMs = 0;
+  private dodgeDustCount = 0;
+  private dodgeAfterimageCount = 0;
+  private landingCushionMs = 0;
 
   private prevWorldX: number;
   private prevGroundY: number;
@@ -213,7 +229,13 @@ export class FighterEntity {
     this.sprite.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
     if (this.sizeProfile.displayScale !== 1) this.sprite.setScale(this.sizeProfile.displayScale);
     this.sprite.setDepth(groundY);
+    this.isV2Hero = this.detectV2HeroSheet();
     this.playAnim('idle', true);
+  }
+
+  private detectV2HeroSheet(): boolean {
+    const tex = this.sprite?.texture;
+    return Boolean(tex && tex.frameTotal - 1 >= 56);
   }
 
   public get hp(): number {
@@ -231,9 +253,16 @@ export class FighterEntity {
   }
 
   public playAnim(suffix: string, ignoreIfPlaying = true): void {
+    if (suffix === 'idle' && this.isV2Hero && this.landingCushionMs > 0) return;
     const key = `${this.def.textureKey}:${suffix}`;
     if (this.scene.anims.exists(key)) {
       this.sprite.play(key, ignoreIfPlaying);
+    } else if (suffix === 'sprint') {
+      const walkKey = `${this.def.textureKey}:walk`;
+      if (this.scene.anims.exists(walkKey)) this.sprite.play(walkKey, ignoreIfPlaying);
+    } else if (suffix === 'back_attack') {
+      const finKey = `${this.def.textureKey}:finisher`;
+      if (this.scene.anims.exists(finKey)) this.sprite.play(finKey, ignoreIfPlaying);
     }
   }
 
@@ -252,7 +281,18 @@ export class FighterEntity {
     this.slashTrailSpawned = false;
     this.weaponEchoCount = 0;
     this.knockdownBounces = 0;
-    if (next !== 'walk' && this.sprite?.anims) {
+    this.dodgeEvadedThisRoll = false;
+    this.dodgeDustCount = 0;
+    this.dodgeAfterimageCount = 0;
+    this.sprintDustAccumMs = 0;
+    if (next !== 'idle') {
+      this.landingCushionMs = 0;
+    }
+    if (this.sprite) {
+      this.sprite.setAngle(0);
+      this.sprite.setScale(this.sizeProfile.displayScale);
+    }
+    if (next !== 'walk' && next !== 'sprint' && this.sprite?.anims) {
       this.sprite.anims.timeScale = 1;
     }
     if (next !== 'grapple' && next !== 'throw' && this.grappleTarget) {
@@ -282,6 +322,7 @@ export class FighterEntity {
       this.state === 'jab1' ||
       this.state === 'jab2' ||
       this.state === 'finisher' ||
+      this.state === 'back_attack' ||
       this.state === 'blitz' ||
       this.state === 'special_def' ||
       this.state === 'special_off' ||
@@ -321,6 +362,16 @@ export class FighterEntity {
     return this.stateTimerMs <= 45;
   }
 
+  /** Triggers a one-time Just-Evade reward when an enemy attack/projectile passes through an active dodge roll's i-frames. */
+  public tryJustEvade(): boolean {
+    if (this.state !== 'dodge' || this.invulnMs <= 0 || this.dodgeEvadedThisRoll) return false;
+    this.dodgeEvadedThisRoll = true;
+    this.hitFlashMs = 95;
+    this.sprite.setTint(0x48e0f0);
+    this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
+    return true;
+  }
+
   public releaseGrapple(): void {
     if (this.grappleTarget) {
       this.grappleTarget.releaseFromGrapple();
@@ -340,6 +391,7 @@ export class FighterEntity {
     pState.activeFighter = nextId;
 
     this.sprite.setTexture(this.def.textureKey, HERO_FRAMES.idle[0]);
+    this.isV2Hero = this.detectV2HeroSheet();
     this.sprite.setScale(this.sizeProfile.displayScale);
     if (this.usesSoftShadow) {
       this.shadowBaseScaleX = (this.sizeProfile.shadowWidth + 6) / 64;
@@ -428,6 +480,9 @@ export class FighterEntity {
     if (
       this.state === 'jab1' ||
       this.state === 'jab2' ||
+      this.state === 'back_attack' ||
+      this.state === 'sprint' ||
+      this.state === 'dodge' ||
       this.state === 'weapon_swing' ||
       this.state === 'weapon_swing_1' ||
       this.state === 'weapon_swing_2' ||
@@ -450,11 +505,12 @@ export class FighterEntity {
     opts?: HitboxOptions
   ): void {
     const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const hitDir: 1 | -1 = opts?.behind ? (this.facing === 1 ? -1 : 1) : this.facing;
     this.attackHitId += 1;
     this.hitTargets.clear();
     this.activeHitbox = {
       id: this.attackHitId,
-      x: opts?.centered ? this.worldX : this.worldX + this.facing * (reachX * 0.52),
+      x: opts?.centered ? this.worldX : this.worldX + hitDir * (reachX * 0.52),
       groundY: this.groundY,
       z: this.z + 40,
       reachX,
@@ -462,7 +518,7 @@ export class FighterEntity {
       damage: Math.max(1, Math.round(damage * dmgScale)),
       knockdown,
       heavy,
-      facing: this.facing,
+      facing: hitDir,
       isWeapon: opts?.isWeapon,
       swingStep: opts?.swingStep,
       armorDamage: opts?.armorDamage ?? (knockdown || heavy ? 2 : 1),
@@ -574,6 +630,7 @@ export class FighterEntity {
     const jab = sc(raw.jab);
     const cross = sc(raw.cross);
     const weaponWindup = raw.weaponWindup ? sc(raw.weaponWindup) : { x: idle.x - 10, y: idle.y + 8 };
+    const weaponMid = raw.weaponMid ? sc(raw.weaponMid) : undefined;
     const weaponCleave = raw.weaponCleave ? sc(raw.weaponCleave) : { x: cross.x + 8, y: cross.y - 2 };
     const blitz = raw.blitz ? sc(raw.blitz) : { x: cross.x + 10, y: cross.y - 4 };
     const jump = raw.jump ? sc(raw.jump) : { x: idle.x + 6, y: idle.y + 6 };
@@ -582,8 +639,10 @@ export class FighterEntity {
       walk,
       jab,
       cross,
-      walkFrames: raw.walkFrames,
+      walkFrames: raw.walkFrames?.map(sc),
+      sprintFrames: raw.sprintFrames?.map(sc),
       weaponWindup,
+      weaponMid,
       weaponCleave,
       blitz,
       jump
@@ -631,7 +690,6 @@ export class FighterEntity {
     const cy = Math.round(originY - (mode === 'cleave' ? 8 : 2));
 
     if (!modernTrails) {
-      // Crisp classic 16-bit / Pi-safe single-stroke arcade streak
       gfx.lineStyle(style === 'greatsword_cleave' ? 4 : 3, slashColor, 0.9);
       if (mode === 'blitz') {
         gfx.lineBetween(cx - this.facing * 26, cy, cx + this.facing * rx, cy);
@@ -651,7 +709,6 @@ export class FighterEntity {
       return;
     }
 
-    // Modern-retro tapered multi-layer crescent ribbon tailored by WeaponCombatProfile.slashStyle
     const steps = 10;
     const drawCrescent = (startDeg: number, endDeg: number, radiusX: number, radiusY: number, baseWidth: number) => {
       const maxWidth = baseWidth * styleWidthMult;
@@ -678,7 +735,6 @@ export class FighterEntity {
       gfx.closePath();
       gfx.fillPath();
 
-      // Razor white-hot leading edge (double-band neon edge for Strobe Baton & Buster Blade)
       gfx.lineStyle(style === 'greatsword_cleave' ? 3 : 2, 0xffffff, 0.94);
       gfx.beginPath();
       gfx.moveTo(outerPts[1].x, outerPts[1].y);
@@ -703,7 +759,6 @@ export class FighterEntity {
     } else if (mode === 'jump') {
       drawCrescent(-100, 75, rx * 0.95, ry * 1.15, 16);
     } else {
-      // Weapon Blitz horizontal thrust smear
       const halfH = Math.round(8 * styleWidthMult);
       gfx.fillStyle(slashColor, 0.78);
       gfx.fillTriangle(
@@ -766,6 +821,28 @@ export class FighterEntity {
     });
   }
 
+  private spawnDodgeAfterimage(): void {
+    if (featureFlags.isEnabled('piPerformanceMode') || !this.sprite?.active) return;
+    const ghost = this.scene.add.sprite(
+      this.sprite.x,
+      this.sprite.y,
+      this.def.textureKey,
+      this.sprite.frame?.name ?? HERO_FRAMES.pickup[0]
+    );
+    ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+    ghost.setFlipX(this.sprite.flipX);
+    ghost.setScale(this.sprite.scaleX, this.sprite.scaleY);
+    ghost.setTint(0x48e0f0);
+    ghost.setAlpha(0.42);
+    ghost.setDepth(this.groundY - 0.5);
+    this.scene.tweens.add({
+      targets: ghost,
+      alpha: 0,
+      duration: 180,
+      onComplete: () => ghost.destroy()
+    });
+  }
+
   public updateVisuals(dtSec: number, dtMs: number, walkMinY: number, walkMaxY: number, minX: number, maxX: number): void {
     // Bench teammate regen
     const pState = sessionStore.state.players[this.playerIndex];
@@ -778,10 +855,18 @@ export class FighterEntity {
       }
     }
 
-    if (this.invulnMs > 0) this.invulnMs -= dtMs;
-    if (this.swapCooldownMs > 0) this.swapCooldownMs -= dtMs;
-    if (this.respawnBlinkMs > 0) this.respawnBlinkMs -= dtMs;
+    if (this.invulnMs > 0) this.invulnMs = Math.max(0, this.invulnMs - dtMs);
+    if (this.swapCooldownMs > 0) this.swapCooldownMs = Math.max(0, this.swapCooldownMs - dtMs);
+    if (this.dodgeCooldownMs > 0) this.dodgeCooldownMs = Math.max(0, this.dodgeCooldownMs - dtMs);
+    if (this.assistCooldownMs > 0) this.assistCooldownMs = Math.max(0, this.assistCooldownMs - dtMs);
+    if (this.respawnBlinkMs > 0) this.respawnBlinkMs = Math.max(0, this.respawnBlinkMs - dtMs);
     if (this.corvidSurgeCooldownMs > 0) this.corvidSurgeCooldownMs = Math.max(0, this.corvidSurgeCooldownMs - dtMs);
+    if (this.landingCushionMs > 0) {
+      this.landingCushionMs = Math.max(0, this.landingCushionMs - dtMs);
+      if (this.landingCushionMs === 0 && this.state === 'idle' && this.isV2Hero) {
+        this.playAnim('idle', true);
+      }
+    }
 
     // Always accumulate stateElapsedMs so untimed states (jump, grapple) can measure exact elapsed ms
     this.stateElapsedMs =
@@ -792,30 +877,90 @@ export class FighterEntity {
       if (this.hitFlashMs <= 0) {
         this.sprite.clearTint();
         this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
-      } else if (this.hitFlashMs <= 55) {
+      } else if (this.hitFlashMs <= 55 && this.state !== 'dodge') {
         this.sprite.setTint(0xffb48a);
         this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
       }
     }
 
-    if (this.state === 'blitz' || this.state === 'weapon_blitz') {
-      this.worldX += this.vx * dtSec;
-      this.dustAccumMs += dtMs;
-      if (this.dustAccumMs >= 85) {
-        this.dustAccumMs = 0;
+    const p = this.getStateProgress();
+
+    if (this.state === 'dodge') {
+      const speedFactor = p > 0.65 ? 0.55 : 1.0;
+      this.worldX += this.vx * speedFactor * dtSec;
+      this.groundY += this.vy * speedFactor * dtSec;
+      if (this.dodgeDustCount === 0 && p >= 0.04) {
+        this.dodgeDustCount = 1;
+        this.spawnFootDust();
+      } else if (this.dodgeDustCount === 1 && p >= 0.45) {
+        this.dodgeDustCount = 2;
         this.spawnFootDust();
       }
-    } else if (this.state === 'hurt' || this.state === 'knockdown' || this.state === 'ko') {
-      this.worldX += this.vx * dtSec;
-      this.vx *= Math.pow(0.08, dtSec);
-    } else if (this.state === 'jump' || this.state === 'jump_kick' || this.state === 'weapon_jump') {
-      this.worldX += this.vx * dtSec;
-      this.groundY += this.vy * dtSec;
+      if (this.dodgeAfterimageCount === 0 && p >= 0.16) {
+        this.dodgeAfterimageCount = 1;
+        this.spawnDodgeAfterimage();
+      } else if (this.dodgeAfterimageCount === 1 && p >= 0.42) {
+        this.dodgeAfterimageCount = 2;
+        this.spawnDodgeAfterimage();
+      }
+      // 32-frame legacy heroes (Arin Batch 1) use a crisp tucked-roll squash; 56-frame V2 heroes use native dodge frames!
+      if (!this.isV2Hero) {
+        this.sprite.stop();
+        this.sprite.setFrame(p < 0.72 ? HERO_FRAMES.pickup[0] : HERO_FRAMES.walk[2]);
+        const ds = this.sizeProfile.displayScale;
+        if (p >= 0.12 && p <= 0.78) {
+          this.sprite.setScale(ds * 1.14, ds * 0.84);
+        } else {
+          this.sprite.setScale(ds, ds);
+        }
+      }
+    } else if (this.state === 'sprint') {
+      this.sprintDustAccumMs += dtMs;
+      if (this.sprintDustAccumMs >= 110) {
+        this.sprintDustAccumMs = 0;
+        this.spawnFootDust();
+        fmSynth.sfx('sprint_step');
+      }
+      // 32-frame legacy heroes get a crisp 6-deg sprint lean; 56-frame V2 heroes already draw 20-deg sprint frames!
+      this.sprite.setAngle(this.isV2Hero ? 0 : this.facing * 6);
+    } else {
+      if (this.sprite.angle !== 0) this.sprite.setAngle(0);
+      if (this.state === 'blitz' || this.state === 'weapon_blitz') {
+        this.worldX += this.vx * dtSec;
+        this.dustAccumMs += dtMs;
+        if (this.dustAccumMs >= 85) {
+          this.dustAccumMs = 0;
+          this.spawnFootDust();
+        }
+      } else if (this.state === 'hurt' || this.state === 'knockdown' || this.state === 'ko') {
+        this.worldX += this.vx * dtSec;
+        this.vx *= Math.pow(0.08, dtSec);
+      } else if (this.state === 'jump' || this.state === 'jump_kick' || this.state === 'weapon_jump') {
+        this.worldX += this.vx * dtSec;
+        this.groundY += this.vy * dtSec;
+      }
+    }
+
+    // Physics-driven 4-frame V2 jump arc (32 takeoff -> 11 rise -> 33 apex -> 12 fall per #108)
+    if (this.state === 'jump' && this.isV2Hero) {
+      this.sprite.stop();
+      const jumpFrame =
+        this.stateElapsedMs < 55
+          ? 32
+          : this.vz > 85
+            ? 11
+            : Math.abs(this.vz) <= 85
+              ? 33
+              : 12;
+      this.sprite.setFrame(jumpFrame);
+    } else if (this.state === 'idle' && this.isV2Hero && this.landingCushionMs > 0) {
+      this.sprite.stop();
+      this.sprite.setFrame(32);
     }
 
     // Keep moving hitbox anchored cleanly to fighter during blitz/air strikes
     if (this.activeHitbox && (this.state === 'blitz' || this.state === 'weapon_blitz' || this.state === 'jump_kick' || this.state === 'weapon_jump')) {
-      this.activeHitbox.x = this.worldX + this.facing * (this.activeHitbox.reachX * 0.52);
+      this.activeHitbox.x = this.worldX + this.activeHitbox.facing * (this.activeHitbox.reachX * 0.52);
       this.activeHitbox.groundY = this.groundY;
       this.activeHitbox.z = this.z + 40;
     }
@@ -831,7 +976,13 @@ export class FighterEntity {
           this.vy = 0;
           this.onGroundImpact?.(this.worldX, this.groundY, false);
           this.setState('idle', 0);
-          this.playAnim('idle', true);
+          if (this.isV2Hero) {
+            this.landingCushionMs = 55;
+            this.sprite.stop();
+            this.sprite.setFrame(32);
+          } else {
+            this.playAnim('idle', true);
+          }
         } else if ((this.state === 'knockdown' || this.state === 'ko') && !this.knockedDownFlat) {
           if (this.knockdownBounces === 0) {
             this.knockdownBounces = 1;
@@ -855,17 +1006,19 @@ export class FighterEntity {
     this.worldX = Math.max(minX, Math.min(maxX, this.worldX));
     this.groundY = Math.max(walkMinY, Math.min(walkMaxY, this.groundY));
 
-    // ---- VELOCITY-COUPLED WALK STRIDE LOCK (Zero Foot Skating!) ----
+    // ---- VELOCITY-COUPLED WALK & SPRINT STRIDE LOCK (Dynamic for 8f Arin, 10f V2 Walk, 6f V2 Sprint!) ----
     if (this.sprite?.anims) {
-      if (this.state === 'walk' && dtSec > 0.0001) {
+      if ((this.state === 'walk' || this.state === 'sprint') && dtSec > 0.0001) {
         const dx = this.worldX - this.prevWorldX;
         const dy = this.groundY - this.prevGroundY;
         const effSpeed = Math.hypot(dx, dy * 1.35) / dtSec;
         const stridePx = this.def.strideCyclePx ?? this.sizeProfile.strideCyclePx;
-        const walkFrames = HERO_FRAMES.walk.length;
+        const animFrames = this.sprite.anims.currentAnim?.frames.length || HERO_FRAMES.walk.length;
         const baseFps = this.sprite.anims.currentAnim?.frameRate || 15;
-        const targetFps = (effSpeed / Math.max(1, stridePx)) * walkFrames;
-        this.sprite.anims.timeScale = Phaser.Math.Clamp(targetFps / baseFps, 0.55, 1.45);
+        const targetFps = (effSpeed / Math.max(1, stridePx)) * animFrames;
+        const maxScale = this.state === 'sprint' ? 1.95 : 1.45;
+        const minScale = this.state === 'sprint' ? 0.65 : 0.55;
+        this.sprite.anims.timeScale = Phaser.Math.Clamp(targetFps / baseFps, minScale, maxScale);
       } else {
         this.sprite.anims.timeScale = 1;
       }
@@ -887,13 +1040,14 @@ export class FighterEntity {
       this.locatorRing.setDepth(this.groundY - 0.9);
     }
 
-    // Crisp integer forward lunge scaled for 480x360
-    const p = this.getStateProgress();
+    // Crisp integer forward/backward lunge scaled for 480x360
     let lungeX = 0;
     if (this.state === 'jab1' || this.state === 'jab2') {
       lungeX = this.facing * 4;
     } else if (this.state === 'finisher') {
       lungeX = this.facing * 7;
+    } else if (this.state === 'back_attack') {
+      lungeX = p >= 0.14 && p <= 0.76 ? -this.facing * 6 : 0;
     } else if (this.state === 'weapon_swing_1' || this.state === 'weapon_swing') {
       lungeX = Math.round(this.facing * (p < 0.24 ? -3 : 5 * easeOutExpo((p - 0.24) / 0.76)));
     } else if (this.state === 'weapon_swing_2') {
@@ -902,11 +1056,14 @@ export class FighterEntity {
       lungeX = Math.round(this.facing * (p < 0.32 ? -5 : 10 * easeOutQuart((p - 0.32) / 0.68)));
     }
 
+    const legacyBackFlip = this.state === 'back_attack' && !this.isV2Hero && p >= 0.14 && p <= 0.76;
     this.sprite.setPosition(rx + lungeX, Math.round(this.groundY - this.z));
-    this.sprite.setFlipX(this.facing === -1);
+    this.sprite.setFlipX(legacyBackFlip ? this.facing === 1 : this.facing === -1);
     this.sprite.setDepth(this.groundY);
 
-    if (this.invulnMs > 0 && this.state !== 'special_def' && this.state !== 'hurt') {
+    if (this.state === 'dodge' && this.invulnMs > 0) {
+      this.sprite.setAlpha(0.88);
+    } else if (this.invulnMs > 0 && this.state !== 'special_def' && this.state !== 'hurt') {
       this.sprite.setAlpha(Math.floor(this.invulnMs / 55) % 2 === 0 ? 0.55 : 1);
     } else if (this.respawnBlinkMs > 0) {
       this.sprite.setAlpha(Math.floor(this.respawnBlinkMs / 50) % 2 === 0 ? 0.45 : 1);
@@ -920,6 +1077,8 @@ export class FighterEntity {
       !this.equippedWeapon ||
       this.state === 'knockdown' ||
       this.state === 'ko' ||
+      this.state === 'dodge' ||
+      this.state === 'back_attack' ||
       this.state === 'throw' ||
       this.state === 'special_def' ||
       this.state === 'special_off' ||
@@ -933,20 +1092,28 @@ export class FighterEntity {
       let sockY = sockets.idle.y;
       let angleDeg = -26 + Math.sin(this.scene.time.now * 0.004) * 2.5;
 
-      if (this.state === 'walk') {
-        const frameNum = Number(this.sprite.frame?.name ?? 0);
-        const walkIdx = Number.isFinite(frameNum) ? ((frameNum % 8) + 8) % 8 : 0;
-        const wf = sockets.walkFrames?.[walkIdx];
+      if (this.state === 'walk' || this.state === 'sprint') {
+        // Generic anim-sequence index works cleanly for 8f Arin walk, 10f V2 walk (incl. f29/30!), and 6f V2 sprint!
+        const animIdx = this.sprite.anims.currentFrame ? Math.max(0, this.sprite.anims.currentFrame.index - 1) : 0;
+        const framesArr =
+          this.state === 'sprint'
+            ? (sockets.sprintFrames && sockets.sprintFrames.length > 0 ? sockets.sprintFrames : sockets.walkFrames)
+            : sockets.walkFrames;
+        const frameCount = framesArr && framesArr.length > 0 ? framesArr.length : 8;
+        const cycleIdx = animIdx % frameCount;
+        const wf = framesArr?.[cycleIdx];
         if (wf) {
           sockX = wf.x;
           sockY = wf.y;
         } else {
-          const sway = Math.sin((walkIdx / 8) * Math.PI * 2);
+          const sway = Math.sin((cycleIdx / frameCount) * Math.PI * 2);
           sockX = sockets.walk.x + sway * 3;
           sockY = sockets.walk.y + Math.abs(sway) * 2;
         }
-        // Subtle pendulum dip on passing frames W2/W6 for natural arm carry rhythm
-        angleDeg = walkIdx === 2 || walkIdx === 6 ? -14 : -24 + Math.sin((walkIdx / 8) * Math.PI * 2) * 5;
+        angleDeg =
+          this.state === 'sprint'
+            ? -12 + Math.sin((cycleIdx / frameCount) * Math.PI * 2) * 8
+            : -24 + Math.sin((cycleIdx / frameCount) * Math.PI * 2) * 6;
       } else if (this.state === 'weapon_swing_1' || this.state === 'weapon_swing') {
         if (p < 0.24) {
           const t = easeInCubic(p / 0.24);
@@ -955,8 +1122,9 @@ export class FighterEntity {
           angleDeg = lerp(-26, -82, t);
         } else if (p < 0.58) {
           const t = easeOutExpo((p - 0.24) / 0.34);
-          sockX = lerp(sockets.weaponWindup.x, sockets.weaponCleave.x, t);
-          sockY = lerp(sockets.weaponWindup.y, sockets.weaponCleave.y, t);
+          const mid = sockets.weaponMid ?? sockets.weaponCleave;
+          sockX = t < 0.5 ? lerp(sockets.weaponWindup.x, mid.x, t * 2) : lerp(mid.x, sockets.weaponCleave.x, (t - 0.5) * 2);
+          sockY = t < 0.5 ? lerp(sockets.weaponWindup.y, mid.y, t * 2) : lerp(mid.y, sockets.weaponCleave.y, (t - 0.5) * 2);
           angleDeg = lerp(-82, 78, t);
           if (!this.slashTrailSpawned) {
             this.slashTrailSpawned = true;
@@ -969,7 +1137,6 @@ export class FighterEntity {
           angleDeg = lerp(78, 58, t);
         }
       } else if (this.state === 'weapon_swing_2') {
-        // Forward-sweeping rising backhand cut (extends forward through active frames instead of pulling behind torso)
         if (p < 0.24) {
           const t = easeInCubic(p / 0.24);
           sockX = lerp(sockets.cross.x, sockets.cross.x - 6, t);
@@ -1014,7 +1181,6 @@ export class FighterEntity {
       } else if (this.state === 'weapon_blitz' || this.state === 'blitz') {
         sockX = sockets.blitz.x;
         sockY = sockets.blitz.y;
-        // Held weapons sit at ~-46deg diagonal; +46deg aligns tip strictly horizontally forward!
         angleDeg = 46;
         if (this.state === 'weapon_blitz' && !this.slashTrailSpawned && p >= 0.16) {
           this.slashTrailSpawned = true;
@@ -1056,7 +1222,6 @@ export class FighterEntity {
       this.weaponSprite.setAngle(this.facing * angleDeg);
       this.weaponSprite.setDepth(this.groundY + 0.5);
 
-      // Subtle warm low-durability glint on final remaining weapon use!
       if (this.weaponUses === 1) {
         if (Math.floor(this.scene.time.now / 160) % 2 === 0) {
           this.weaponSprite.setTint(0xffb84d);
@@ -1067,7 +1232,6 @@ export class FighterEntity {
         this.weaponSprite.clearTint();
       }
 
-      // Fading weapon echoes during mid-swing whip window
       if (this.isWeaponAttackState() && this.state !== 'weapon_throw') {
         if (this.weaponEchoCount === 0 && p >= 0.3) {
           this.weaponEchoCount = 1;
@@ -1112,7 +1276,13 @@ export class FighterEntity {
       if (!piPerf) {
         this.featherTrailAccum += dtMs;
         const trailCadence =
-          this.state === 'walk' || this.state === 'blitz' || this.state === 'weapon_blitz' || this.state === 'finisher' || this.state === 'weapon_swing_3'
+          this.state === 'walk' ||
+          this.state === 'sprint' ||
+          this.state === 'dodge' ||
+          this.state === 'blitz' ||
+          this.state === 'weapon_blitz' ||
+          this.state === 'finisher' ||
+          this.state === 'weapon_swing_3'
             ? 140
             : 420;
         if (this.featherTrailAccum >= trailCadence) {

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { fmSynth, type CombatIntensityLevel } from '../audio/fmSynth';
+import { fmSynth } from '../audio/fmSynth';
 import {
   CENTER_X,
   CENTER_Y,
@@ -10,10 +10,9 @@ import {
   GAME_WIDTH,
   STAGE_DEPTHS
 } from '../config/display';
+import { pickBanterPayload, type BanterTrigger } from '../data/banter';
 import { FIGHTER_MAP } from '../data/characters';
 import { ENEMY_DEFS } from '../data/enemies';
-import { ITEM_DEFS, getWeaponTiming } from '../data/items';
-import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { resolveStageVisuals } from '../data/stageTemplates';
 import { getStageDef } from '../data/worlds';
 import { BikerEnemy } from '../entities/BikerEnemy';
@@ -23,10 +22,12 @@ import { PickupEntity } from '../entities/Pickup';
 import { ProjectileEntity } from '../entities/Projectile';
 import { PropEntity } from '../entities/Prop';
 import { SeagullEntity } from '../entities/SeagullEntity';
+import { BossEventDirector } from '../systems/BossEventDirector';
 import { CameraDirector } from '../systems/CameraDirector';
 import { CombatSystem } from '../systems/CombatSystem';
 import { featureFlags } from '../systems/FeatureFlags';
-import { gamepadToast } from '../systems/GamepadToast';
+import { FighterController } from '../systems/FighterController';
+import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
@@ -38,18 +39,20 @@ import {
   transitionToScene
 } from '../systems/SettingsStore';
 import { StageParallaxRenderer } from '../systems/StageParallaxRenderer';
+import { SuperMeterSystem } from '../systems/SuperMeterSystem';
+import { ASSIST_COOLDOWN_MS, TeamAssistSystem } from '../systems/TeamAssistSystem';
 import type {
   BikerSpawn,
-  EnemyType,
   FighterId,
+  HudInitData,
   HudSnapshot,
   ItemType,
+  PauseSceneData,
   StageDef,
   StageInitData,
   WaveEnemySpawn,
   WeaponType
 } from '../types/game';
-import type { PauseSceneData } from './PauseScene';
 
 const VALID_HERO_IDS = new Set<string>(['danny', 'brian', 'arin']);
 const VALID_WEAPON_TYPES = new Set<string>([
@@ -69,15 +72,6 @@ function parseValidHero(raw: unknown): FighterId | null {
 function parseValidWeapon(raw: unknown): WeaponType | null {
   return typeof raw === 'string' && VALID_WEAPON_TYPES.has(raw) ? (raw as WeaponType) : null;
 }
-
-const BOSS_TAGLINES: Partial<Record<EnemyType, string>> = {
-  jock: 'BARRAS BRAWLER',
-  conehead: 'DUKE OF THE CLYDE',
-  sven: 'GUARDIAN OF THE DOOR',
-  baki: 'THE GRAPPLER',
-  yujiro: 'THE OGRE',
-  jk: 'EMPRESS OF RETCON'
-};
 
 function getComboRank(count: number): { label: string; tier: number } {
   if (count >= 18) return { label: 'GRUMP GOD!', tier: 5 };
@@ -104,6 +98,10 @@ export class StageScene extends Phaser.Scene {
   private combat!: CombatSystem;
   private cameraDirector!: CameraDirector;
   private parallax!: StageParallaxRenderer;
+  private superMeter!: SuperMeterSystem;
+  private teamAssist!: TeamAssistSystem;
+  private bossDirector!: BossEventDirector;
+  private fighterCtrl!: FighterController;
 
   private fighters: FighterEntity[] = [];
   private enemies: EnemyEntity[] = [];
@@ -124,21 +122,17 @@ export class StageScene extends Phaser.Scene {
   private hitZoomTween: Phaser.Tweens.Tween | null = null;
   private timeLeft = 99;
   private timeAccum = 0;
-  private bossBanner: string | null = null;
-  private bossTagline: string | undefined;
-  private bossHudKey: string | undefined;
-  private bossBannerMs = 0;
   private stageClearDelayMs = -1;
   private startAtBoss = false;
   private sandboxHero: FighterId | null = null;
   private sandboxWeapon: WeaponType | null = null;
-  private combatIntensityLevel: CombatIntensityLevel = 0;
   private runScoreRecorded = false;
 
   private comboCount = 0;
   private comboTimerMs = 0;
   private comboLastTier = 0;
   private comboLastPlayer: 0 | 1 = 0;
+  private highComboBanterMilestone = 0;
 
   private pauseGuardMs = 0;
   private continueMode = false;
@@ -149,12 +143,10 @@ export class StageScene extends Phaser.Scene {
   private playerDownWaiting: [boolean, boolean] = [false, false];
   private scoreAtStart = 0;
 
-  private yujiroEntered = false;
-  private hanmaPrimary: 'baki' | 'yujiro' = 'baki';
-  private hanmaSwapTimerMs = 4500;
-  private scriptedDefeatTimerMs = 0;
-  private scriptedDefeatTriggered = false;
-  private scriptedDefeatDelayMs = -1;
+  private stageStartBanterTimer: Phaser.Time.TimerEvent | null = null;
+  private tipContainer: Phaser.GameObjects.Container | null = null;
+  private tipText: Phaser.GameObjects.BitmapText | null = null;
+  private tipTimer: Phaser.Time.TimerEvent | null = null;
 
   // Reusable zero-GC hot-loop buffers & hoisted enemy AI callbacks
   private readonly eligibleBuf: { e: EnemyEntity; dist: number }[] = [];
@@ -185,7 +177,6 @@ export class StageScene extends Phaser.Scene {
     this.sandboxWeapon =
       parseValidWeapon(data?.weapon ?? data?.startWeapon) ??
       (allowUrlFallback ? parseValidWeapon(urlParams?.get('weapon')) : null);
-    this.combatIntensityLevel = 0;
     this.runScoreRecorded = false;
     this.hitstopMs = 0;
     this.hitstopVictims.length = 0;
@@ -195,10 +186,6 @@ export class StageScene extends Phaser.Scene {
     this.hitZoomTween = null;
     this.timeLeft = this.stageDef.timeLimit;
     this.timeAccum = 0;
-    this.bossBanner = null;
-    this.bossTagline = undefined;
-    this.bossHudKey = undefined;
-    this.bossBannerMs = 0;
     this.stageClearDelayMs = -1;
     this.pauseGuardMs = 0;
     this.continueMode = false;
@@ -210,16 +197,15 @@ export class StageScene extends Phaser.Scene {
     this.comboTimerMs = 0;
     this.comboLastTier = 0;
     this.comboLastPlayer = 0;
+    this.highComboBanterMilestone = 0;
     this.seagull = null;
     this.seagullTimerMs = 0;
     this.seagullCooldownMs = 4500;
     this.scoreAtStart = sessionStore.state.players[0].score;
-    this.yujiroEntered = false;
-    this.hanmaPrimary = 'baki';
-    this.hanmaSwapTimerMs = 4500;
-    this.scriptedDefeatTimerMs = 0;
-    this.scriptedDefeatTriggered = false;
-    this.scriptedDefeatDelayMs = -1;
+    this.stageStartBanterTimer = null;
+    this.tipContainer = null;
+    this.tipText = null;
+    this.tipTimer = null;
   }
 
   private addShake(intensity: number, durationMs: number): void {
@@ -246,36 +232,21 @@ export class StageScene extends Phaser.Scene {
     this.addShake(3, 105);
   }
 
-  private syncCombatMusicIntensity(): void {
-    if (this.stageClearDelayMs > 0 || this.continueMode || this.scriptedDefeatTriggered) {
-      if (this.combatIntensityLevel !== 0) {
-        this.combatIntensityLevel = 0;
-        fmSynth.setCombatIntensity(0);
-      }
-      return;
-    }
-    let activeBossAlive = false;
-    let bakiAlive = false;
-    let jkPhase2 = false;
-    let ogreUnleashed = false;
-    for (let i = 0; i < this.enemies.length; i++) {
-      const e = this.enemies[i];
-      if (e.dead || e.state === 'dying') continue;
-      if (e.def.isBoss) activeBossAlive = true;
-      if (e.def.type === 'baki') bakiAlive = true;
-      if (e.def.role === 'boss_jk' && e.jkPhase2Triggered) jkPhase2 = true;
-      if (e.def.type === 'yujiro' && e.ogreUnleashed) ogreUnleashed = true;
-    }
-    const bakiDefeated = this.yujiroEntered && !bakiAlive && activeBossAlive;
-    const desired: CombatIntensityLevel =
-      this.comboCount >= 18 || bakiDefeated || jkPhase2 || ogreUnleashed
-        ? 2
-        : this.comboCount >= 10 || activeBossAlive
-          ? 1
-          : 0;
-    if (desired !== this.combatIntensityLevel) {
-      this.combatIntensityLevel = desired;
-      fmSynth.setCombatIntensity(desired);
+  private handleJustEvade(fighter: FighterEntity): void {
+    this.combat.awardScoreAndCheck1Up(fighter.playerIndex, 150, fighter.worldX, fighter.groundY - 96);
+    this.superMeter.add(fighter.playerIndex, 'specialEvent');
+    fmSynth.sfx('dodge_roll');
+    this.combat.spawnFx('shock_ring', fighter.worldX, fighter.groundY - 28, false, 0x48e0f0, fighter.groundY + 7, 0.72);
+    this.spawnPopup('EVADE! +150', fighter.worldX, fighter.groundY - 84, 0x48e0f0);
+  }
+
+  private emitBanter(trigger: BanterTrigger, key?: string, preferHeroId?: FighterId): void {
+    if (!featureFlags.isEnabled('inStageBanter')) return;
+    if (this.stageClearDelayMs > 0 || this.continueMode || this.bossDirector?.scriptedDefeatTriggered) return;
+    const leadHero = preferHeroId ?? this.fighters[0]?.fighterId;
+    const payload = pickBanterPayload(trigger, key, leadHero);
+    if (payload) {
+      this.events.emit('hud:banter', payload);
     }
   }
 
@@ -312,6 +283,7 @@ export class StageScene extends Phaser.Scene {
     if (rank.tier > this.comboLastTier && rank.tier >= 2) {
       this.comboLastTier = rank.tier;
       fmSynth.sfx('combo_rank');
+      this.superMeter.add(playerIndex, 'comboTier');
       const hero = this.fighters[playerIndex] ?? this.fighters[0];
       this.combat.awardScoreAndCheck1Up(
         playerIndex,
@@ -319,6 +291,11 @@ export class StageScene extends Phaser.Scene {
         hero ? hero.worldX : CENTER_X,
         hero ? hero.groundY - 96 : 160
       );
+    }
+    if ((this.comboCount === 10 || this.comboCount === 16) && this.highComboBanterMilestone < this.comboCount) {
+      this.highComboBanterMilestone = this.comboCount;
+      const hero = this.fighters[playerIndex] ?? this.fighters[0];
+      this.emitBanter('high_combo', undefined, hero?.fighterId);
     }
   }
 
@@ -336,21 +313,25 @@ export class StageScene extends Phaser.Scene {
       onMeleeHit: (en, dmg, reachX, knock) => {
         const target = this.currentAiTarget;
         if (!target) return;
-        // Fixed directional melee check: enemies cannot phantom-hit players behind them!
         const inFront = (target.worldX - en.worldX) * en.facing >= -14;
         const inReach = Math.abs(target.worldX - en.worldX) <= reachX + target.sizeProfile.hurtboxRadiusX;
         const inDepth = Math.abs(target.groundY - en.groundY) <= en.sizeProfile.meleeDepthToleranceY;
         if (inFront && inReach && inDepth) {
+          if (target.tryJustEvade()) {
+            this.handleJustEvade(target);
+            return;
+          }
           if (this.cameraDirector.activeWave?.isScriptedDefeatWave) {
             const effDmg = Math.max(dmg, 18);
             if (target.hp - effDmg <= Math.round(target.maxHp * 0.16)) {
               target.hp = 1;
               this.combat.spawnFx('hit_heavy', target.worldX, target.groundY - 40, en.facing === -1);
-              this.triggerScriptedDefeat();
+              this.bossDirector.triggerScriptedDefeat();
               return;
             }
           }
           if (target.takeDamage(dmg, en.facing, knock)) {
+            this.superMeter.add(target.playerIndex, 'damageTaken');
             fmSynth.sfx(knock ? 'hit_heavy' : 'hit_light');
             this.combat.spawnFx(knock ? 'hit_heavy' : 'hit_light', target.worldX, target.groundY - 40, en.facing === -1);
             this.addShake(knock ? 2.8 : 1.4, knock ? 130 : 65);
@@ -377,32 +358,12 @@ export class StageScene extends Phaser.Scene {
           const botY = clampY(en.groundY + 30);
           if (Math.abs(topY - en.groundY) >= 8) {
             this.projectiles.push(
-              new ProjectileEntity(
-                this,
-                'enemy',
-                'retcon_bolt',
-                0,
-                en.worldX + en.facing * 26,
-                topY,
-                40,
-                en.facing,
-                en.def.attackDamage
-              )
+              new ProjectileEntity(this, 'enemy', 'retcon_bolt', 0, en.worldX + en.facing * 26, topY, 40, en.facing, en.def.attackDamage)
             );
           }
           if (Math.abs(botY - en.groundY) >= 8) {
             this.projectiles.push(
-              new ProjectileEntity(
-                this,
-                'enemy',
-                'retcon_bolt',
-                0,
-                en.worldX + en.facing * 26,
-                botY,
-                40,
-                en.facing,
-                en.def.attackDamage
-              )
+              new ProjectileEntity(this, 'enemy', 'retcon_bolt', 0, en.worldX + en.facing * 26, botY, 40, en.facing, en.def.attackDamage)
             );
           }
         }
@@ -417,27 +378,23 @@ export class StageScene extends Phaser.Scene {
         for (let i = 0; i < this.fighters.length; i++) {
           const f = this.fighters[i];
           if (Math.abs(f.worldX - en.worldX) <= rx && Math.abs(f.groundY - en.groundY) <= ry && f.z < 22) {
-            f.takeDamage(20, f.worldX >= en.worldX ? 1 : -1, true);
+            if (f.tryJustEvade()) {
+              this.handleJustEvade(f);
+            } else if (f.takeDamage(20, f.worldX >= en.worldX ? 1 : -1, true)) {
+              this.superMeter.add(f.playerIndex, 'damageTaken');
+            }
           }
         }
       },
-      onJkMeteor: (mx, my) => this.spawnJkMeteor(mx, my),
-      onJkPhase2: (en) => {
-        fmSynth.sfx('boss_transform');
-        en.playRoar(460);
-        this.bossBanner = 'EMPRESS OF RETCON!';
-        this.bossTagline = 'PHASE II - REALITY UNRAVELS';
-        this.bossHudKey = en.def.hudKey;
-        this.bossBannerMs = 2400;
-        this.combat.spawnFx('star_burst', en.worldX, en.groundY - 52, false, 0xd884ff);
-        this.addShake(4.2, 300);
-        this.triggerHitZoom(1.04, 150);
-      }
+      onJkMeteor: (mx, my) => this.bossDirector.spawnJkMeteor(mx, my),
+      onJkPhase2: (en) => this.bossDirector.onJkPhase2(en)
     };
   }
 
   public create(): void {
     this.inputMgr = new InputManager(this);
+    this.superMeter = new SuperMeterSystem();
+    this.superMeter.reset(100);
     this.fighters = [];
     this.enemies = [];
     this.bikers = [];
@@ -456,6 +413,11 @@ export class StageScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
+    const unsubPadTip = gamepadToast.subscribe(() => {
+      if (this.tipText?.active) {
+        this.tipText.setText(this.getMovesetTipLabel());
+      }
+    });
     const onResume = () => {
       this.pauseGuardMs = 180;
     };
@@ -463,13 +425,21 @@ export class StageScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubSettings();
+      unsubPadTip();
       detachToast();
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.hitZoomTween?.stop();
       this.hitZoomTween = null;
       this.cameras?.main?.setZoom(1);
-      this.combatIntensityLevel = 0;
-      fmSynth.setCombatIntensity(0);
+      this.stageStartBanterTimer?.remove(false);
+      this.stageStartBanterTimer = null;
+      this.tipTimer?.remove(false);
+      this.tipTimer = null;
+      if (this.tipContainer?.active) this.tipContainer.destroy();
+      this.tipContainer = null;
+      this.tipText = null;
+      this.bossDirector?.destroy();
+      this.teamAssist?.destroy();
       this.parallax?.destroy();
       this.fighters.length = 0;
       this.enemies.length = 0;
@@ -501,6 +471,26 @@ export class StageScene extends Phaser.Scene {
       roadKey: this.stageDef.roadKey
     });
 
+    this.bossDirector = new BossEventDirector(this, {
+      getStageDef: () => this.stageDef,
+      getEnemies: () => this.enemies,
+      getFighters: () => this.fighters,
+      getCameraDirector: () => this.cameraDirector,
+      getCombat: () => this.combat,
+      isStageClearOrContinue: () => this.stageClearDelayMs > 0 || this.continueMode,
+      getComboCount: () => this.comboCount,
+      setLastHitEnemy: (enemy) => {
+        this.lastHitEnemy = enemy;
+      },
+      addShake: (intensity, durationMs) => this.addShake(intensity, durationMs),
+      triggerHitZoom: (scale, durationMs) => this.triggerHitZoom(scale, durationMs),
+      spawnPopup: (text, x, y, color) => this.spawnPopup(text, x, y, color),
+      onGroundImpact: (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy),
+      onWallBounce: (wx, gy, wz, wallSide) => this.handleWallBounce(wx, gy, wz, wallSide),
+      onJustEvade: (fighter) => this.handleJustEvade(fighter),
+      onBossBanter: (bossKey) => this.emitBanter('boss_phase', bossKey)
+    });
+
     this.combat = new CombatSystem(this, {
       onHitstop: (ms) => {
         this.hitstopMs = Math.max(this.hitstopMs, ms);
@@ -515,10 +505,10 @@ export class StageScene extends Phaser.Scene {
         }
       },
       onArmorBreak: (enemy) => {
-        if (this.stageDef.id === 'w2-3' && (enemy.def.type === 'baki' || enemy.def.type === 'yujiro')) {
-          this.hanmaPrimary = enemy.def.type === 'baki' ? 'yujiro' : 'baki';
-          this.hanmaSwapTimerMs = 4500;
-        }
+        this.bossDirector.onArmorBreak(enemy);
+      },
+      onPlayerHitEvent: (playerIndex, kind) => {
+        this.superMeter.add(playerIndex, kind);
       },
       onThrownWeaponBounce: (weaponType, x, groundY, remainingUses, bounceDir) => {
         const clampedX = Math.max(this.cameraDirector.getMinPlayerX(), Math.min(this.cameraDirector.getMaxPlayerX(), x));
@@ -533,7 +523,7 @@ export class StageScene extends Phaser.Scene {
             this.clearEnemyHazardsOnFinalClear();
           }
         }
-        this.checkBossTriggers(enemy);
+        this.bossDirector.checkBossTriggers(enemy);
       },
       onDropPickup: (item, x, groundY) => {
         const cx = Math.max(this.cameraDirector.getMinPlayerX(), Math.min(this.cameraDirector.getMaxPlayerX(), x));
@@ -564,6 +554,9 @@ export class StageScene extends Phaser.Scene {
               if (featureFlags.isEnabled('combatReadabilityHints')) {
                 this.spawnPopup('ARMOR BREAK!', en.worldX, en.groundY - en.sizeProfile.popupOffsetY, 0xfacc15);
               }
+              this.superMeter.add(playerIndex, 'specialEvent');
+            } else {
+              this.superMeter.add(playerIndex, 'heavyHit');
             }
             this.registerComboHit(playerIndex);
             if (res.killed) {
@@ -571,11 +564,68 @@ export class StageScene extends Phaser.Scene {
               this.spawnPopup(`+${en.def.scoreValue}`, en.worldX, en.groundY - en.sizeProfile.popupOffsetY, 0xffe066);
               fmSynth.sfx('ko_groan');
             }
-            this.checkBossTriggers(en);
+            this.bossDirector.checkBossTriggers(en);
           }
         }
         this.spawnPopup('BOOM!', x, groundY - 68, 0xff8833);
       }
+    });
+
+    this.teamAssist = new TeamAssistSystem(this, this.combat, {
+      getWalkBounds: () => ({
+        minX: this.cameraDirector.getMinPlayerX(),
+        maxX: this.cameraDirector.getMaxPlayerX(),
+        minY: this.stageDef.walkMinY,
+        maxY: this.stageDef.walkMaxY
+      }),
+      getNextLivingTeammate: (pIdx, cur) => this.fighterCtrl.getNextLivingTeammate(pIdx, cur),
+      spawnProjectile: (proj) => this.projectiles.push(proj),
+      onEnemyHit: (enemy, killed) => {
+        this.lastHitEnemy = enemy;
+        if (killed) {
+          this.spawnPopup(`+${enemy.def.scoreValue}`, enemy.worldX, enemy.groundY - enemy.sizeProfile.popupOffsetY, 0xffe066);
+          if (enemy.def.isFinalBoss) this.clearEnemyHazardsOnFinalClear();
+        }
+        this.bossDirector.checkBossTriggers(enemy);
+      },
+      onArmorBreak: (enemy) => this.bossDirector.onArmorBreak(enemy),
+      onComboHit: (pIdx) => this.registerComboHit(pIdx),
+      onPlayerHitEvent: (pIdx, kind) => this.superMeter.add(pIdx, kind),
+      onHitstop: (ms) => {
+        this.hitstopMs = Math.max(this.hitstopMs, ms);
+      },
+      onShake: (intensity, durationMs) => this.addShake(intensity, durationMs),
+      onPopup: (text, x, y, color) => this.spawnPopup(text, x, y, color),
+      onBanter: (assistId) => this.emitBanter('assist_call', assistId, assistId)
+    });
+
+    this.fighterCtrl = new FighterController({
+      scene: this,
+      inputMgr: this.inputMgr,
+      combat: this.combat,
+      superMeter: this.superMeter,
+      teamAssist: this.teamAssist,
+      getStageDef: () => this.stageDef,
+      getCameraDirector: () => this.cameraDirector,
+      getEnemies: () => this.enemies,
+      getPickups: () => this.pickups,
+      getProjectiles: () => this.projectiles,
+      isScriptedDefeatTriggered: () => this.bossDirector.scriptedDefeatTriggered,
+      isPlayerDownWaiting: (pIdx) => this.playerDownWaiting[pIdx],
+      clearPlayerDownWaiting: (pIdx) => {
+        this.playerDownWaiting[pIdx] = false;
+      },
+      setLastHitEnemy: (enemy) => {
+        this.lastHitEnemy = enemy;
+      },
+      setHitstop: (ms) => {
+        this.hitstopMs = Math.max(this.hitstopMs, ms);
+      },
+      registerComboHit: (pIdx) => this.registerComboHit(pIdx),
+      handleFighterKO: (f) => this.handleFighterKO(f),
+      spawnPopup: (text, x, y, color) => this.spawnPopup(text, x, y, color),
+      spawnCorvidSurge: (f) => this.spawnCorvidSurge(f),
+      emitBanter: (trigger, key, preferHeroId) => this.emitBanter(trigger, key, preferHeroId)
     });
 
     const preBossKey = this.stageDef.preBossCutsceneId;
@@ -586,27 +636,11 @@ export class StageScene extends Phaser.Scene {
       {
         onSpawnEnemy: (sp, minX, maxX) => this.spawnEnemy(sp, minX, maxX),
         onSpawnBiker: (bk, minX, maxX) => this.spawnBiker(bk, minX, maxX),
-        onWaveStart: (wave) => {
-          if (wave.isBossWave) {
-            fmSynth.sfx('boss_warning');
-            if (this.stageDef.bossMusic) fmSynth.playTrack(this.stageDef.bossMusic);
-            this.cameraDirector.startIntroPan(96, 1100);
-            const bossSpawn = wave.spawns.find((s) => ENEMY_DEFS[s.type]?.isBoss) ?? wave.spawns[0];
-            const bDef = bossSpawn ? ENEMY_DEFS[bossSpawn.type] : null;
-            this.bossBanner = wave.bossBanner ?? 'WARNING!';
-            this.bossTagline =
-              bossSpawn?.nameOverride === 'AIR CAPTAIN'
-                ? 'SKY DREADNOUGHT'
-                : bossSpawn
-                  ? BOSS_TAGLINES[bossSpawn.type]
-                  : undefined;
-            this.bossHudKey = bDef?.hudKey;
-            this.bossBannerMs = 2800;
-          }
-        },
+        onWaveStart: (wave) => this.bossDirector.onWaveStart(wave),
         onWaveCleared: (wave) => {
           if (!wave.isBossWave && this.cameraDirector.currentWaveIndex < this.stageDef.waves.length) {
             fmSynth.sfx('go_chime');
+            this.emitBanter('wave_clear');
           }
         },
         onPreBossCutscene: () => {
@@ -629,7 +663,7 @@ export class StageScene extends Phaser.Scene {
         onStageClear: () => {
           this.clearEnemyHazardsOnFinalClear();
           this.stageClearDelayMs = 1500;
-          this.combatIntensityLevel = 0;
+          this.bossDirector.combatIntensityLevel = 0;
           fmSynth.setCombatIntensity(0);
           fmSynth.playTrack('stage_clear');
           for (let i = 0; i < this.fighters.length; i++) {
@@ -714,8 +748,53 @@ export class StageScene extends Phaser.Scene {
     if (this.startAtBoss) this.cameraDirector.jumpToBossWave(this.stageDef.waves.length - 1);
 
     this.buildOverlays();
-    this.scene.launch('HudScene');
-    if (!this.startAtBoss) this.showStageIntroCard();
+    const hudInit: HudInitData = { sourceSceneKey: 'StageScene', mode: 'brawler' };
+    this.scene.launch('HudScene', hudInit);
+
+    if (!this.startAtBoss) {
+      this.showStageIntroCard();
+      this.showMovesetTipIfW1();
+      this.stageStartBanterTimer = this.time.delayedCall(2100, () => {
+        this.emitBanter('stage_start', this.stageDef.id);
+      });
+    }
+  }
+
+  private getMovesetTipLabel(): string {
+    const pad = gamepadToast.isConnected();
+    const roll = formatPromptGlyph('dodge', pad);
+    const assist = formatPromptGlyph('assist', pad);
+    const atk = formatPromptGlyph('attack', pad).split('/')[0];
+    const jmp = formatPromptGlyph('jump', pad).split('/')[0];
+    return `${roll}/2xU-D: ROLL  ${assist}: ASSIST  ${atk}+${jmp}: BACK/THROW`;
+  }
+
+  private showMovesetTipIfW1(): void {
+    if (this.stageDef.id !== 'w1-1' || !featureFlags.isEnabled('combatReadabilityHints')) return;
+    const label = this.getMovesetTipLabel();
+    const container = this.add.container(CENTER_X, 172).setScrollFactor(0).setDepth(STAGE_DEPTHS.BANNER - 2).setAlpha(0);
+    const bg = this.add.rectangle(0, 0, 404, 18, 0x070914, 0.82).setStrokeStyle(1, 0x48e0f0, 0.75);
+    const txt = this.add.bitmapText(0, 0, FONT_SMALL, label, 8).setOrigin(0.5).setTint(0xdbe2f4);
+    container.add([bg, txt]);
+    this.tipContainer = container;
+    this.tipText = txt;
+
+    this.tweens.add({ targets: container, alpha: 1, duration: 220, ease: 'Quad.easeOut' });
+    this.tipTimer = this.time.delayedCall(5400, () => {
+      if (!container.active) return;
+      this.tweens.add({
+        targets: container,
+        alpha: 0,
+        duration: 280,
+        onComplete: () => {
+          if (container.active) container.destroy();
+          if (this.tipContainer === container) {
+            this.tipContainer = null;
+            this.tipText = null;
+          }
+        }
+      });
+    });
   }
 
   private showStageIntroCard(): void {
@@ -785,20 +864,6 @@ export class StageScene extends Phaser.Scene {
     });
   }
 
-  private checkBossTriggers(enemy: EnemyEntity): void {
-    if (enemy.def.isBoss && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.5) {
-      this.cameraDirector.triggerBossReinforcements();
-    }
-    if (
-      this.stageDef.id === 'w2-3' &&
-      enemy.def.type === 'baki' &&
-      !this.yujiroEntered &&
-      enemy.hp <= enemy.maxHp * 0.4
-    ) {
-      this.triggerYujiroJumpIn(enemy);
-    }
-  }
-
   private spawnEnemy(sp: WaveEnemySpawn, lockMinX: number, lockMaxX: number): void {
     const def = ENEMY_DEFS[sp.type];
     let x = sp.side === 'left' ? lockMinX - 44 : lockMaxX + 44;
@@ -822,56 +887,6 @@ export class StageScene extends Phaser.Scene {
     }
     this.enemies.push(enemy);
     if (enemy.def.isBoss) this.lastHitEnemy = enemy;
-  }
-
-  private triggerYujiroJumpIn(baki: EnemyEntity): void {
-    this.yujiroEntered = true;
-    baki.dead = false;
-    baki.hp = Math.max(baki.hp, Math.round(baki.maxHp * 0.4));
-    if (baki.state === 'dying') {
-      baki.state = 'hurt';
-      baki.stateTimerMs = 240;
-    }
-    this.hanmaPrimary = 'yujiro';
-    this.hanmaSwapTimerMs = 4500;
-    this.spawnPopup('HANMA BLOOD!', baki.worldX, baki.groundY - baki.sizeProfile.popupOffsetY, 0xef4444);
-    fmSynth.sfx('boss_transform');
-    fmSynth.sfx('boss_warning');
-    fmSynth.playTrack('yujiro_ogre');
-    this.bossBanner = 'YUJIRO HANMA ENTERS!';
-    this.bossTagline = BOSS_TAGLINES.yujiro;
-    this.bossHudKey = ENEMY_DEFS.yujiro.hudKey;
-    this.bossBannerMs = 2800;
-    this.cameras?.main?.flash(260, 220, 40, 40);
-    this.addShake(4.6, 340);
-    this.triggerHitZoom(1.045, 160);
-
-    const dropX = Math.min(this.cameraDirector.lockMaxX - 60, this.cameraDirector.lockMinX + 410);
-    const yujiro = new EnemyEntity(this, 'yujiro', dropX, 284, settingsStore.get().difficulty, 'YUJIRO HANMA');
-    yujiro.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
-    yujiro.onWallBounce = (wx, gy, wz, wallSide) => this.handleWallBounce(wx, gy, wz, wallSide);
-    yujiro.startSkyDrop(240);
-    this.enemies.push(yujiro);
-    this.lastHitEnemy = yujiro;
-  }
-
-  private triggerScriptedDefeat(): void {
-    if (this.scriptedDefeatTriggered) return;
-    this.scriptedDefeatTriggered = true;
-    this.scriptedDefeatDelayMs = 1250;
-    this.bossBanner = 'DEFEATED?!';
-    this.bossTagline = 'OVERWHELMING POWER';
-    this.bossHudKey = ENEMY_DEFS.baki.hudKey;
-    this.bossBannerMs = 1500;
-    fmSynth.sfx('boss_transform');
-    this.cameras?.main?.flash(320, 239, 68, 68);
-    this.addShake(4.5, 380);
-    for (let i = 0; i < this.fighters.length; i++) {
-      const f = this.fighters[i];
-      f.hp = Math.max(1, f.hp);
-      f.setState('knockdown', 1400);
-      f.playAnim('knockdown', false);
-    }
   }
 
   private spawnCorvidSurge(fighter: FighterEntity): void {
@@ -921,28 +936,6 @@ export class StageScene extends Phaser.Scene {
     this.bikers.push(biker);
   }
 
-  private spawnJkMeteor(x: number, groundY: number): void {
-    const ring = this.add
-      .ellipse(Math.round(x), Math.round(groundY), 74, 26, 0xc084fc, 0.32)
-      .setStrokeStyle(2, 0xff66dd)
-      .setDepth(groundY - 1);
-    this.time.delayedCall(740, () => {
-      if (ring.active) ring.destroy();
-      // Guard against post-death meteors killing players during J.K.'s dying animation or stage clear!
-      const jkAlive = this.enemies.some((e) => !e.dead && e.state !== 'dying' && e.def.role === 'boss_jk');
-      if (!jkAlive || this.stageClearDelayMs > 0 || this.continueMode) return;
-      this.combat.spawnFx('rage_ring', x, groundY - 22, false, 0xd884ff, groundY + 12);
-      fmSynth.sfx('explosion');
-      this.addShake(3.2, 160);
-      for (let i = 0; i < this.fighters.length; i++) {
-        const f = this.fighters[i];
-        if (Math.abs(f.worldX - x) <= 44 && Math.abs(f.groundY - groundY) <= 26 && f.z < 22) {
-          f.takeDamage(18, f.worldX >= x ? 1 : -1, true);
-        }
-      }
-    });
-  }
-
   private spawnPopup(text: string, x: number, y: number, color: number): void {
     const t = this.add
       .bitmapText(Math.round(x), Math.round(y), FONT_SMALL, text, 8)
@@ -950,703 +943,6 @@ export class StageScene extends Phaser.Scene {
       .setTint(color)
       .setDepth(STAGE_DEPTHS.POPUP);
     this.tweens.add({ targets: t, y: Math.round(y - 26), alpha: 0, duration: 640, onComplete: () => t.destroy() });
-  }
-
-  private startWeaponSwing(fighter: FighterEntity, step: 1 | 2 | 3): void {
-    if (!fighter.equippedWeapon) return;
-    const wDef = ITEM_DEFS[fighter.equippedWeapon];
-    const profile = wDef.weaponProfile;
-    const timing = getWeaponTiming(fighter.equippedWeapon);
-    const rangeBonus = wDef.rangeBonus ?? 24;
-    const depthBonus = profile?.depthBonus ?? 0;
-    const cls = profile?.weaponClass ?? wDef.weaponClass ?? 'medium';
-
-    if (step === 1) {
-      fighter.setState('weapon_swing_1', timing.swing1Ms);
-      fighter.playAnim('weapon_swing_1', false);
-      fmSynth.sfx(profile?.sfxSwing ?? 'weapon_swing_blunt');
-      fighter.triggerHitbox(
-        50 + rangeBonus,
-        24 + depthBonus,
-        Math.round(fighter.def.damage.jab1 + wDef.value * 0.75),
-        false,
-        cls === 'heavy',
-        {
-          isWeapon: true,
-          swingStep: 1,
-          activeStartPct: 0.22,
-          activeEndPct: 0.58,
-          canBreakBlock: cls === 'heavy' || Boolean(profile?.guardBreakBonus),
-          armorDamage: cls === 'heavy' ? 2 : 1
-        }
-      );
-    } else if (step === 2) {
-      fighter.setState('weapon_swing_2', timing.swing2Ms);
-      fighter.playAnim('weapon_swing_2', false);
-      fmSynth.sfx(profile?.sfxSwing ?? 'weapon_swing_blunt');
-      fighter.triggerHitbox(
-        54 + rangeBonus,
-        26 + depthBonus,
-        Math.round(fighter.def.damage.jab2 + wDef.value * 0.9),
-        false,
-        cls !== 'light',
-        {
-          isWeapon: true,
-          swingStep: 2,
-          activeStartPct: 0.24,
-          activeEndPct: 0.6,
-          canBreakBlock: cls !== 'light' || Boolean(profile?.guardBreakBonus),
-          armorDamage: cls === 'heavy' ? 2 : 1
-        }
-      );
-    } else {
-      fighter.setState('weapon_swing_3', timing.swing3Ms);
-      fighter.playAnim('weapon_swing_3', false);
-      fmSynth.sfx('weapon_cleave');
-      fighter.triggerHitbox(
-        64 + rangeBonus,
-        30 + depthBonus + (cls === 'heavy' ? 2 : 0),
-        Math.round(fighter.def.damage.finisher + wDef.value * 1.15),
-        true,
-        true,
-        {
-          isWeapon: true,
-          swingStep: 3,
-          activeStartPct: 0.32,
-          activeEndPct: 0.66,
-          canBreakBlock: true,
-          armorDamage: 2
-        }
-      );
-      this.spawnCorvidSurge(fighter);
-    }
-  }
-
-  private startWeaponThrowState(fighter: FighterEntity, moveX: number): void {
-    if (!fighter.equippedWeapon) return;
-    if (moveX !== 0) fighter.facing = moveX > 0 ? 1 : -1;
-    const timing = getWeaponTiming(fighter.equippedWeapon);
-    fighter.z = 0;
-    fighter.vz = 0;
-    fighter.vx = 0;
-    fighter.vy = 0;
-    fighter.setState('weapon_throw', timing.throwMs);
-    fighter.playAnim('weapon_throw', false);
-    fmSynth.sfx('weapon_throw');
-  }
-
-  private launchWeaponThrow(fighter: FighterEntity): void {
-    const wType = fighter.equippedWeapon;
-    if (!wType) return;
-    const wDef = ITEM_DEFS[wType];
-    const profile = wDef.weaponProfile;
-    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
-    const throwDmg = Math.max(1, Math.round((24 + wDef.value * (profile?.throwMult ?? 1.4)) * dmgScale));
-
-    // Find best enemy in facing cone for weaponThrowAssist (+/-22px Z-lane homing)
-    let targetGroundY: number | undefined;
-    let bestScore = Infinity;
-    for (let i = 0; i < this.enemies.length; i++) {
-      const en = this.enemies[i];
-      if (en.dead || en.state === 'dying') continue;
-      const dx = (en.worldX - fighter.worldX) * fighter.facing;
-      const dy = Math.abs(en.groundY - fighter.groundY);
-      if (dx > 12 && dx <= 380 && dy <= 42) {
-        const sc = dy * 4 + dx * 0.25;
-        if (sc < bestScore) {
-          bestScore = sc;
-          targetGroundY = en.groundY;
-        }
-      }
-    }
-
-    this.projectiles.push(
-      new ProjectileEntity(
-        this,
-        'player',
-        'thrown_weapon',
-        fighter.playerIndex,
-        fighter.worldX + fighter.facing * 26,
-        fighter.groundY,
-        42,
-        fighter.facing,
-        throwDmg,
-        {
-          weaponType: wType,
-          remainingUses: fighter.weaponUses,
-          targetGroundY
-        }
-      )
-    );
-
-    if (profile?.ammoThrow) {
-      fighter.weaponUses -= 1;
-      if (fighter.weaponUses <= 0) fighter.dropWeapon(false);
-    } else {
-      fighter.dropWeapon(false);
-    }
-  }
-
-  private findNearestPickup(fighter: FighterEntity): PickupEntity | null {
-    let best: PickupEntity | null = null;
-    let bestDist = Infinity;
-    for (let i = 0; i < this.pickups.length; i++) {
-      const pk = this.pickups[i];
-      if (!pk.canBePickedUp()) continue;
-      const dx = Math.abs(pk.worldX - fighter.worldX);
-      const dy = Math.abs(pk.groundY - fighter.groundY);
-      if (dx <= 36 && dy <= 24) {
-        const d = dx + dy * 1.4;
-        if (d < bestDist) {
-          bestDist = d;
-          best = pk;
-        }
-      }
-    }
-    return best;
-  }
-
-  private hasFrontMeleeThreat(fighter: FighterEntity): boolean {
-    for (let i = 0; i < this.enemies.length; i++) {
-      const e = this.enemies[i];
-      if (
-        !e.dead &&
-        e.state !== 'dying' &&
-        e.state !== 'knockdown' &&
-        (e.worldX - fighter.worldX) * fighter.facing >= -12 &&
-        Math.abs(e.worldX - fighter.worldX) <= 62 + e.sizeProfile.hurtboxRadiusX * 0.5 &&
-        Math.abs(e.groundY - fighter.groundY) <= 22 + e.sizeProfile.hurtboxDepthY * 0.4
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private triggerDefensiveSpecial(fighter: FighterEntity): boolean {
-    if (fighter.hp <= 1) return false;
-    const spMult = sessionStore.getTeamModifiers().specialHpCostMultiplier;
-    const cost = Math.max(1, Math.round(8 * spMult));
-    fighter.hp = Math.max(1, fighter.hp - cost);
-    // 300ms invuln on a 360ms move keeps full active protection while preventing infinite back-to-back invuln spam
-    fighter.invulnMs = 300;
-    fighter.setState('special_def', 360);
-    fighter.playAnim('special_def', false);
-    fmSynth.sfx('special');
-    // Symmetric 360-deg centered radial escape hitbox hits flanking enemies front AND behind!
-    fighter.triggerHitbox(148, 40, fighter.def.damage.specialDef, true, true, {
-      activeStartPct: 0.08,
-      activeEndPct: 0.78,
-      armorDamage: 2,
-      canBreakBlock: true,
-      centered: true
-    });
-    this.combat.spawnFx(
-      fighter.fighterId === 'danny' ? 'star_burst' : fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke',
-      fighter.worldX,
-      fighter.groundY - 34
-    );
-    return true;
-  }
-
-  private performHeroSwap(fighter: FighterEntity): boolean {
-    if (fighter.swapCooldownMs > 0 || fighter.state === 'throw') return false;
-    const next = this.getNextLivingTeammate(fighter.playerIndex, fighter.fighterId);
-    if (!next) return false;
-    fighter.swapTo(next);
-    fmSynth.sfx('swap');
-    this.combat.spawnFx(
-      'swap_warp',
-      fighter.worldX,
-      fighter.groundY - 40,
-      false,
-      fighter.def.accentColor,
-      fighter.groundY + 10
-    );
-    const quip = fighter.def.tagQuips[Math.floor(Math.random() * fighter.def.tagQuips.length)] ?? '';
-    if (quip) this.spawnPopup(quip, fighter.worldX, fighter.groundY - 94, fighter.def.accentColor);
-    return true;
-  }
-
-  private handlePlayerControl(fighter: FighterEntity, dtSec: number, dtMs: number): void {
-    if (this.scriptedDefeatTriggered) return;
-    const inp = this.inputMgr.poll(fighter.playerIndex, sessionStore.state.twoPlayer, this.time.now);
-    if (fighter.state === 'victory') return;
-
-    // 2P Co-op: downed player waiting while partner fights can press Start/Attack to spend a continue independently!
-    if (this.playerDownWaiting[fighter.playerIndex]) {
-      fighter.sprite.setVisible(false);
-      fighter.shadow.setVisible(false);
-      if (inp.justStart || inp.justAttack) {
-        this.playerDownWaiting[fighter.playerIndex] = false;
-        sessionStore.continuePlayer(fighter.playerIndex);
-        fighter.sprite.setVisible(true);
-        fighter.shadow.setVisible(true);
-        fighter.swapTo(sessionStore.state.players[fighter.playerIndex].activeFighter);
-        fighter.invulnMs = 1800;
-        fighter.respawnBlinkMs = 1800;
-        this.spawnPopup('BACK IN ACTION!', fighter.worldX, fighter.groundY - 86, 0x48e0f0);
-        fmSynth.sfx('swap');
-      }
-      return;
-    }
-
-    if (fighter.state === 'ko') {
-      fighter.stateTimerMs -= dtMs;
-      if (fighter.stateTimerMs <= 0) this.handleFighterKO(fighter);
-      return;
-    }
-
-    // Authentic SoR2 Defensive Special combo-breaker escape out of light `hurt` hitstun (works while holding directions!)
-    if (fighter.state === 'hurt' && inp.justSpecial && fighter.hp > 1) {
-      this.triggerDefensiveSpecial(fighter);
-      return;
-    }
-
-    if (fighter.state === 'hurt' || fighter.state === 'knockdown') {
-      fighter.stateTimerMs -= dtMs;
-      if (fighter.stateTimerMs <= 0 && fighter.z <= 0) {
-        fighter.setState('idle', 0);
-        fighter.playAnim('idle', true);
-      }
-      return;
-    }
-
-    if (inp.justSwap && this.performHeroSwap(fighter)) {
-      return;
-    }
-
-    // 60ms Attack+Jump 4-button chord startup-cancel from weapon_swing_1 or jump startup into clean weapon_throw!
-    const wantsThrowChord = fighter.equippedWeapon !== null && this.inputMgr.isAttackJumpChord(fighter.playerIndex);
-    if (
-      wantsThrowChord &&
-      ((fighter.state === 'weapon_swing_1' && fighter.stateElapsedMs <= 70 && !fighter.hitConnectedThisState) ||
-        (fighter.state === 'jump' && fighter.stateElapsedMs <= 70))
-    ) {
-      this.inputMgr.consumeAttackJumpChord(fighter.playerIndex);
-      this.startWeaponThrowState(fighter, inp.moveX);
-      return;
-    }
-
-    if (fighter.isAttackLockedState()) {
-      fighter.stateTimerMs -= dtMs;
-      const p = fighter.getStateProgress();
-      // Responsive combo buffer: opens early (15%) or immediately on hit connection so fast/on-impact presses never drop!
-      if (
-        inp.justAttack &&
-        (p >= 0.15 || fighter.hitConnectedThisState) &&
-        (fighter.state === 'jab1' ||
-          fighter.state === 'jab2' ||
-          fighter.state === 'weapon_swing_1' ||
-          fighter.state === 'weapon_swing_2')
-      ) {
-        fighter.comboQueued = true;
-      }
-
-      if (fighter.shouldFireSpecialProjectile()) {
-        const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
-        this.projectiles.push(
-          new ProjectileEntity(
-            this,
-            'player',
-            fighter.def.offProjectileKind,
-            fighter.playerIndex,
-            fighter.worldX + fighter.facing * 30,
-            fighter.groundY,
-            40,
-            fighter.facing,
-            Math.max(1, Math.round(fighter.def.damage.specialOff * dmgScale))
-          )
-        );
-        this.spawnCorvidSurge(fighter);
-      }
-
-      if (fighter.shouldFireWeaponThrow()) {
-        this.launchWeaponThrow(fighter);
-      }
-
-      if (fighter.stateTimerMs <= 0 || fighter.canHitCancel()) {
-        if (fighter.state === 'weapon_swing_1' && fighter.comboQueued && fighter.equippedWeapon) {
-          this.startWeaponSwing(fighter, 2);
-        } else if (fighter.state === 'weapon_swing_2' && fighter.comboQueued && fighter.equippedWeapon) {
-          this.startWeaponSwing(fighter, 3);
-        } else if (fighter.state === 'jab1' && fighter.comboQueued) {
-          fighter.setState('jab2', 200);
-          fighter.playAnim('jab2', false);
-          fmSynth.sfx('punch_light');
-          fighter.triggerHitbox(60, 24, fighter.def.damage.jab2, false, false, {
-            activeStartPct: 0.16,
-            activeEndPct: 0.68
-          });
-        } else if (fighter.state === 'jab2' && fighter.comboQueued) {
-          fighter.setState('finisher', 300);
-          fighter.playAnim('finisher', false);
-          fmSynth.sfx('punch_heavy');
-          fighter.triggerHitbox(68, 28, fighter.def.damage.finisher, true, true, {
-            activeStartPct: 0.24,
-            activeEndPct: 0.7,
-            armorDamage: 2,
-            canBreakBlock: true
-          });
-          this.spawnCorvidSurge(fighter);
-        } else {
-          fighter.setState('idle', 0);
-          fighter.playAnim('idle', true);
-        }
-      }
-      return;
-    }
-
-    if (fighter.state === 'grapple' && fighter.grappleTarget) {
-      const target = fighter.grappleTarget;
-      // Release immediately if enemy died or was knocked out of grapple (e.g., by 2P partner hit!)
-      if (target.dead || target.state !== 'grappled') {
-        fighter.releaseGrapple();
-        fighter.setState('idle', 0);
-        fighter.playAnim('idle', true);
-        return;
-      }
-      // Classic SoR2 2.8s grapple timeout: enemy shoves free so grunts can't be frozen forever
-      if (fighter.stateElapsedMs >= 2800) {
-        const pushDir: 1 | -1 = fighter.facing === 1 ? -1 : 1;
-        fighter.releaseGrapple();
-        fighter.setState('hurt', 160);
-        fighter.vx = pushDir * 72;
-        fighter.playAnim('hurt', false);
-        fmSynth.sfx('whoosh');
-        if (featureFlags.isEnabled('combatReadabilityHints')) {
-          this.spawnPopup('BROKE FREE!', target.worldX, target.groundY - target.sizeProfile.popupOffsetY, 0xffcf44);
-        }
-        return;
-      }
-
-      target.worldX = fighter.worldX + fighter.facing * 26;
-      target.groundY = fighter.groundY;
-      if (inp.justAttack) {
-        const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
-        if ((inp.left && fighter.facing === 1) || (inp.right && fighter.facing === -1) || fighter.grappleKnees >= 2) {
-          const throwDir: 1 | -1 = inp.left ? -1 : inp.right ? 1 : (fighter.facing === 1 ? -1 : 1);
-          const throwDmg = Math.max(1, Math.round(fighter.def.damage.throwDmg * dmgScale));
-          fighter.facing = throwDir;
-          fighter.grappleTarget = null;
-          fighter.grappleKnees = 0;
-          fighter.setState('throw', 320);
-          fighter.playAnim('throw', false);
-          fmSynth.sfx('punch_heavy');
-          target.launchThrown(throwDir, fighter.playerIndex, throwDmg);
-          this.combat.spawnFx('hit_heavy', fighter.worldX + throwDir * 22, fighter.groundY - 40, throwDir === -1);
-          this.combat.showDamageNumber(throwDmg, target.worldX, target.groundY - 56, true);
-          this.registerComboHit(fighter.playerIndex);
-          this.lastHitEnemy = target;
-          if (target.hp <= 0) {
-            this.combat.awardScoreAndCheck1Up(fighter.playerIndex, target.def.scoreValue, fighter.worldX, fighter.groundY - 96);
-            this.spawnPopup(`+${target.def.scoreValue}`, target.worldX, target.groundY - target.sizeProfile.popupOffsetY, 0xffe066);
-            fmSynth.sfx('ko_groan');
-          }
-          return;
-        }
-        fighter.grappleKnees += 1;
-        const kneeDmg = Math.max(1, Math.round(fighter.def.damage.knee * dmgScale));
-        fmSynth.sfx('hit_light');
-        const res = target.takeDamage(kneeDmg, fighter.facing, false, true);
-        target.state = res.killed ? 'dying' : 'grappled';
-        this.combat.spawnFx('hit_light', target.worldX, target.groundY - 34, fighter.facing === -1);
-        this.combat.showDamageNumber(kneeDmg, target.worldX, target.groundY - 54, false);
-        this.registerComboHit(fighter.playerIndex);
-        this.hitstopMs = 44;
-        this.lastHitEnemy = target;
-        if (res.killed) {
-          this.combat.awardScoreAndCheck1Up(fighter.playerIndex, target.def.scoreValue, fighter.worldX, fighter.groundY - 96);
-          this.spawnPopup(`+${target.def.scoreValue}`, target.worldX, target.groundY - target.sizeProfile.popupOffsetY, 0xffe066);
-          fmSynth.sfx('ko_groan');
-          fighter.grappleTarget = null;
-          fighter.setState('idle', 0);
-        }
-        return;
-      }
-      if (inp.justJump) {
-        fighter.releaseGrapple();
-        fighter.setState('jump', 0);
-        fighter.vz = fighter.def.jumpVelocity;
-        fighter.playAnim('jump', false);
-        fmSynth.sfx('jump');
-      }
-      return;
-    }
-
-    if (fighter.state === 'jump' || fighter.state === 'jump_kick' || fighter.state === 'weapon_jump') {
-      if (fighter.state === 'jump' && inp.justAttack) {
-        if (fighter.equippedWeapon) {
-          const wDef = ITEM_DEFS[fighter.equippedWeapon];
-          const timing = getWeaponTiming(fighter.equippedWeapon);
-          fighter.setState('weapon_jump', timing.jumpMs);
-          fighter.playAnim('weapon_jump', false);
-          fmSynth.sfx(wDef.weaponProfile?.sfxSwing ?? 'whoosh');
-          fighter.triggerHitbox(
-            56 + (wDef.rangeBonus ?? 24),
-            26,
-            Math.round(fighter.def.damage.jumpKick + wDef.value * 0.85),
-            true,
-            true,
-            {
-              isWeapon: true,
-              swingStep: 2,
-              activeStartPct: 0.15,
-              activeEndPct: 0.75,
-              armorDamage: 2,
-              canBreakBlock: true
-            }
-          );
-        } else {
-          fighter.setState('jump_kick', 320);
-          fighter.playAnim('jump_kick', false);
-          fmSynth.sfx('whoosh');
-          fighter.triggerHitbox(64, 24, fighter.def.damage.jumpKick, true, true, {
-            activeStartPct: 0.12,
-            activeEndPct: 0.82,
-            armorDamage: 2,
-            canBreakBlock: true
-          });
-        }
-      }
-      return;
-    }
-
-    // Deliberate Weapon Throw (Dedicated V/I/T/M/RB OR universal grounded 60ms Attack+Jump chord!)
-    if (wantsThrowChord || inp.justThrow) {
-      if (wantsThrowChord) {
-        this.inputMgr.consumeAttackJumpChord(fighter.playerIndex);
-      }
-      const nearPk = this.findNearestPickup(fighter);
-      // When already holding a weapon, dedicated Throw only swaps with nearby weapons (never hijacked by food/score!)
-      const allowPickupOnThrow =
-        inp.justThrow &&
-        !wantsThrowChord &&
-        nearPk !== null &&
-        (fighter.equippedWeapon === null || nearPk.def.kind === 'weapon');
-      if (allowPickupOnThrow && nearPk) {
-        this.collectPickup(fighter, nearPk);
-        return;
-      }
-      if (fighter.equippedWeapon) {
-        this.startWeaponThrowState(fighter, inp.moveX);
-        return;
-      }
-      // Gamepad RB seamlessly falls back to Swap Hero when unarmed & not standing on a pickup
-      if (this.inputMgr.isGamepadRbJustDown(fighter.playerIndex) && this.performHeroSwap(fighter)) {
-        return;
-      }
-    }
-
-    if (inp.justSpecial) {
-      // Prevent 1-HP zero-cost invincible special spam!
-      if (fighter.hp <= 1) {
-        fmSynth.sfx('menu_move');
-        return;
-      }
-      const spMult = sessionStore.getTeamModifiers().specialHpCostMultiplier;
-      if (inp.moveX !== 0) {
-        fighter.facing = inp.moveX > 0 ? 1 : -1;
-        const cost = Math.max(1, Math.round(10 * spMult));
-        fighter.hp = Math.max(1, fighter.hp - cost);
-        fighter.setState('special_off', 420);
-        fighter.playAnim('special_off', false);
-        fmSynth.sfx('special');
-        this.combat.spawnFx(
-          fighter.fighterId === 'danny' ? 'star_burst' : fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke',
-          fighter.worldX + fighter.facing * 20,
-          fighter.groundY - 38,
-          fighter.facing === -1
-        );
-      } else {
-        this.triggerDefensiveSpecial(fighter);
-      }
-      return;
-    }
-
-    // Authentic SoR2 Blitz / Weapon Blitz: works BOTH on tap+hold AND within the 220ms post-double-tap Attack window!
-    const blitzWindowDir = this.inputMgr.hasBlitzWindow(fighter.playerIndex, this.time.now);
-    const blitzTapDir: 1 | -1 | 0 = inp.justBlitzRight ? 1 : inp.justBlitzLeft ? -1 : 0;
-    const activeBlitzDir: 1 | -1 | 0 =
-      blitzTapDir !== 0 && inp.attack
-        ? blitzTapDir
-        : blitzWindowDir !== 0 && inp.justAttack
-          ? blitzWindowDir
-          : 0;
-    if (activeBlitzDir !== 0) {
-      this.inputMgr.consumeBlitzWindow(fighter.playerIndex);
-      fighter.facing = activeBlitzDir;
-      fighter.vx = activeBlitzDir * 252 * sessionStore.getTeamModifiers().speedMultiplier;
-      if (fighter.equippedWeapon) {
-        const wDef = ITEM_DEFS[fighter.equippedWeapon];
-        const timing = getWeaponTiming(fighter.equippedWeapon);
-        fighter.setState('weapon_blitz', timing.blitzMs);
-        fighter.playAnim('weapon_blitz', false);
-        fmSynth.sfx('weapon_cleave');
-        fighter.triggerHitbox(
-          62 + (wDef.rangeBonus ?? 24),
-          28,
-          Math.round(fighter.def.damage.blitz + wDef.value),
-          true,
-          true,
-          {
-            isWeapon: true,
-            swingStep: 3,
-            activeStartPct: 0.18,
-            activeEndPct: 0.72,
-            armorDamage: 2,
-            canBreakBlock: true
-          }
-        );
-      } else {
-        fighter.setState('blitz', 300);
-        fighter.playAnim('blitz', false);
-        fmSynth.sfx('punch_heavy');
-        fighter.triggerHitbox(72, 26, fighter.def.damage.blitz, true, true, {
-          activeStartPct: 0.16,
-          activeEndPct: 0.74,
-          armorDamage: 2,
-          canBreakBlock: true
-        });
-      }
-
-      if (sessionStore.getTeamModifiers().corvidAura && !featureFlags.isEnabled('piPerformanceMode')) {
-        const blitzFrame = HERO_FRAMES.blitz[HERO_FRAMES.blitz.length - 1];
-        for (let g = 1; g <= 3; g++) {
-          this.time.delayedCall(g * 45, () => {
-            if (!fighter.sprite.active) return;
-            const ghost = this.add.sprite(fighter.sprite.x, fighter.sprite.y, fighter.def.textureKey, blitzFrame);
-            ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
-            ghost.setFlipX(fighter.facing === -1);
-            ghost.setTint(g % 2 === 0 ? 0x48e0f0 : 0xc084fc);
-            ghost.setAlpha(0.52);
-            ghost.setDepth(fighter.groundY - 0.6);
-            this.tweens.add({ targets: ghost, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
-          });
-        }
-      }
-      return;
-    }
-
-    if (inp.justJump) {
-      const spdMult = sessionStore.getTeamModifiers().speedMultiplier;
-      fighter.vx = inp.moveX * fighter.def.walkSpeedX * spdMult * 0.92;
-      fighter.vy = inp.moveY * fighter.def.walkSpeedY * spdMult * 0.55;
-      fighter.vz = fighter.def.jumpVelocity;
-      fighter.setState('jump', 0);
-      fighter.playAnim('jump', false);
-      fmSynth.sfx('jump');
-      return;
-    }
-
-    if (inp.justAttack) {
-      const nearPickup = this.findNearestPickup(fighter);
-      const frontThreat = this.hasFrontMeleeThreat(fighter);
-      const shouldGrabPickup =
-        nearPickup !== null &&
-        !frontThreat &&
-        !(nearPickup.def.kind === 'heal' && fighter.hp >= fighter.maxHp && this.enemies.some((e) => !e.dead && e.state !== 'dying')) &&
-        !(nearPickup.def.kind === 'weapon' && fighter.equippedWeapon !== null && this.enemies.some((e) => !e.dead && e.state !== 'dying' && Math.abs(e.worldX - fighter.worldX) < 110));
-
-      if (shouldGrabPickup && nearPickup) {
-        this.collectPickup(fighter, nearPickup);
-        return;
-      }
-
-      if (fighter.equippedWeapon) {
-        this.startWeaponSwing(fighter, 1);
-        return;
-      }
-
-      fighter.setState('jab1', 185);
-      fighter.playAnim('jab1', false);
-      fmSynth.sfx('punch_light');
-      fighter.triggerHitbox(56, 22, fighter.def.damage.jab1, false, false, {
-        activeStartPct: 0.14,
-        activeEndPct: 0.66
-      });
-      return;
-    }
-
-    if (inp.moveX !== 0 || inp.moveY !== 0) {
-      if (inp.moveX !== 0) fighter.facing = inp.moveX > 0 ? 1 : -1;
-      const len = Math.hypot(inp.moveX, inp.moveY);
-      const spdMult = sessionStore.getTeamModifiers().speedMultiplier;
-      fighter.worldX += (inp.moveX / len) * fighter.def.walkSpeedX * spdMult * dtSec;
-      fighter.groundY += (inp.moveY / len) * fighter.def.walkSpeedY * spdMult * dtSec;
-      fighter.state = 'walk';
-      fighter.playAnim('walk', true);
-
-      // Authentic SoR2 spacing: disable walk-into auto-grapple while wielding a weapon!
-      if (!fighter.equippedWeapon) {
-        let grabbable: EnemyEntity | null = null;
-        for (let i = 0; i < this.enemies.length; i++) {
-          const e = this.enemies[i];
-          if (
-            !e.dead &&
-            e.def.canBeGrappled &&
-            (e.state === 'idle' || e.state === 'walk') &&
-            Math.abs(e.worldX - fighter.worldX) <= 26 &&
-            Math.abs(e.groundY - fighter.groundY) <= 15
-          ) {
-            grabbable = e;
-            break;
-          }
-        }
-        if (grabbable) {
-          fighter.grappleTarget = grabbable;
-          fighter.grappleKnees = 0;
-          fighter.facing = grabbable.worldX >= fighter.worldX ? 1 : -1;
-          fighter.setState('grapple', 0);
-          grabbable.startGrappled();
-          fmSynth.sfx('grapple_grab');
-        }
-      }
-    } else {
-      fighter.state = 'idle';
-      fighter.playAnim('idle', true);
-    }
-  }
-
-  private collectPickup(fighter: FighterEntity, pk: PickupEntity): void {
-    const def = pk.def;
-    fighter.setState('pickup', 110);
-    fighter.invulnMs = Math.max(fighter.invulnMs, 110); // Brief classic SoR2 grab-protection i-frames
-    fighter.playAnim('pickup', false);
-    if (def.kind === 'heal') {
-      if (fighter.hp >= fighter.maxHp) {
-        this.combat.awardScoreAndCheck1Up(fighter.playerIndex, 1000, fighter.worldX, fighter.groundY - 96);
-        fmSynth.sfx('pickup_score');
-        this.spawnPopup('+1000 BONUS!', fighter.worldX, fighter.groundY - 82, 0xffcf44);
-      } else {
-        fighter.hp = fighter.hp + def.value;
-        fmSynth.sfx('pickup_food');
-        this.spawnPopup(def.value >= 100 ? 'FULL HP!' : `+${def.value} HP`, fighter.worldX, fighter.groundY - 82, 0x3be07e);
-      }
-    } else if (def.kind === 'score') {
-      this.combat.awardScoreAndCheck1Up(fighter.playerIndex, def.value, fighter.worldX, fighter.groundY - 96);
-      fmSynth.sfx('pickup_score');
-      this.spawnPopup(`+${def.value}`, fighter.worldX, fighter.groundY - 82, 0xffcf44);
-    } else if (def.kind === 'oneup') {
-      sessionStore.state.players[fighter.playerIndex].lives = Math.min(9, sessionStore.state.players[fighter.playerIndex].lives + 1);
-      fmSynth.sfx('oneup_fanfare');
-      this.spawnPopup('1UP!', fighter.worldX, fighter.groundY - 86, 0xffcf44);
-    } else if (def.kind === 'weapon') {
-      // Safe weapon swap: drop previous weapon cleanly preserving remaining uses & bouncing inward!
-      if (fighter.equippedWeapon && fighter.weaponUses > 0) {
-        const dropX = Math.max(
-          this.cameraDirector.getMinPlayerX(),
-          Math.min(this.cameraDirector.getMaxPlayerX(), fighter.worldX - fighter.facing * 20)
-        );
-        const dropY = Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, fighter.groundY + 6));
-        const bounceDir: 1 | -1 = fighter.facing === 1 ? -1 : 1;
-        this.pickups.push(new PickupEntity(this, fighter.equippedWeapon, dropX, dropY, true, fighter.weaponUses, 400, bounceDir));
-      }
-      fighter.equipWeapon(def.type as WeaponType, pk.remainingUses);
-      fmSynth.sfx('pickup_weapon');
-      this.spawnPopup(def.label, fighter.worldX, fighter.groundY - 82, def.slashColor ?? 0x48e0f0);
-    }
-    pk.destroy();
   }
 
   private updatePickupHints(): void {
@@ -1666,72 +962,20 @@ export class StageScene extends Phaser.Scene {
     }
   }
 
-  private updateHanmaDuoCoordination(dtMs: number): void {
-    if (this.stageDef.id !== 'w2-3') return;
-    let baki: EnemyEntity | undefined;
-    let yujiro: EnemyEntity | undefined;
-    for (let i = 0; i < this.enemies.length; i++) {
-      const e = this.enemies[i];
-      if (e.dead || e.state === 'dying') continue;
-      if (e.def.type === 'baki') baki = e;
-      else if (e.def.type === 'yujiro') yujiro = e;
-    }
-
-    if (baki && yujiro) {
-      this.hanmaSwapTimerMs -= dtMs;
-      if (this.hanmaSwapTimerMs <= 0) {
-        this.hanmaSwapTimerMs = 4500;
-        this.hanmaPrimary = this.hanmaPrimary === 'baki' ? 'yujiro' : 'baki';
-      }
-      baki.duoRole = this.hanmaPrimary === 'baki' ? 'primary' : 'support';
-      yujiro.duoRole = this.hanmaPrimary === 'yujiro' ? 'primary' : 'support';
-      baki.flankSign = -1;
-      yujiro.flankSign = 1;
-
-      // Prevent simultaneous unavoidable overlapping windup + Dash / Earthquake Slam!
-      if (baki.state === 'windup' || baki.state === 'charge' || baki.state === 'attack2') {
-        yujiro.partnerBusyMs = Math.max(yujiro.partnerBusyMs, 1100);
-      }
-      if (yujiro.state === 'windup' || yujiro.state === 'slam' || yujiro.state === 'charge') {
-        baki.partnerBusyMs = Math.max(baki.partnerBusyMs, 1100);
-      }
-    } else if (yujiro) {
-      yujiro.duoRole = 'solo';
-      if (!yujiro.ogreUnleashed && this.yujiroEntered) {
-        yujiro.ogreUnleashed = true;
-        fmSynth.sfx('boss_transform');
-        yujiro.playRoar(480);
-        this.spawnPopup('OGRE UNLEASHED!', yujiro.worldX, yujiro.groundY - yujiro.sizeProfile.popupOffsetY, 0xef4444);
-        this.cameras?.main?.flash(200, 220, 30, 30);
-      }
-    } else if (baki) {
-      baki.duoRole = 'solo';
-    }
-  }
-
-  private getNextLivingTeammate(playerIndex: 0 | 1, current: FighterId): FighterId | null {
-    const team = sessionStore.state.players[playerIndex].team;
-    const idx = team.findIndex((m) => m.id === current);
-    for (let offset = 1; offset < team.length; offset++) {
-      const candidate = team[(idx + offset) % team.length];
-      if (!candidate.ko && candidate.hp > 0) return candidate.id;
-    }
-    return null;
-  }
-
   private handleFighterKO(fighter: FighterEntity): void {
     if (this.cameraDirector.activeWave?.isScriptedDefeatWave) {
       fighter.hp = 1;
-      this.triggerScriptedDefeat();
+      this.bossDirector.triggerScriptedDefeat();
       return;
     }
-    const next = this.getNextLivingTeammate(fighter.playerIndex, fighter.fighterId);
+    const next = this.fighterCtrl.getNextLivingTeammate(fighter.playerIndex, fighter.fighterId);
     if (next) {
       fighter.swapTo(next);
       fighter.invulnMs = 1100;
       fighter.respawnBlinkMs = 1100;
       this.spawnPopup(`${FIGHTER_MAP[next].shortName}!`, fighter.worldX, fighter.groundY - 84, 0xffcf44);
       fmSynth.sfx('swap');
+      this.emitBanter('hero_swap', next, next);
       return;
     }
     const pState = sessionStore.state.players[fighter.playerIndex];
@@ -1764,19 +1008,9 @@ export class StageScene extends Phaser.Scene {
     this.continueSeconds = 10;
     this.continueAccum = 0;
     this.continueOverlay.setVisible(true);
-    this.combatIntensityLevel = 0;
+    this.bossDirector.combatIntensityLevel = 0;
     fmSynth.setCombatIntensity(0);
     fmSynth.playTrack('game_over');
-  }
-
-  private restoreStageMusic(): void {
-    if (this.yujiroEntered) {
-      fmSynth.playTrack('yujiro_ogre');
-    } else if (this.cameraDirector.activeWave?.isBossWave && this.stageDef.bossMusic) {
-      fmSynth.playTrack(this.stageDef.bossMusic);
-    } else {
-      fmSynth.playTrack(this.stageDef.music);
-    }
   }
 
   private clearHitstopVibration(): void {
@@ -1837,11 +1071,9 @@ export class StageScene extends Phaser.Scene {
           if (featureFlags.isEnabled('combatReadabilityHints')) {
             this.spawnPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
           }
-          if (this.stageDef.id === 'w2-3' && (en.def.type === 'baki' || en.def.type === 'yujiro')) {
-            this.hanmaPrimary = en.def.type === 'baki' ? 'yujiro' : 'baki';
-            this.hanmaSwapTimerMs = 4500;
-          }
+          this.bossDirector.onArmorBreak(en);
           this.triggerHitZoom(1.035, 115);
+          this.superMeter.add(proj.playerIndex, 'specialEvent');
         } else if (res.armored) {
           fmSynth.sfx('armor_absorb');
           if (featureFlags.isEnabled('combatReadabilityHints')) {
@@ -1854,6 +1086,7 @@ export class StageScene extends Phaser.Scene {
           }
         } else {
           fmSynth.sfx('hit_heavy');
+          this.superMeter.add(proj.playerIndex, 'heavyHit');
         }
         this.hitstopMs = Math.max(this.hitstopMs, 48);
         this.addShake(2.2, 100);
@@ -1866,7 +1099,7 @@ export class StageScene extends Phaser.Scene {
           fmSynth.sfx('ko_groan');
           if (en.def.isFinalBoss) this.clearEnemyHazardsOnFinalClear();
         }
-        this.checkBossTriggers(en);
+        this.bossDirector.checkBossTriggers(en);
         if (!proj.piercing) {
           proj.destroy();
           return;
@@ -1885,6 +1118,7 @@ export class StageScene extends Phaser.Scene {
           this.combat.spawnFx('hit_heavy', bk.worldX, bk.groundY - 38, proj.facing === -1);
           this.combat.awardScoreAndCheck1Up(proj.playerIndex, 600, bk.worldX, bk.groundY - 92);
           this.spawnPopup('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
+          this.superMeter.add(proj.playerIndex, 'specialEvent');
           this.registerComboHit(proj.playerIndex);
           const dis = new EnemyEntity(this, bk.dismountType, bk.worldX, bk.groundY, settingsStore.get().difficulty);
           dis.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
@@ -1964,7 +1198,7 @@ export class StageScene extends Phaser.Scene {
         }
         this.continueMode = false;
         this.continueOverlay.setVisible(false);
-        this.restoreStageMusic();
+        this.bossDirector.restoreStageMusic();
         return;
       }
       if (this.continueSeconds <= 0) {
@@ -1980,7 +1214,9 @@ export class StageScene extends Phaser.Scene {
       this.pauseGuardMs = 180;
       const data: PauseSceneData = {
         stageId: this.stageDef.id,
-        stageTitle: `${this.stageDef.stageNumber}: ${this.stageDef.title}`
+        stageTitle: `${this.stageDef.stageNumber}: ${this.stageDef.title}`,
+        parentSceneKey: 'StageScene',
+        hasHudScene: true
       };
       this.scene.pause('StageScene');
       this.scene.launch('PauseScene', data);
@@ -2025,6 +1261,7 @@ export class StageScene extends Phaser.Scene {
         }
         this.comboCount = 0;
         this.comboLastTier = 0;
+        this.highComboBanterMilestone = 0;
       }
     }
 
@@ -2046,39 +1283,8 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
-    if (this.scriptedDefeatDelayMs > 0) {
-      this.scriptedDefeatDelayMs -= dtMs;
-      for (let i = 0; i < this.fighters.length; i++) {
-        this.fighters[i].updateVisuals(
-          dtSec,
-          dtMs,
-          this.stageDef.walkMinY,
-          this.stageDef.walkMaxY,
-          this.cameraDirector.getMinPlayerX(),
-          this.cameraDirector.getMaxPlayerX()
-        );
-      }
-      if (this.scriptedDefeatDelayMs <= 0) {
-        this.scene.stop('HudScene');
-        transitionToScene(
-          this,
-          'CorvidRitualScene',
-          {
-            defeatedFighterIds: this.fighters.map((f) => f.fighterId),
-            stageId: this.stageDef.id
-          },
-          220
-        );
-      }
+    if (this.bossDirector.updateScriptedDefeat(dtSec, dtMs)) {
       return;
-    }
-
-    if (this.cameraDirector.activeWave?.isScriptedDefeatWave && !this.scriptedDefeatTriggered) {
-      this.scriptedDefeatTimerMs += dtMs;
-      if (this.scriptedDefeatTimerMs >= 13500) {
-        this.triggerScriptedDefeat();
-        return;
-      }
     }
 
     // Classic SoR2 arcade-second cadence (1300ms/tick) matched to spacious stages
@@ -2092,20 +1298,13 @@ export class StageScene extends Phaser.Scene {
         }
       }
     }
-    if (this.bossBannerMs > 0) {
-      this.bossBannerMs -= dtMs;
-      if (this.bossBannerMs <= 0) {
-        this.bossBanner = null;
-        this.bossTagline = undefined;
-        this.bossHudKey = undefined;
-      }
-    }
+    this.bossDirector.updateBannerTimer(dtMs);
 
     const minPX = this.cameraDirector.getMinPlayerX();
     const maxPX = this.cameraDirector.getMaxPlayerX();
     for (let i = 0; i < this.fighters.length; i++) {
       const f = this.fighters[i];
-      this.handlePlayerControl(f, dtSec, dtMs);
+      this.fighterCtrl.handlePlayerControl(f, dtSec, dtMs);
       if (!this.playerDownWaiting[f.playerIndex]) {
         f.updateVisuals(dtSec, dtMs, this.stageDef.walkMinY, this.stageDef.walkMaxY, minPX, maxPX);
         this.combat.resolveFighterAttack(f, this.enemies, this.bikers, this.props, this.seagull);
@@ -2117,6 +1316,9 @@ export class StageScene extends Phaser.Scene {
         }
       }
     }
+
+    // Update active drive-by Tag Assist cameos
+    this.teamAssist.update(dtSec, dtMs, this.enemies);
 
     // Cheeky Glasgow Stage 1-2 food-stealing seagull (locks exact PickupEntity ref!)
     if (this.stageDef.hasSeagull) {
@@ -2170,7 +1372,10 @@ export class StageScene extends Phaser.Scene {
           if (this.playerDownWaiting[f.playerIndex] || bk.hitPlayerSet.has(f)) continue;
           if (Math.abs(f.worldX - bk.worldX) <= 42 && Math.abs(f.groundY - bk.groundY) <= 20 && f.z < 26) {
             bk.hitPlayerSet.add(f);
-            if (f.takeDamage(14, bk.dir, true)) {
+            if (f.tryJustEvade()) {
+              this.handleJustEvade(f);
+            } else if (f.takeDamage(14, bk.dir, true)) {
+              this.superMeter.add(f.playerIndex, 'damageTaken');
               fmSynth.sfx('hit_heavy');
               this.combat.spawnFx('hit_heavy', f.worldX, f.groundY - 38, bk.dir === -1);
               this.addShake(3.0, 140);
@@ -2182,7 +1387,7 @@ export class StageScene extends Phaser.Scene {
 
     // Enemies AI: Proximity-sorted attack slots + persistent flankSign + soft crowd separation (zero GC allocs!)
     compactInPlace(this.enemies, (e) => !e.dead);
-    this.updateHanmaDuoCoordination(dtMs);
+    this.bossDirector.updateHanmaDuoCoordination(dtMs);
 
     const diff = settingsStore.get().difficulty;
     const isCoop = sessionStore.state.twoPlayer;
@@ -2283,12 +1488,15 @@ export class StageScene extends Phaser.Scene {
           const f = this.fighters[j];
           if (this.playerDownWaiting[f.playerIndex]) continue;
           if (Math.abs(f.worldX - proj.worldX) <= 24 && Math.abs(f.groundY - proj.groundY) <= 18 && f.z < 46) {
-            if (f.takeDamage(proj.damage, proj.facing, false)) {
+            if (f.tryJustEvade()) {
+              this.handleJustEvade(f);
+            } else if (f.takeDamage(proj.damage, proj.facing, false)) {
+              this.superMeter.add(f.playerIndex, 'damageTaken');
               fmSynth.sfx('hit_light');
               this.combat.spawnFx('hit_light', f.worldX, f.groundY - 40, proj.facing === -1);
+              proj.destroy();
+              break;
             }
-            proj.destroy();
-            break;
           }
         }
       }
@@ -2318,21 +1526,35 @@ export class StageScene extends Phaser.Scene {
     this.cameraDirector.update(dtMs, this.fighterXsBuf, livingCount);
     if (isSceneTransitioning(this)) return;
     this.applyCameraAndShake(dtMs);
-    this.syncCombatMusicIntensity();
+    this.bossDirector.syncCombatMusicIntensity();
 
     const p1F = this.fighters[0];
     const p2F = this.fighters[1];
     const swapCd = Math.max(1, sessionStore.getTeamModifiers().swapCooldownMs);
     const rank = getComboRank(this.comboCount);
+    const camScrollX = this.cameraDirector.scrollX;
+    let banterDimAlpha = false;
+    for (let i = 0; i < this.fighters.length; i++) {
+      const f = this.fighters[i];
+      if (!this.playerDownWaiting[f.playerIndex] && f.worldX - camScrollX > 268 && f.groundY > 294) {
+        banterDimAlpha = true;
+        break;
+      }
+    }
+
     const snap: HudSnapshot = {
       stageNumber: this.stageDef.stageNumber,
       timeLeft: this.timeLeft,
       showGo: this.cameraDirector.showGoArrow,
-      bossBanner: this.bossBanner,
-      bossTagline: this.bossBanner ? this.bossTagline : undefined,
-      bossHudKey: this.bossBanner ? this.bossHudKey : undefined,
+      bossBanner: this.bossDirector.bossBanner,
+      bossTagline: this.bossDirector.bossBanner ? this.bossDirector.bossTagline : undefined,
+      bossHudKey: this.bossDirector.bossBanner ? this.bossDirector.bossHudKey : undefined,
       p1SwapReady: p1F ? Math.max(0, Math.min(1, 1 - p1F.swapCooldownMs / swapCd)) : 1,
       p2SwapReady: p2F ? Math.max(0, Math.min(1, 1 - p2F.swapCooldownMs / swapCd)) : 1,
+      p1AssistReady: p1F ? Math.max(0, Math.min(1, 1 - p1F.assistCooldownMs / ASSIST_COOLDOWN_MS)) : 1,
+      p2AssistReady: p2F ? Math.max(0, Math.min(1, 1 - p2F.assistCooldownMs / ASSIST_COOLDOWN_MS)) : 1,
+      p1SuperMeter: this.superMeter.getRatio(0),
+      p2SuperMeter: this.superMeter.getRatio(1),
       p1Weapon: p1F ? p1F.getWeaponHudSnapshot() : null,
       p2Weapon: p2F ? p2F.getWeaponHudSnapshot() : null,
       p1PortraitMood: p1F ? p1F.getPortraitMood() : 0,
@@ -2341,6 +1563,7 @@ export class StageScene extends Phaser.Scene {
       comboTimerMs: this.comboTimerMs,
       comboRankLabel: rank.label || undefined,
       comboTimerRatio: this.comboTimerMs > 0 ? Math.max(0, Math.min(1, this.comboTimerMs / 2400)) : 0,
+      banterDimAlpha,
       lastEnemy:
         this.lastHitEnemy && !this.lastHitEnemy.dead && this.lastHitEnemy.hp > 0
           ? {

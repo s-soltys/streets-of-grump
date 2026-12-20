@@ -13,11 +13,10 @@ import { FEATURE_FLAG_CATALOG, featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { applyRetroCameraFilters, settingsStore } from '../systems/SettingsStore';
+import { launchStage } from '../systems/StageRouter';
+import type { PauseSceneData, StageSceneKey } from '../types/game';
 
-export interface PauseSceneData {
-  stageId: string;
-  stageTitle?: string;
-}
+export type { PauseSceneData };
 
 type PauseSubMode = 'main' | 'options' | 'flags';
 
@@ -26,13 +25,15 @@ const FLAGS_VISIBLE_ROWS = 7;
 
 /**
  * Parallel Pause overlay scene (480x360).
- * Launched via `scene.pause('StageScene'); scene.launch('PauseScene', { stageId });`
- * so Phaser timers, tweens, and animations inside StageScene freeze cleanly.
+ * Launched via `scene.pause(parentSceneKey); scene.launch('PauseScene', { stageId, parentSceneKey });`
+ * so Phaser timers, tweens, and animations inside any playable mode scene freeze cleanly.
  */
 export class PauseScene extends Phaser.Scene {
   private inputMgr!: InputManager;
   private stageId = 'w1-1';
   private stageTitle = '';
+  private parentSceneKey: StageSceneKey = 'StageScene';
+  private hasHudScene = true;
   private mode: PauseSubMode = 'main';
   private cursor = 0;
   private flagScroll = 0;
@@ -51,6 +52,8 @@ export class PauseScene extends Phaser.Scene {
   public init(data: PauseSceneData): void {
     this.stageId = data?.stageId ?? 'w1-1';
     this.stageTitle = data?.stageTitle ?? '';
+    this.parentSceneKey = data?.parentSceneKey ?? data?.sourceScene ?? 'StageScene';
+    this.hasHudScene = data?.hasHudScene !== false;
     this.mode = 'main';
     this.cursor = 0;
     this.flagScroll = 0;
@@ -108,24 +111,24 @@ export class PauseScene extends Phaser.Scene {
   private resumeStage(): void {
     this.setAudioMuffle(false);
     this.playPauseSfx();
-    this.scene.resume('StageScene');
+    this.scene.resume(this.parentSceneKey);
     this.scene.stop();
   }
 
   private restartStage(): void {
     this.setAudioMuffle(false);
     fmSynth.sfx('menu_select');
-    this.scene.stop('HudScene');
-    this.scene.stop('StageScene');
-    this.scene.start('StageScene', { stageId: this.stageId });
+    if (this.hasHudScene) this.scene.stop('HudScene');
+    this.scene.stop(this.parentSceneKey);
+    launchStage(this, this.stageId, { stageId: this.stageId }, { transitionMs: 0 });
   }
 
   private quitToTitle(): void {
     this.setAudioMuffle(false);
     fmSynth.sfx('menu_select');
     window.dispatchEvent(new CustomEvent('sog:stage-change', { detail: GAME_VERSION_LABEL }));
-    this.scene.stop('HudScene');
-    this.scene.stop('StageScene');
+    if (this.hasHudScene) this.scene.stop('HudScene');
+    this.scene.stop(this.parentSceneKey);
     this.scene.start('TitleScene');
   }
 
@@ -143,7 +146,7 @@ export class PauseScene extends Phaser.Scene {
     const activeMeta = cursorIdx < FEATURE_FLAG_CATALOG.length ? FEATURE_FLAG_CATALOG[cursorIdx] : null;
     if (activeMeta) return activeMeta.description.toUpperCase();
     return cursorIdx === FEATURE_FLAG_CATALOG.length
-      ? `RESTORE ALL ${FEATURE_FLAG_CATALOG.length} FEATURE FLAGS TO V1.2 MODERN-RETRO DEFAULTS.`
+      ? `RESTORE ALL ${FEATURE_FLAG_CATALOG.length} FEATURE FLAGS TO V2.0 MODERN-RETRO DEFAULTS.`
       : 'RETURN TO MAIN PAUSE MENU.';
   }
 

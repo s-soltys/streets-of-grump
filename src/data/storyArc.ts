@@ -262,10 +262,25 @@ export const STORY_NODES: StoryNodeDef[] = [
     status: 'implemented'
   },
   {
+    id: 'rift_highway',
+    worldIndex: 1,
+    stageId: 'w2-r',
+    order: 9,
+    title: 'W2-R: Rift Highway (Turbo Race)',
+    subtitle: 'High-Speed Berlin -> Fantasy Chase',
+    antagonist: 'Retcon Pursuit Turret & Spell-Bikers',
+    summary:
+      'Ninja Brian hotwires a glowing U-Bahn Turbo Hover-Chopper as the trio blasts through Scowling\'s collapsing dimensional rift, leaping laser barriers, hitting Boost Ramps for Golden Star Rings, and blasting the Retcon Pursuit Gunship!',
+    gameplayImpact: 'First multi-mode Horizontal Racing/Shooter stage (gated by bonusRaceStage flag; always playable in Stage Select & Studio).',
+    accentColor: '#38bdf8',
+    studioLaunchQuery: '?stage=w2-r&corvid=1',
+    status: 'implemented'
+  },
+  {
     id: 'fantasy_ruins',
     worldIndex: 2,
     stageId: 'w3-1',
-    order: 9,
+    order: 10,
     title: 'W3-1: Emerald Ruins',
     subtitle: 'Hyrule-Inspired Act',
     antagonist: 'Rupee Darknuts & War-Boars',
@@ -280,7 +295,7 @@ export const STORY_NODES: StoryNodeDef[] = [
     id: 'fantasy_airship',
     worldIndex: 2,
     stageId: 'w3-2',
-    order: 10,
+    order: 11,
     title: 'W3-2: Crystal Airship',
     subtitle: 'Sky Dreadnought Deck',
     antagonist: 'Air Captain & Retcon Mages',
@@ -295,12 +310,12 @@ export const STORY_NODES: StoryNodeDef[] = [
     id: 'fantasy_spire',
     worldIndex: 2,
     stageId: 'w3-3',
-    order: 11,
+    order: 12,
     title: 'W3-3: Retcon Spire Throne',
     subtitle: 'Final Boss: J.K. Scowling',
     antagonist: 'Empress J.K. Scowling',
     summary:
-      '2-phase final showdown against J.K. Scowling\'s cursed quill, Retcon Meteors, and teleport strikes — restoring reality for the Birthday Celebration!',
+      '2-phase final showdown against J.K. Scowling\'s cursed quill, Retcon Meteors, and teleport strikes -- restoring reality for the Birthday Celebration!',
     gameplayImpact: '4-bar final boss leading to grand_ending & Birthday EndingScreen.',
     accentColor: '#c084fc',
     studioLaunchQuery: '?stage=w3-3&boss=1&corvid=1',
@@ -309,8 +324,8 @@ export const STORY_NODES: StoryNodeDef[] = [
   {
     id: 'future_roster_expansion',
     worldIndex: 2,
-    order: 12,
-    title: 'Future Slots #4–#6',
+    order: 13,
+    title: 'Future Slots #4-#6',
     subtitle: 'Additional Birthday Characters & Arcs',
     antagonist: 'TBD',
     summary:

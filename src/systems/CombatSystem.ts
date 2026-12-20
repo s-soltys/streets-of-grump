@@ -32,6 +32,8 @@ export interface CombatCallbacks {
     bounceDir?: 1 | -1
   ) => void;
   onHitVictim?: (enemy: EnemyEntity) => void;
+  onWallJuggle?: (enemy: EnemyEntity, playerIndex: 0 | 1) => void;
+  onPlayerHitEvent?: (playerIndex: 0 | 1, kind: 'lightHit' | 'heavyHit' | 'specialEvent') => void;
 }
 
 const SINGLE_FRAME_FX: Record<string, number> = {
@@ -355,13 +357,24 @@ export class CombatSystem {
           this.cb.onShake(3.8, 175);
           this.maybeHitZoom(1.035, 120);
           this.cb.onArmorBreak?.(enemy, fighter.playerIndex);
+          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
           this.cb.onComboHit(fighter.playerIndex);
           this.cb.onEnemyHit(enemy, false, fighter.playerIndex);
           continue;
         }
 
         const slashColor = weaponDef?.slashColor;
-        if (isFinalShatter) {
+        if (res.wallJuggle) {
+          this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, 0x48e0f0, enemy.groundY + 10, sp.hitFlashScale);
+          this.spawnImpactSparks(fxX, fxY, hitDir, 0x48e0f0, 6, true);
+          fmSynth.sfx('combo_rank');
+          this.awardScoreAndCheck1Up(fighter.playerIndex, 300, enemy.worldX, popY - 14);
+          this.cb.onPopup('WALL JUGGLE! +300', enemy.worldX, popY, 0x48e0f0);
+          this.cb.onHitstop(64);
+          this.cb.onShake(2.6, 115);
+          this.cb.onWallJuggle?.(enemy, fighter.playerIndex);
+          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
+        } else if (isFinalShatter) {
           shatterFxPlayed = true;
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, slashColor ?? 0xfacc15, enemy.groundY + 10, sp.hitFlashScale);
           this.spawnFx('debris_glass', fxX, fxY, hitDir === -1, slashColor ?? 0xfacc15, enemy.groundY + 11);
@@ -371,6 +384,7 @@ export class CombatSystem {
           this.cb.onHitstop(92);
           this.cb.onShake(3.6, 160);
           this.maybeHitZoom(1.035, 110);
+          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'heavyHit');
         } else if (isWeaponAttack) {
           const step = hb.swingStep ?? (hb.knockdown ? 3 : 1);
           const isHeavyStep = step === 3 || hb.heavy;
@@ -394,21 +408,30 @@ export class CombatSystem {
           this.cb.onHitstop(hs);
           this.cb.onShake(step === 3 ? 3.6 : step === 2 ? 2.1 : 1.5, step === 3 ? 160 : 85);
           if (step === 3) this.maybeHitZoom(1.032, 110);
+          this.cb.onPlayerHitEvent?.(fighter.playerIndex, isHeavyStep ? 'heavyHit' : 'lightHit');
         } else if (hb.heavy) {
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, undefined, enemy.groundY + 8, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xffcf44, 5);
           fmSynth.sfx('hit_heavy');
           this.cb.onHitstop(74);
           this.cb.onShake(2.8, 130);
+          if (fighter.state === 'back_attack') {
+            this.awardScoreAndCheck1Up(fighter.playerIndex, 100, enemy.worldX, popY - 12);
+            if (featureFlags.isEnabled('combatReadabilityHints')) {
+              this.cb.onPopup('BACK HIT! +100', enemy.worldX, popY, 0xffcf44);
+            }
+          }
+          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'heavyHit');
         } else {
           this.spawnFx('hit_light', fxX, fxY, hitDir === -1, undefined, enemy.groundY + 8, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xffe49e, 3);
           fmSynth.sfx('hit_light');
           this.cb.onHitstop(42);
           this.cb.onShake(1.3, 65);
+          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'lightHit');
         }
 
-        this.showDamageNumber(dmg, fxX, fxY - 12, isFinalShatter || hb.swingStep === 3);
+        this.showDamageNumber(dmg, fxX, fxY - 12, isFinalShatter || hb.swingStep === 3 || Boolean(res.wallJuggle));
         this.cb.onComboHit(fighter.playerIndex);
 
         if (res.killed) {
@@ -440,6 +463,7 @@ export class CombatSystem {
           this.maybeHitZoom(1.035, 115);
           this.awardScoreAndCheck1Up(fighter.playerIndex, 600, fighter.worldX, fighter.groundY - 96);
           this.cb.onPopup('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
+          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
           this.cb.onComboHit(fighter.playerIndex);
           this.cb.onBikerKnockOff(bk, fighter.playerIndex);
         }
@@ -583,6 +607,7 @@ export class CombatSystem {
           }
           this.maybeHitZoom(1.035, 115);
           this.cb.onArmorBreak?.(enemy, proj.playerIndex);
+          this.cb.onPlayerHitEvent?.(proj.playerIndex, 'specialEvent');
         } else if (res.armored) {
           fmSynth.sfx('armor_absorb');
           if (featureFlags.isEnabled('combatReadabilityHints')) {
@@ -590,6 +615,7 @@ export class CombatSystem {
           }
         } else {
           fmSynth.sfx(wDef.weaponProfile?.sfxHit ?? 'weapon_hit_metal');
+          this.cb.onPlayerHitEvent?.(proj.playerIndex, 'heavyHit');
         }
         this.cb.onHitstop(isGlassShatter ? 92 : 82);
         this.cb.onShake(isGlassShatter ? 3.8 : 3.4, 155);
@@ -619,6 +645,7 @@ export class CombatSystem {
           this.maybeHitZoom(1.035, 115);
           this.awardScoreAndCheck1Up(proj.playerIndex, 600, bk.worldX, bk.groundY - 92);
           this.cb.onPopup('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
+          this.cb.onPlayerHitEvent?.(proj.playerIndex, 'specialEvent');
           this.cb.onComboHit(proj.playerIndex);
           this.cb.onBikerKnockOff(bk, proj.playerIndex);
           finishImpact(bk.worldX, bk.groundY);
@@ -682,10 +709,12 @@ export class CombatSystem {
               this.cb.onPopup('ARMOR BREAK!', other.worldX, other.groundY - sp.popupOffsetY, 0xfacc15);
             }
             this.cb.onArmorBreak?.(other, thrown.throwOwner);
+            this.cb.onPlayerHitEvent?.(thrown.throwOwner, 'specialEvent');
           } else if (res.armored) {
             fmSynth.sfx('armor_absorb');
           } else {
             fmSynth.sfx('hit_heavy');
+            this.cb.onPlayerHitEvent?.(thrown.throwOwner, 'heavyHit');
           }
           this.showDamageNumber(bowlDmg, other.worldX, fxY - 12, false);
           this.cb.onComboHit(thrown.throwOwner);

@@ -7,7 +7,11 @@ import {
   BIKER_FRAMES,
   BIKER_SHEET,
   BOSS_EXTENDED_FRAMES,
+  CORVID_ELDER_FRAMES,
+  CORVID_ELDER_SHEET,
   CORVID_FX_SHEET,
+  CORVID_SANCTUARY_FRAMES,
+  CORVID_SANCTUARY_SHEET,
   CORVID_SHEET,
   ENEMY_FRAMES,
   FX_FRAMES,
@@ -17,12 +21,16 @@ import {
   HERO_FRAMES,
   HERO_PORTRAIT_ANIM_SHEET,
   HERO_SHEET,
+  HERO_V2_FRAMES,
   ITEMS_SHEET,
   PROPS_SHEET,
+  RACE_BIKES_SHEET,
+  RACE_HAZARDS_SHEET,
   SEAGULL_SHEET
 } from '../data/spriteFrames';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters } from '../systems/SettingsStore';
+import { launchStage } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
 declare global {
@@ -94,6 +102,7 @@ const STAGE_PARALLAX_KEYS = [
   'sky-glasgow-rift',
   'sky-berlin-night',
   'sky-berlin-underground',
+  'sky-rift-highway',
   'sky-fantasy-meadow',
   'sky-fantasy-clouds',
   'sky-fantasy-storm',
@@ -115,13 +124,14 @@ const STAGE_PARALLAX_KEYS = [
   'mid-fantasy-zelda',
   'mid-fantasy-airship',
   'mid-fantasy-throne',
-  // Layer 3 Seamless Roads (256x150 RGB)
+  // Layer 3 Seamless Roads (256x150 / 256x158 RGB)
   'road-glasgow',
   'road-subway',
   'road-docks',
   'road-berlin',
   'road-ubahn',
   'road-baki-arena',
+  'road-rift-highway',
   'road-zelda',
   'road-airship',
   'road-throne',
@@ -163,7 +173,7 @@ export class BootScene extends Phaser.Scene {
       this.load.image(`hud-${id}`, resolveAsset(`assets/art/hud-${id}.png`));
     }
 
-    // 6 new 3-frame animated Boss & Elder Corvid portraits (288x96 = 3x 96x96)
+    // 6 3-frame animated Boss & Elder Corvid portraits (288x96 = 3x 96x96)
     for (const animKey of BOSS_ELDER_ANIM_PORTRAIT_KEYS) {
       this.load.spritesheet(animKey, resolveAsset(`assets/art/${animKey}.png`), {
         frameWidth: HERO_PORTRAIT_ANIM_SHEET.frameWidth,
@@ -171,12 +181,12 @@ export class BootScene extends Phaser.Scene {
       });
     }
 
-    // Multi-layer 5-band stage parallax textures (excludes unused legacy bg-berlin-club)
+    // Multi-layer 5-band stage parallax & Rift Highway textures
     for (const k of STAGE_PARALLAX_KEYS) {
       this.load.image(k, resolveAsset(`assets/art/${k}.png`));
     }
 
-    // Dynamic unlocked hero spritesheets (120x120, 8x4 = 32 frames) + 3-frame animated portraits (96x96)
+    // Dynamic unlocked hero spritesheets (120x120: 32f v1.2 or 56f v2.0 HD auto-detected!) + 3-frame animated portraits
     const unlockedHeroes = ROSTER_SLOTS.filter((slot) => slot.unlocked);
     for (const slot of unlockedHeroes) {
       const size = resolveEntitySize(slot);
@@ -208,7 +218,7 @@ export class BootScene extends Phaser.Scene {
       });
     }
 
-    // Cohesive modern-retro world assets (props, items, held weapons, FX, birds, GO arrow)
+    // Cohesive modern-retro world assets (props, items, held weapons, FX, birds, sanctuary, race, GO arrow)
     this.load.spritesheet('props', resolveAsset('assets/sprites/props.png'), {
       frameWidth: PROPS_SHEET.frameWidth,
       frameHeight: PROPS_SHEET.frameHeight
@@ -233,9 +243,25 @@ export class BootScene extends Phaser.Scene {
       frameWidth: CORVID_SHEET.frameWidth,
       frameHeight: CORVID_SHEET.frameHeight
     });
+    this.load.spritesheet('corvid-sanctuary', resolveAsset('assets/sprites/corvid-sanctuary.png'), {
+      frameWidth: CORVID_SANCTUARY_SHEET.frameWidth,
+      frameHeight: CORVID_SANCTUARY_SHEET.frameHeight
+    });
+    this.load.spritesheet('corvid-elder', resolveAsset('assets/sprites/corvid-elder.png'), {
+      frameWidth: CORVID_ELDER_SHEET.frameWidth,
+      frameHeight: CORVID_ELDER_SHEET.frameHeight
+    });
     this.load.spritesheet('corvid-fx', resolveAsset('assets/sprites/corvid-fx.png'), {
       frameWidth: CORVID_FX_SHEET.frameWidth,
       frameHeight: CORVID_FX_SHEET.frameHeight
+    });
+    this.load.spritesheet('race-bikes', resolveAsset('assets/sprites/race-bikes.png'), {
+      frameWidth: RACE_BIKES_SHEET.frameWidth,
+      frameHeight: RACE_BIKES_SHEET.frameHeight
+    });
+    this.load.spritesheet('race-hazards', resolveAsset('assets/sprites/race-hazards.png'), {
+      frameWidth: RACE_HAZARDS_SHEET.frameWidth,
+      frameHeight: RACE_HAZARDS_SHEET.frameHeight
     });
     this.load.spritesheet('go-arrow', resolveAsset('assets/sprites/go-arrow.png'), {
       frameWidth: GO_ARROW_SHEET.frameWidth,
@@ -265,7 +291,7 @@ export class BootScene extends Phaser.Scene {
     // Free ~18-20MB of standalone inline base64 strings & Blob URLs now that all textures are uploaded
     releaseInlineAssets();
 
-    // Optional deep-link routing for Dev Studio quick testing (?stage=w2-3&boss=1&corvid=1&hero=brian, ?scene=CorvidRitualScene, ?cutscene=...)
+    // Optional deep-link routing for Dev Studio quick testing (?stage=w2-r, ?stage=w2-3&boss=1&corvid=1&hero=brian, ?scene=..., ?cutscene=...)
     const params = new URLSearchParams(window.location.search);
     const stageParam = params.get('stage');
     const sceneParam = params.get('scene');
@@ -279,7 +305,8 @@ export class BootScene extends Phaser.Scene {
     const weaponParam = params.get('weapon') ?? undefined;
 
     if (stageParam || sceneParam || cutsceneParam) {
-      sessionStore.startNewCampaign(false, heroLead, p2Lead, stageParam ?? 'w2-2');
+      const initialStageId = stageParam ?? (sceneParam === 'HorizontalRaceScene' ? 'w2-r' : 'w2-2');
+      sessionStore.startNewCampaign(false, heroLead, p2Lead, initialStageId);
       if (corvidParam) {
         sessionStore.unlockStoryNode('berlin_corvid_ritual', 'corvid_awakening');
       }
@@ -287,16 +314,31 @@ export class BootScene extends Phaser.Scene {
         this.scene.start('CorvidRitualScene', { defeatedFighterIds: [heroLead], stageId: 'w2-2' });
         return;
       }
+      if (sceneParam === 'HorizontalRaceScene') {
+        launchStage(
+          this,
+          stageParam ?? 'w2-r',
+          { stageId: stageParam ?? 'w2-r', startAtBoss: bossParam, hero: heroLead },
+          { transitionMs: 0 }
+        );
+        return;
+      }
       if (cutsceneParam) {
         this.scene.start('CutsceneScene', { cutsceneId: cutsceneParam });
         return;
       }
       if (stageParam) {
-        this.scene.start('StageScene', {
-          stageId: stageParam,
-          startAtBoss: bossParam,
-          startWeapon: weaponParam
-        });
+        launchStage(
+          this,
+          stageParam,
+          {
+            stageId: stageParam,
+            startAtBoss: bossParam,
+            hero: heroLead,
+            startWeapon: weaponParam
+          },
+          { transitionMs: 0 }
+        );
         return;
       }
     }
@@ -334,30 +376,69 @@ export class BootScene extends Phaser.Scene {
       if (!slot.unlocked) continue;
       const key = slot.textureKey;
       if (!this.textures.exists(key)) continue;
-      this.makeAnim(key, 'idle', HERO_FRAMES.idle, 5, -1);
-      this.makeAnim(key, 'walk', HERO_FRAMES.walk, 15, -1);
-      this.makeAnim(key, 'jab1', HERO_FRAMES.jab1, 18, 0);
-      this.makeAnim(key, 'jab2', HERO_FRAMES.jab2, 18, 0);
-      this.makeAnim(key, 'finisher', HERO_FRAMES.finisher, 14, 0);
-      this.makeAnim(key, 'jump', HERO_FRAMES.jump, 6, 0);
-      this.makeAnim(key, 'jump_kick', HERO_FRAMES.jump_kick, 8, 0);
-      this.makeAnim(key, 'blitz', HERO_FRAMES.blitz, 14, 0);
-      this.makeAnim(key, 'special_def', HERO_FRAMES.special_def, 10, 0);
-      this.makeAnim(key, 'special_off', HERO_FRAMES.special_off, 10, 0);
-      this.makeAnim(key, 'grapple', HERO_FRAMES.grapple, 6, 0);
-      this.makeAnim(key, 'throw', HERO_FRAMES.throw, 10, 0);
-      this.makeAnim(key, 'hurt', HERO_FRAMES.hurt, 8, 0);
-      this.makeAnim(key, 'knockdown', HERO_FRAMES.knockdown, 5, 0);
-      this.makeAnim(key, 'pickup', HERO_FRAMES.pickup, 8, 0);
-      this.makeAnim(key, 'victory', HERO_FRAMES.victory, 4, -1);
-      // Weapon Combat 2.0 + legacy alias
-      this.makeAnim(key, 'weapon_swing_1', HERO_FRAMES.weapon_swing_1, 16, 0);
-      this.makeAnim(key, 'weapon_swing_2', HERO_FRAMES.weapon_swing_2, 16, 0);
-      this.makeAnim(key, 'weapon_swing_3', HERO_FRAMES.weapon_swing_3, 14, 0);
-      this.makeAnim(key, 'weapon_blitz', HERO_FRAMES.weapon_blitz, 14, 0);
-      this.makeAnim(key, 'weapon_jump', HERO_FRAMES.weapon_jump, 12, 0);
-      this.makeAnim(key, 'weapon_throw', HERO_FRAMES.weapon_throw, 14, 0);
-      this.makeAnim(key, 'weapon_swing', HERO_FRAMES.weapon_swing, 14, 0);
+      const tex = this.textures.get(key);
+      const isV2Hero = tex.frameTotal - 1 >= 56;
+
+      if (isV2Hero) {
+        this.makeAnim(key, 'idle', HERO_V2_FRAMES.idle, 6.5, -1);
+        this.makeAnim(key, 'walk', HERO_V2_FRAMES.walk, 19, -1);
+        this.makeAnim(key, 'sprint', HERO_V2_FRAMES.sprint, 16, -1);
+        this.makeAnim(key, 'dodge', HERO_V2_FRAMES.dodge, 16, 0);
+        this.makeAnim(key, 'jump', HERO_V2_FRAMES.jump, 8, 0);
+        this.makeAnim(key, 'jump_takeoff', HERO_V2_FRAMES.jump_takeoff, 8, 0);
+        this.makeAnim(key, 'jump_rise', HERO_V2_FRAMES.jump_rise, 8, 0);
+        this.makeAnim(key, 'jump_apex', HERO_V2_FRAMES.jump_apex, 8, 0);
+        this.makeAnim(key, 'jump_fall', HERO_V2_FRAMES.jump_fall, 8, 0);
+        this.makeAnim(key, 'jump_kick', HERO_V2_FRAMES.jump_kick, 14, 0);
+        this.makeAnim(key, 'jab1', HERO_V2_FRAMES.jab1, 22, 0);
+        this.makeAnim(key, 'jab2', HERO_V2_FRAMES.jab2, 20, 0);
+        this.makeAnim(key, 'finisher', HERO_V2_FRAMES.finisher, 17, 0);
+        this.makeAnim(key, 'back_attack', HERO_V2_FRAMES.back_attack, 17, 0);
+        this.makeAnim(key, 'blitz', HERO_V2_FRAMES.blitz, 18, 0);
+        this.makeAnim(key, 'special_def', HERO_V2_FRAMES.special_def, 14, 0);
+        this.makeAnim(key, 'special_off', HERO_V2_FRAMES.special_off, 12, 0);
+        this.makeAnim(key, 'grapple', HERO_V2_FRAMES.grapple, 6, 0);
+        this.makeAnim(key, 'throw', HERO_V2_FRAMES.throw, 11, 0);
+        this.makeAnim(key, 'hurt', HERO_V2_FRAMES.hurt, 10, 0);
+        this.makeAnim(key, 'knockdown', HERO_V2_FRAMES.knockdown, 5, 0);
+        this.makeAnim(key, 'pickup', HERO_V2_FRAMES.pickup, 8, 0);
+        this.makeAnim(key, 'victory', HERO_V2_FRAMES.victory, 4, -1);
+        this.makeAnim(key, 'weapon_swing_1', HERO_V2_FRAMES.weapon_swing_1, 20, 0);
+        this.makeAnim(key, 'weapon_swing_2', HERO_V2_FRAMES.weapon_swing_2, 20, 0);
+        this.makeAnim(key, 'weapon_swing_3', HERO_V2_FRAMES.weapon_swing_3, 18, 0);
+        this.makeAnim(key, 'weapon_blitz', HERO_V2_FRAMES.weapon_blitz, 18, 0);
+        this.makeAnim(key, 'weapon_jump', HERO_V2_FRAMES.weapon_jump, 16, 0);
+        this.makeAnim(key, 'weapon_throw', HERO_V2_FRAMES.weapon_throw, 18, 0);
+        this.makeAnim(key, 'weapon_swing', HERO_V2_FRAMES.weapon_swing, 20, 0);
+      } else {
+        this.makeAnim(key, 'idle', HERO_FRAMES.idle, 5, -1);
+        this.makeAnim(key, 'walk', HERO_FRAMES.walk, 15, -1);
+        // Safe v2.0 fallbacks for 32-frame heroes (e.g. Arin Batch 1)
+        this.makeAnim(key, 'sprint', HERO_FRAMES.walk, 21, -1);
+        this.makeAnim(key, 'dodge', [HERO_FRAMES.pickup[0], HERO_FRAMES.walk[2]], 8, 0);
+        this.makeAnim(key, 'back_attack', [HERO_FRAMES.finisher[1]], 10, 0);
+        this.makeAnim(key, 'jab1', HERO_FRAMES.jab1, 18, 0);
+        this.makeAnim(key, 'jab2', HERO_FRAMES.jab2, 18, 0);
+        this.makeAnim(key, 'finisher', HERO_FRAMES.finisher, 14, 0);
+        this.makeAnim(key, 'jump', HERO_FRAMES.jump, 6, 0);
+        this.makeAnim(key, 'jump_kick', HERO_FRAMES.jump_kick, 8, 0);
+        this.makeAnim(key, 'blitz', HERO_FRAMES.blitz, 14, 0);
+        this.makeAnim(key, 'special_def', HERO_FRAMES.special_def, 10, 0);
+        this.makeAnim(key, 'special_off', HERO_FRAMES.special_off, 10, 0);
+        this.makeAnim(key, 'grapple', HERO_FRAMES.grapple, 6, 0);
+        this.makeAnim(key, 'throw', HERO_FRAMES.throw, 10, 0);
+        this.makeAnim(key, 'hurt', HERO_FRAMES.hurt, 8, 0);
+        this.makeAnim(key, 'knockdown', HERO_FRAMES.knockdown, 5, 0);
+        this.makeAnim(key, 'pickup', HERO_FRAMES.pickup, 8, 0);
+        this.makeAnim(key, 'victory', HERO_FRAMES.victory, 4, -1);
+        this.makeAnim(key, 'weapon_swing_1', HERO_FRAMES.weapon_swing_1, 16, 0);
+        this.makeAnim(key, 'weapon_swing_2', HERO_FRAMES.weapon_swing_2, 16, 0);
+        this.makeAnim(key, 'weapon_swing_3', HERO_FRAMES.weapon_swing_3, 14, 0);
+        this.makeAnim(key, 'weapon_blitz', HERO_FRAMES.weapon_blitz, 14, 0);
+        this.makeAnim(key, 'weapon_jump', HERO_FRAMES.weapon_jump, 12, 0);
+        this.makeAnim(key, 'weapon_throw', HERO_FRAMES.weapon_throw, 14, 0);
+        this.makeAnim(key, 'weapon_swing', HERO_FRAMES.weapon_swing, 14, 0);
+      }
     }
   }
 
@@ -413,6 +494,24 @@ export class BootScene extends Phaser.Scene {
     if (this.textures.exists('corvid')) {
       this.makeAnim('corvid', 'perch', [0, 0, 0, 1], 2, -1);
       this.makeAnim('corvid', 'fly', [2, 3], 10, -1);
+    }
+    if (this.textures.exists('corvid-sanctuary')) {
+      this.makeAnim('corvid-sanctuary', 'idle', CORVID_SANCTUARY_FRAMES.idle, 3, -1);
+      this.makeAnim('corvid-sanctuary', 'tilt', CORVID_SANCTUARY_FRAMES.tilt, 4, 0);
+      this.makeAnim('corvid-sanctuary', 'ruffle', CORVID_SANCTUARY_FRAMES.ruffle, 6, 0);
+      this.makeAnim('corvid-sanctuary', 'caw', CORVID_SANCTUARY_FRAMES.caw, 7, 0);
+      this.makeAnim('corvid-sanctuary', 'hop', CORVID_SANCTUARY_FRAMES.hop, 10, 0);
+      this.makeAnim('corvid-sanctuary', 'liftoff', CORVID_SANCTUARY_FRAMES.liftoff, 11, 0);
+      this.makeAnim('corvid-sanctuary', 'land', CORVID_SANCTUARY_FRAMES.land, 10, 0);
+      this.makeAnim('corvid-sanctuary', 'fly', CORVID_SANCTUARY_FRAMES.fly, 11, -1);
+      this.makeAnim('corvid-sanctuary', 'soar', CORVID_SANCTUARY_FRAMES.soar, 8, -1);
+    }
+    if (this.textures.exists('corvid-elder')) {
+      this.makeAnim('corvid-elder', 'idle', CORVID_ELDER_FRAMES.idle, 3, -1);
+      this.makeAnim('corvid-elder', 'nod', CORVID_ELDER_FRAMES.nod, 5, 0);
+      this.makeAnim('corvid-elder', 'speak', CORVID_ELDER_FRAMES.speak, 5, -1);
+      this.makeAnim('corvid-elder', 'summon', CORVID_ELDER_FRAMES.summon, 6, -1);
+      this.makeAnim('corvid-elder', 'hover', CORVID_ELDER_FRAMES.hover, 6, -1);
     }
     if (this.textures.exists('corvid-fx')) this.makeAnim('corvid-fx', 'burst', [2, 3], 12, 0);
   }

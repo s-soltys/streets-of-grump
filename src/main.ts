@@ -6,6 +6,7 @@ import { CharacterSelectScene } from './scenes/CharacterSelectScene';
 import { CorvidRitualScene } from './scenes/CorvidRitualScene';
 import { CutsceneScene } from './scenes/CutsceneScene';
 import { EndingScene } from './scenes/EndingScene';
+import { HorizontalRaceScene } from './scenes/HorizontalRaceScene';
 import { HudScene } from './scenes/HudScene';
 import { PauseScene } from './scenes/PauseScene';
 import { StageClearScene } from './scenes/StageClearScene';
@@ -61,6 +62,7 @@ const config: Phaser.Types.Core.GameConfig = {
     CutsceneScene,
     CorvidRitualScene,
     StageScene,
+    HorizontalRaceScene,
     HudScene,
     PauseScene,
     StageClearScene,

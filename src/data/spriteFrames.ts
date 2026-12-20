@@ -11,6 +11,20 @@ export const HERO_SHEET = {
   totalFrames: 32
 } as const;
 
+/**
+ * 56-frame v2.0 High-Fidelity Hero Sheet (8x7 of 120x120 = 960x840, <1024px Pi Zero 2 W safe!).
+ * Preserves canonical v1.2 anchor slots (0, 8, 11..28) while adding 10f 3/4 walk, 6f sprint,
+ * 4f dodge roll, 4f breathing idle, 4f physics jump arc, smeared 4f combos, and back-attack.
+ */
+export const HERO_HD_SHEET = {
+  frameWidth: 120,
+  frameHeight: 120,
+  footAnchorY: 114,
+  cols: 8,
+  rows: 7,
+  totalFrames: 56
+} as const;
+
 export const BIKER_SHEET = {
   frameWidth: 144,
   frameHeight: 120,
@@ -71,12 +85,46 @@ export const CORVID_SHEET = {
   totalFrames: 4
 } as const;
 
+export const CORVID_SANCTUARY_SHEET = {
+  frameWidth: 64,
+  frameHeight: 48,
+  footAnchorY: 43,
+  cols: 4,
+  rows: 4,
+  totalFrames: 16
+} as const;
+
+export const CORVID_ELDER_SHEET = {
+  frameWidth: 96,
+  frameHeight: 80,
+  footAnchorY: 72,
+  cols: 4,
+  rows: 2,
+  totalFrames: 8
+} as const;
+
 export const CORVID_FX_SHEET = {
   frameWidth: 36,
   frameHeight: 36,
   cols: 4,
   rows: 1,
   totalFrames: 4
+} as const;
+
+export const RACE_BIKES_SHEET = {
+  frameWidth: 96,
+  frameHeight: 96,
+  cols: 4,
+  rows: 3,
+  totalFrames: 12
+} as const;
+
+export const RACE_HAZARDS_SHEET = {
+  frameWidth: 96,
+  frameHeight: 96,
+  cols: 6,
+  rows: 2,
+  totalFrames: 12
 } as const;
 
 export const GO_ARROW_SHEET = {
@@ -97,7 +145,7 @@ export const HERO_PORTRAIT_ANIM_SHEET = {
 
 /**
  * 32-frame v1.2 Hero sheet layout (8x4 of 120x120):
- *  Row 0 (0..7)  : 8-frame true opposite-leg stride walk cycle
+ *  Row 0 (0..7)  : 8-frame walk cycle
  *  Row 1 (8..15) : idle_0, idle_inhale, idle_exhale, jump_rise, jump_fall, jump_kick, pickup, hurt
  *  Row 2 (16..23): attack_windup, jab1, jab2, heavy_windup, finisher, blitz, weapon_windup, weapon_cleave
  *  Row 3 (24..31): special_def, special_off, throw, knockdown, victory, (29..31 reserved)
@@ -129,6 +177,49 @@ export const HERO_FRAMES = {
   victory: [28]
 } as const;
 
+/**
+ * 56-frame v2.0 HD Hero sheet layout (8x7 of 120x120 = 960x840, auto-detected via frameTotal - 1 >= 56):
+ *  Row 0 (0..7)  : walk_0..walk_7 (first 8 of 10-frame 3/4 organic stride)
+ *  Row 1 (8..15) : idle_0, idle_1, idle_2, jump_rise, jump_fall, jump_kick, pickup, hurt_0
+ *  Row 2 (16..23): jab_windup, jab1_impact, jab2_impact, heavy_windup, finisher_impact, blitz_peak, weapon_windup, weapon_cleave
+ *  Row 3 (24..31): special_def_0, special_off_0, throw_0, knockdown, victory_0, walk_8, walk_9, idle_3
+ *  Row 4 (32..39): jump_takeoff, jump_apex, sprint_0..sprint_5
+ *  Row 5 (40..47): dodge_0..dodge_3, finisher_mid, finisher_follow, weapon_mid, special_def_1
+ *  Row 6 (48..55): jab1_smear, jab_recoil, jab2_smear, back_attack_impact, hurt_1, special_off_1, throw_1, victory_1
+ */
+export const HERO_V2_FRAMES = {
+  idle: [8, 9, 10, 31],
+  walk: [0, 1, 2, 3, 4, 5, 6, 7, 29, 30],
+  sprint: [34, 35, 36, 37, 38, 39],
+  dodge: [40, 41, 42, 43],
+  jump: [32, 11, 33, 12],
+  jump_takeoff: [32],
+  jump_rise: [11],
+  jump_apex: [33],
+  jump_fall: [12],
+  jump_kick: [33, 13],
+  pickup: [14],
+  hurt: [15, 52],
+  knockdown: [27],
+  jab1: [16, 48, 17, 49],
+  jab2: [49, 50, 18, 49],
+  finisher: [19, 44, 20, 20, 45],
+  back_attack: [49, 51, 51, 16],
+  blitz: [34, 35, 21, 37, 21],
+  weapon_swing_1: [22, 46, 23, 49],
+  weapon_swing_2: [23, 46, 22, 49],
+  weapon_swing_3: [19, 22, 46, 23, 23, 45],
+  weapon_blitz: [34, 21, 37, 21],
+  weapon_jump: [33, 46, 23],
+  weapon_throw: [22, 46, 17],
+  weapon_swing: [22, 46, 23, 49],
+  special_def: [24, 47, 24, 47],
+  special_off: [19, 25, 53, 25],
+  grapple: [16],
+  throw: [16, 26, 54],
+  victory: [28, 55]
+} as const;
+
 // 8 high-detail poses for standard (120x120), heavy (144x144), large_boss (160x160), and colossus (208x208)
 export const ENEMY_FRAMES = {
   idle: [0],
@@ -157,6 +248,47 @@ export const BIKER_FRAMES = {
   ride: [0, 1],
   brake: [2],
   empty_skid: [3]
+} as const;
+
+// 16-frame multi-state Sanctuary Raven animations (64x48)
+export const CORVID_SANCTUARY_FRAMES = {
+  idle: [0, 0, 0, 1, 0, 0],
+  tilt: [0, 2, 2, 0, 3, 3, 0],
+  ruffle: [0, 4, 4, 0],
+  caw: [4, 5, 5, 4, 0],
+  hop: [6, 7, 7, 6, 0],
+  liftoff: [8, 9, 10],
+  land: [14, 9, 8, 4, 0],
+  fly: [10, 11, 12, 13, 14, 15],
+  soar: [12, 12, 15, 12, 14, 10]
+} as const;
+
+// 8-frame full-body Elder Corvid animations (96x80)
+export const CORVID_ELDER_FRAMES = {
+  idle: [0, 0, 0, 1, 0, 0],
+  nod: [0, 2, 2, 0],
+  speak: [0, 3, 2, 3, 0],
+  summon: [4, 5, 5, 4],
+  hover: [6, 7]
+} as const;
+
+// 12-frame Rift Highway Turbo Hover-Bike frames (4x3 of 96x96)
+export const RACE_BIKE_FRAMES = {
+  danny: { ride: [0, 1], wheelie: 2, turbo: 3 },
+  brian: { ride: [4, 5], wheelie: 6, turbo: 7 },
+  arin: { ride: [8, 9], wheelie: 10, turbo: 11 }
+} as const;
+
+// 12-frame Rift Highway Hazards & Pursuit Boss frames (6x2 of 96x96)
+export const RACE_HAZARD_FRAMES = {
+  roadblock: 0,
+  rift_barrier: 1,
+  boost_ramp: 2,
+  star_ring: [3, 4],
+  rival_biker: [5, 6],
+  rift_drone: [7, 8],
+  rift_mine: 9,
+  pursuit_turret: [10, 11]
 } as const;
 
 export const PROP_FRAMES = {

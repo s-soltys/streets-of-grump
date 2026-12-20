@@ -97,6 +97,7 @@ const W1_1: StageDef = {
       ]
     }
   ],
+  nextCutsceneId: 'glasgow_subway_banter',
   nextStageId: 'w1-2'
 };
 
@@ -186,6 +187,7 @@ const W1_2: StageDef = {
       ]
     }
   ],
+  nextCutsceneId: 'glasgow_docks_banter',
   nextStageId: 'w1-3'
 };
 
@@ -260,7 +262,7 @@ const W1_3: StageDef = {
       ]
     }
   ],
-  nextCutsceneId: 'berlin_intro'
+  nextCutsceneId: 'berlin_arrival_banter'
 };
 
 // ======================== WORLD 2: BERLIN ========================
@@ -510,6 +512,69 @@ const W2_3: StageDef = {
   nextCutsceneId: 'berlin_hanma_exit'
 };
 
+const W2_R: StageDef = {
+  id: 'w2-r',
+  worldIndex: 1,
+  stageNumber: 'W2-R',
+  title: 'RIFT HIGHWAY',
+  subtitle: 'BERLIN TO FANTASY',
+  mode: 'horizontal_race',
+  modeBadge: 'RACE',
+  campaignFeatureFlag: 'bonusRaceStage',
+  skipToCutsceneId: 'fantasy_intro',
+  length: 28000,
+  walkMinY: 204,
+  walkMaxY: 336,
+  skylineKey: 'sky-rift-highway',
+  midBgKey: 'mid-berlin-street',
+  roadKey: 'road-rift-highway',
+  visuals: buildStageTemplate('rift_highway'),
+  music: 'rift_highway',
+  bossMusic: 'rift_highway',
+  weather: 'rift_highway',
+  timeLimit: 65,
+  playable: true,
+  worldClearAfter: 2,
+  props: [],
+  pickups: [],
+  waves: [],
+  horizontalRace: {
+    trackLength: 28000,
+    durationSec: 62,
+    baseScrollSpeed: 440,
+    turboScrollSpeed: 620,
+    laneYs: [212, 242, 272, 302, 332],
+    walkMinY: 204,
+    walkMaxY: 336,
+    playerMinX: 44,
+    playerMaxX: 290,
+    bossChaseStartDist: 20000,
+    bossChaseStartSec: 40,
+    bossHp: 420,
+    bossHpHard: 520,
+    bossName: 'RETCON PURSUER',
+    bossHudKey: 'hud-jk',
+    skyKey: 'sky-rift-highway',
+    farKey: 'far-berlin-skyline',
+    farKeyPhase2: 'far-fantasy-spires',
+    roadKey: 'road-rift-highway',
+    music: 'rift_highway',
+    events: [
+      { atDist: 1400, atSec: 3, kind: 'ring_arc', lane: 2, hazardKind: 'boost_ramp', count: 3 },
+      { atDist: 3200, atSec: 7, kind: 'hazard', lane: 1, hazardKind: 'roadblock' },
+      { atDist: 4600, atSec: 10, kind: 'enemy', lane: 3, enemyKind: 'rival_biker', count: 2 },
+      { atDist: 6400, atSec: 14, kind: 'hazard', lane: 2, hazardKind: 'rift_barrier' },
+      { atDist: 8600, atSec: 18, kind: 'ring_arc', lane: 1, hazardKind: 'boost_ramp', count: 4 },
+      { atDist: 10200, atSec: 21, kind: 'ring_arc', lane: 3, hazardKind: 'boost_ramp', count: 4 },
+      { atDist: 12400, atSec: 25, kind: 'enemy', lane: 2, enemyKind: 'rift_drone', count: 2 },
+      { atDist: 14600, atSec: 29, kind: 'hazard', lane: 2, hazardKind: 'rift_barrier' },
+      { atDist: 16800, atSec: 33, kind: 'enemy', lane: 2, enemyKind: 'rival_biker', count: 3 },
+      { atDist: 20000, atSec: 40, kind: 'boss_chase', lane: 2, enemyKind: 'pursuit_turret' }
+    ]
+  },
+  nextCutsceneId: 'fantasy_intro'
+};
+
 // ======================== WORLD 3: FANTASY REALM ========================
 const W3_1: StageDef = {
   id: 'w3-1',
@@ -591,6 +656,7 @@ const W3_1: StageDef = {
       ]
     }
   ],
+  nextCutsceneId: 'fantasy_airship_banter',
   nextStageId: 'w3-2'
 };
 
@@ -757,8 +823,8 @@ export const WORLDS: WorldDef[] = [
     mapX: 240,
     mapY: 180,
     themeColor: 0xf59e0b,
-    description: 'KOTTI - U8 EXPRESS - CONCRETE CLUB',
-    stages: [W2_1, W2_2, W2_3]
+    description: 'KOTTI - U8 - DOME - RIFT HIGHWAY',
+    stages: [W2_1, W2_2, W2_3, W2_R]
   },
   {
     id: 'fantasy',

@@ -11,7 +11,15 @@ import { CENTER_X, FONT_SMALL, GAME_WIDTH, STAGE_DEPTHS } from '../config/displa
  *   for 2.6 seconds whenever a controller connects or disconnects mid-game.
  */
 
-export type PromptAction = 'attack' | 'jump' | 'special' | 'swap' | 'throw' | 'pause';
+export type PromptAction =
+  | 'attack'
+  | 'jump'
+  | 'special'
+  | 'swap'
+  | 'throw'
+  | 'dodge'
+  | 'assist'
+  | 'pause';
 
 export interface GamepadConnectionEvent {
   connected: boolean;
@@ -39,6 +47,8 @@ const KEYBOARD_GLYPHS: Readonly<Record<PromptAction, string>> = {
   special: 'C/L',
   swap: 'Q/U',
   throw: 'V/I',
+  dodge: 'SHIFT',
+  assist: 'E',
   pause: 'ESC'
 };
 
@@ -48,6 +58,8 @@ const GAMEPAD_GLYPHS: Readonly<Record<PromptAction, string>> = {
   special: 'Y',
   swap: 'LB',
   throw: 'RB',
+  dodge: 'RT',
+  assist: 'LT',
   pause: 'START'
 };
 

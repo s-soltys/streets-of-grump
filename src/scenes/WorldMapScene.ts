@@ -119,9 +119,12 @@ export class WorldMapScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setTint(done ? 0x3be07e : isNext ? 0xffcf44 : 0xbac4df);
 
-      // 3 stage chips showing persisted S/A/B/C rank for every cleared stage
+      // Stage chips showing persisted S/A/B/C rank for every cleared stage (adapts cleanly to 3 or 4+ stages)
       let worldBestScore = 0;
       let anyPersisted = false;
+      const chipCount = w.stages.length;
+      const chipStep = chipCount > 3 ? 19 : 22;
+      const chipW = chipCount > 3 ? 16 : 18;
       w.stages.forEach((st, si) => {
         const best = progressStore.getStageBest(st.id);
         if (best) {
@@ -129,11 +132,11 @@ export class WorldMapScene extends Phaser.Scene {
           if (best.bestScore > worldBestScore) worldBestScore = best.bestScore;
         }
         const stDone = sessionStore.state.clearedStages.includes(st.id) || done || best !== null;
-        const px = w.mapX + (si - 1) * 22;
+        const px = Math.round(w.mapX + (si - (chipCount - 1) / 2) * chipStep);
         const py = w.mapY + 42;
         const chipCol = best ? getGradeColor(best.bestGrade) : stDone ? 0x3be07e : w.themeColor;
         this.add
-          .rectangle(px, py, 18, 12, stDone ? 0x10172b : isNext ? 0x221c34 : 0x151a2e, 0.94)
+          .rectangle(px, py, chipW, 12, stDone ? 0x10172b : isNext ? 0x221c34 : 0x151a2e, 0.94)
           .setStrokeStyle(1, chipCol);
         const chipLabel = best ? best.bestGrade : stDone ? '*' : '-';
         this.add
@@ -192,7 +195,7 @@ export class WorldMapScene extends Phaser.Scene {
         const rec = progressStore.getStageBest(st.id);
         return rec ? `${st.stageNumber}:${rec.bestGrade} ${rec.bestScore}` : `${st.stageNumber}:--`;
       })
-      .join('  ');
+      .join(prevW.stages.length > 3 ? ' ' : '  ');
     this.add
       .bitmapText(CENTER_X, 287, FONT_SMALL, prevStageSummary.slice(0, 52), 8)
       .setOrigin(0.5)

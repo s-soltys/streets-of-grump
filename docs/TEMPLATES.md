@@ -247,16 +247,136 @@ All exploratory visual, combat, stage, audio, and performance toggles live in **
 
 ---
 
-## 6. Wave 3 Arcade Systems & Studio 1-Click Live Sandbox
+## 6. Wave 3 & v2.0 Arcade Systems, Studio Live Sandbox & Quality Harness
 
-- **Studio 1-Click Live Combat Sandbox (`?stage=&hero=&weapon=`):**
-  - Any stage can be launched directly from `/studio/` Tab 1 (`TEST LIVE ->`) or by URL query / `StageInitData`:
+- **Studio 1-Click Live Combat & Race Sandbox (`?stage=&hero=&weapon=`):**
+  - Any stage (including `W2-R: RIFT HIGHWAY`!) launches directly via `BootScene -> StageRouter`:
     - `/?stage=w2-3&hero=brian&weapon=buster_blade&boss=1&corvid=1`
-    - Valid heroes: `danny | brian | arin`. Valid starting weapons: `cone_bat | lead_pipe | kunai | club_mate | ubahn_baton | hero_sword | buster_blade` (armed at full durability on stage start; skipped cleanly when restoring a `PreBossCarryover`).
-- **Dynamic Combat Music Intensity & 45 SFX (`src/audio/fmSynth.ts`, `src/audio/sfx.ts`):**
-  - Call `fmSynth.setCombatIntensity(0 | 1 | 2)` for clickless 0.18s musical intensity ramping (`0`: normal groove, `1`: `comboCount >= 10` or active boss, `2`: `comboCount >= 18`, J.K. Phase 2, or Yujiro `OGRE UNLEASHED!`; auto-resets to `0` on `SHUTDOWN`, `stopMusic()`, and non-combat tracks).
-  - Wave 3 adds `wall_bounce` (paired with `EnemyEntity` corner rebounds when airborne `z > 4`, `|vx| >= 145`, hitting `lockMinX + 16` or `lockMaxX - 16`) and `arcade_countdown` (played each arcade-second when `timeLeft <= 10 && timeLeft > 0`), bringing the catalog to **45 procedural SFX**.
-- **Persistent Arcade Cartridge Memory (`src/systems/ProgressStore.ts`):**
-  - Persists top-5 High Scores (`recordRunScore`) and per-stage best scores & `S/A/B/C` grades (`recordStageClear`) under `streets-of-grump-progress-v1` with defensive sanitization and graceful in-memory fallback when `localStorage` is unavailable.
-- **Plug-and-Play Controller Toast (`src/systems/GamepadToast.ts`):**
-  - Attach once per scene via `const detach = gamepadToast.attachToScene(this);` (and call `detach()` in `SHUTDOWN`) for zero-overhead `gamepadconnected`/`gamepaddisconnected` arcade toasts and automatic keyboard/gamepad `formatPromptGlyph(action)` hints.
+    - `/?stage=w2-r&hero=danny&boss=1` (jumps directly to the Retcon Pursuit Turret chase climax!)
+  - Valid heroes: `danny | brian | arin`. Valid starting weapons: `cone_bat | lead_pipe | kunai | club_mate | ubahn_baton | hero_sword | buster_blade`.
+- **v2.0 56-Frame High-Fidelity Hero Sheet (`HERO_HD_SHEET`, `960×840`, `8×7` of `120×120`):**
+  - Preserves legacy anchor slots `0..28` verbatim while expanding to a true opposite-leg **10-frame 3/4 walk** (`0..7, 29, 30`), **4-frame breathing idle** (`8, 9, 10, 31`), **4-frame physics jump arc** (`32, 11, 33, 12`), **6-frame dynamic sprint** (`34..39`), **4-frame tactical dodge roll** (`40..43`), **smeared 4-frame combos & weapon sweeps** (`44..50`), and **unarmed back-attack** (`51`).
+  - Auto-detected in `BootScene.ts` via `tex.frameTotal - 1 >= 56` (32-frame heroes receive automatic safe fallback animations for `sprint`, `dodge`, and `back_attack`).
+- **v2.0 Metal Slug Live-Band Audio Engine (`19` Tracks, `56` SFX):**
+  - 16-bar (256-step) `A -> A2 -> B -> C (Solo/Bridge)` arrangements with 4 persistent shared DSP buses (`guitarLeadAmpBus`, `guitarRhythmAmpBus`, `hornBus`, `rotaryBus`), composable phrase articulations (`! ? ~ ^ v '`), and `modernAudioMix` live A/B toggle to classic dry 16-bit FM.
+- **Persistent Arcade Cartridge Memory (`ProgressStore.ts`) & Plug-and-Play Controller Toast (`GamepadToast.ts`):**
+  - Works uniformly across both `'brawler'` and `'horizontal_race'` modes (`S/A/B/C` per-stage grades + Top-5 cabinet leaderboard).
+- **17 Runtime Feature Flags (`FeatureFlags.ts`):**
+  - v2.0 adds `bonusRaceStage` (`stage`, default `true`), `inStageBanter` (`stage`, default `true`), `teamAssist` (`combat`, default `true`), and `superMeterMode` (`combat`, default `false`, `[EXP]`).
+
+---
+
+## 7. Adding Multi-Mode Stages (`horizontal_race`, `vertical_race`, `roaming_boss`)
+
+All gameplay stages route centrally through **`src/systems/StageRouter.ts`** via `StageDef.mode` (defaults to `'brawler'` when omitted). Menus (`TitleScene`, `CharacterSelectScene`, `WorldMapScene`, `StageClearScene`), `CutsceneScene`, `PauseScene`, `HudScene`, and `/studio/` deep links adapt automatically!
+
+### A. Horizontal High-Speed Racing / Shooter Stage (`mode: 'horizontal_race'`)
+Set `mode: 'horizontal_race'`, `modeBadge: 'RACE'`, a valid `visuals: StageVisualTemplate` (for `/studio/` Tab 2 preview), and `horizontalRace: HorizontalRaceConfig` on your `StageDef` in `src/data/worlds.ts`:
+```ts
+const W4_R: StageDef = {
+  id: 'w4-r',
+  worldIndex: 3,
+  stageNumber: 'W4-R',
+  title: 'NEON EXPRESSWAY',
+  subtitle: 'MIDNIGHT PURSUIT',
+  mode: 'horizontal_race',
+  modeBadge: 'RACE',
+  campaignFeatureFlag: 'bonusRaceStage', // optional campaign toggle
+  length: 28000,
+  walkMinY: 204,
+  walkMaxY: 336,
+  skylineKey: 'sky-rift-highway',
+  midBgKey: 'mid-berlin-street',
+  roadKey: 'road-rift-highway',
+  visuals: buildStageTemplate('rift_highway'),
+  music: 'rift_highway',
+  weather: 'rift_highway',
+  timeLimit: 65,
+  playable: true,
+  props: [],
+  pickups: [],
+  waves: [],
+  horizontalRace: {
+    trackLength: 28000,
+    durationSec: 62,
+    baseScrollSpeed: 440,
+    turboScrollSpeed: 620,
+    laneYs: [212, 242, 272, 302, 332],
+    walkMinY: 204,
+    walkMaxY: 336,
+    playerMinX: 44,
+    playerMaxX: 290,
+    bossChaseStartDist: 20000,
+    bossChaseStartSec: 40,
+    bossHp: 420,
+    bossHpHard: 520,
+    bossName: 'RETCON PURSUER',
+    bossHudKey: 'hud-jk',
+    skyKey: 'sky-rift-highway',
+    farKey: 'far-berlin-skyline',
+    farKeyPhase2: 'far-fantasy-spires',
+    roadKey: 'road-rift-highway',
+    music: 'rift_highway',
+    events: [/* RaceSegmentEvent[] */]
+  }
+};
+```
+
+### B. Future Vertical Racing / Sky Ascent Template (`mode: 'vertical_race'`)
+Drop a `VerticalRaceConfig` onto `StageDef.verticalRace` once `VerticalRaceScene` is registered in `src/main.ts` (reuses `RaceWeaponPatterns.ts`, `HudScene`, `PauseScene`, and `StageClearScene` verbatim!):
+```ts
+verticalRace: {
+  scrollDirection: 'up', // 'up' (sky ascent / highway chase) or 'down' (chasm drop)
+  trackLength: 24000,
+  baseScrollSpeed: 420,
+  boostScrollSpeed: 580,
+  roadMinX: 68,
+  roadMaxX: 412,
+  playerMinY: 120,
+  playerMaxY: 328,
+  sideWallTextureKey: 'fg-glasgow-docks',
+  roadTextureKey: 'road-rift-highway',
+  farBackdropKey: 'sky-fantasy-clouds',
+  music: 'rift_highway',
+  bossAtDist: 18000,
+  bossHp: 460,
+  events: [
+    { atDist: 1800, kind: 'boost_pad', xNorm: 0.5 },
+    { atDist: 3600, kind: 'barricade', xNorm: 0.3, widthPx: 72 },
+    { atDist: 5200, kind: 'enemy_interceptor', xNorm: 0.72 }
+  ]
+}
+```
+
+### C. Future Large-Arena Roaming Colossus Boss Template (`mode: 'roaming_boss'`)
+Drop a `RoamingBossArenaConfig` onto `StageDef.roamingBoss` for 2D X+Y open-arena giant `colossus` (`208×208`) encounters with destructible cover, weakpoints, and multi-zone boss patrols:
+```ts
+roamingBoss: {
+  arenaWidth: 1440,
+  arenaHeight: 640,
+  walkBounds: { minX: 64, maxX: 1376, minY: 180, maxY: 600 },
+  cameraBossWeight: 0.32,
+  cameraLerpSpeed: 5.5,
+  floorTextureKey: 'road-throne',
+  perimeterTextureKey: 'mid-fantasy-throne',
+  bossType: 'jk', // or any future 'colossus' EnemyType
+  bossSpawnX: 980,
+  bossSpawnY: 390,
+  weakpoints: [
+    { id: 'core', offsetX: 0, offsetY: -64, radiusX: 36, radiusY: 32, dmgMult: 1.25 }
+  ],
+  zones: [
+    { id: 'west_courtyard', label: 'WEST', minX: 80, maxX: 520, minY: 200, maxY: 580, anchorX: 300, anchorY: 380 },
+    { id: 'east_altar', label: 'EAST', minX: 920, maxX: 1360, minY: 200, maxY: 580, anchorX: 1120, anchorY: 380, hazardKind: 'rift_geyser' }
+  ],
+  cover: [
+    { id: 'pillar_1', propType: 'crystal_pedestal', x: 560, groundY: 340, blocksProjectiles: true, hp: 60, respawnOnPhase: 2, drop: 'haggis' }
+  ],
+  phases: [
+    { phaseIndex: 1, hpThresholdRatio: 1.0, bannerTitle: 'COLOSSUS AWAKENS', bannerSub: 'PHASE I', activeZoneIds: ['east_altar'], bossSpeedMult: 1.0 },
+    { phaseIndex: 2, hpThresholdRatio: 0.5, bannerTitle: 'ARENA SHATTERS!', bannerSub: 'PHASE II', activeZoneIds: ['west_courtyard', 'east_altar'], bossSpeedMult: 1.25 }
+  ],
+  music: 'final_boss'
+}
+```
+

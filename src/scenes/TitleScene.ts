@@ -10,7 +10,7 @@ import {
   GAME_WIDTH
 } from '../config/display';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
-import { WORLDS } from '../data/worlds';
+import { ALL_STAGES, WORLDS } from '../data/worlds';
 import { FEATURE_FLAG_CATALOG, featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
@@ -162,7 +162,7 @@ export class TitleScene extends Phaser.Scene {
     const subBanner = this.add.rectangle(CENTER_X, 82, 286, 24, 0x0c0a18, 0.9).setDepth(10);
     subBanner.setStrokeStyle(1, 0xf5b942);
     this.add.bitmapText(CENTER_X, 82, FONT_MED, 'RAGE OF THE REALMS', 12).setOrigin(0.5).setTint(0x48e0f0).setDepth(11);
-    this.add.bitmapText(CENTER_X, 106, FONT_SMALL, `${GAME_VERSION_LABEL} - 3 WORLDS - 9 STAGES`, 8).setOrigin(0.5).setTint(0xffa4c4).setDepth(11);
+    this.add.bitmapText(CENTER_X, 106, FONT_SMALL, `${GAME_VERSION_LABEL} - ${WORLDS.length} WORLDS - ${ALL_STAGES.length} STAGES`, 8).setOrigin(0.5).setTint(0xffa4c4).setDepth(11);
 
     this.tweens.add({ targets: titleMain, y: 40, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
@@ -290,7 +290,7 @@ export class TitleScene extends Phaser.Scene {
     const activeMeta = cursorIdx < FEATURE_FLAG_CATALOG.length ? FEATURE_FLAG_CATALOG[cursorIdx] : null;
     if (activeMeta) return activeMeta.description.toUpperCase();
     return cursorIdx === FEATURE_FLAG_CATALOG.length
-      ? `RESET ALL ${FEATURE_FLAG_CATALOG.length} FLAGS TO V1.2 MODERN-RETRO DEFAULTS.`
+      ? `RESET ALL ${FEATURE_FLAG_CATALOG.length} FLAGS TO V2.0 MODERN-RETRO DEFAULTS.`
       : 'RETURN TO ARCADE OPTIONS.';
   }
 
@@ -319,6 +319,7 @@ export class TitleScene extends Phaser.Scene {
     this.subRows = [];
     this.flagScrollText = null;
     this.flagDescText = null;
+    this.promptText?.setVisible(this.subMode === 'main');
     if (this.subMode === 'main') {
       this.resetScoresArmed = false;
       this.refreshMainMenu();
@@ -328,21 +329,25 @@ export class TitleScene extends Phaser.Scene {
     this.cursorSprite.setVisible(false);
 
     if (this.subMode === 'stage') {
-      const box = this.add.rectangle(CENTER_X, 220, 412, 164, 0x0b0d18, 0.96).setStrokeStyle(2, 0xf5b942);
-      this.panelContainer.add(box);
       const world = WORLDS[this.stageWorldIdx];
+      const compact = world.stages.length > 3;
+      const boxH = compact ? 174 : 164;
+      const boxY = compact ? 222 : 220;
+      const box = this.add.rectangle(CENTER_X, boxY, 424, boxH, 0x0b0d18, 0.96).setStrokeStyle(2, 0xf5b942);
+      this.panelContainer.add(box);
+      const headerY = compact ? 154 : 158;
       const header = this.add
-        .bitmapText(CENTER_X, 158, FONT_MED, `< W${world.index + 1}: ${world.name} >`, 12)
+        .bitmapText(CENTER_X, headerY, FONT_MED, `< W${world.index + 1}: ${world.name} >`, 12)
         .setOrigin(0.5)
         .setTint(world.themeColor);
-      const prevBtn = this.add.rectangle(72, 158, 56, 24, 0x000000, 0).setInteractive({ useHandCursor: true });
+      const prevBtn = this.add.rectangle(72, headerY, 56, 24, 0x000000, 0).setInteractive({ useHandCursor: true });
       prevBtn.on(Phaser.Input.Events.POINTER_DOWN, () => {
         this.stageWorldIdx = (this.stageWorldIdx + WORLDS.length - 1) % WORLDS.length;
         this.cursor = 0;
         fmSynth.sfx('menu_move');
         this.rebuildSubPanel();
       });
-      const nextBtn = this.add.rectangle(GAME_WIDTH - 72, 158, 56, 24, 0x000000, 0).setInteractive({ useHandCursor: true });
+      const nextBtn = this.add.rectangle(GAME_WIDTH - 72, headerY, 56, 24, 0x000000, 0).setInteractive({ useHandCursor: true });
       nextBtn.on(Phaser.Input.Events.POINTER_DOWN, () => {
         this.stageWorldIdx = (this.stageWorldIdx + 1) % WORLDS.length;
         this.cursor = 0;
@@ -351,18 +356,22 @@ export class TitleScene extends Phaser.Scene {
       });
       this.panelContainer.add([header, prevBtn, nextBtn]);
 
+      const rowStartY = compact ? 184 : 194;
+      const rowStepY = compact ? 22 : 27;
       world.stages.forEach((st, i) => {
         const sel = i === this.cursor;
-        const rowY = 194 + i * 27;
+        const rowY = rowStartY + i * rowStepY;
         const best = progressStore.getStageBest(st.id);
+        const modeTag = st.modeBadge ? ` [${st.modeBadge}]` : '';
         const gradeTag = best ? ` [${best.bestGrade}]` : '';
-        const baseLabel = `${st.stageNumber} ${st.title.slice(0, 19)}${gradeTag}`;
+        const maxTitleLen = modeTag ? 13 : 19;
+        const baseLabel = `${st.stageNumber} ${st.title.slice(0, maxTitleLen)}${modeTag}${gradeTag}`;
         const t = this.add
           .bitmapText(CENTER_X, rowY, FONT_MED, `${sel ? '>' : ' '} ${baseLabel}`, 12)
           .setOrigin(0.5)
           .setTint(sel ? 0xffcf44 : 0xdbe2f4);
         this.subRows.push({ index: i, text: t, baseLabel, normalColor: 0xdbe2f4, selectedColor: 0xffcf44 });
-        const zone = this.add.rectangle(CENTER_X, rowY, 376, 22, 0x000000, 0).setInteractive({ useHandCursor: true });
+        const zone = this.add.rectangle(CENTER_X, rowY, 392, compact ? 19 : 22, 0x000000, 0).setInteractive({ useHandCursor: true });
         zone.on(Phaser.Input.Events.POINTER_OVER, () => {
           if (this.cursor !== i) {
             this.cursor = i;
@@ -382,7 +391,7 @@ export class TitleScene extends Phaser.Scene {
         this.add
           .bitmapText(
             CENTER_X,
-            286,
+            compact ? 292 : 286,
             FONT_SMALL,
             `LEFT/RIGHT: WORLD  ${formatPromptGlyph('attack')}: START  ${formatPromptGlyph('pause')}: BACK`,
             8

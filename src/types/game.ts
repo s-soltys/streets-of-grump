@@ -1,3 +1,5 @@
+import type { FeatureFlagKey } from '../systems/FeatureFlags';
+
 export type FighterId = 'danny' | 'brian' | 'arin';
 export type RosterSlotId = FighterId | 'slot4' | 'slot5' | 'slot6';
 
@@ -27,6 +29,9 @@ export interface EntitySizeProfile {
 export type FighterState =
   | 'idle'
   | 'walk'
+  | 'sprint'
+  | 'dodge'
+  | 'back_attack'
   | 'jab1'
   | 'jab2'
   | 'finisher'
@@ -162,6 +167,8 @@ export type MusicTrack =
   | 'corvid_sanctuary'
   | 'baki_arena'
   | 'yujiro_ogre'
+  | 'rift_highway'
+  | 'banter_groove'
   | 'fantasy_zelda'
   | 'fantasy_airship'
   | 'boss'
@@ -170,6 +177,14 @@ export type MusicTrack =
   | 'stage_clear'
   | 'victory_ending'
   | 'game_over';
+
+export type StageMode = 'brawler' | 'horizontal_race' | 'vertical_race' | 'roaming_boss';
+
+export type StageSceneKey =
+  | 'StageScene'
+  | 'HorizontalRaceScene'
+  | 'VerticalRaceScene'
+  | 'RoamingBossScene';
 
 export interface FighterStats {
   power: number;
@@ -326,6 +341,7 @@ export type StageWeather =
   | 'ubahn_express'
   | 'club_lights'
   | 'baki_arena'
+  | 'rift_highway'
   | 'zelda_meadow'
   | 'airship_clouds'
   | 'throne_storm';
@@ -337,6 +353,7 @@ export type AmbientPresetId =
   | 'berlin_kotti_night'
   | 'berlin_ubahn_express'
   | 'berlin_fight_dome'
+  | 'rift_highway'
   | 'fantasy_emerald_meadow'
   | 'fantasy_sky_airship'
   | 'fantasy_retcon_throne';
@@ -365,12 +382,161 @@ export interface StageVisualTemplate {
   curbShadowAlpha?: number;
 }
 
+// ---- Multi-Mode Stage Config Contracts (v2.0) ----
+
+export type RaceHazardKind =
+  | 'roadblock'
+  | 'rift_barrier'
+  | 'boost_ramp'
+  | 'star_ring'
+  | 'rift_mine';
+
+export type RaceEnemyKind =
+  | 'rival_biker'
+  | 'rift_drone'
+  | 'pursuit_turret';
+
+export interface RaceSegmentEvent {
+  /** Trigger distance in px (or seconds when using time-based timeline). */
+  atDist: number;
+  atSec?: number;
+  kind: 'hazard' | 'enemy' | 'ring_arc' | 'banter' | 'boss_chase';
+  lane?: number;
+  hazardKind?: RaceHazardKind;
+  enemyKind?: RaceEnemyKind;
+  count?: number;
+  banterId?: string;
+}
+
+export interface HorizontalRaceConfig {
+  trackLength: number;
+  durationSec: number;
+  baseScrollSpeed: number;
+  turboScrollSpeed: number;
+  laneYs: readonly number[];
+  walkMinY: number;
+  walkMaxY: number;
+  playerMinX: number;
+  playerMaxX: number;
+  bossChaseStartDist: number;
+  bossChaseStartSec: number;
+  bossHp: number;
+  bossHpHard?: number;
+  bossName: string;
+  bossHudKey?: string;
+  skyKey: string;
+  farKey: string;
+  farKeyPhase2?: string;
+  roadKey: string;
+  music: MusicTrack;
+  events: RaceSegmentEvent[];
+}
+
+export interface VerticalRaceLaneObstacle {
+  atDist: number;
+  kind: 'oil_slick' | 'barricade' | 'boost_pad' | 'sky_gate' | 'enemy_interceptor' | 'boss_gunship';
+  /** Normalized horizontal road coordinate in [0.1..0.9] mapped across [roadMinX..roadMaxX]. */
+  xNorm: number;
+  widthPx?: number;
+  speedY?: number;
+}
+
+export interface VerticalRaceConfig {
+  scrollDirection: 'up' | 'down';
+  trackLength: number;
+  baseScrollSpeed: number;
+  boostScrollSpeed: number;
+  roadMinX: number;
+  roadMaxX: number;
+  playerMinY: number;
+  playerMaxY: number;
+  sideWallTextureKey: string;
+  roadTextureKey: string;
+  farBackdropKey?: string;
+  music: MusicTrack;
+  bossAtDist?: number;
+  bossHp?: number;
+  events: VerticalRaceLaneObstacle[];
+}
+
+export interface RoamingBossZone {
+  id: string;
+  label: string;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  anchorX: number;
+  anchorY: number;
+  hazardKind?: 'laser_sweep' | 'falling_debris' | 'shock_floor' | 'rift_geyser';
+}
+
+export interface DestructibleCoverSpawn {
+  id: string;
+  propType: PropType;
+  x: number;
+  groundY: number;
+  blocksProjectiles: boolean;
+  hp: number;
+  respawnOnPhase?: number;
+  drop?: ItemType;
+}
+
+export interface RoamingBossPhaseDef {
+  phaseIndex: 1 | 2 | 3;
+  hpThresholdRatio: number;
+  bannerTitle: string;
+  bannerSub: string;
+  activeZoneIds: string[];
+  bossSpeedMult: number;
+  enrageMusic?: MusicTrack;
+  spawnAdds?: WaveEnemySpawn[];
+}
+
+export interface RoamingBossArenaConfig {
+  arenaWidth: number;
+  arenaHeight: number;
+  walkBounds: {
+    minX: number;
+    maxX: number;
+    minY: number;
+    maxY: number;
+  };
+  cameraBossWeight: number;
+  cameraLerpSpeed: number;
+  floorTextureKey: string;
+  perimeterTextureKey?: string;
+  bossType: EnemyType;
+  bossSpawnX: number;
+  bossSpawnY: number;
+  weakpoints?: Array<{
+    id: string;
+    offsetX: number;
+    offsetY: number;
+    radiusX: number;
+    radiusY: number;
+    dmgMult: number;
+  }>;
+  zones: RoamingBossZone[];
+  cover: DestructibleCoverSpawn[];
+  phases: RoamingBossPhaseDef[];
+  music: MusicTrack;
+}
+
 export interface StageDef {
   id: string;
   worldIndex: number;
   stageNumber: string;
   title: string;
   subtitle: string;
+  /** Gameplay mode (defaults to 'brawler' when omitted). Routed centrally via StageRouter. */
+  mode?: StageMode;
+  /** Short ASCII badge shown in Stage Select & /studio/ (e.g. 'RACE', 'COLOSSUS'). */
+  modeBadge?: string;
+  /** Optional feature flag gating campaign auto-insertion (always playable in Stage Select & /studio/). */
+  campaignFeatureFlag?: FeatureFlagKey;
+  skipToCutsceneId?: string;
+  skipToStageId?: string;
   length: number;
   walkMinY: number;
   walkMaxY: number;
@@ -385,6 +551,9 @@ export interface StageDef {
   waves: WaveDef[];
   props: PropSpawn[];
   pickups: StagePickupSpawn[];
+  horizontalRace?: HorizontalRaceConfig;
+  verticalRace?: VerticalRaceConfig;
+  roamingBoss?: RoamingBossArenaConfig;
   nextCutsceneId?: string;
   preBossCutsceneId?: string;
   nextStageId?: string;
@@ -415,14 +584,31 @@ export interface CutsceneLine {
   style?: 'normal' | 'baki_narrator' | 'corvid_mystic';
 }
 
+export type CutsceneNextScene =
+  | 'StageScene'
+  | 'StageRouter'
+  | 'HorizontalRaceScene'
+  | 'CutsceneScene'
+  | 'WorldMapScene'
+  | 'EndingScene'
+  | 'CorvidRitualScene';
+
 export interface CutsceneDef {
   id: string;
   title: string;
   panelKey: string;
   music?: MusicTrack;
   lines: CutsceneLine[];
-  nextScene: 'StageScene' | 'WorldMapScene' | 'EndingScene' | 'CorvidRitualScene';
+  nextScene: CutsceneNextScene;
   nextData: Record<string, unknown>;
+  /** Optional feature-flag branch overriding nextScene/nextData when flag is enabled. */
+  conditionalNext?: {
+    flag: FeatureFlagKey;
+    whenTrue: {
+      nextScene: CutsceneNextScene;
+      nextData: Record<string, unknown>;
+    };
+  };
 }
 
 export interface GameSettings {
@@ -455,6 +641,26 @@ export interface HudEnemySnapshot {
   armorActive?: boolean;
 }
 
+export interface HudBanterPayload {
+  id?: string;
+  speaker: string;
+  portraitKey: string;
+  accentColor: number;
+  text: string;
+  mood?: 0 | 1 | 2;
+  durationMs?: number;
+  priority?: boolean;
+}
+
+export interface HudRaceSnapshot {
+  progressRatio: number;
+  speedKmh: number;
+  p1TurboRatio: number;
+  p2TurboRatio?: number;
+  ringsCollected: number;
+  bossPhase: boolean;
+}
+
 export interface HudSnapshot {
   stageNumber: string;
   timeLeft: number;
@@ -464,6 +670,10 @@ export interface HudSnapshot {
   bossHudKey?: string;
   p1SwapReady: number;
   p2SwapReady: number;
+  p1AssistReady?: number;
+  p2AssistReady?: number;
+  p1SuperMeter?: number;
+  p2SuperMeter?: number;
   p1Weapon?: HudWeaponSnapshot | null;
   p2Weapon?: HudWeaponSnapshot | null;
   p1PortraitMood?: 0 | 1 | 2;
@@ -473,6 +683,32 @@ export interface HudSnapshot {
   comboRankLabel?: string;
   comboTimerRatio?: number;
   lastEnemy: HudEnemySnapshot | null;
+  raceHud?: HudRaceSnapshot | null;
+  /** True when an active player stands in the bottom-right corner so BanterOverlay dips alpha smoothly. */
+  banterDimAlpha?: boolean;
+}
+
+export interface HudInitData {
+  sourceSceneKey?: StageSceneKey;
+  mode?: StageMode;
+}
+
+export interface PauseSceneData {
+  stageId: string;
+  stageTitle?: string;
+  parentSceneKey?: StageSceneKey;
+  /** Alias supported for compatibility */
+  sourceScene?: StageSceneKey;
+  hasHudScene?: boolean;
+}
+
+export interface StageClearData {
+  stageId: string;
+  timeLeft: number;
+  stageScore: number;
+  mode?: StageMode;
+  extraBonusLabel?: string;
+  extraBonusValue?: number;
 }
 
 export interface TeamMemberState {
@@ -519,6 +755,14 @@ export interface PlayerInputState {
   justSwap: boolean;
   throwBtn?: boolean;
   justThrow?: boolean;
+  dodge?: boolean;
+  justDodge?: boolean;
+  dodgeDirX?: number;
+  dodgeDirY?: number;
+  sprinting?: boolean;
+  sprintDir?: 1 | -1 | 0;
+  assist?: boolean;
+  justAssist?: boolean;
   justStart: boolean;
   justBlitzLeft: boolean;
   justBlitzRight: boolean;

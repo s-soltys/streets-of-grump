@@ -12,7 +12,11 @@ import { ITEM_DEFS } from '../data/items';
 import {
   BIKER_FRAMES,
   BIKER_SHEET,
+  CORVID_ELDER_FRAMES,
+  CORVID_ELDER_SHEET,
   CORVID_FX_SHEET,
+  CORVID_SANCTUARY_FRAMES,
+  CORVID_SANCTUARY_SHEET,
   CORVID_SHEET,
   ENEMY_FRAMES,
   FX_FRAMES,
@@ -21,12 +25,18 @@ import {
   HELD_WEAPON_FRAMES,
   HELD_WEAPONS_SHEET,
   HERO_FRAMES,
+  HERO_HD_SHEET,
   HERO_PORTRAIT_ANIM_SHEET,
   HERO_SHEET,
+  HERO_V2_FRAMES,
   ITEM_FRAMES,
   ITEMS_SHEET,
   PROP_FRAMES,
   PROPS_SHEET,
+  RACE_BIKE_FRAMES,
+  RACE_BIKES_SHEET,
+  RACE_HAZARD_FRAMES,
+  RACE_HAZARDS_SHEET,
   SEAGULL_SHEET
 } from '../data/spriteFrames';
 import { PARALLAX_BANDS, resolveStageVisuals } from '../data/stageTemplates';
@@ -51,6 +61,14 @@ import type {
 
 // Apply any session `?ff=...` overrides passed directly to /studio/
 featureFlags.applyUrlOverrides();
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 // ---------------------------------------------------------------------------
 // Shared Studio Activity, Reduced-Motion & Game Launch URL Helpers
@@ -91,7 +109,8 @@ function populateStageSelect(selectEl: HTMLSelectElement): Map<string, StageDef>
       stageById.set(st.id, st);
       const opt = document.createElement('option');
       opt.value = st.id;
-      opt.textContent = `${st.stageNumber} · ${st.title}`;
+      const modeTag = st.modeBadge ? ` [${st.modeBadge}]` : '';
+      opt.textContent = `${st.stageNumber} · ${st.title}${modeTag}`;
       group.appendChild(opt);
     }
     selectEl.appendChild(group);
@@ -174,7 +193,7 @@ function syncVisualStylePreview(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Art & Screens Catalog (Organized by V1.2 Category)
+// Art & Screens Catalog (Organized by V2.0 Category)
 // ---------------------------------------------------------------------------
 
 type ArtGroupId = 'portraits' | 'key' | 'parallax' | 'roads' | 'sheets';
@@ -198,7 +217,7 @@ const ART_GROUPS: readonly ArtGroupMeta[] = [
   {
     id: 'portraits',
     title: 'PORTRAITS, 9 ANIMATED STRIPS & HUD ICONS',
-    subtitle: '96×96 portraits · 9× 288×96 3-frame strips (3 Heroes, 5 Bosses & Elder Corvid) · 36×36 HUD icons'
+    subtitle: '96×96 portraits · 9× 288×96 head-locked 3-frame strips (calm 1.6s hold) · 36×36 HUD icons'
   },
   {
     id: 'key',
@@ -212,13 +231,13 @@ const ART_GROUPS: readonly ArtGroupMeta[] = [
   },
   {
     id: 'roads',
-    title: 'COHESIVE AI ROADS (256×150 SEAMLESS)',
-    subtitle: '9 painted modern-retro road tiles including the new Underground Fight Dome pit floor'
+    title: 'COHESIVE AI ROADS (256×150–158 SEAMLESS)',
+    subtitle: '10 painted modern-retro road tiles including Underground Fight Dome pit & W2-R Rift Highway deck'
   },
   {
     id: 'sheets',
-    title: 'COHESIVE WORLD SPRITESHEETS & BMFONTS',
-    subtitle: 'Upgraded AI-painted props, items, held weapons, combat FX, creatures, and dual integer BMFonts'
+    title: 'COHESIVE WORLD, CORVID & RACE SPRITESHEETS + BMFONTS',
+    subtitle: 'AI-painted props, items, held weapons, combat FX, living Corvid Sanctuary, Rift Highway sheets & BMFonts'
   }
 ];
 
@@ -318,7 +337,7 @@ const ART_CATALOG: ArtItem[] = [
   // ---- KEY ART & CUTSCENES ----
   { title: 'Title Key Art', path: '../assets/art/title-bg.png', group: 'key', note: '480×360 · Glasgow neon rain' },
   { title: 'Birthday Ending', path: '../assets/art/ending-birthday.png', group: 'key', note: '480×360 · Victory celebration' },
-  { title: 'Corvid Sanctuary', path: '../assets/art/bg-corvid-sanctuary.png', group: 'key', note: '480×360 · Full-screen ritual scene' },
+  { title: 'Corvid Sanctuary', path: '../assets/art/bg-corvid-sanctuary.png', group: 'key', note: '480×360 · Crow-free ritual courtyard (17 live ravens)', badge: 'V2.0' },
   { title: 'World Map', path: '../assets/art/world-map-bg.png', group: 'key', note: '480×360 · Glasgow -> Berlin -> Fantasy' },
   { title: 'Cutscene: Intro', path: '../assets/art/cutscene-intro.png', group: 'key', note: '480×168 · Prologue panel' },
   { title: 'Cutscene: Berlin', path: '../assets/art/cutscene-berlin.png', group: 'key', note: '480×168 · Kreuzberg intro' },
@@ -332,6 +351,7 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'Sky: Glasgow Rift', path: '../assets/art/sky-glasgow-rift.png', group: 'parallax', note: '768×156 · W1-3 Clyde Rift L0 (0.12x)', alphaBackdrop: true, badge: 'L0 SKY' },
   { title: 'Sky: Berlin Night', path: '../assets/art/sky-berlin-night.png', group: 'parallax', note: '768×156 · W2-1 Midnight L0 (0.12x)', alphaBackdrop: true, badge: 'L0 SKY' },
   { title: 'Sky: Berlin Underground', path: '../assets/art/sky-berlin-underground.png', group: 'parallax', note: '768×156 · W2-2 / W2-3 Vault L0', alphaBackdrop: true, badge: 'L0 SKY' },
+  { title: 'Sky: Rift Highway', path: '../assets/art/sky-rift-highway.png', group: 'parallax', note: '768×156 · W2-R Berlin -> Fantasy hyperspace rift L0', alphaBackdrop: true, badge: 'L0 SKY · V2.0' },
   { title: 'Sky: Fantasy Meadow', path: '../assets/art/sky-fantasy-meadow.png', group: 'parallax', note: '768×156 · W3-1 Sunset L0 (0.12x)', alphaBackdrop: true, badge: 'L0 SKY' },
   { title: 'Sky: Fantasy Clouds', path: '../assets/art/sky-fantasy-clouds.png', group: 'parallax', note: '768×156 · W3-2 Cloud Sea L0', alphaBackdrop: true, badge: 'L0 SKY' },
   { title: 'Sky: Fantasy Storm', path: '../assets/art/sky-fantasy-storm.png', group: 'parallax', note: '768×156 · W3-3 Arcane Storm L0', alphaBackdrop: true, badge: 'L0 SKY' },
@@ -364,29 +384,34 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'FG: Airship Rigging', path: '../assets/art/fg-fantasy-airship.png', group: 'parallax', note: '960×360 RGBA · 1.22x ropes & gunwale', alphaBackdrop: true, badge: 'L4 FG' },
   { title: 'FG: Retcon Cathedral Spires', path: '../assets/art/fg-fantasy-throne.png', group: 'parallax', note: '960×360 RGBA · 1.22x gothic columns', alphaBackdrop: true, badge: 'L4 FG' },
 
-  // ---- COHESIVE AI ROADS (256x150) ----
+  // ---- COHESIVE AI ROADS (256x150-158) ----
   { title: 'Road: Glasgow Cobbles', path: '../assets/art/road-glasgow.png', group: 'roads', note: '256×150 · Wet granite & sandstone curb' },
   { title: 'Road: Clockwork Subway', path: '../assets/art/road-subway.png', group: 'roads', note: '256×150 · Flagstones & orange safety strip' },
   { title: 'Road: Clyde Docks', path: '../assets/art/road-docks.png', group: 'roads', note: '256×150 · Wharf concrete, timber & rift glint' },
   { title: 'Road: Berlin Kreuzberg', path: '../assets/art/road-berlin.png', group: 'roads', note: '256×150 · Wet asphalt & red bike lane' },
   { title: 'Road: Berlin U8 Platform', path: '../assets/art/road-ubahn.png', group: 'roads', note: '256×150 · Terrazzo slabs & ribbed safety edge' },
-  { title: 'Road: Baki Fight Dome Pit', path: '../assets/art/road-baki-arena.png', group: 'roads', note: '256×150 · Packed sand & cracked concrete ring', badge: 'NEW' },
+  { title: 'Road: Baki Fight Dome Pit', path: '../assets/art/road-baki-arena.png', group: 'roads', note: '256×150 · Packed sand & cracked concrete ring' },
+  { title: 'Road: Rift Highway Deck', path: '../assets/art/road-rift-highway.png', group: 'roads', note: '256×158 · W2-R 5-lane high-speed neon astral highway', badge: 'V2.0' },
   { title: 'Road: Emerald Ruins', path: '../assets/art/road-zelda.png', group: 'roads', note: '256×150 · Mossy flagstones & wildflower edge' },
   { title: 'Road: Airship Timber Deck', path: '../assets/art/road-airship.png', group: 'roads', note: '256×150 · Sunlit planks & brass rail trim' },
   { title: 'Road: Retcon Spire Marble', path: '../assets/art/road-throne.png', group: 'roads', note: '256×150 · Obsidian slabs & royal runner' },
 
-  // ---- COHESIVE WORLD SPRITESHEETS & FONTS ----
+  // ---- COHESIVE WORLD, CORVID & RACE SPRITESHEETS & FONTS ----
+  { title: 'Sanctuary Raven Sheet (16f)', path: '../assets/sprites/corvid-sanctuary.png', group: 'sheets', note: '16 frames · 64×48 · 4×4 living Corvid Sanctuary flock', alphaBackdrop: true, badge: 'V2.0' },
+  { title: 'Elder Corvid Full-Body (8f)', path: '../assets/sprites/corvid-elder.png', group: 'sheets', note: '8 frames · 96×80 · 4×2 Raven Oracle sage', alphaBackdrop: true, badge: 'V2.0' },
+  { title: 'Rift Highway Turbo Bikes (12f)', path: '../assets/sprites/race-bikes.png', group: 'sheets', note: '12 frames · 96×96 · 4×3 Danny / Brian / Arin hover-bikes', alphaBackdrop: true, badge: 'V2.0' },
+  { title: 'Rift Highway Hazards & Boss (12f)', path: '../assets/sprites/race-hazards.png', group: 'sheets', note: '12 frames · 96×96 · 6×2 roadblock, barrier, ramp, rings, turret', alphaBackdrop: true, badge: 'V2.0' },
   { title: 'World Props Sheet', path: '../assets/sprites/props.png', group: 'sheets', note: '17 frames · 72×96 · footAnchorY 88', alphaBackdrop: true },
   { title: 'Pickups & Items Sheet', path: '../assets/sprites/items.png', group: 'sheets', note: '13 frames · 36×36 · food, score, weapons', alphaBackdrop: true },
   { title: 'Held Weapons (Fist Grip)', path: '../assets/sprites/held-weapons.png', group: 'sheets', note: '7 frames · 60×60 · grip (12, 48)', alphaBackdrop: true },
   { title: 'Combat & Weapon FX Sheet', path: '../assets/sprites/fx.png', group: 'sheets', note: '30 frames · 72×72 · 6×5 incl. slash arcs', alphaBackdrop: true },
-  { title: 'Corvid Flock Sheet', path: '../assets/sprites/corvid.png', group: 'sheets', note: '4 frames · 48×36 · Berlin ravens', alphaBackdrop: true },
+  { title: 'Corvid Flock Sheet (Combat)', path: '../assets/sprites/corvid.png', group: 'sheets', note: '4 frames · 48×36 · Berlin combat ravens', alphaBackdrop: true },
   { title: 'Corvid Feather & Wing FX', path: '../assets/sprites/corvid-fx.png', group: 'sheets', note: '4 frames · 36×36 · sacred feathers', alphaBackdrop: true },
   { title: 'Glasgow Seagull Sheet', path: '../assets/sprites/seagull.png', group: 'sheets', note: '3 frames · 48×36 · food thief gull', alphaBackdrop: true },
   { title: 'GO! Arrow Sheet', path: '../assets/sprites/go-arrow.png', group: 'sheets', note: '2 frames · 96×48 · beveled arcade arrow', alphaBackdrop: true },
   { title: 'Sprite QA Contact Sheet', path: '../assets/sprites/_qa_preview.png', group: 'sheets', note: 'All extracted sheets side-by-side', alphaBackdrop: true },
   { title: 'Arcade BMFont (8px)', path: '../assets/font/arcade-font.png', group: 'sheets', note: '8×8 integer bitmap font (8/16/24px)', alphaBackdrop: true },
-  { title: 'Arcade BMFont (12px)', path: '../assets/font/arcade-font-12.png', group: 'sheets', note: '12px native modern-retro BMFont', alphaBackdrop: true, badge: 'NEW' }
+  { title: 'Arcade BMFont (12px)', path: '../assets/font/arcade-font-12.png', group: 'sheets', note: '12px native modern-retro BMFont', alphaBackdrop: true }
 ];
 
 // ---------------------------------------------------------------------------
@@ -528,6 +553,62 @@ const HERO_STUDIO_LABELS: Record<string, string> = {
   blitz: 'blitz 2f',
   jump: 'jump 2f',
   victory: 'victory'
+};
+
+// 56-frame 8x7 HD Hero layout (960x840) — auto-detected when img.naturalHeight >= 840
+const HERO_V2_WALK_FRAMES: readonly number[] = HERO_V2_FRAMES.walk;
+
+const HERO_V2_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  walk: HERO_V2_FRAMES.walk,
+  sprint: HERO_V2_FRAMES.sprint,
+  dodge: HERO_V2_FRAMES.dodge,
+  idle: HERO_V2_FRAMES.idle,
+  jump: HERO_V2_FRAMES.jump,
+  jab1: HERO_V2_FRAMES.jab1,
+  jab2: HERO_V2_FRAMES.jab2,
+  finisher: HERO_V2_FRAMES.finisher,
+  back_attack: HERO_V2_FRAMES.back_attack,
+  weapon_swing_1: HERO_V2_FRAMES.weapon_swing_1,
+  weapon_swing_2: HERO_V2_FRAMES.weapon_swing_2,
+  weapon_swing_3: HERO_V2_FRAMES.weapon_swing_3,
+  blitz: HERO_V2_FRAMES.blitz,
+  weapon_blitz: HERO_V2_FRAMES.weapon_blitz,
+  weapon_jump: HERO_V2_FRAMES.weapon_jump,
+  weapon_throw: HERO_V2_FRAMES.weapon_throw,
+  jump_kick: HERO_V2_FRAMES.jump_kick,
+  pickup: HERO_V2_FRAMES.pickup,
+  special_def: HERO_V2_FRAMES.special_def,
+  special_off: HERO_V2_FRAMES.special_off,
+  grapple: HERO_V2_FRAMES.grapple,
+  throw: HERO_V2_FRAMES.throw,
+  hurt: HERO_V2_FRAMES.hurt,
+  knockdown: HERO_V2_FRAMES.knockdown,
+  victory: HERO_V2_FRAMES.victory
+};
+
+const HERO_V2_STUDIO_LABELS: Record<string, string> = {
+  walk: 'walk 10f',
+  sprint: 'sprint 6f',
+  dodge: 'dodge 4f',
+  idle: 'idle 4f',
+  jump: 'jump 4f',
+  jab1: 'jab1 4f',
+  jab2: 'jab2 4f',
+  finisher: 'finisher 5f',
+  back_attack: 'back_attack',
+  weapon_swing_1: 'weapon_swing_1',
+  weapon_swing_2: 'weapon_swing_2',
+  weapon_swing_3: 'weapon_swing_3',
+  blitz: 'blitz 5f',
+  weapon_blitz: 'weapon_blitz',
+  weapon_jump: 'weapon_jump',
+  weapon_throw: 'weapon_throw',
+  jump_kick: 'jump_kick 2f',
+  special_def: 'special_def 4f',
+  special_off: 'special_off 4f',
+  throw: 'throw 3f',
+  hurt: 'hurt 2f',
+  victory: 'victory 2f'
 };
 
 // Extended 16-frame 4x4 Boss layout (0..7 preserved, 8..13 smooth 6-frame walk, 14 guard, 15 battle roar)
@@ -695,6 +776,172 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
 }
 
 const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
+  {
+    id: 'corvid-sanctuary',
+    name: 'SANCTUARY RAVEN (16F)',
+    category: 'npc',
+    roleLabel: '16-Frame Living Sanctuary Flock',
+    worldTag: 'Corvid Sanctuary · 4×4 Sheet',
+    textureKey: 'corvid-sanctuary',
+    frameWidth: CORVID_SANCTUARY_SHEET.frameWidth,
+    frameHeight: CORVID_SANCTUARY_SHEET.frameHeight,
+    footAnchorY: CORVID_SANCTUARY_SHEET.footAnchorY,
+    cols: CORVID_SANCTUARY_SHEET.cols,
+    rows: CORVID_SANCTUARY_SHEET.rows,
+    targetHeightPx: 40,
+    sizeBadgeKind: 'world',
+    sizeBadgeLabel: `CORVID · ${CORVID_SANCTUARY_SHEET.frameWidth}×${CORVID_SANCTUARY_SHEET.frameHeight} · 16F`,
+    paletteHex: ['#0e111d', '#312e81', '#6d28d9', '#facc15', '#8072c6'],
+    appearanceBrief:
+      'Glossy midnight-black Berlin sanctuary raven with iridescent indigo-violet wing highlights, luminous golden eyes, talon-locked perched states (idle, curious head-tilt, wing-mantle ruffle, caw, two-footed hop, V-wing liftoff), and a fluid 6-frame murmuration flight cycle.',
+    promptAnchor:
+      'Modern-retro 32-bit arcade pixel art raven sheet with lavender-indigo moonlight rim lift, golden eyes, and smooth 6-frame wingbeat',
+    defaultAnim: 'fly',
+    animations: {
+      idle: CORVID_SANCTUARY_FRAMES.idle,
+      tilt: CORVID_SANCTUARY_FRAMES.tilt,
+      ruffle: CORVID_SANCTUARY_FRAMES.ruffle,
+      caw: CORVID_SANCTUARY_FRAMES.caw,
+      hop: CORVID_SANCTUARY_FRAMES.hop,
+      liftoff: CORVID_SANCTUARY_FRAMES.liftoff,
+      land: CORVID_SANCTUARY_FRAMES.land,
+      fly: CORVID_SANCTUARY_FRAMES.fly,
+      soar: CORVID_SANCTUARY_FRAMES.soar
+    },
+    animLabels: {
+      idle: 'idle',
+      tilt: 'tilt',
+      ruffle: 'ruffle',
+      caw: 'caw',
+      hop: 'hop',
+      liftoff: 'liftoff',
+      land: 'land',
+      fly: 'fly 6f',
+      soar: 'soar'
+    }
+  },
+  {
+    id: 'corvid-elder',
+    name: 'ELDER CORVID (FULL BODY)',
+    category: 'npc',
+    roleLabel: '8-Frame Raven Oracle Sage',
+    worldTag: 'Corvid Sanctuary · 4×2 Sheet',
+    textureKey: 'corvid-elder',
+    frameWidth: CORVID_ELDER_SHEET.frameWidth,
+    frameHeight: CORVID_ELDER_SHEET.frameHeight,
+    footAnchorY: CORVID_ELDER_SHEET.footAnchorY,
+    cols: CORVID_ELDER_SHEET.cols,
+    rows: CORVID_ELDER_SHEET.rows,
+    targetHeightPx: 66,
+    sizeBadgeKind: 'world',
+    sizeBadgeLabel: `ELDER · ${CORVID_ELDER_SHEET.frameWidth}×${CORVID_ELDER_SHEET.frameHeight} · 8F`,
+    paletteHex: ['#0e111d', '#312e81', '#a855f7', '#facc15', '#e2e8f0'],
+    appearanceBrief:
+      'Regal oversized European raven sage (~1.5× sanctuary ravens) wearing a silver-gold crescent moon pendant on its breast, iridescent violet hackles, and radiant golden prophecy eyes across idle, wise nod, speaking beak, wide-wing summoning, and airborne hover states.',
+    promptAnchor:
+      'Modern-retro 32-bit pixel art giant raven sage with crescent moon pendant, violet-indigo plumage, and glowing golden eyes',
+    defaultAnim: 'summon',
+    animations: {
+      idle: CORVID_ELDER_FRAMES.idle,
+      nod: CORVID_ELDER_FRAMES.nod,
+      speak: CORVID_ELDER_FRAMES.speak,
+      summon: CORVID_ELDER_FRAMES.summon,
+      hover: CORVID_ELDER_FRAMES.hover
+    },
+    animLabels: {
+      idle: 'idle',
+      nod: 'nod',
+      speak: 'speak',
+      summon: 'summon',
+      hover: 'hover'
+    }
+  },
+  {
+    id: 'race-bikes',
+    name: 'RIFT HIGHWAY TURBO BIKES',
+    category: 'biker',
+    roleLabel: '12-Frame U-Bahn Hover-Bikes',
+    worldTag: 'W2-R Rift Highway · 4×3 Sheet',
+    textureKey: 'race-bikes',
+    frameWidth: RACE_BIKES_SHEET.frameWidth,
+    frameHeight: RACE_BIKES_SHEET.frameHeight,
+    footAnchorY: 83,
+    cols: RACE_BIKES_SHEET.cols,
+    rows: RACE_BIKES_SHEET.rows,
+    targetHeightPx: 72,
+    sizeBadgeKind: 'biker',
+    sizeBadgeLabel: `RACE · ${RACE_BIKES_SHEET.frameWidth}×${RACE_BIKES_SHEET.frameHeight} · 12F`,
+    shadowWidth: 64,
+    shadowHeight: 12,
+    paletteHex: ['#3fa9f5', '#e63946', '#7c1d34', '#22d3ee', '#facc15'],
+    appearanceBrief:
+      'Danny Sexbang, Ninja Brian, and Arin Hanson riding hotwired glowing Berlin U-Bahn Turbo Hover-Bikes across ride0/ride1, jump wheelie, and blazing cyan-gold turbo boost frames — nose-locked so live mid-race driver swaps snap cleanly in place.',
+    promptAnchor:
+      'Streets of Rage 4 x Metal Slug x OutRun 32-bit arcade heroes on sleek glowing cyan-steel Berlin hover-chopper',
+    defaultAnim: 'danny',
+    animations: {
+      danny: [...RACE_BIKE_FRAMES.danny.ride, RACE_BIKE_FRAMES.danny.wheelie, RACE_BIKE_FRAMES.danny.turbo],
+      brian: [...RACE_BIKE_FRAMES.brian.ride, RACE_BIKE_FRAMES.brian.wheelie, RACE_BIKE_FRAMES.brian.turbo],
+      arin: [...RACE_BIKE_FRAMES.arin.ride, RACE_BIKE_FRAMES.arin.wheelie, RACE_BIKE_FRAMES.arin.turbo],
+      danny_ride: RACE_BIKE_FRAMES.danny.ride,
+      brian_ride: RACE_BIKE_FRAMES.brian.ride,
+      arin_ride: RACE_BIKE_FRAMES.arin.ride,
+      turbo_all: [RACE_BIKE_FRAMES.danny.turbo, RACE_BIKE_FRAMES.brian.turbo, RACE_BIKE_FRAMES.arin.turbo]
+    },
+    animLabels: {
+      danny: 'danny 4f',
+      brian: 'brian 4f',
+      arin: 'arin 4f',
+      danny_ride: 'danny ride',
+      brian_ride: 'brian ride',
+      arin_ride: 'arin ride',
+      turbo_all: 'turbo boost'
+    }
+  },
+  {
+    id: 'race-hazards',
+    name: 'RIFT HIGHWAY HAZARDS & BOSS',
+    category: 'world',
+    roleLabel: '12-Frame Race Props & Pursuit Turret',
+    worldTag: 'W2-R Rift Highway · 6×2 Sheet',
+    textureKey: 'race-hazards',
+    frameWidth: RACE_HAZARDS_SHEET.frameWidth,
+    frameHeight: RACE_HAZARDS_SHEET.frameHeight,
+    footAnchorY: 84,
+    cols: RACE_HAZARDS_SHEET.cols,
+    rows: RACE_HAZARDS_SHEET.rows,
+    targetHeightPx: 74,
+    sizeBadgeKind: 'world',
+    sizeBadgeLabel: `RACE · ${RACE_HAZARDS_SHEET.frameWidth}×${RACE_HAZARDS_SHEET.frameHeight} · 12F`,
+    paletteHex: ['#a855f7', '#22d3ee', '#facc15', '#ef4444', '#64748b'],
+    appearanceBrief:
+      'Complete W2-R Rift Highway obstacle & enemy cast: shootable concrete roadblock, jumpable violet plasma rift barrier, neon boost ramp, shimmering Golden Star Rings, Rival Spell-Bikers, Swooping Arcane Rift Drones, Rift Mine Orb, and the Retcon Pursuit Gunship Turret chase boss.',
+    promptAnchor:
+      'Modern-retro 32-bit arcade racing hazards, neon boost ramps, golden star rings, spell-bikers, drones, and floating arcane gunship turret',
+    defaultAnim: 'pursuit_turret',
+    animations: {
+      all_12: Array.from({ length: RACE_HAZARDS_SHEET.totalFrames }, (_, i) => i),
+      roadblock: [RACE_HAZARD_FRAMES.roadblock],
+      rift_barrier: [RACE_HAZARD_FRAMES.rift_barrier],
+      boost_ramp: [RACE_HAZARD_FRAMES.boost_ramp],
+      star_rings: RACE_HAZARD_FRAMES.star_ring,
+      spell_biker: RACE_HAZARD_FRAMES.rival_biker,
+      rift_drone: RACE_HAZARD_FRAMES.rift_drone,
+      rift_mine: [RACE_HAZARD_FRAMES.rift_mine],
+      pursuit_turret: RACE_HAZARD_FRAMES.pursuit_turret
+    },
+    animLabels: {
+      all_12: 'all 12f',
+      roadblock: 'roadblock',
+      rift_barrier: 'rift barrier',
+      boost_ramp: 'boost ramp',
+      star_rings: 'star rings 2f',
+      spell_biker: 'spell-biker 2f',
+      rift_drone: 'rift drone 2f',
+      rift_mine: 'rift mine',
+      pursuit_turret: 'pursuit turret 2f'
+    }
+  },
   {
     id: 'world-props',
     name: 'BREAKABLE WORLD PROPS',
@@ -921,9 +1168,24 @@ function drawSheetFrameSafe(
 }
 
 function getAnimIntervalMs(animName: string, frameCount: number): number {
+  if (animName === 'walk' && frameCount >= 10) return 65;
   if (animName === 'walk' && frameCount >= 6) return 95;
-  if (animName === 'idle' && frameCount >= 3) return 220;
-  if (animName.startsWith('weapon_swing') || animName.startsWith('jab') || animName === 'finisher') return 120;
+  if (animName === 'sprint') return 64;
+  if (animName === 'dodge') return 65;
+  if (animName === 'idle' && frameCount >= 3) return 185;
+  if (animName === 'jump' && frameCount >= 4) return 155;
+  if (animName === 'back_attack') return 85;
+  if (animName === 'blitz' || animName === 'weapon_blitz') return frameCount >= 4 ? 75 : 120;
+  if (animName.startsWith('weapon_swing') || animName.startsWith('jab') || animName === 'finisher') {
+    return frameCount >= 4 ? 80 : 120;
+  }
+  if (animName === 'fly' && frameCount >= 6) return 90;
+  if (animName === 'soar') return 125;
+  if (animName === 'liftoff' || animName === 'land' || animName === 'hop') return 100;
+  if (animName === 'tilt') return 240;
+  if (animName === 'ruffle' || animName === 'caw' || animName === 'summon' || animName === 'hover') return 155;
+  if (animName === 'nod' || animName === 'speak') return 190;
+  if (animName === 'danny' || animName === 'brian' || animName === 'arin' || animName.endsWith('_ride')) return 145;
   if (animName.startsWith('hit_') || animName === 'star_burst' || animName === 'rage_ring') return 110;
   return 170;
 }
@@ -934,54 +1196,94 @@ interface HeroWeaponPose {
   showWeapon: boolean;
 }
 
+type ExtendedHeroWeaponSockets = HeroWeaponSockets & {
+  sprintFrames?: FistSocket[];
+  weaponMid?: FistSocket;
+};
+
 /**
- * Resolves exact Hero fist socket & weapon rotation strictly by 32-frame sheet index
- * (correctly handles weapon_swing_2 [23, 17, 22], weapon_throw [22, 17], and all 8 walk frames!).
+ * Resolves exact Hero fist socket & weapon rotation across both 32-frame v1.2
+ * and 56-frame v2.0 HD sheets (10f walk [0..7, 29, 30], 6f sprint [34..39],
+ * 4f dodge [40..43], smeared combos, weapon_mid [46], and back_attack [51]).
  */
 function resolveHeroWeaponPose(
   heroId: FighterId,
   activeAnim: string,
   frameIdx: number,
-  stepInAnim: number
+  stepInAnim: number,
+  isHdHero = false
 ): HeroWeaponPose | null {
-  const socks = WEAPON_SOCKETS[heroId] as HeroWeaponSockets | undefined;
+  const socks = WEAPON_SOCKETS[heroId] as ExtendedHeroWeaponSockets | undefined;
   if (!socks) return null;
 
   const windup = socks.weaponWindup ?? { x: socks.idle.x - 10, y: socks.idle.y + 8 };
   const cleave = socks.weaponCleave ?? { x: socks.cross.x + 8, y: socks.cross.y - 2 };
+  const weaponMid = socks.weaponMid ?? {
+    x: Math.round((windup.x + cleave.x) / 2),
+    y: Math.round((windup.y + cleave.y) / 2)
+  };
 
-  // Hide held weapon on knockdown, throw, and specials (matching Fighter.ts)
-  if (frameIdx === 24 || frameIdx === 25 || frameIdx === 26 || frameIdx === 27) {
+  // Hide held weapon on knockdown, throw, specials, and dodge roll (matching Fighter.ts)
+  if (
+    frameIdx === 24 ||
+    frameIdx === 25 ||
+    frameIdx === 26 ||
+    frameIdx === 27 ||
+    frameIdx === 47 ||
+    frameIdx === 53 ||
+    frameIdx === 54 ||
+    (frameIdx >= 40 && frameIdx <= 43)
+  ) {
     return { socket: socks.idle, angleDeg: -26, showWeapon: false };
   }
 
-  // Row 0 (0..7): 8-frame opposite-leg walk cycle
-  if (frameIdx >= 0 && frameIdx <= 7) {
-    const walkSock = socks.walkFrames?.[frameIdx] ?? socks.walk;
-    const angleDeg =
-      frameIdx === 2 || frameIdx === 6
-        ? -14
-        : -24 + Math.sin((frameIdx / 8) * Math.PI * 2) * 6;
+  // Walk cycle: 10f HD ([0..7, 29, 30]) or 8f classic ([0..7])
+  const walkFramesList: readonly number[] = isHdHero ? HERO_V2_WALK_FRAMES : HERO_FRAMES.walk;
+  const walkPos = walkFramesList.indexOf(frameIdx);
+  if (walkPos !== -1) {
+    const wf = socks.walkFrames;
+    const walkSock =
+      wf && wf.length > 0 ? (wf[walkPos] ?? wf[walkPos % wf.length] ?? socks.walk) : socks.walk;
+    const cycleLen = walkFramesList.length;
+    const angleDeg = -24 + Math.sin((walkPos / cycleLen) * Math.PI * 2) * 7;
     return { socket: walkSock, angleDeg, showWeapon: true };
   }
 
-  // Row 1 (8..15): idle, jump, jump_kick, pickup, hurt
-  if (frameIdx >= 8 && frameIdx <= 10) {
+  // Sprint cycle (34..39): 6-frame forward-leaning sprint (with sprintFrames -> blitz fallback)
+  if (frameIdx >= 34 && frameIdx <= 39) {
+    const sprintIdx = frameIdx - 34;
+    const sf = socks.sprintFrames;
+    const sprintSock =
+      sf && sf.length > 0 ? (sf[sprintIdx] ?? sf[sprintIdx % sf.length] ?? socks.blitz) : socks.blitz;
+    const angleDeg =
+      activeAnim === 'weapon_blitz' || activeAnim === 'blitz'
+        ? -18 + sprintIdx * 6
+        : -32 + Math.sin((sprintIdx / 6) * Math.PI * 2) * 8;
+    return { socket: sprintSock, angleDeg, showWeapon: true };
+  }
+
+  // Idle frames (8, 9, 10, 31)
+  if ((frameIdx >= 8 && frameIdx <= 10) || frameIdx === 31) {
     return { socket: socks.idle, angleDeg: -26, showWeapon: true };
   }
-  if (frameIdx === 11 || frameIdx === 12 || frameIdx === 13) {
-    const angleDeg = activeAnim === 'weapon_jump' ? -95 : -48;
+
+  // Jump frames (32 takeoff, 11 rise, 33 apex, 12 fall, 13 jump_kick)
+  if (frameIdx === 32) {
+    return { socket: socks.idle, angleDeg: -34, showWeapon: true };
+  }
+  if (frameIdx === 11 || frameIdx === 12 || frameIdx === 13 || frameIdx === 33) {
+    const angleDeg = activeAnim === 'weapon_jump' ? -95 : frameIdx === 33 ? -54 : -48;
     const sock = activeAnim === 'weapon_jump' ? windup : socks.jump;
     return { socket: sock, angleDeg, showWeapon: true };
   }
   if (frameIdx === 14) {
     return { socket: { x: socks.walk.x + 2, y: Math.max(24, socks.walk.y - 14) }, angleDeg: 24, showWeapon: true };
   }
-  if (frameIdx === 15) {
-    return { socket: socks.idle, angleDeg: -42, showWeapon: true };
+  if (frameIdx === 15 || frameIdx === 52) {
+    return { socket: socks.idle, angleDeg: frameIdx === 52 ? -48 : -42, showWeapon: true };
   }
 
-  // Row 2 (16..23): windups, jabs, finisher, blitz, weapon_windup, weapon_cleave
+  // Row 2 (16..23) & Row 5/6 HD combat breakdowns (44..51)
   if (frameIdx === 16) {
     if (activeAnim === 'weapon_blitz' || activeAnim === 'blitz') {
       return { socket: socks.jab, angleDeg: -38, showWeapon: true };
@@ -1036,8 +1338,35 @@ function resolveHeroWeaponPose(
     }
     return { socket: cleave, angleDeg: 76, showWeapon: true };
   }
+  if (frameIdx === 44) {
+    return { socket: weaponMid, angleDeg: 14, showWeapon: true };
+  }
+  if (frameIdx === 45) {
+    return { socket: cleave, angleDeg: 86, showWeapon: true };
+  }
+  if (frameIdx === 46) {
+    const angleDeg =
+      activeAnim === 'weapon_throw' ? -24 : activeAnim === 'weapon_jump' ? 18 : 12;
+    return { socket: weaponMid, angleDeg, showWeapon: true };
+  }
+  if (frameIdx === 48) {
+    return { socket: socks.jab, angleDeg: 16, showWeapon: true };
+  }
+  if (frameIdx === 49) {
+    return {
+      socket: socks.idle,
+      angleDeg: activeAnim.startsWith('weapon_swing') ? -42 : -22,
+      showWeapon: true
+    };
+  }
+  if (frameIdx === 50) {
+    return { socket: socks.cross, angleDeg: 20, showWeapon: true };
+  }
+  if (frameIdx === 51) {
+    return { socket: { x: -socks.jab.x, y: socks.jab.y }, angleDeg: -148, showWeapon: true };
+  }
 
-  // Row 3 (28): victory
+  // Victory (28, 55)
   return { socket: socks.idle, angleDeg: -58, showWeapon: true };
 }
 
@@ -1080,6 +1409,7 @@ interface AnimatedCard {
   animStep: number;
   flipX: boolean;
   userPickedAnim: boolean;
+  hdHeroDetected: boolean;
   extendedBossDetected: boolean;
   frameReadout: HTMLElement;
   metaEl: HTMLElement;
@@ -1218,7 +1548,7 @@ function initCharactersTab(): void {
 
   const syncCanvasSize = (card: AnimatedCard) => {
     const { frameWidth, frameHeight } = card.spec;
-    const effectiveZoom = frameWidth <= 48 ? Math.max(zoom, 2) : zoom;
+    const effectiveZoom = frameWidth <= 64 ? Math.max(zoom, 2) : zoom;
     card.canvas.width = frameWidth;
     card.canvas.height = frameHeight;
     card.canvas.style.width = `${Math.round(frameWidth * effectiveZoom)}px`;
@@ -1334,6 +1664,7 @@ function initCharactersTab(): void {
       animStep: 0,
       flipX: false,
       userPickedAnim: false,
+      hdHeroDetected: false,
       extendedBossDetected: false,
       frameReadout,
       metaEl,
@@ -1342,6 +1673,42 @@ function initCharactersTab(): void {
     };
     syncCanvasSize(card);
     rebuildAnimPills(card);
+
+    // Auto-detect 56-frame 8x7 HD Hero sheets (960x840, naturalHeight >= 840) -> walk 10f + sprint/dodge/HD combos
+    const detectHdHeroSheet = () => {
+      if (
+        card.hdHeroDetected ||
+        spec.category !== 'hero' ||
+        !img.complete ||
+        img.naturalHeight < HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows
+      ) {
+        return;
+      }
+      card.hdHeroDetected = true;
+      card.el.dataset.hd = 'true';
+      spec.rows = HERO_HD_SHEET.rows;
+      spec.animations = HERO_V2_STUDIO_ANIMS;
+      spec.animLabels = HERO_V2_STUDIO_LABELS;
+      spec.defaultAnim = 'walk';
+      const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*(HD\s*)?Sheet$/i, '');
+      spec.worldTag = `${baseWorldTag} · 56f HD Sheet`;
+      card.metaEl.textContent = `${spec.roleLabel} · ${spec.worldTag}`;
+      if (!card.el.querySelector('.tag--hd')) {
+        const tagsWrap = card.el.querySelector('.char-head-tags');
+        if (tagsWrap) {
+          const hdTag = document.createElement('span');
+          hdTag.className = 'tag tag--hd';
+          hdTag.textContent = '56F HD';
+          tagsWrap.insertBefore(hdTag, tagsWrap.firstChild);
+        }
+      }
+      if (!card.userPickedAnim || !(card.activeAnim in spec.animations)) {
+        card.activeAnim = 'walk';
+        card.animStep = 0;
+        card.animAccumMs = 0;
+      }
+      rebuildAnimPills(card);
+    };
 
     // Auto-detect 16-frame 4x4 Boss sheets (naturalHeight >= frameHeight * 4) -> walk 6f + guard + roar
     const detectExtendedBossSheet = () => {
@@ -1368,11 +1735,13 @@ function initCharactersTab(): void {
     };
 
     img.addEventListener('load', () => {
+      detectHdHeroSheet();
       detectExtendedBossSheet();
       markCharDirty();
     });
     img.src = `../assets/sprites/${spec.textureKey}.png`;
     if (img.complete && img.naturalWidth > 0) {
+      detectHdHeroSheet();
       detectExtendedBossSheet();
     }
 
@@ -1414,7 +1783,8 @@ function initCharactersTab(): void {
       const show =
         f === 'all' ||
         c.spec.category === f ||
-        (f === 'biker' && (c.spec.category === 'biker' || c.spec.category === 'npc'));
+        (f === 'biker' && (c.spec.category === 'biker' || c.spec.category === 'npc')) ||
+        (f === 'race' && (c.spec.id === 'race-bikes' || c.spec.id === 'race-hazards'));
       c.el.style.display = show ? '' : 'none';
     }
     markCharDirty();
@@ -1571,7 +1941,13 @@ function initCharactersTab(): void {
         spec.frameHeight
       );
       if (spec.category === 'hero' && selectedWeapon) {
-        const pose = resolveHeroWeaponPose(spec.id as FighterId, card.activeAnim, frameIdx, stepInAnim);
+        const pose = resolveHeroWeaponPose(
+          spec.id as FighterId,
+          card.activeAnim,
+          frameIdx,
+          stepInAnim,
+          card.hdHeroDetected
+        );
         if (pose && pose.showWeapon) {
           drawHeldWeaponAtSocket(
             scaleCtx,
@@ -1678,7 +2054,13 @@ function initCharactersTab(): void {
 
       const heroPose =
         spec.category === 'hero'
-          ? resolveHeroWeaponPose(spec.id as FighterId, card.activeAnim, frameIdx, stepInAnim)
+          ? resolveHeroWeaponPose(
+              spec.id as FighterId,
+              card.activeAnim,
+              frameIdx,
+              stepInAnim,
+              card.hdHeroDetected
+            )
           : null;
 
       ctx.save();
@@ -1792,6 +2174,7 @@ function initParallaxPreviewer(): void {
   const canvas = document.getElementById('parallax-preview-canvas') as HTMLCanvasElement;
   const ctx = canvas.getContext('2d')!;
   const stageSel = document.getElementById('parallax-stage-select') as HTMLSelectElement;
+  const modeBadgeEl = document.getElementById('parallax-mode-badge');
   const playBtn = document.getElementById('parallax-play-toggle') as HTMLButtonElement;
   const speedSel = document.getElementById('parallax-speed') as HTMLSelectElement;
   const zoomBtn = document.getElementById('parallax-zoom-toggle') as HTMLButtonElement;
@@ -1811,6 +2194,16 @@ function initParallaxPreviewer(): void {
   const chkLockDim = document.getElementById('parallax-lock-dim') as HTMLInputElement;
   const chkLaneGuides = document.getElementById('parallax-lane-guides') as HTMLInputElement;
   const midDynPill = chkMidDyn.closest<HTMLElement>('.check-pill');
+
+  // Keep Hero Stride selector labels synced with live FIGHTER_MAP strideCyclePx
+  Array.from(heroSel.options).forEach((opt) => {
+    const f = FIGHTER_MAP[opt.value as FighterId];
+    if (f) {
+      const stride = f.strideCyclePx ?? ENTITY_SIZE_PROFILES.standard.strideCyclePx;
+      const prettyName = f.id === 'brian' ? 'Ninja Brian' : f.id === 'danny' ? 'Danny' : 'Arin';
+      opt.textContent = `${prettyName} (${f.walkSpeedX}px/s · ${stride}px)`;
+    }
+  });
 
   // Build stage map dynamically from WORLDS (shared with Tab 1 Hero sandbox launcher)
   const stageById = populateStageSelect(stageSel);
@@ -1967,6 +2360,15 @@ function initParallaxPreviewer(): void {
     scrollSlider.value = String(Math.round(scrollX));
     scrollReadout.textContent = `${Math.round(scrollX)} / ${maxX}px`;
 
+    if (modeBadgeEl) {
+      if (currentStage.modeBadge) {
+        modeBadgeEl.textContent = currentStage.modeBadge;
+        modeBadgeEl.hidden = false;
+      } else {
+        modeBadgeEl.hidden = true;
+      }
+    }
+
     fgCurrentAlpha = chkLockDim.checked
       ? (currentVisuals.foreground?.lockDimAlpha ?? PARALLAX_BANDS.FOREGROUND.lockDimAlpha)
       : (currentVisuals.foreground?.alpha ?? PARALLAX_BANDS.FOREGROUND.alpha);
@@ -1990,12 +2392,16 @@ function initParallaxPreviewer(): void {
     launchLink.dataset.gameLink = `?stage=${currentStage.id}`;
     launchLink.href = buildGameHref(`?stage=${currentStage.id}`, false);
 
+    const modePart = currentStage.modeBadge ? ` [${currentStage.modeBadge}]` : '';
+    const lanesPart = currentStage.horizontalRace
+      ? ` · ${currentStage.horizontalRace.laneYs.length} race lanes`
+      : '';
     const fgPart = currentVisuals.foreground
       ? `L4: ${currentVisuals.foreground.textureKey} (${currentVisuals.foreground.scrollFactorX}x, α=${currentVisuals.foreground.alpha ?? 0.46} / lock=${currentVisuals.foreground.lockDimAlpha ?? 0.14})`
       : 'L4: none';
     const dynPart = currentVisuals.midDynamicKey ? ` · L1.5: ${currentVisuals.midDynamicKey}` : '';
     telemetryEl.textContent =
-      `${currentStage.stageNumber} (${currentStage.length}px) · L0: ${currentVisuals.sky.textureKey} (${currentVisuals.sky.scrollFactorX}x)` +
+      `${currentStage.stageNumber}${modePart} (${currentStage.length}px${lanesPart}) · L0: ${currentVisuals.sky.textureKey} (${currentVisuals.sky.scrollFactorX}x)` +
       ` · L1: ${currentVisuals.farLandmark.textureKey} (${currentVisuals.farLandmark.scrollFactorX}x)${dynPart}` +
       ` · L2: ${currentVisuals.midground.textureKey} (${currentVisuals.midground.scrollFactorX}x)` +
       ` · L3: ${currentVisuals.road.textureKey} (1.0x) · ${fgPart} · walkY: ${currentStage.walkMinY}..${currentStage.walkMaxY}`;
@@ -2080,7 +2486,11 @@ function initParallaxPreviewer(): void {
 
     if (playing) {
       elapsedSec += dtSec;
-      const baseScrollSpeed = heroStrideActive ? heroDef.walkSpeedX : 120;
+      const baseScrollSpeed = heroStrideActive
+        ? heroDef.walkSpeedX
+        : currentStage.mode === 'horizontal_race'
+          ? 280
+          : 120;
       scrollX += baseScrollSpeed * speedMult * dtSec;
       if (maxX > 0 && scrollX > maxX) {
         scrollX = scrollX % maxX;
@@ -2187,7 +2597,7 @@ function initParallaxPreviewer(): void {
       }
     }
 
-    // Optional Walkable Lane Guides & HUD Safe-Zone Ruler
+    // Optional Walkable Lane Guides & HUD Safe-Zone Ruler (plus 5 Race Lanes on W2-R)
     if (chkLaneGuides.checked) {
       const minY = currentStage.walkMinY;
       const maxY = currentStage.walkMaxY;
@@ -2221,6 +2631,21 @@ function initParallaxPreviewer(): void {
       ctx.moveTo(0, maxY + 0.5);
       ctx.lineTo(GAME_WIDTH, maxY + 0.5);
       ctx.stroke();
+
+      // Race highway lane centerlines (W2-R: 5 lanes)
+      if (currentStage.horizontalRace?.laneYs.length) {
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.62)';
+        ctx.font = 'bold 8px monospace';
+        currentStage.horizontalRace.laneYs.forEach((ly, idx) => {
+          ctx.beginPath();
+          ctx.moveTo(0, ly + 0.5);
+          ctx.lineTo(GAME_WIDTH, ly + 0.5);
+          ctx.stroke();
+          ctx.fillStyle = '#e9d5ff';
+          ctx.fillText(`LANE ${idx + 1} (${ly}px)`, GAME_WIDTH - 86, ly - 3);
+        });
+      }
+
       ctx.setLineDash([]);
 
       ctx.font = 'bold 9px monospace';
@@ -2237,7 +2662,9 @@ function initParallaxPreviewer(): void {
     if (heroStrideActive) {
       const heroImg = getHeroSprite(activeHeroId);
       const stridePx = heroDef.strideCyclePx ?? ENTITY_SIZE_PROFILES.standard.strideCyclePx;
-      const walkFrames = HERO_FRAMES.walk;
+      const isV2Hero =
+        heroImg.complete && heroImg.naturalHeight >= HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows;
+      const walkFrames: readonly number[] = isV2Hero ? HERO_V2_FRAMES.walk : HERO_FRAMES.walk;
       const walkIdx = (((Math.floor((scrollX / Math.max(1, stridePx)) * walkFrames.length) % walkFrames.length) + walkFrames.length) % walkFrames.length);
       const frameIdx = walkFrames[walkIdx];
       const heroCx = 176;
@@ -2273,7 +2700,8 @@ function initParallaxPreviewer(): void {
 
       // Subtle stride telemetry pill at top-right of canvas
       ctx.save();
-      const label = `${heroDef.shortName} · ${heroDef.walkSpeedX}px/s · stride ${stridePx}px · W${walkIdx + 1}/8`;
+      const hdTag = isV2Hero ? ' HD' : '';
+      const label = `${heroDef.shortName}${hdTag} · ${heroDef.walkSpeedX}px/s · stride ${stridePx}px · W${walkIdx + 1}/${walkFrames.length}`;
       ctx.font = 'bold 9px monospace';
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = 'rgba(11, 12, 18, 0.78)';
@@ -2538,7 +2966,9 @@ function initArtTab(): void {
   const portraitPreviews: PortraitPreviewCard[] = [];
   const groupEls: Array<{ id: ArtGroupId; el: HTMLElement }> = [];
 
-  const PORTRAIT_CYCLE: readonly PortraitMoodFrame[] = [0, 0, 1, 0, 2];
+  // Portrait Anti-Fidget Standard (#107): calm, deliberate 1.6s hold per mood (zero rapid strobing)
+  const PORTRAIT_AUTO_HOLD_MS = 1600;
+  const PORTRAIT_CYCLE: readonly PortraitMoodFrame[] = [0, 1, 0, 2];
   let globalPortraitMood: PortraitGlobalMood = 'auto';
   let portraitTick = 0;
   let portraitTimer: number | null = null;
@@ -2603,7 +3033,7 @@ function initArtTab(): void {
         }
         portraitTick = (portraitTick + 1) % PORTRAIT_CYCLE.length;
         requestAnimationFrame(drawPortraitStripsOnce);
-      }, 520);
+      }, PORTRAIT_AUTO_HOLD_MS);
     } else if (!shouldAnimate && portraitTimer !== null) {
       window.clearInterval(portraitTimer);
       portraitTimer = null;
@@ -2627,9 +3057,9 @@ function initArtTab(): void {
       const moodToolbar = document.createElement('div');
       moodToolbar.className = 'portrait-mood-toolbar';
       moodToolbar.innerHTML = `
-        <span class="ctrl-label" id="portrait-mood-label">LIVE PORTRAIT SHOWCASE (9 STRIPS · 3 HEROES + 5 BOSSES + ELDER CORVID)</span>
+        <span class="ctrl-label" id="portrait-mood-label">LIVE PORTRAIT SHOWCASE (9 STRIPS · CALM 1.6s AUTO-HOLD)</span>
         <div class="chip-row" id="portrait-global-moods" role="group" aria-labelledby="portrait-mood-label">
-          <button type="button" class="chip is-active" data-mood="auto" aria-pressed="true">AUTO CYCLE</button>
+          <button type="button" class="chip is-active" data-mood="auto" aria-pressed="true">AUTO CYCLE (1.6s)</button>
           <button type="button" class="chip" data-mood="0" aria-pressed="false">NEUTRAL</button>
           <button type="button" class="chip" data-mood="1" aria-pressed="false">TALK</button>
           <button type="button" class="chip" data-mood="2" aria-pressed="false">ROAR</button>
@@ -2812,8 +3242,24 @@ function initArtTab(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 3: Music & SFX Jukebox (Combat Intensity 0/1/2, Pause Muffle, 45 SFX)
+// Tab 3: Music & SFX Jukebox (Metal Slug Band Engine v2.0 · 19 Tracks · 56 SFX)
 // ---------------------------------------------------------------------------
+
+const V2_TRACKS = new Set<string>(['rift_highway', 'banter_groove']);
+
+const WAVE4_V2_SFX = new Set<string>([
+  'dodge_roll',
+  'sprint_step',
+  'back_attack',
+  'assist_call',
+  'super_burst',
+  'bike_turbo',
+  'rift_laser',
+  'ramp_jump',
+  'banter_pop',
+  'crow_flock',
+  'crow_wing_flap'
+]);
 
 const NEW_V12_SFX = new Set<string>([
   'weapon_swing_blunt',
@@ -2851,6 +3297,13 @@ const WAVE2B_SFX = new Set<string>([
 
 const WAVE3_SFX = new Set<string>(['arcade_countdown', 'wall_bounce']);
 
+const SECTION_LABEL_FALLBACK: Readonly<Record<string, string>> = {
+  A: 'GROOVE',
+  A2: 'LIFT',
+  B: 'CHORUS',
+  C: 'SOLO'
+};
+
 const INTENSITY_PILL_LABELS: Readonly<Record<CombatIntensityLevel, string>> = {
   0: 'INTENSITY 0 · NORMAL',
   1: 'INTENSITY 1 · HYPE',
@@ -2874,14 +3327,18 @@ function initAudioTab(): void {
   const sfxFilters = document.getElementById('sfx-filters')!;
   const nowTitle = document.getElementById('now-playing-title')!;
   const nowSub = document.getElementById('now-playing-sub')!;
+  const nowInspiration = document.getElementById('now-playing-inspiration');
   const stopBtn = document.getElementById('btn-audio-stop') as HTMLButtonElement;
   const volSlider = document.getElementById('audio-volume') as HTMLInputElement;
   const specCanvas = document.getElementById('spectrum-canvas') as HTMLCanvasElement;
   const sctx = specCanvas.getContext('2d')!;
 
+  const maxBars = MUSIC_TRACK_CATALOG.reduce((m, t) => Math.max(m, t.bars ?? 4), 4);
+  const maxSteps = maxBars * 16;
+
   trackHeading.textContent = `SOUNDTRACK (${MUSIC_TRACK_CATALOG.length} TRACKS)`;
   sfxHeading.textContent = `SFX SOUNDBOARD (${SFX_CATALOG.length})`;
-  nowSub.textContent = `${MUSIC_TRACK_CATALOG.length} multi-section compositions (up to 8 bars / 128 steps) · ${SFX_CATALOG.length} dual-mode SFX · zero external audio files`;
+  nowSub.textContent = `${MUSIC_TRACK_CATALOG.length} multi-section compositions (up to ${maxBars} bars / ${maxSteps} steps) · ${SFX_CATALOG.length} dual-mode SFX · zero external audio files`;
 
   let currentMixModern = featureFlags.isEnabled('modernAudioMix');
   let pauseMuffled = false;
@@ -2893,11 +3350,11 @@ function initAudioTab(): void {
   const syncMixUi = (modern: boolean) => {
     currentMixModern = modern;
     deck.dataset.mix = modern ? 'modern' : 'classic';
-    kickerEl.textContent = modern ? 'MODERN-RETRO HYBRID SYNTH' : 'CLASSIC 16-BIT YM2612 FM';
+    kickerEl.textContent = modern ? 'METAL SLUG BAND ENGINE v2.0' : 'CLASSIC 16-BIT YM2612 FM';
     mixPillEl.textContent = pauseMuffled
       ? '650Hz PAUSE MUFFLE · LIVE A/B'
       : modern
-        ? 'STEREO FX · LIVE A/B'
+        ? 'STEREO LIVE BAND · LIVE A/B'
         : 'DRY MONO DAC · LIVE A/B';
     btnMixModern.setAttribute('aria-pressed', String(modern));
     btnMixClassic.setAttribute('aria-pressed', String(!modern));
@@ -2965,8 +3422,12 @@ function initAudioTab(): void {
   const updateProgressPill = () => {
     const pos = fmSynth.getPlaybackPosition();
     if (pos.playing && pos.totalBars > 0) {
-      progressPillEl.textContent = `BAR ${pos.bar}/${pos.totalBars} · SEC ${pos.section}`;
-      progressPillEl.dataset.section = pos.section;
+      const sec = String(pos.section);
+      const secLabel =
+        (pos as { sectionLabel?: string }).sectionLabel ?? SECTION_LABEL_FALLBACK[sec] ?? '';
+      const labelPart = secLabel ? ` (${secLabel})` : '';
+      progressPillEl.textContent = `BAR ${pos.bar}/${pos.totalBars} · SEC ${sec}${labelPart}`;
+      progressPillEl.dataset.section = sec;
     } else {
       progressPillEl.textContent = 'BAR --/-- · IDLE';
       progressPillEl.dataset.section = 'idle';
@@ -3080,17 +3541,28 @@ function initAudioTab(): void {
   for (const t of MUSIC_TRACK_CATALOG) {
     const bars = t.bars ?? 4;
     const steps = bars * 16;
+    const isV2Track = V2_TRACKS.has(t.id);
+    const inspiration = (t as { inspiration?: string }).inspiration;
+    const barsClass = bars >= 16 ? 'tag--bars-16' : 'tag--bars';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'track-row';
     btn.setAttribute('aria-pressed', 'false');
     btn.innerHTML = `
-      <span>
-        <strong>${t.title}</strong>
-        <small>${t.world} · ${t.mood}</small>
+      <span class="track-info">
+        <span class="track-title-row">
+          <strong>${escapeHtml(t.title)}</strong>
+          ${isV2Track ? '<span class="tag tag--v2">V2.0</span>' : ''}
+        </span>
+        <small>${escapeHtml(t.world)} · ${escapeHtml(t.mood)}</small>
+        ${
+          inspiration
+            ? `<span class="track-inspiration" title="Stylistic homage DNA">★ ${escapeHtml(inspiration)}</span>`
+            : ''
+        }
       </span>
       <span class="track-badges">
-        <span class="tag tag--bars">${bars} BARS</span>
+        <span class="tag ${barsClass}">${bars} BARS</span>
         <span class="tag tag--steps">${steps} STEPS</span>
         <span class="tag tag--enemy">${t.bpm} BPM</span>
       </span>
@@ -3105,6 +3577,15 @@ function initAudioTab(): void {
       syncCombatIntensityUi(fmSynth.getCombatIntensity());
       nowTitle.textContent = `PLAYING: ${t.title}`;
       nowSub.textContent = `${t.world} · ${t.bpm} BPM · ${bars} BARS / ${steps} STEPS · ${t.mood} (${t.id})`;
+      if (nowInspiration) {
+        if (inspiration) {
+          nowInspiration.textContent = `★ Homage DNA: ${inspiration}`;
+          nowInspiration.hidden = false;
+        } else {
+          nowInspiration.textContent = '';
+          nowInspiration.hidden = true;
+        }
+      }
       syncActiveRow();
       wakeAudioVisuals();
     });
@@ -3112,8 +3593,10 @@ function initAudioTab(): void {
     rows.set(t.id, btn);
   }
 
-  // SFX category filter chips + all 45 SFX buttons automatically derived from SFX_CATALOG
-  const sfxCategories = Array.from(new Set(SFX_CATALOG.map((s) => s.category)));
+  // SFX category filter chips + all 56 SFX buttons automatically derived from SFX_CATALOG (incl. Racing)
+  const sfxCategorySet = new Set(SFX_CATALOG.map((s) => s.category));
+  if (!sfxCategorySet.has('Racing')) sfxCategorySet.add('Racing');
+  const sfxCategories = Array.from(sfxCategorySet);
   const sfxCounts = new Map<string, number>();
   for (const s of SFX_CATALOG) {
     sfxCounts.set(s.category, (sfxCounts.get(s.category) ?? 0) + 1);
@@ -3135,22 +3618,25 @@ function initAudioTab(): void {
   }
 
   for (const sfx of SFX_CATALOG) {
+    const isV2 = WAVE4_V2_SFX.has(sfx.id);
     const isWave3 = WAVE3_SFX.has(sfx.id);
     const isWave2B = WAVE2B_SFX.has(sfx.id);
     const isNew = NEW_V12_SFX.has(sfx.id);
-    const badgeHtml = isWave3
-      ? ' <span class="tag tag--w3">W3 NEW</span>'
-      : isWave2B
-        ? ' <span class="tag tag--new">NEW</span>'
-        : isNew
-          ? ' <span class="tag tag--new">V1.2</span>'
-          : '';
+    const badgeHtml = isV2
+      ? ' <span class="tag tag--v2">V2.0</span>'
+      : isWave3
+        ? ' <span class="tag tag--w3">W3 NEW</span>'
+        : isWave2B
+          ? ' <span class="tag tag--new">NEW</span>'
+          : isNew
+            ? ' <span class="tag tag--new">V1.2</span>'
+            : '';
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `sfx-btn${isNew ? ' sfx-btn--new' : ''}`;
+    btn.className = `sfx-btn${isV2 ? ' sfx-btn--v2' : isNew ? ' sfx-btn--new' : ''}`;
     btn.innerHTML = `
-      <strong>${sfx.label}${badgeHtml}</strong>
-      <small>${sfx.category} · ${sfx.id}</small>
+      <strong>${escapeHtml(sfx.label)}${badgeHtml}</strong>
+      <small>${escapeHtml(sfx.category)} · ${escapeHtml(sfx.id)}</small>
     `;
     btn.addEventListener('click', () => {
       fmSynth.unlock();
@@ -3179,6 +3665,10 @@ function initAudioTab(): void {
     if (pauseMuffled) setPauseMuffle(false);
     nowTitle.textContent = 'Stopped';
     nowSub.textContent = `Select any of ${MUSIC_TRACK_CATALOG.length} tracks or ${SFX_CATALOG.length} SFX buttons to audition`;
+    if (nowInspiration) {
+      nowInspiration.textContent = '';
+      nowInspiration.hidden = true;
+    }
     syncActiveRow();
     updateProgressPill();
     wakeAudioVisuals(400);
@@ -3219,36 +3709,51 @@ function initStoryTab(): void {
   const resetBtn = document.getElementById('btn-reset-notes')!;
   const statusEl = document.getElementById('notebook-status')!;
 
+  const stageById = new Map<string, StageDef>();
+  for (const world of WORLDS) {
+    for (const st of world.stages) {
+      stageById.set(st.id, st);
+    }
+  }
+
   for (const ph of Object.values(STORY_PHASES)) {
     const card = document.createElement('article');
     card.className = 'phase-card';
     card.style.borderLeftColor = ph.accentHex;
     card.innerHTML = `
       <div class="char-head">
-        <h3>${ph.name}</h3>
-        <span class="tag" style="color:${ph.accentHex}">${ph.shortBadge}</span>
+        <h3>${escapeHtml(ph.name)}</h3>
+        <span class="tag" style="color:${ph.accentHex}">${escapeHtml(ph.shortBadge)}</span>
       </div>
-      <p>${ph.description}</p>
+      <p>${escapeHtml(ph.description)}</p>
       <p style="color:#a2abc6">DMG ×${ph.damageMultiplier} · SPD ×${ph.speedMultiplier} · SP Cost ×${ph.specialHpCostMultiplier} · Swap ${ph.swapCooldownMs}ms</p>
     `;
     phasesGrid.appendChild(card);
   }
 
-  for (const node of STORY_NODES) {
+  const orderedNodes = [...STORY_NODES].sort((a, b) => a.order - b.order);
+  for (const node of orderedNodes) {
+    const stage = node.stageId ? stageById.get(node.stageId) : undefined;
+    const modeBadgeHtml = stage?.modeBadge
+      ? `<span class="tag tag--race">${escapeHtml(stage.modeBadge)}</span>`
+      : '';
     const card = document.createElement('article');
     card.className = 'node-card';
     card.style.borderTopColor = node.accentColor;
     card.innerHTML = `
       <div class="char-head">
-        <h3>${node.title}</h3>
-        <span class="tag" style="color:${node.status === 'implemented' ? '#3be07e' : '#48c9d6'}">${node.status}</span>
+        <h3>${escapeHtml(node.title)}</h3>
+        <span class="node-head-tags">
+          ${modeBadgeHtml}
+          <span class="tag" style="color:${node.status === 'implemented' ? '#3be07e' : '#48c9d6'}">${escapeHtml(node.status)}</span>
+        </span>
       </div>
-      <p class="node-sub">${node.subtitle} · vs. ${node.antagonist}</p>
-      <p>${node.summary}</p>
-      <div class="node-impact"><strong>Gameplay Impact:</strong> ${node.gameplayImpact}</div>
+      <p class="node-sub">${escapeHtml(node.subtitle)} · vs. ${escapeHtml(node.antagonist)}</p>
+      <p>${escapeHtml(node.summary)}</p>
+      <div class="node-impact"><strong>Gameplay Impact:</strong> ${escapeHtml(node.gameplayImpact)}</div>
       ${
         node.studioLaunchQuery
-          ? `<a class="studio-btn studio-btn--primary" data-game-link="${node.studioLaunchQuery}" href="${buildGameHref(node.studioLaunchQuery)}">TEST IN GAME</a>`
+          ? `<a class="studio-btn studio-btn--primary" data-game-link="${escapeHtml(node.studioLaunchQuery)}" href="${buildGameHref(node.studioLaunchQuery)}" aria-label="TEST IN GAME — ${escapeHtml(node.title)}">TEST IN GAME</a>`
           : ''
       }
     `;
@@ -3281,8 +3786,15 @@ function initStoryTab(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 5: Feature Flags Control Panel (Pi Zero 2 W Preset + Live ?ff= Share)
+// Tab 5: Feature Flags Control Panel (17 Flags · Pi Zero 2 W Preset · ?ff= Share)
 // ---------------------------------------------------------------------------
+
+const WAVE4_V2_FLAGS = new Set<FeatureFlagKey>([
+  'bonusRaceStage',
+  'inStageBanter',
+  'teamAssist',
+  'superMeterMode'
+]);
 
 function initFlagsTab(): void {
   const grid = document.getElementById('flags-grid')!;
@@ -3317,12 +3829,13 @@ function initFlagsTab(): void {
 
     const switchId = `flag-switch-${meta.key}`;
     const enabled = featureFlags.isEnabled(meta.key);
+    const isV2Flag = WAVE4_V2_FLAGS.has(meta.key);
 
     card.innerHTML = `
       <div class="flag-card-top">
         <div>
-          <h3>${meta.label}</h3>
-          <code class="flag-key">${meta.key}</code>
+          <h3>${escapeHtml(meta.label)}</h3>
+          <code class="flag-key">${escapeHtml(meta.key)}</code>
         </div>
         <label class="flag-switch-label" for="${switchId}">
           <span class="flag-state-text${enabled ? ' is-on' : ''}">${enabled ? 'ON' : 'OFF'}</span>
@@ -3331,13 +3844,14 @@ function initFlagsTab(): void {
             id="${switchId}"
             switch
             ${enabled ? 'checked' : ''}
-            aria-label="Toggle ${meta.label}"
+            aria-label="Toggle ${escapeHtml(meta.label)}"
           />
         </label>
       </div>
-      <p class="flag-desc">${meta.description}</p>
+      <p class="flag-desc">${escapeHtml(meta.description)}</p>
       <div class="flag-badges">
         <span class="tag tag--${meta.category}">${meta.category}</span>
+        ${isV2Flag ? '<span class="tag tag--v2">V2.0</span>' : ''}
         <span class="tag tag--enemy">DEFAULT: ${meta.defaultValue ? 'ON' : 'OFF'}</span>
         ${meta.experimental ? '<span class="tag tag--exp">EXPERIMENTAL</span>' : ''}
         <span class="tag tag--bars flag-mod-badge" hidden>MODIFIED</span>

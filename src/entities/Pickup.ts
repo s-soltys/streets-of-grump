@@ -3,6 +3,7 @@ import { fmSynth } from '../audio/fmSynth';
 import { FONT_SMALL, STAGE_DEPTHS } from '../config/display';
 import { ITEM_DEFS } from '../data/items';
 import { featureFlags } from '../systems/FeatureFlags';
+import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import type { ItemDef, ItemType } from '../types/game';
 
 export class PickupEntity {
@@ -24,6 +25,7 @@ export class PickupEntity {
   private bouncedOnce = false;
   private hintText: Phaser.GameObjects.BitmapText | null = null;
   private currentHint: 'PICK' | 'SWAP' | null = null;
+  private currentHintLabel = '';
 
   constructor(
     scene: Phaser.Scene,
@@ -73,12 +75,21 @@ export class PickupEntity {
     return !this.collected && this.pickupCooldownMs <= 0 && this.z < 28;
   }
 
-  /** Displays or hides contextual PICK / SWAP micro-prompt when combatReadabilityHints is enabled. */
+  private formatHintLabel(mode: 'PICK' | 'SWAP'): string {
+    const pad = gamepadToast.isConnected();
+    const rawGlyph = formatPromptGlyph(mode === 'SWAP' ? 'throw' : 'attack', pad);
+    const primary = rawGlyph.split('/')[0] || rawGlyph;
+    return `${mode} [${primary}]`;
+  }
+
+  /** Displays or hides contextual device-aware PICK / SWAP micro-prompt when combatReadabilityHints is enabled. */
   public setHint(mode: 'PICK' | 'SWAP' | null): void {
     const allowed = mode !== null && featureFlags.isEnabled('combatReadabilityHints') && this.canBePickedUp();
     const target = allowed ? mode : null;
-    if (target === this.currentHint) return;
+    const label = target ? this.formatHintLabel(target) : '';
+    if (target === this.currentHint && label === this.currentHintLabel) return;
     this.currentHint = target;
+    this.currentHintLabel = label;
 
     if (!target) {
       if (this.hintText) this.hintText.setVisible(false);
@@ -87,11 +98,11 @@ export class PickupEntity {
 
     if (!this.hintText) {
       this.hintText = this.sprite.scene.add
-        .bitmapText(Math.round(this.worldX), Math.round(this.groundY - 38), FONT_SMALL, target, 8)
+        .bitmapText(Math.round(this.worldX), Math.round(this.groundY - 38), FONT_SMALL, label, 8)
         .setOrigin(0.5)
         .setDepth(STAGE_DEPTHS.POPUP - 2);
     }
-    this.hintText.setText(target);
+    this.hintText.setText(label);
     this.hintText.setTint(target === 'SWAP' ? 0xfacc15 : 0x48e0f0);
     this.hintText.setVisible(true);
   }

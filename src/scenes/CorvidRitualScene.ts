@@ -19,9 +19,9 @@ import {
   applyRetroCameraFilters,
   isSceneTransitioning,
   playStageWipeIn,
-  settingsStore,
-  transitionToScene
+  settingsStore
 } from '../systems/SettingsStore';
+import { launchStage } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
 interface RitualInitData {
@@ -31,11 +31,85 @@ interface RitualInitData {
 
 interface CouncilLine {
   speaker: string;
+  fighterId?: FighterId;
   portraitKey: string;
   side: 'left' | 'right';
   accentColor: number;
   text: string;
   mystic?: boolean;
+}
+
+type PerchSurface = 'branch' | 'brick' | 'railing' | 'ground';
+
+interface PerchPoint {
+  x: number;
+  y: number;
+  flipX: boolean;
+  depth: number;
+  scale: number;
+}
+
+interface PerchSlot extends PerchPoint {
+  id: string;
+  surface: PerchSurface;
+  hopX: number;
+  /** 1..8 selects the prioritized Pi Zero 2 W flock subset; 0 = standard mode only. */
+  piPriority: number;
+  /** Optional Act 4 landing perch so zero perched birds hide behind the upper banner. */
+  act4Perch?: PerchPoint;
+  isGrudgeCrow?: boolean;
+}
+
+type RavenState = 'perched' | 'hopping' | 'taking_off' | 'murmuration' | 'landing';
+
+interface BezierFlight {
+  p0x: number;
+  p0y: number;
+  p1x: number;
+  p1y: number;
+  p2x: number;
+  p2y: number;
+  elapsedMs: number;
+  durationMs: number;
+  landTriggered: boolean;
+}
+
+interface SanctuaryRaven {
+  id: string;
+  sprite: Phaser.GameObjects.Sprite;
+  shadow: Phaser.GameObjects.Ellipse;
+  homePerch: PerchSlot;
+  activePerch: PerchPoint;
+  state: RavenState;
+  behaviorTimerMs: number;
+  baseScale: number;
+  prevX: number;
+  prevY: number;
+  // Individual 3D murmuration ribbon parameters
+  orbitRibbon: number;
+  angleOffset: number;
+  angularSpeed: number;
+  radiusX: number;
+  radiusY: number;
+  centerY: number;
+  bobFreq: number;
+  bobAmp: number;
+  weavePhase: number;
+  takeoffDelayMs: number;
+  landDelayMs: number;
+  preferSoar: boolean;
+  flight: BezierFlight | null;
+  hopStartX: number;
+  hopTargetX: number;
+  hopElapsedMs: number;
+  hopDurationMs: number;
+}
+
+interface OrbitingHeroFeather {
+  sprite: Phaser.GameObjects.Sprite;
+  heroIdx: number;
+  angleOffset: number;
+  speed: number;
 }
 
 const CORVID_PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
@@ -56,6 +130,7 @@ const COUNCIL_LINES: CouncilLine[] = [
   },
   {
     speaker: 'DANNY SEXBANG',
+    fighterId: 'danny',
     portraitKey: 'portrait-danny',
     side: 'left',
     accentColor: 0x3fa9f5,
@@ -63,6 +138,7 @@ const COUNCIL_LINES: CouncilLine[] = [
   },
   {
     speaker: 'ARIN HANSON',
+    fighterId: 'arin',
     portraitKey: 'portrait-arin',
     side: 'left',
     accentColor: 0xf59e0b,
@@ -70,6 +146,7 @@ const COUNCIL_LINES: CouncilLine[] = [
   },
   {
     speaker: 'NINJA BRIAN',
+    fighterId: 'brian',
     portraitKey: 'portrait-brian',
     side: 'left',
     accentColor: 0xe63946,
@@ -87,14 +164,240 @@ const COUNCIL_LINES: CouncilLine[] = [
 
 type Phase = 'rescue' | 'council' | 'ritual' | 'complete';
 
-const PORTRAIT_BASE_Y = 294;
-const RUNE_CENTER_Y = 298;
+// Calibrated pixel landmarks measured directly on clean crow-free bg-corvid-sanctuary.png (480x360)
+const PORTRAIT_BASE_Y = 298;
+const RUNE_CENTER_X = 239;
+const RUNE_CENTER_Y = 304;
+const RUNE_RX = 126;
+const RUNE_RY = 37;
+
+const ELDER_KEYSTONE_X = 240;
+const ELDER_KEYSTONE_Y = 143;
+const ELDER_HOVER_X = 240;
+const ELDER_HOVER_Y = 166;
+const ELDER_PEDESTAL_X = 240;
+const ELDER_PEDESTAL_Y = 235;
+
+const RAVEN_FOOT_ORIGIN_Y = 43 / 48;
+const ELDER_FOOT_ORIGIN_Y = 72 / 80;
+const FLIGHT_Y_OFFSET = -16;
+
+// Exact warm amber lantern positions in bg-corvid-sanctuary.png
+const LANTERN_COORDS: ReadonlyArray<readonly [number, number, number]> = [
+  [101, 141, 56],
+  [223, 106, 56],
+  [367, 185, 48],
+  [444, 180, 52]
+];
+
+// 16 pixel-calibrated architectural perches across oak boughs, brick walls, arch shoulders, rails & cobbles.
+// High-canopy birds (#3, #4, #5) gracefully land onto lower courtyard/oak perches for Act 4 so ZERO birds
+// are obscured by the sleek upper CORVID AWAKENING banner (y=10..74).
+const PERCH_SLOTS: readonly PerchSlot[] = [
+  {
+    id: 'oak_trunk',
+    surface: 'branch',
+    x: 18,
+    y: 94,
+    flipX: false,
+    depth: 135,
+    scale: 0.92,
+    hopX: 0,
+    piPriority: 1
+  },
+  {
+    id: 'oak_mid_left',
+    surface: 'branch',
+    x: 86,
+    y: 106,
+    flipX: false,
+    depth: 140,
+    scale: 0.94,
+    hopX: 12,
+    piPriority: 2
+  },
+  {
+    id: 'oak_canopy_moon',
+    surface: 'branch',
+    x: 178,
+    y: 68,
+    flipX: false,
+    depth: 132,
+    scale: 0.88,
+    hopX: 8,
+    piPriority: 0,
+    act4Perch: { x: 66, y: 278, flipX: false, depth: 278, scale: 1.02 }
+  },
+  {
+    id: 'oak_canopy_center',
+    surface: 'branch',
+    x: 216,
+    y: 78,
+    flipX: true,
+    depth: 134,
+    scale: 0.88,
+    hopX: 8,
+    piPriority: 0,
+    act4Perch: { x: 416, y: 276, flipX: true, depth: 276, scale: 1.02 }
+  },
+  {
+    id: 'oak_canopy_tip',
+    surface: 'branch',
+    x: 264,
+    y: 84,
+    flipX: true,
+    depth: 136,
+    scale: 0.84,
+    hopX: 0,
+    piPriority: 0,
+    act4Perch: { x: 118, y: 122, flipX: false, depth: 150, scale: 0.90 }
+  },
+  {
+    id: 'oak_lower_limb',
+    surface: 'branch',
+    x: 150,
+    y: 127,
+    flipX: false,
+    depth: 152,
+    scale: 0.90,
+    hopX: 10,
+    piPriority: 3
+  },
+  {
+    id: 'wall_low_left_a',
+    surface: 'brick',
+    x: 96,
+    y: 212,
+    flipX: false,
+    depth: 202,
+    scale: 0.98,
+    hopX: 16,
+    piPriority: 4
+  },
+  {
+    id: 'wall_low_left_b',
+    surface: 'brick',
+    x: 132,
+    y: 212,
+    flipX: false,
+    depth: 202,
+    scale: 0.94,
+    hopX: 14,
+    piPriority: 0
+  },
+  {
+    id: 'wall_mid_left',
+    surface: 'brick',
+    x: 160,
+    y: 193,
+    flipX: false,
+    depth: 190,
+    scale: 0.94,
+    hopX: 10,
+    piPriority: 0
+  },
+  {
+    id: 'arch_shoulder_left',
+    surface: 'brick',
+    x: 194,
+    y: 143,
+    flipX: false,
+    depth: 166,
+    scale: 0.94,
+    hopX: 0,
+    piPriority: 0
+  },
+  {
+    id: 'arch_shoulder_right',
+    surface: 'brick',
+    x: 286,
+    y: 143,
+    flipX: true,
+    depth: 166,
+    scale: 0.94,
+    hopX: 0,
+    piPriority: 5
+  },
+  {
+    id: 'wall_right_a',
+    surface: 'brick',
+    x: 316,
+    y: 193,
+    flipX: true,
+    depth: 190,
+    scale: 0.96,
+    hopX: 14,
+    piPriority: 0
+  },
+  {
+    id: 'wall_right_b',
+    surface: 'brick',
+    x: 344,
+    y: 193,
+    flipX: true,
+    depth: 190,
+    scale: 0.92,
+    hopX: 10,
+    piPriority: 0
+  },
+  {
+    id: 'terrace_pier',
+    surface: 'brick',
+    x: 376,
+    y: 108,
+    flipX: true,
+    depth: 150,
+    scale: 0.92,
+    hopX: 0,
+    piPriority: 0
+  },
+  {
+    id: 'iron_rail_mid',
+    surface: 'railing',
+    x: 404,
+    y: 106,
+    flipX: true,
+    depth: 146,
+    scale: 0.90,
+    hopX: 12,
+    piPriority: 6
+  },
+  {
+    id: 'far_right_pillar',
+    surface: 'brick',
+    x: 460,
+    y: 64,
+    flipX: true,
+    depth: 138,
+    scale: 0.94,
+    hopX: 0,
+    piPriority: 7
+  },
+  {
+    id: 'courtyard_grudge_crow',
+    surface: 'ground',
+    x: 382,
+    y: 242,
+    flipX: true,
+    depth: 244,
+    scale: 1.04,
+    hopX: 20,
+    piPriority: 8,
+    isGrudgeCrow: true,
+    act4Perch: { x: 388, y: 256, flipX: true, depth: 256, scale: 1.04 }
+  }
+];
 
 /**
- * Interactive 3-phase Berlin story centerpiece (480x360):
- *  A) Uncontrolled/benched teammate(s) rescue the fallen hero(es) dynamically (scales to future roster!).
- *  B) Spiritual-yet-cheesy Corvid Sanctuary dialogue with Elder Corvid, ravens, and crows.
- *  C) Animated team ritual where heroes step into the painted cobblestone rune circle and unlock `corvid_awakening`!
+ * Interactive 4-Act Living Berlin Corvid Sanctuary centerpiece (480x360):
+ *  Act 1) U8 Express aftermath rescue + swooping guide raven -> atmospheric Sanctuary Arrival.
+ *  Act 2) Living Spiritual Council with full-body Elder Corvid on the Gothic arch keystone,
+ *         16 (8 Pi) individually-behaving perched ravens (curious head-tilts, blinking, ruffling,
+ *         two-footed hops, Arin's Grudge Crow, and Brian/Elder's synchronized telepathic nod!).
+ *  Act 3) Staggered Bezier flock liftoff into a 3D depth-sorted murmuration vortex sweeping both
+ *         behind and in front of Elder Corvid & levitating wind-blown heroes as carved floor runes ignite!
+ *  Act 4) Smooth Bezier flock settle back onto architectural perches, Elder Corvid bowing on the
+ *         carved stone pedestal, empowered heroes with permanent orbiting feathers, & zero-overlap banner.
  */
 export class CorvidRitualScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -102,11 +405,21 @@ export class CorvidRitualScene extends Phaser.Scene {
   private phase: Phase = 'rescue';
 
   private phaseContainer!: Phaser.GameObjects.Container;
+  private bgLayer!: Phaser.GameObjects.Container;
+  private actorLayer!: Phaser.GameObjects.Container;
+  private uiLayer!: Phaser.GameObjects.Container;
+
   private phaseTweens: Phaser.Tweens.Tween[] = [];
+  private phaseTimers: Phaser.Time.TimerEvent[] = [];
+
   private lineIdx = 0;
   private charCount = 0;
   private typeDelayMs = 0;
   private lineDone = false;
+
+  // Calm syllable-paced talking cadence (#107: 175-190ms dwell, zero per-letter strobe, zero portrait bounce)
+  private talkMouthOpen = false;
+  private talkCadenceMs = 0;
 
   private dlgGroup!: Phaser.GameObjects.Container;
   private speakerText!: Phaser.GameObjects.BitmapText;
@@ -114,19 +427,35 @@ export class CorvidRitualScene extends Phaser.Scene {
   private portrait!: Phaser.GameObjects.Image;
   private portraitFrame!: Phaser.GameObjects.Rectangle;
   private nextHint!: Phaser.GameObjects.BitmapText;
-  private ritualElderShrine: Phaser.GameObjects.Container | null = null;
+  private titleBanner: Phaser.GameObjects.BitmapText | null = null;
+  private councilSkipHint: Phaser.GameObjects.BitmapText | null = null;
+  private completeCard: Phaser.GameObjects.Container | null = null;
 
   private sanctuaryHeroes: Phaser.GameObjects.Sprite[] = [];
   private heroShadows: Array<Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse> = [];
   private heroAuras: Phaser.GameObjects.Ellipse[] = [];
-  private orbitingBirds: Phaser.GameObjects.Sprite[] = [];
+  private heroBasePositions: Array<{ x: number; y: number }> = [];
+  private heroBeams: Phaser.GameObjects.Rectangle[] = [];
+  private heroOrbitFeathers: OrbitingHeroFeather[] = [];
+
+  private elderSprite: Phaser.GameObjects.Sprite | null = null;
+  private elderShadow: Phaser.GameObjects.Ellipse | null = null;
+  private elderHalo: Phaser.GameObjects.Ellipse | null = null;
+  private elderBaseY = ELDER_KEYSTONE_Y;
+  private elderHoverActive = false;
+
+  private ravens: SanctuaryRaven[] = [];
   private mistBands: Phaser.GameObjects.Rectangle[] = [];
   private lanternHalos: Phaser.GameObjects.Ellipse[] = [];
+  private runeGraphics: Phaser.GameObjects.Graphics | null = null;
+  private runeGlowLevel = 0;
+  private runeTargetGlow = 0;
+  private runePulseAngle = 0;
+
   private ritualAngle = 0;
   private ritualTimerMs = 0;
-  private completeCard!: Phaser.GameObjects.Container;
-  private councilSkipHint: Phaser.GameObjects.BitmapText | null = null;
-  private rescueTimer: Phaser.Time.TimerEvent | null = null;
+  private ritualLandingStarted = false;
+  private lastAmbientCawMs = 0;
   private phaseGuardMs = 0;
 
   constructor() {
@@ -143,23 +472,41 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.charCount = 0;
     this.typeDelayMs = 0;
     this.lineDone = false;
+    this.talkMouthOpen = false;
+    this.talkCadenceMs = 0;
     this.ritualAngle = 0;
     this.ritualTimerMs = 0;
+    this.ritualLandingStarted = false;
+    this.lastAmbientCawMs = 0;
     this.phaseTweens = [];
+    this.phaseTimers = [];
     this.sanctuaryHeroes = [];
     this.heroShadows = [];
     this.heroAuras = [];
-    this.orbitingBirds = [];
+    this.heroBasePositions = [];
+    this.heroBeams = [];
+    this.heroOrbitFeathers = [];
+    this.ravens = [];
     this.mistBands = [];
     this.lanternHalos = [];
+    this.elderSprite = null;
+    this.elderShadow = null;
+    this.elderHalo = null;
+    this.elderHoverActive = false;
+    this.runeGraphics = null;
+    this.runeGlowLevel = 0;
+    this.runeTargetGlow = 0;
+    this.runePulseAngle = 0;
+    this.titleBanner = null;
     this.councilSkipHint = null;
-    this.ritualElderShrine = null;
-    this.rescueTimer = null;
+    this.completeCard = null;
     this.phaseGuardMs = 300;
   }
 
   public create(): void {
     this.inputMgr = new InputManager(this);
+    this.ensureCorvidAnimations();
+
     if (this.cameras?.main) {
       applyRetroCameraFilters(this, this.cameras.main);
       playStageWipeIn(this, this.cameras.main, 260);
@@ -172,16 +519,51 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
       detachToast();
-      if (this.rescueTimer) {
-        this.rescueTimer.remove(false);
-        this.rescueTimer = null;
-      }
-      this.stopPhaseTweens();
+      this.stopPhaseTweensAndTimers();
+      this.resetHeroTints();
     });
 
     window.dispatchEvent(new CustomEvent('sog:stage-change', { detail: 'W2: CORVID SANCTUARY' }));
     this.phaseContainer = this.add.container(0, 0);
     this.startRescuePhase();
+  }
+
+  /**
+   * Defensively registers any `corvid-sanctuary:*` or `corvid-elder:*` clips not yet registered
+   * by BootScene so all living behaviors work seamlessly with zero missing-animation warnings.
+   */
+  private ensureCorvidAnimations(): void {
+    const ensure = (tex: string, name: string, frames: readonly number[], frameRate: number, repeat: number): void => {
+      const key = `${tex}:${name}`;
+      if (this.anims.exists(key) || !this.textures.exists(tex)) return;
+      const maxFrame = Math.max(0, this.textures.get(tex).frameTotal - 2);
+      const safe = frames.map((f) => Math.min(f, maxFrame));
+      this.anims.create({
+        key,
+        frames: this.anims.generateFrameNumbers(tex, { frames: safe }),
+        frameRate,
+        repeat
+      });
+    };
+
+    if (this.textures.exists('corvid-sanctuary')) {
+      ensure('corvid-sanctuary', 'idle', [0, 0, 0, 1, 0, 0], 3, -1);
+      ensure('corvid-sanctuary', 'tilt', [0, 2, 2, 0, 3, 3, 0], 4, 0);
+      ensure('corvid-sanctuary', 'ruffle', [0, 4, 4, 0], 6, 0);
+      ensure('corvid-sanctuary', 'caw', [4, 5, 5, 4, 0], 7, 0);
+      ensure('corvid-sanctuary', 'hop', [6, 7, 7, 6, 0], 10, 0);
+      ensure('corvid-sanctuary', 'liftoff', [8, 9, 10], 11, 0);
+      ensure('corvid-sanctuary', 'land', [14, 9, 8, 4, 0], 10, 0);
+      ensure('corvid-sanctuary', 'fly', [10, 11, 12, 13, 14, 15], 11, -1);
+      ensure('corvid-sanctuary', 'soar', [12, 12, 15, 12, 14, 10], 8, -1);
+    }
+
+    if (this.textures.exists('corvid-elder')) {
+      ensure('corvid-elder', 'idle', [0, 0, 0, 1, 0, 0], 3, -1);
+      ensure('corvid-elder', 'nod', [0, 2, 2, 2, 0], 5, 0);
+      ensure('corvid-elder', 'summon', [4, 5, 5, 4], 6, -1);
+      ensure('corvid-elder', 'hover', [6, 7], 6, -1);
+    }
   }
 
   private trackTween(config: Phaser.Types.Tweens.TweenBuilderConfig): Phaser.Tweens.Tween {
@@ -190,28 +572,86 @@ export class CorvidRitualScene extends Phaser.Scene {
     return tw;
   }
 
-  private stopPhaseTweens(): void {
-    // Only stop phase-local tweens so we NEVER kill playStageWipeIn's external Wipe filter tween!
+  private trackTimer(delayMs: number, callback: () => void): Phaser.Time.TimerEvent {
+    const ev = this.time.delayedCall(delayMs, callback);
+    this.phaseTimers.push(ev);
+    return ev;
+  }
+
+  private stopPhaseTweensAndTimers(): void {
+    // Strictly stop ONLY phase-local tweens/timers so we NEVER kill playStageWipeIn's external Wipe filter tween!
     for (const tw of this.phaseTweens) {
       if (tw && tw.isPlaying()) tw.stop();
     }
     this.phaseTweens = [];
+
+    for (const ev of this.phaseTimers) {
+      if (ev) ev.remove(false);
+    }
+    this.phaseTimers = [];
   }
 
-  private createGroundedShadow(x: number, y: number, w: number, h: number): Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse {
-    if (this.textures.exists('shadow-soft')) {
-      return this.add.image(x, y, 'shadow-soft').setDisplaySize(w, h).setAlpha(0.66);
+  private resetHeroTints(): void {
+    for (const hero of this.sanctuaryHeroes) {
+      if (hero && hero.active) {
+        hero.clearTint();
+        hero.setTintMode(Phaser.TintModes.MULTIPLY);
+      }
     }
-    return this.add.ellipse(x, y, w * 0.84, h * 0.84, 0x05060e, 0.54);
   }
+
+  private createGroundedShadow(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    alpha = 0.66
+  ): Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse {
+    if (this.textures.exists('shadow-soft')) {
+      return this.add.image(x, y, 'shadow-soft').setDisplaySize(w, h).setAlpha(alpha);
+    }
+    return this.add.ellipse(x, y, w * 0.84, h * 0.84, 0x05060e, alpha * 0.82);
+  }
+
+  private getSanctuaryBirdKey(): string {
+    return this.textures.exists('corvid-sanctuary') ? 'corvid-sanctuary' : 'corvid';
+  }
+
+  private playBirdAnim(sprite: Phaser.GameObjects.Sprite, name: string, ignoreIfPlaying = false): void {
+    const tex = sprite.texture.key;
+    const key = `${tex}:${name}`;
+    if (this.anims.exists(key)) {
+      sprite.play(key, ignoreIfPlaying);
+      return;
+    }
+    // Graceful fallback if running against legacy 4-frame corvid.png
+    const fallback = name === 'fly' || name === 'soar' || name === 'liftoff' ? 'corvid:fly' : 'corvid:perch';
+    if (this.anims.exists(fallback)) sprite.play(fallback, ignoreIfPlaying);
+  }
+
+  private playElderAnim(name: string, ignoreIfPlaying = false): void {
+    if (!this.elderSprite || !this.elderSprite.active) return;
+    const key = `corvid-elder:${name}`;
+    if (this.anims.exists(key)) {
+      this.elderSprite.play(key, ignoreIfPlaying);
+    } else if (this.anims.exists('corvid:perch')) {
+      this.elderSprite.play('corvid:perch', ignoreIfPlaying);
+    }
+  }
+
+  // =========================================================================
+  // ACT 1: U8 EXPRESS AFTERMATH & RESCUE -> GUIDE RAVEN TO SANCTUARY
+  // =========================================================================
 
   private startRescuePhase(): void {
     this.phase = 'rescue';
     this.phaseGuardMs = 300;
-    this.stopPhaseTweens();
+    this.stopPhaseTweensAndTimers();
     this.phaseContainer.removeAll(true);
     this.mistBands = [];
     this.lanternHalos = [];
+    this.ravens = [];
+    this.heroOrbitFeathers = [];
     fmSynth.playTrack('cutscene');
 
     // Moody U8 tunnel aftermath with real road-ubahn tileSprite floor (480x360)
@@ -277,7 +717,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.trackTween({
         targets: [sp, sh],
         x: targetX,
-        duration: 920,
+        duration: 880,
         ease: 'Power2',
         onComplete: () => {
           if (this.phase !== 'rescue') return;
@@ -288,14 +728,51 @@ export class CorvidRitualScene extends Phaser.Scene {
             const names = rescuers.map((r) => FIGHTER_MAP[r].shortName).join(' & ');
             rescueLabel.setText(`${names}: TO THE SANCTUARY!`);
             fallenSprites.forEach((fs, fi) => {
-              fs.setTexture(FIGHTER_MAP[fallenIds[fi]].textureKey, HERO_FRAMES.hurt[0]);
+              fs.setTexture(FIGHTER_MAP[fallenIds[fi]].textureKey, HERO_FRAMES.pickup[0]);
             });
             fmSynth.sfx('corvid_caw');
-            const swooper = this.add.sprite(-36, 138, 'corvid', 2).setScale(1.1);
-            if (this.anims.exists('corvid:fly')) swooper.play('corvid:fly');
+            fmSynth.sfx('crow_wing_flap');
+
+            // Guide raven swooping across the tunnel in graceful curved flight, shedding sacred feathers
+            const birdKey = this.getSanctuaryBirdKey();
+            const swooper = this.add.sprite(-36, 148, birdKey, birdKey === 'corvid-sanctuary' ? 10 : 2).setScale(1.06);
+            this.playBirdAnim(swooper, 'fly');
             this.phaseContainer.add(swooper);
-            this.trackTween({ targets: swooper, x: GAME_WIDTH + 44, y: 102, duration: 1350 });
-            this.rescueTimer = this.time.delayedCall(1550, () => {
+
+            this.trackTween({
+              targets: swooper,
+              x: GAME_WIDTH + 48,
+              duration: 1320,
+              ease: 'Sine.easeInOut',
+              onUpdate: (tw) => {
+                const p = tw.progress;
+                swooper.y = Math.round(148 - Math.sin(p * Math.PI) * 52 - p * 26);
+                swooper.setAngle(Math.round((0.5 - p) * 20));
+              }
+            });
+
+            if (this.textures.exists('corvid-fx')) {
+              for (let f = 0; f < 3; f++) {
+                this.trackTimer(240 + f * 260, () => {
+                  if (this.phase !== 'rescue' || !swooper.active) return;
+                  const fth = this.add.sprite(swooper.x - 8, swooper.y + 4, 'corvid-fx', f % 2).setScale(0.8);
+                  this.phaseContainer.add(fth);
+                  this.trackTween({
+                    targets: fth,
+                    y: fth.y + 52,
+                    x: fth.x - 18,
+                    angle: 110 * (f % 2 === 0 ? 1 : -1),
+                    alpha: 0,
+                    duration: 900,
+                    onComplete: () => {
+                      if (fth.active) fth.destroy();
+                    }
+                  });
+                });
+              }
+            }
+
+            this.trackTimer(1480, () => {
               if (this.phase === 'rescue') this.startCouncilPhase();
             });
           }
@@ -314,161 +791,355 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.phaseContainer.add(skipHint);
   }
 
+  // =========================================================================
+  // ACT 2: LIVING SANCTUARY ARRIVAL & SPIRITUAL COUNCIL WITH ELDER CORVID
+  // =========================================================================
+
   private startCouncilPhase(): void {
     this.phase = 'council';
     this.phaseGuardMs = 340;
-    if (this.rescueTimer) {
-      this.rescueTimer.remove(false);
-      this.rescueTimer = null;
-    }
-    this.stopPhaseTweens();
+    this.stopPhaseTweensAndTimers();
     this.phaseContainer.removeAll(true);
+
     this.sanctuaryHeroes = [];
     this.heroShadows = [];
     this.heroAuras = [];
-    this.orbitingBirds = [];
+    this.heroBasePositions = [];
+    this.heroBeams = [];
+    this.heroOrbitFeathers = [];
+    this.ravens = [];
     this.mistBands = [];
     this.lanternHalos = [];
-    this.ritualElderShrine = null;
-    this.cameras?.main?.flash(220, 120, 72, 220);
+    this.elderSprite = null;
+    this.elderShadow = null;
+    this.elderHalo = null;
+    this.elderHoverActive = false;
+    this.runeGlowLevel = 0;
+    this.runeTargetGlow = 0;
+    this.ritualLandingStarted = false;
+    this.completeCard = null;
+
+    this.cameras?.main?.flash(220, 118, 72, 210);
     fmSynth.playTrack('corvid_sanctuary');
 
-    // Full-screen Berlin Corvid Sanctuary (480x360)
-    this.phaseContainer.add(
+    // Ordered display layers inside phaseContainer:
+    //   bgLayer -> actorLayer (depth-sorted dynamically!) -> uiLayer (always on top)
+    this.bgLayer = this.add.container(0, 0);
+    this.actorLayer = this.add.container(0, 0);
+    this.uiLayer = this.add.container(0, 0);
+    this.phaseContainer.add([this.bgLayer, this.actorLayer, this.uiLayer]);
+
+    // 1. Clean crow-free Berlin Corvid Sanctuary backdrop (480x360)
+    this.bgLayer.add(
       this.add.image(CENTER_X, CENTER_Y, 'bg-corvid-sanctuary').setDisplaySize(GAME_WIDTH, GAME_HEIGHT)
     );
 
-    // Moonlit mist, warm amber halos precisely aligned to all 4 painted lanterns, & twinkling stars
+    const piPerf = featureFlags.isEnabled('piPerformanceMode');
     if (featureFlags.isEnabled('enhancedAtmosphere')) {
-      const piPerf = featureFlags.isEnabled('piPerformanceMode');
       const starCount = piPerf ? 6 : 14;
       for (let i = 0; i < starCount; i++) {
         const star = this.add.rectangle(
-          24 + Math.random() * (GAME_WIDTH - 48),
-          22 + Math.random() * 76,
+          22 + Math.random() * (GAME_WIDTH - 44),
+          18 + Math.random() * 78,
           2,
           2,
           0xfef08a,
-          0.7
+          0.68
         );
-        this.phaseContainer.add(star);
+        this.bgLayer.add(star);
         this.trackTween({
           targets: star,
-          alpha: 0.15,
+          alpha: 0.14,
           duration: 900 + (i % 5) * 320,
           yoyo: true,
           repeat: -1
         });
       }
-      // Exact painted lantern positions in bg-corvid-sanctuary.png (warm amber!)
-      const lanternCoords: Array<[number, number, number]> = [
-        [104, 140, 56],
-        [224, 108, 56],
-        [362, 180, 48],
-        [432, 174, 52]
-      ];
-      for (const [lx, ly, size] of lanternCoords) {
-        const halo = this.add.ellipse(lx, ly, size, size, 0xffcf5c, 0.15);
-        this.phaseContainer.add(halo);
+
+      for (const [lx, ly, size] of LANTERN_COORDS) {
+        const halo = this.add.ellipse(lx, ly, size, size, 0xffcf5c, 0.16);
+        this.bgLayer.add(halo);
         this.lanternHalos.push(halo);
       }
-      for (let m = 0; m < 3; m++) {
-        const band = this.add.rectangle(100 + m * 140, 212 + m * 14, 180, 14, 0xc084fc, 0.08);
-        this.phaseContainer.add(band);
+
+      const mistCount = piPerf ? 2 : 3;
+      for (let m = 0; m < mistCount; m++) {
+        const band = this.add.rectangle(100 + m * 140, 214 + m * 16, 180, 14, 0xc084fc, 0.075);
+        this.bgLayer.add(band);
         this.mistBands.push(band);
       }
     }
 
-    this.phaseContainer.add(
-      this.add.bitmapText(CENTER_X, 16, FONT_MED, 'BERLIN CORVID SANCTUARY', 12).setOrigin(0.5).setTint(0xfacc15)
-    );
+    // Progressive etched floor rune graphics aligned directly to carved stone circle (239, 304)
+    this.runeGraphics = this.add.graphics();
+    this.bgLayer.add(this.runeGraphics);
 
-    // Perched crows strictly aligned onto actual tree branches & brick wall ledges (zero midair floating!)
-    const perchCoords: Array<[number, number, boolean]> = [
-      [112, 82, false],
-      [194, 70, true],
-      [274, 144, false],
-      [336, 144, true],
-      [422, 118, true],
-      [456, 70, true]
-    ];
-    perchCoords.forEach(([px, py, flip], i) => {
-      const bird = this.add.sprite(px, py, 'corvid', 0).setFlipX(flip);
-      if (this.anims.exists('corvid:perch')) bird.play('corvid:perch');
-      this.phaseContainer.add(bird);
-      if (i % 2 === 0) {
-        this.trackTween({ targets: bird, y: py - 2, duration: 1200 + i * 160, yoyo: true, repeat: -1 });
-      }
-      this.orbitingBirds.push(bird);
-    });
+    // 2. Spawn the Living Animated Flock (16 ravens standard / 8 prioritized ravens in Pi mode)
+    const activeSlots = piPerf
+      ? PERCH_SLOTS.filter((s) => s.piPriority > 0).sort((a, b) => a.piPriority - b.piPriority)
+      : [...PERCH_SLOTS];
+    this.spawnLivingFlock(activeSlots);
 
-    // ALL unlocked party heroes stand above the dialogue box initially, then step INTO the painted rune circle (y=294)!
-    const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
-    const count = PLAYABLE_IDS.length;
-    PLAYABLE_IDS.forEach((fid, idx) => {
-      const spread = count === 1 ? 0 : (idx - (count - 1) / 2) * 82;
-      const hx = Math.round(CENTER_X + spread);
-      const hy = Math.round(234 - Math.abs(idx - (count - 1) / 2) * 8);
+    // 3. Spawn Full-Body Elder Corvid gliding gracefully from the moonlit sky onto Central Arch Keystone (240, 143)!
+    this.spawnElderCorvidArrival();
 
-      const shadow = this.createGroundedShadow(hx, hy + 2, 52, 14);
-      this.phaseContainer.add(shadow);
-      this.heroShadows.push(shadow);
+    // 4. Spawn ALL unlocked heroes staggering/walking cleanly into the courtyard above the dialogue box
+    this.spawnSanctuaryHeroesArrival();
 
-      const aura = this.add
-        .ellipse(hx, hy + 1, 56, 16, 0x7e22ce, 0.25)
-        .setStrokeStyle(1, 0xfacc15, 0.9)
-        .setVisible(false);
-      this.phaseContainer.add(aura);
-      this.heroAuras.push(aura);
+    // Sort actor layer immediately for clean initial frame depth
+    this.actorLayer.sort('depth');
 
-      const hero = this.add.sprite(hx, hy, FIGHTER_MAP[fid].textureKey, HERO_FRAMES.idle[0]);
-      hero.setOrigin(0.5, footOriginY);
-      if (this.anims.exists(`${FIGHTER_MAP[fid].textureKey}:idle`)) {
-        hero.play(`${FIGHTER_MAP[fid].textureKey}:idle`);
-      }
-      if (hx > CENTER_X + 6) hero.setFlipX(true);
-      this.phaseContainer.add(hero);
-      this.sanctuaryHeroes.push(hero);
-    });
+    // 5. UI Layer: Title banner + Mystic Council Dialogue Box (y=250..346, h=96)
+    this.titleBanner = this.add
+      .bitmapText(CENTER_X, 14, FONT_MED, 'BERLIN CORVID SANCTUARY', 12)
+      .setOrigin(0.5)
+      .setTint(0xfacc15);
+    this.uiLayer.add(this.titleBanner);
 
-    // Mystic dialogue overlay (y=244..344)
-    this.dlgGroup = this.add.container(0, 0);
+    this.dlgGroup = this.add.container(0, 0).setAlpha(0);
     const dlgBox = this.add
-      .rectangle(CENTER_X, 294, 456, 100, 0x130d24, 0.94)
+      .rectangle(CENTER_X, PORTRAIT_BASE_Y, 456, 96, 0x130d24, 0.94)
       .setInteractive({ useHandCursor: true });
     dlgBox.setStrokeStyle(2, 0xa855f7);
     dlgBox.on(Phaser.Input.Events.POINTER_DOWN, () => {
       if (this.phase === 'council' && this.phaseGuardMs <= 0) this.advanceCouncil();
     });
 
-    const portraitDim = 84;
+    const portraitDim = 82;
     this.portraitFrame = this.add
       .rectangle(60, PORTRAIT_BASE_Y, portraitDim + 4, portraitDim + 4, 0x0b0816)
       .setStrokeStyle(2, 0xc084fc);
-    this.portrait = this.add.image(60, PORTRAIT_BASE_Y, 'portrait-corvid_elder').setDisplaySize(portraitDim, portraitDim);
-    this.speakerText = this.add.bitmapText(112, 251, FONT_MED, '', 12).setTint(0xc084fc);
-    this.bodyText = this.add.bitmapText(112, 270, FONT_MED, '', 12).setMaxWidth(342).setTint(0xf4f1fb);
+    this.portrait = this.add
+      .image(60, PORTRAIT_BASE_Y, 'portrait-corvid_elder')
+      .setDisplaySize(portraitDim, portraitDim);
+    this.speakerText = this.add.bitmapText(112, 256, FONT_MED, '', 12).setTint(0xc084fc);
+    this.bodyText = this.add.bitmapText(112, 274, FONT_MED, '', 12).setMaxWidth(342).setTint(0xf4f1fb);
     this.nextHint = this.add
-      .bitmapText(456, 332, FONT_SMALL, 'NEXT>', 8)
+      .bitmapText(456, 336, FONT_SMALL, 'NEXT>', 8)
       .setOrigin(1, 0.5)
       .setTint(0xfacc15)
       .setVisible(false);
-    this.trackTween({ targets: this.nextHint, alpha: 0.35, duration: 380, yoyo: true, repeat: -1 });
+    this.trackTween({ targets: this.nextHint, alpha: 0.35, duration: 420, yoyo: true, repeat: -1 });
     this.dlgGroup.add([dlgBox, this.portraitFrame, this.portrait, this.speakerText, this.bodyText, this.nextHint]);
-    this.phaseContainer.add(this.dlgGroup);
+    this.uiLayer.add(this.dlgGroup);
 
     this.councilSkipHint = this.add
-      .bitmapText(CENTER_X, 352, FONT_SMALL, 'HIT/CLICK: NEXT  ENTER: RITUAL', 8)
+      .bitmapText(CENTER_X, 353, FONT_SMALL, 'HIT/CLICK: NEXT  ENTER: RITUAL', 8)
       .setOrigin(0.5)
       .setTint(0x9ca4c0)
       .setInteractive({ useHandCursor: true });
     this.councilSkipHint.on(Phaser.Input.Events.POINTER_DOWN, () => {
       if (this.phase === 'council' && this.phaseGuardMs <= 0) this.startRitualPhase();
     });
-    this.phaseContainer.add(this.councilSkipHint);
+    this.uiLayer.add(this.councilSkipHint);
+
+    // Smooth atmospheric fade-in of dialogue box right as heroes finish walking in (~340ms)
+    this.trackTween({
+      targets: this.dlgGroup,
+      alpha: 1,
+      duration: 280,
+      delay: 260,
+      ease: 'Quad.easeOut'
+    });
 
     this.lineIdx = 0;
     this.loadCouncilLine();
+  }
+
+  private spawnLivingFlock(slots: readonly PerchSlot[]): void {
+    const birdKey = this.getSanctuaryBirdKey();
+    const isRichSheet = birdKey === 'corvid-sanctuary';
+    const total = slots.length;
+
+    // Order liftoff peel-off from outer canopy & far corners inward toward the central archway
+    const takeoffOrder = slots
+      .map((s, idx) => ({ idx, dist: Math.hypot(s.x - CENTER_X, s.y - 180) }))
+      .sort((a, b) => b.dist - a.dist);
+    const takeoffRank = new Map<number, number>();
+    takeoffOrder.forEach((entry, rank) => takeoffRank.set(entry.idx, rank));
+
+    const piPerf = featureFlags.isEnabled('piPerformanceMode');
+    const staggerMs = piPerf ? 92 : 52;
+
+    slots.forEach((slot, i) => {
+      const shadowW = slot.surface === 'ground' ? 24 : 18;
+      const shadow = this.add
+        .ellipse(slot.x, slot.y + 1, shadowW, 5, 0x05060e, slot.surface === 'railing' ? 0.25 : 0.5)
+        .setDepth(slot.depth - 0.5);
+      this.actorLayer.add(shadow);
+
+      const sprite = this.add
+        .sprite(slot.x, slot.y, birdKey, 0)
+        .setOrigin(0.5, isRichSheet ? RAVEN_FOOT_ORIGIN_Y : 0.85)
+        .setScale(slot.scale)
+        .setFlipX(slot.flipX)
+        .setDepth(slot.depth);
+      this.playBirdAnim(sprite, 'idle');
+      this.actorLayer.add(sprite);
+
+      const ribbon = i % 3;
+      const rank = takeoffRank.get(i) ?? i;
+      const raven: SanctuaryRaven = {
+        id: slot.id,
+        sprite,
+        shadow,
+        homePerch: slot,
+        activePerch: {
+          x: slot.x,
+          y: slot.y,
+          flipX: slot.flipX,
+          depth: slot.depth,
+          scale: slot.scale
+        },
+        state: 'perched',
+        behaviorTimerMs: 380 + ((i * 271) % 1850),
+        baseScale: slot.scale,
+        prevX: slot.x,
+        prevY: slot.y,
+        orbitRibbon: ribbon,
+        angleOffset: (i / Math.max(1, total)) * Math.PI * 2,
+        angularSpeed: (ribbon === 1 ? -1 : 1) * (1.75 + (i % 5) * 0.14),
+        radiusX: 118 + ribbon * 28 + (i % 3) * 10,
+        radiusY: 28 + ribbon * 12,
+        centerY: 162 + ribbon * 30,
+        bobFreq: 1.5 + (i % 4) * 0.35,
+        bobAmp: 10 + (i % 3) * 6,
+        weavePhase: i * 0.9,
+        takeoffDelayMs: 90 + rank * staggerMs,
+        landDelayMs: 65 * Math.floor(i / 2),
+        preferSoar: i % 3 === 1,
+        flight: null,
+        hopStartX: slot.x,
+        hopTargetX: slot.x,
+        hopElapsedMs: 0,
+        hopDurationMs: 0
+      };
+      this.ravens.push(raven);
+    });
+  }
+
+  private spawnElderCorvidArrival(): void {
+    const hasElder = this.textures.exists('corvid-elder');
+    const tex = hasElder ? 'corvid-elder' : this.getSanctuaryBirdKey();
+
+    this.elderHalo = this.add
+      .ellipse(ELDER_KEYSTONE_X, ELDER_KEYSTONE_Y - 30, 88, 76, 0x7e22ce, 0)
+      .setStrokeStyle(1.5, 0xfacc15, 0)
+      .setDepth(176);
+    this.actorLayer.add(this.elderHalo);
+
+    this.elderShadow = this.add
+      .ellipse(ELDER_KEYSTONE_X, ELDER_KEYSTONE_Y + 1, 40, 8, 0x05060e, 0)
+      .setDepth(177);
+    this.actorLayer.add(this.elderShadow);
+
+    this.elderSprite = this.add
+      .sprite(ELDER_KEYSTONE_X, -34, tex, hasElder ? 6 : 2)
+      .setOrigin(0.5, hasElder ? ELDER_FOOT_ORIGIN_Y : 0.85)
+      .setScale(hasElder ? 1.0 : 1.35)
+      .setDepth(178);
+    if (hasElder) {
+      this.playElderAnim('hover');
+    } else {
+      this.playBirdAnim(this.elderSprite, 'fly');
+    }
+    this.actorLayer.add(this.elderSprite);
+
+    fmSynth.sfx('crow_wing_flap');
+    this.elderBaseY = ELDER_KEYSTONE_Y;
+
+    // Dramatic moonlit swoop-in onto the Central Gothic Archway Keystone (240, 143)
+    this.trackTween({
+      targets: this.elderSprite,
+      y: ELDER_KEYSTONE_Y,
+      duration: 620,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (!this.elderSprite || !this.elderSprite.active) return;
+        if (this.phase === 'council') {
+          this.elderSprite.setFrame(hasElder ? 4 : 0);
+          this.trackTimer(150, () => {
+            if (this.phase === 'council' && this.elderSprite?.active) {
+              this.playElderAnim('idle');
+            }
+          });
+        }
+      }
+    });
+    this.trackTween({
+      targets: this.elderShadow,
+      alpha: 0.56,
+      duration: 420,
+      delay: 200,
+      ease: 'Quad.easeOut'
+    });
+  }
+
+  private spawnSanctuaryHeroesArrival(): void {
+    const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
+    const count = PLAYABLE_IDS.length;
+    const spacing = count <= 3 ? 88 : Math.max(54, Math.floor(300 / Math.max(1, count - 1)));
+
+    PLAYABLE_IDS.forEach((fid, idx) => {
+      const spread = count === 1 ? 0 : (idx - (count - 1) / 2) * spacing;
+      const targetX = Math.round(CENTER_X + spread);
+      const targetY = Math.round(246 - Math.abs(idx - (count - 1) / 2) * 3);
+      const startX = Math.max(-28, targetX - 78);
+
+      const shadow = this.createGroundedShadow(startX, targetY + 2, 52, 14);
+      shadow.setDepth(targetY - 1);
+      this.actorLayer.add(shadow);
+      this.heroShadows.push(shadow);
+
+      const aura = this.add
+        .ellipse(startX, targetY + 1, 58, 16, 0x7e22ce, 0.24)
+        .setStrokeStyle(1.5, 0xfacc15, 0.9)
+        .setDepth(targetY - 0.5)
+        .setVisible(false);
+      this.actorLayer.add(aura);
+      this.heroAuras.push(aura);
+
+      const beam = this.add
+        .rectangle(targetX, targetY - 62, 36, 132, 0xc084fc, 0)
+        .setDepth(targetY - 0.6)
+        .setVisible(false);
+      this.actorLayer.add(beam);
+      this.heroBeams.push(beam);
+
+      const hero = this.add.sprite(startX, targetY, FIGHTER_MAP[fid].textureKey, HERO_FRAMES.walk[0]);
+      hero.setOrigin(0.5, footOriginY);
+      hero.setDepth(targetY);
+      if (this.anims.exists(`${FIGHTER_MAP[fid].textureKey}:walk`)) {
+        hero.play(`${FIGHTER_MAP[fid].textureKey}:walk`);
+      }
+      this.actorLayer.add(hero);
+      this.sanctuaryHeroes.push(hero);
+      this.heroBasePositions.push({ x: targetX, y: targetY });
+
+      const wasDefeated = this.defeatedIds.includes(fid);
+      this.trackTween({
+        targets: [hero, shadow, aura],
+        x: targetX,
+        duration: 480 + idx * 55,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          if (this.phase !== 'council' || !hero.active) return;
+          hero.setFlipX(targetX > CENTER_X + 12);
+          if (wasDefeated) {
+            // Brief battered catch-breath kneel before rising to face Elder Corvid
+            hero.stop();
+            hero.setFrame(HERO_FRAMES.pickup[0]);
+            this.trackTimer(220, () => {
+              if (this.phase === 'council' && hero.active && this.anims.exists(`${FIGHTER_MAP[fid].textureKey}:idle`)) {
+                hero.play(`${FIGHTER_MAP[fid].textureKey}:idle`, true);
+              }
+            });
+          } else if (this.anims.exists(`${FIGHTER_MAP[fid].textureKey}:idle`)) {
+            hero.play(`${FIGHTER_MAP[fid].textureKey}:idle`, true);
+          }
+        }
+      });
+    });
   }
 
   private resolveCouncilAnimKey(portraitKey: string): string | null {
@@ -477,34 +1148,71 @@ export class CorvidRitualScene extends Phaser.Scene {
     return this.textures.exists(animKey) ? animKey : null;
   }
 
-  private syncCouncilPortrait(): void {
+  /**
+   * Calm, syllable-paced talking portrait & full-body Elder Corvid sync (#107):
+   *  - 180ms calm dwell between open/closed mouth beats while typing spoken characters
+   *  - Calm closed mouth on spaces/punctuation and after line completion
+   *  - ZERO per-letter strobing and ZERO vertical jitter/bounce on portrait strips!
+   */
+  private syncCouncilPortraitAndElder(dtMs: number): void {
     const line = COUNCIL_LINES[this.lineIdx];
     if (!line) return;
+
+    if (!this.lineDone) {
+      const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
+      const isPauseChar = ch === ' ' || ch === '.' || ch === ',' || ch === '!' || ch === '?' || ch === '(' || ch === ')';
+      if (isPauseChar) {
+        this.talkMouthOpen = false;
+        this.talkCadenceMs = Math.min(this.talkCadenceMs, 65);
+      } else {
+        this.talkCadenceMs -= dtMs;
+        if (this.talkCadenceMs <= 0) {
+          this.talkMouthOpen = !this.talkMouthOpen;
+          this.talkCadenceMs = 180;
+        }
+      }
+    } else {
+      this.talkMouthOpen = false;
+    }
+
     const animKey = this.resolveCouncilAnimKey(line.portraitKey);
+    const isElderFinalLine = line.speaker === 'ELDER CORVID' && this.lineIdx === COUNCIL_LINES.length - 1;
     if (animKey) {
-      const isElderBlessing = line.portraitKey === 'portrait-corvid_elder' && line.text.includes('!');
       let frame: number;
       if (!this.lineDone) {
-        // Elder Corvid uses speaking beak (f1) synced to typewriter cadence during council
-        const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
-        const spoken = ch !== ' ' && ch !== '.';
-        frame = spoken && Math.floor(this.charCount / 4) % 2 === 0 ? 1 : isElderBlessing ? 2 : 0;
+        frame = this.talkMouthOpen ? 1 : 0;
       } else {
-        frame = line.text.includes('!') ? 2 : 0;
+        frame = isElderFinalLine ? 2 : 0;
       }
       if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== frame) {
         this.portrait.setTexture(animKey, frame);
-        this.portrait.setDisplaySize(84, 84);
+        this.portrait.setDisplaySize(82, 82);
       }
     } else if (this.portrait.texture.key !== line.portraitKey) {
-      // Clean fallback if animatedPortraits toggled OFF mid-line
       this.portrait.setTexture(line.portraitKey);
-      this.portrait.setDisplaySize(84, 84);
+      this.portrait.setDisplaySize(82, 82);
     }
+    this.portrait.y = PORTRAIT_BASE_Y;
 
-    const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
-    const bob = !this.lineDone && ch !== ' ' && ch !== '.' && Math.floor(this.charCount / 2) % 2 === 0 ? 1.5 : 0;
-    this.portrait.y = Math.round(PORTRAIT_BASE_Y - bob);
+    // Sync full-body Elder Corvid sprite cleanly during Elder's lines
+    if (
+      line.speaker === 'ELDER CORVID' &&
+      this.elderSprite?.active &&
+      this.textures.exists('corvid-elder') &&
+      this.elderSprite.y >= ELDER_KEYSTONE_Y - 2
+    ) {
+      if (!this.lineDone) {
+        const targetFrame = this.talkMouthOpen ? 3 : 0;
+        if (this.elderSprite.anims.isPlaying) this.elderSprite.stop();
+        if (Number(this.elderSprite.frame.name) !== targetFrame) {
+          this.elderSprite.setFrame(targetFrame);
+        }
+      } else if (isElderFinalLine) {
+        this.playElderAnim('summon', true);
+      } else {
+        this.playElderAnim('idle', true);
+      }
+    }
   }
 
   private loadCouncilLine(): void {
@@ -514,21 +1222,184 @@ export class CorvidRitualScene extends Phaser.Scene {
       return;
     }
     this.charCount = 0;
-    this.typeDelayMs = 22;
+    this.typeDelayMs = 24;
     this.lineDone = false;
+    this.talkMouthOpen = false;
+    this.talkCadenceMs = 90;
     this.nextHint.setVisible(false);
+
     if (line.speaker === 'ELDER CORVID') fmSynth.sfx('corvid_caw');
 
     const leftSide = line.side === 'left';
     const animKey = this.resolveCouncilAnimKey(line.portraitKey);
     this.portrait.setTexture(animKey ?? line.portraitKey, animKey ? 0 : undefined);
-    this.portrait.setDisplaySize(Math.min(84, PORTRAIT_SIZE), Math.min(84, PORTRAIT_SIZE));
+    this.portrait.setDisplaySize(Math.min(82, PORTRAIT_SIZE), Math.min(82, PORTRAIT_SIZE));
 
     const px = leftSide ? 60 : GAME_WIDTH - 60;
     this.portraitFrame.setPosition(px, PORTRAIT_BASE_Y).setStrokeStyle(2, line.accentColor);
     this.portrait.setPosition(px, PORTRAIT_BASE_Y);
-    this.speakerText.setPosition(leftSide ? 112 : 22, 251).setText(line.speaker).setTint(line.accentColor);
-    this.bodyText.setPosition(leftSide ? 112 : 22, 270).setText('');
+    this.speakerText.setPosition(leftSide ? 112 : 22, 256).setText(line.speaker).setTint(line.accentColor);
+    this.bodyText.setPosition(leftSide ? 112 : 22, 274).setText('');
+
+    this.triggerCouncilBeat(this.lineIdx);
+  }
+
+  /**
+   * Hand-crafted living character & flock reaction beats for every single Council line!
+   */
+  private triggerCouncilBeat(idx: number): void {
+    const heroById = (fid: FighterId): Phaser.GameObjects.Sprite | null => {
+      const i = PLAYABLE_IDS.indexOf(fid);
+      return i >= 0 ? (this.sanctuaryHeroes[i] ?? null) : null;
+    };
+
+    if (idx === 0) {
+      // Elder greets the heroes: nearby archway/wall ravens perk up, turn toward party, and ruffle/tilt
+      this.ravens.forEach((r, i) => {
+        if (r.state === 'perched' && i % 4 === 0) {
+          this.playBirdAnim(r.sprite, i % 8 === 0 ? 'ruffle' : 'tilt');
+        }
+      });
+      return;
+    }
+
+    if (idx === 1) {
+      // Danny: "MOST METAL YET WHOLESOME THING EVER!" -> joyful victory fist-raise + little hop
+      const danny = heroById('danny');
+      if (danny && danny.active) {
+        const baseY = this.heroBasePositions[PLAYABLE_IDS.indexOf('danny')]?.y ?? danny.y;
+        danny.stop();
+        danny.setFrame(HERO_FRAMES.victory[0]);
+        this.trackTween({
+          targets: danny,
+          y: baseY - 7,
+          duration: 180,
+          yoyo: true,
+          ease: 'Sine.easeOut',
+          onComplete: () => {
+            if (this.phase === 'council' && danny.active) {
+              this.trackTimer(320, () => {
+                if (this.phase === 'council' && danny.active && this.anims.exists('hero-danny:idle')) {
+                  danny.play('hero-danny:idle', true);
+                }
+              });
+            }
+          }
+        });
+      }
+      // Left oak ravens tilt heads curiously down toward Danny!
+      this.ravens.forEach((r) => {
+        if (r.state === 'perched' && r.sprite.x < 170) {
+          r.sprite.setFlipX(false);
+          this.playBirdAnim(r.sprite, 'tilt');
+        }
+      });
+      return;
+    }
+
+    if (idx === 2) {
+      // Arin: "IS THAT RAVEN JUDGING MY POSTURE? 40-YEAR GRUDGE?!"
+      // The courtyard Grudge Crow hops cheeks-first right up beside Arin, tilts hard, and caws at him!
+      const grudge = this.ravens.find((r) => r.homePerch.isGrudgeCrow);
+      const arin = heroById('arin');
+      if (grudge && grudge.state === 'perched') {
+        grudge.sprite.setFlipX(true);
+        this.startRavenHop(grudge, Math.max(354, grudge.sprite.x - 16), 290);
+        this.trackTimer(340, () => {
+          if (this.phase !== 'council' || !grudge.sprite.active) return;
+          this.startRavenHop(grudge, Math.max(344, grudge.sprite.x - 12), 260);
+          this.trackTimer(320, () => {
+            if (this.phase !== 'council' || !grudge.sprite.active) return;
+            this.playBirdAnim(grudge.sprite, 'tilt');
+            this.trackTimer(460, () => {
+              if (this.phase !== 'council' || !grudge.sprite.active) return;
+              this.playBirdAnim(grudge.sprite, 'caw');
+              fmSynth.sfx('corvid_caw');
+            });
+          });
+        });
+      }
+      if (arin && arin.active) {
+        arin.setFlipX(false); // Turns right to glare back at the Grudge Crow!
+        arin.stop();
+        arin.setFrame(HERO_FRAMES.hurt[0]);
+        this.trackTimer(360, () => {
+          if (this.phase !== 'council' || !arin.active) return;
+          arin.setFrame(HERO_FRAMES.special_def[0]);
+          this.trackTimer(520, () => {
+            if (this.phase === 'council' && arin.active && this.anims.exists('hero-arin:idle')) {
+              arin.play('hero-arin:idle', true);
+            }
+          });
+        });
+      }
+      return;
+    }
+
+    if (idx === 3) {
+      // Ninja Brian: "... (EXCHANGES A DEEP TELEPATHIC NOD WITH THE ELDER RAVEN.)"
+      const brian = heroById('brian');
+      if (brian && brian.active) {
+        const bBaseY = this.heroBasePositions[PLAYABLE_IDS.indexOf('brian')]?.y ?? brian.y;
+        brian.stop();
+        brian.setFrame(HERO_FRAMES.victory[0]); // Iconic stoic crossed-arms Ninja Brian stance!
+        this.trackTimer(220, () => {
+          if (this.phase !== 'council') return;
+          // Synchronized solemn telepathic nod between Ninja Brian and Elder Corvid!
+          if (this.elderSprite?.active) this.playElderAnim('nod');
+          this.trackTween({
+            targets: brian,
+            y: bBaseY + 2,
+            duration: 280,
+            yoyo: true,
+            ease: 'Sine.easeInOut'
+          });
+          // Subtle psychic violet-gold glint arc connecting Brian & Elder Corvid
+          const glint = this.add.ellipse(CENTER_X, 148, 22, 22, 0xfacc15, 0.42).setDepth(260);
+          this.actorLayer.add(glint);
+          this.trackTween({
+            targets: glint,
+            scale: 2.1,
+            alpha: 0,
+            duration: 520,
+            ease: 'Quad.easeOut',
+            onComplete: () => {
+              if (glint.active) glint.destroy();
+            }
+          });
+        });
+      }
+      // Flanking ravens pause respectfully
+      this.ravens.forEach((r) => {
+        if (r.state === 'perched') {
+          r.behaviorTimerMs = Math.max(r.behaviorTimerMs, 1600);
+          this.playBirdAnim(r.sprite, 'idle', true);
+        }
+      });
+      return;
+    }
+
+    if (idx === 4) {
+      // Elder's climactic call to step into the rune circle: runes flicker awake + flock coils to launch!
+      this.runeTargetGlow = 0.28;
+      if (this.elderHalo) {
+        this.trackTween({
+          targets: this.elderHalo,
+          alpha: 0.28,
+          duration: 420,
+          ease: 'Quad.easeOut'
+        });
+      }
+      this.ravens.forEach((r, i) => {
+        if (r.state === 'perched') {
+          this.trackTimer(120 + i * 35, () => {
+            if (this.phase === 'council' && r.state === 'perched' && r.sprite.active) {
+              this.playBirdAnim(r.sprite, 'ruffle');
+            }
+          });
+        }
+      });
+    }
   }
 
   private advanceCouncil(): void {
@@ -538,6 +1409,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.charCount = line.text.length;
       this.bodyText.setText(line.text);
       this.lineDone = true;
+      this.talkMouthOpen = false;
       this.nextHint.setVisible(true);
     } else {
       fmSynth.sfx('menu_move');
@@ -546,10 +1418,48 @@ export class CorvidRitualScene extends Phaser.Scene {
     }
   }
 
+  // =========================================================================
+  // ACT 3: STAGGERED FLOCK LIFTOFF & 3D DEPTH-SORTED AWAKENING VORTEX
+  // =========================================================================
+
+  private computeHeroRitualPositions(): Array<{ x: number; y: number }> {
+    const count = PLAYABLE_IDS.length;
+    if (count === 1) return [{ x: CENTER_X, y: 314 }];
+    if (count === 2) {
+      return [
+        { x: CENTER_X - 58, y: 310 },
+        { x: CENTER_X + 58, y: 310 }
+      ];
+    }
+    if (count === 3) {
+      // Heroic V-formation inside carved stone circle (center hero clear below Elder on pedestal!)
+      return [
+        { x: 162, y: 306 },
+        { x: 240, y: 326 },
+        { x: 318, y: 306 }
+      ];
+    }
+    // Dynamic arc supporting future Heroes #4..#6 inside the 252px-wide rune circle
+    const out: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const angle = Math.PI * (0.14 + t * 0.72); // smooth forward-facing semicircle
+      out.push({
+        x: Math.round(RUNE_CENTER_X - Math.cos(angle) * 102),
+        y: Math.round(RUNE_CENTER_Y + Math.sin(angle) * 24)
+      });
+    }
+    return out;
+  }
+
   private startRitualPhase(): void {
     this.phase = 'ritual';
     this.phaseGuardMs = 340;
     this.ritualTimerMs = 0;
+    this.ritualLandingStarted = false;
+    this.stopPhaseTweensAndTimers();
+    this.resetHeroTints();
+
     this.dlgGroup.setVisible(false);
     this.councilSkipHint?.setVisible(false);
 
@@ -558,181 +1468,812 @@ export class CorvidRitualScene extends Phaser.Scene {
     sessionStore.healWholeParty();
 
     fmSynth.sfx('corvid_caw');
-    fmSynth.sfx('corvid_awaken');
+    fmSynth.sfx('crow_flock');
 
-    // Elder Corvid prophecy apparition with glowing golden-violet eyes (frame 2) during the ritual chant!
-    const elderAnimKey = this.resolveCouncilAnimKey('portrait-corvid_elder');
-    const shrine = this.add.container(CENTER_X, 92).setAlpha(0);
-    const shrineHalo = this.add.ellipse(0, -4, 96, 96, 0x7e22ce, 0.24).setStrokeStyle(2, 0xfacc15, 0.72);
-    const shrineFrame = this.add.rectangle(0, -4, 72, 72, 0x0b0816, 0.94).setStrokeStyle(2, 0xfacc15);
-    const shrineImg = this.add
-      .image(0, -4, elderAnimKey ?? 'portrait-corvid_elder', elderAnimKey ? 2 : undefined)
-      .setDisplaySize(68, 68);
-    const chantBanner = this.add
-      .bitmapText(0, 42, FONT_SMALL, 'CORVID PROPHECY AWAKENS!', 8)
-      .setOrigin(0.5)
-      .setTint(0xfacc15);
-    shrine.add([shrineHalo, shrineFrame, shrineImg, chantBanner]);
-    this.phaseContainer.add(shrine);
-    this.ritualElderShrine = shrine;
-    this.trackTween({
-      targets: shrine,
-      alpha: 1,
-      duration: 360,
-      ease: 'Quad.easeOut'
-    });
-    this.trackTween({
-      targets: shrineHalo,
-      scale: 1.14,
-      alpha: 0.44,
-      duration: 620,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut'
-    });
+    // Light up the dormant carved cobblestone rune circle progressively
+    this.runeTargetGlow = 1.0;
 
-    // Expanding glowing arcane circles centered directly on the painted cobblestone rune circle (y=298)!
-    for (let i = 0; i < 3; i++) {
-      const ring = this.add
-        .ellipse(CENTER_X, RUNE_CENTER_Y, 84 + i * 38, 26 + i * 12, 0x000000, 0)
-        .setStrokeStyle(2, i === 1 ? 0xfacc15 : 0xc084fc, 0.92);
-      this.phaseContainer.add(ring);
+    // 1. Elder Corvid spreads wings wide, lifts off Arch Keystone (240,143), & hovers chanting at (240,166)!
+    if (this.elderSprite?.active) {
+      this.playElderAnim('summon');
+      this.elderSprite.setDepth(275);
+      if (this.elderHalo) {
+        this.elderHalo.setPosition(ELDER_HOVER_X, ELDER_HOVER_Y - 26).setDepth(274);
+        this.elderHalo.setStrokeStyle(1.5, 0xfacc15, 0.75);
+        this.trackTween({
+          targets: this.elderHalo,
+          alpha: 0.34,
+          scaleX: 1.18,
+          scaleY: 1.18,
+          duration: 540,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut'
+        });
+      }
+      if (this.elderShadow) {
+        this.trackTween({ targets: this.elderShadow, alpha: 0.14, duration: 360 });
+      }
       this.trackTween({
-        targets: ring,
-        scaleX: 2.1 + i * 0.35,
-        scaleY: 2.1 + i * 0.35,
-        alpha: 0.14,
-        duration: 1500,
-        delay: i * 180,
-        repeat: 1,
-        yoyo: true
+        targets: this.elderSprite,
+        x: ELDER_HOVER_X,
+        y: ELDER_HOVER_Y,
+        duration: 520,
+        ease: 'Sine.easeInOut',
+        onComplete: () => {
+          if (this.phase === 'ritual' && this.elderSprite?.active) {
+            this.elderBaseY = ELDER_HOVER_Y;
+            this.elderHoverActive = true;
+            this.playElderAnim('hover');
+          }
+        }
       });
     }
 
-    // Heroes smoothly step INTO the painted floor rune circle (y=294) and power up!
-    const count = PLAYABLE_IDS.length;
+    // 2. Expanding arcane pulse waves centered precisely on carved cobblestone circle (239, 304)
+    for (let i = 0; i < 3; i++) {
+      const ring = this.add
+        .ellipse(RUNE_CENTER_X, RUNE_CENTER_Y, 88 + i * 42, 26 + i * 11, 0x000000, 0)
+        .setStrokeStyle(2, i === 1 ? 0xfacc15 : 0xc084fc, 0.9);
+      this.bgLayer.add(ring);
+      this.trackTween({
+        targets: ring,
+        scaleX: 1.85 + i * 0.25,
+        scaleY: 1.85 + i * 0.25,
+        alpha: 0,
+        duration: 1450,
+        delay: i * 240,
+        repeat: 1,
+        onComplete: () => {
+          if (ring.active) ring.destroy();
+        }
+      });
+    }
+
+    // 3. Heroes walk smoothly into the carved rune circle -> charge -> wind-blown levitation -> empowered victory!
+    const targets = this.computeHeroRitualPositions();
     this.sanctuaryHeroes.forEach((hero, i) => {
       const fid = PLAYABLE_IDS[i];
-      const spread = count === 1 ? 0 : (i - (count - 1) / 2) * 70;
-      const targetX = Math.round(CENTER_X + spread);
-      const targetY = Math.round(294 - Math.abs(i - (count - 1) / 2) * 6);
+      const pos = targets[i];
+      this.heroBasePositions[i] = { x: pos.x, y: pos.y };
       const shadow = this.heroShadows[i];
       const aura = this.heroAuras[i];
+      const beam = this.heroBeams[i];
 
+      hero.setFlipX(pos.x > CENTER_X + 12);
+      hero.setDepth(pos.y);
       if (this.anims.exists(`${FIGHTER_MAP[fid].textureKey}:walk`)) {
         hero.play(`${FIGHTER_MAP[fid].textureKey}:walk`, true);
       }
 
       this.trackTween({
         targets: hero,
-        x: targetX,
-        y: targetY,
-        duration: 460,
+        x: pos.x,
+        y: pos.y,
+        duration: 500,
         ease: 'Quad.easeOut',
         onComplete: () => {
-          if (!hero.active) return;
-          hero.setTint(0xe9d5ff).setTintMode(Phaser.TintModes.FILL);
+          if (this.phase !== 'ritual' || !hero.active) return;
           if (this.anims.exists(`${FIGHTER_MAP[fid].textureKey}:special_def`)) {
-            hero.play(`${FIGHTER_MAP[fid].textureKey}:special_def`);
+            hero.play(`${FIGHTER_MAP[fid].textureKey}:special_def`, true);
           }
-          this.time.delayedCall(520, () => {
-            if (!hero.active) return;
-            hero.clearTint();
-            hero.setTintMode(Phaser.TintModes.MULTIPLY);
-            if (this.anims.exists(`${FIGHTER_MAP[fid].textureKey}:victory`)) {
-              hero.play(`${FIGHTER_MAP[fid].textureKey}:victory`);
-            }
-          });
         }
       });
 
       if (shadow) {
-        this.trackTween({ targets: shadow, x: targetX, y: targetY + 2, duration: 460, ease: 'Quad.easeOut' });
+        shadow.setDepth(pos.y - 1);
+        this.trackTween({ targets: shadow, x: pos.x, y: pos.y + 2, duration: 500, ease: 'Quad.easeOut' });
       }
       if (aura) {
-        aura.setVisible(true);
-        this.trackTween({ targets: aura, x: targetX, y: targetY + 1, duration: 460, ease: 'Quad.easeOut' });
+        aura.setVisible(true).setDepth(pos.y - 0.5);
+        this.trackTween({ targets: aura, x: pos.x, y: pos.y + 1, duration: 500, ease: 'Quad.easeOut' });
+      }
+      if (beam) {
+        beam.setPosition(pos.x, pos.y - 62).setDepth(pos.y - 0.6).setVisible(true);
       }
     });
 
-    // Launch all perched birds into an upward swirling vortex
-    this.orbitingBirds.forEach((b) => {
-      if (this.anims.exists('corvid:fly')) b.play('corvid:fly');
+    // 4. Staggered Organic Flock Liftoff (ravens peel off their perches one by one!)
+    let cawCalls = 0;
+    this.ravens.forEach((r) => {
+      this.trackTimer(r.takeoffDelayMs, () => {
+        if (this.phase !== 'ritual' || !r.sprite.active) return;
+        this.launchRavenIntoMurmuration(r);
+        fmSynth.sfx('crow_wing_flap');
+        if (cawCalls < 3 && (r.orbitRibbon === 0 || r.homePerch.isGrudgeCrow)) {
+          cawCalls += 1;
+          fmSynth.sfx('corvid_caw');
+        }
+      });
     });
 
-    // Shower of spectral violet & gold feathers rising from the rune circle!
-    const featherCount = featureFlags.isEnabled('piPerformanceMode') ? 12 : 24;
-    for (let i = 0; i < featherCount; i++) {
-      this.time.delayedCall(i * 95, () => {
-        if (!this.scene?.isActive()) return;
-        const fx = this.add.sprite(
-          84 + Math.random() * 312,
-          292 + (Math.random() - 0.5) * 34,
-          'corvid-fx',
-          i % 3 === 0 ? 1 : 0
-        );
-        this.phaseContainer.add(fx);
+    // 5. Climax Awakening Surge + Hero Wind-Blown Levitation (1120ms..2120ms)
+    this.trackTimer(1120, () => {
+      if (this.phase !== 'ritual') return;
+      fmSynth.sfx('corvid_awaken');
+      this.cameras?.main?.flash(300, 196, 152, 255);
+
+      this.sanctuaryHeroes.forEach((hero, i) => {
+        if (!hero.active) return;
+        const basePos = this.heroBasePositions[i];
+        const shadow = this.heroShadows[i];
+        const beam = this.heroBeams[i];
+
+        // Frame 12 (HERO_FRAMES.jump[1]) gives capes & scarves a natural wind-blown levitation silhouette!
+        hero.stop();
+        hero.setFrame(HERO_FRAMES.jump[1]);
+        hero.setTint(0xe9d5ff);
+
         this.trackTween({
-          targets: fx,
-          y: fx.y - 145 - Math.random() * 75,
-          x: fx.x + (Math.random() - 0.5) * 86,
-          angle: (Math.random() - 0.5) * 200,
-          alpha: 0,
-          duration: 1200,
+          targets: hero,
+          y: basePos.y - 14,
+          duration: 460,
+          ease: 'Sine.easeOut',
+          yoyo: true,
+          hold: 160,
           onComplete: () => {
-            if (fx.active) fx.destroy();
+            if (this.phase !== 'ritual' || !hero.active) return;
+            const fid = PLAYABLE_IDS[i];
+            hero.clearTint();
+            hero.setTintMode(Phaser.TintModes.MULTIPLY);
+            hero.y = basePos.y;
+            if (this.anims.exists(`${FIGHTER_MAP[fid].textureKey}:victory`)) {
+              hero.play(`${FIGHTER_MAP[fid].textureKey}:victory`, true);
+            } else {
+              hero.setFrame(HERO_FRAMES.victory[0]);
+            }
           }
         });
+
+        if (shadow) {
+          this.trackTween({
+            targets: shadow,
+            scaleX: shadow.scaleX * 0.78,
+            scaleY: shadow.scaleY * 0.78,
+            alpha: 0.42,
+            duration: 460,
+            yoyo: true,
+            hold: 160
+          });
+        }
+        if (beam) {
+          this.trackTween({
+            targets: beam,
+            alpha: 0.22,
+            duration: 360,
+            yoyo: true,
+            hold: 260,
+            onComplete: () => {
+              if (beam.active) beam.setVisible(false);
+            }
+          });
+        }
+      });
+    });
+
+    // 6. Activate permanent orbiting spectral feathers around each hero on touchdown (2120ms)
+    this.trackTimer(2120, () => {
+      if (this.phase !== 'ritual') return;
+      fmSynth.sfx('land_thud');
+      this.spawnHeroOrbitFeathers();
+    });
+
+    // 7. Rising iridescent violet & gold feather shower throughout the climax
+    if (this.textures.exists('corvid-fx')) {
+      const featherCount = featureFlags.isEnabled('piPerformanceMode') ? 10 : 20;
+      for (let i = 0; i < featherCount; i++) {
+        this.trackTimer(260 + i * 95, () => {
+          if (this.phase !== 'ritual' || !this.actorLayer?.active) return;
+          const fx = this.add
+            .sprite(
+              112 + Math.random() * 256,
+              RUNE_CENTER_Y + (Math.random() - 0.5) * 38,
+              'corvid-fx',
+              i % 3 === 0 ? 1 : 0
+            )
+            .setScale(0.82 + Math.random() * 0.28)
+            .setDepth(260 + Math.random() * 110);
+          this.actorLayer.add(fx);
+          this.trackTween({
+            targets: fx,
+            y: fx.y - 135 - Math.random() * 75,
+            x: fx.x + (Math.random() - 0.5) * 84,
+            angle: (Math.random() - 0.5) * 210,
+            alpha: 0,
+            duration: 1220,
+            ease: 'Quad.easeOut',
+            onComplete: () => {
+              if (fx.active) fx.destroy();
+            }
+          });
+        });
+      }
+    }
+  }
+
+  private launchRavenIntoMurmuration(r: SanctuaryRaven): void {
+    const isRich = r.sprite.texture.key === 'corvid-sanctuary';
+    const startX = r.sprite.x;
+    const startY = r.sprite.y + (isRich ? FLIGHT_Y_OFFSET : 0);
+
+    r.state = 'taking_off';
+    r.sprite.setOrigin(0.5, 0.5);
+    r.sprite.setPosition(startX, startY);
+    this.playBirdAnim(r.sprite, 'liftoff');
+    this.trackTween({ targets: r.shadow, alpha: 0, duration: 220 });
+
+    // Small perch feather burst on launch (non-Pi mode for crisp performance)
+    if (!featureFlags.isEnabled('piPerformanceMode') && this.textures.exists('corvid-fx')) {
+      const f = this.add
+        .sprite(startX, startY + 6, 'corvid-fx', 0)
+        .setScale(0.65)
+        .setDepth(r.sprite.depth + 2);
+      this.actorLayer.add(f);
+      this.trackTween({
+        targets: f,
+        y: f.y - 18,
+        x: f.x + (r.sprite.flipX ? 14 : -14),
+        angle: 90,
+        alpha: 0,
+        duration: 620,
+        onComplete: () => {
+          if (f.active) f.destroy();
+        }
       });
     }
 
-    this.cameras?.main?.flash(360, 210, 170, 255);
+    const durationMs = 520 + (r.orbitRibbon * 55);
+    const futureAngle = this.ritualAngle + (durationMs / 1000) * 1.45;
+    const target = this.sampleMurmurationPoint(r, futureAngle);
+    r.flight = {
+      p0x: startX,
+      p0y: startY,
+      p1x: (startX + target.x) * 0.5,
+      p1y: Math.min(startY, target.y) - 38,
+      p2x: target.x,
+      p2y: target.y,
+      elapsedMs: 0,
+      durationMs,
+      landTriggered: false
+    };
   }
 
+  private beginFlockLandingSettle(): void {
+    if (this.ritualLandingStarted) return;
+    this.ritualLandingStarted = true;
+
+    // Elder Corvid glides serenely from ritual hover (240,166) onto Carved Stone Pedestal (240,235)!
+    if (this.elderSprite?.active) {
+      this.elderHoverActive = false;
+      this.playElderAnim('hover', true);
+      this.elderSprite.setDepth(ELDER_PEDESTAL_Y);
+      this.trackTween({
+        targets: this.elderSprite,
+        x: ELDER_PEDESTAL_X,
+        y: ELDER_PEDESTAL_Y,
+        duration: 720,
+        ease: 'Cubic.easeInOut',
+        onComplete: () => {
+          if (!this.elderSprite?.active) return;
+          this.elderBaseY = ELDER_PEDESTAL_Y;
+          this.playElderAnim('nod');
+          this.trackTimer(760, () => {
+            if (this.elderSprite?.active) this.playElderAnim('idle', true);
+          });
+        }
+      });
+      if (this.elderShadow) {
+        this.elderShadow.setPosition(ELDER_PEDESTAL_X, ELDER_PEDESTAL_Y + 1).setDepth(ELDER_PEDESTAL_Y - 1);
+        this.trackTween({ targets: this.elderShadow, alpha: 0.56, duration: 540, delay: 180 });
+      }
+      if (this.elderHalo) {
+        this.trackTween({
+          targets: this.elderHalo,
+          x: ELDER_PEDESTAL_X,
+          y: ELDER_PEDESTAL_Y - 30,
+          alpha: 0.18,
+          scaleX: 0.88,
+          scaleY: 0.88,
+          duration: 720
+        });
+      }
+    }
+
+    // Ravens peel out of the 3D vortex in staggered pairs back to their architectural perches!
+    this.ravens.forEach((r) => {
+      this.trackTimer(r.landDelayMs, () => {
+        if (!r.sprite.active || (this.phase !== 'ritual' && this.phase !== 'complete')) return;
+        const dest = r.homePerch.act4Perch ?? r.homePerch;
+        r.activePerch = { ...dest };
+        const isRich = r.sprite.texture.key === 'corvid-sanctuary';
+        const sx = r.sprite.x;
+        const sy = r.sprite.y;
+        const endY = dest.y + (isRich ? FLIGHT_Y_OFFSET : 0);
+        r.state = 'landing';
+        r.flight = {
+          p0x: sx,
+          p0y: sy,
+          p1x: (sx + dest.x) * 0.5,
+          p1y: Math.min(sy, endY) - 34,
+          p2x: dest.x,
+          p2y: endY,
+          elapsedMs: 0,
+          durationMs: 700 + r.orbitRibbon * 75,
+          landTriggered: false
+        };
+      });
+    });
+  }
+
+  private spawnHeroOrbitFeathers(): void {
+    if (this.heroOrbitFeathers.length > 0 || !this.textures.exists('corvid-fx')) return;
+    const perHero = featureFlags.isEnabled('piPerformanceMode') ? 2 : 3;
+    this.sanctuaryHeroes.forEach((_hero, hi) => {
+      for (let f = 0; f < perHero; f++) {
+        const sp = this.add
+          .sprite(CENTER_X, RUNE_CENTER_Y, 'corvid-fx', f % 2)
+          .setScale(0.68)
+          .setAlpha(0.88);
+        this.actorLayer.add(sp);
+        this.heroOrbitFeathers.push({
+          sprite: sp,
+          heroIdx: hi,
+          angleOffset: (f / perHero) * Math.PI * 2 + hi * 0.8,
+          speed: 2.3 + (hi % 2) * 0.3
+        });
+      }
+    });
+  }
+
+  private fastForwardRitualToComplete(): void {
+    this.stopPhaseTweensAndTimers();
+    this.resetHeroTints();
+    this.runeGlowLevel = 0.72;
+    this.runeTargetGlow = 0.72;
+
+    const targets = this.computeHeroRitualPositions();
+    this.sanctuaryHeroes.forEach((hero, i) => {
+      const fid = PLAYABLE_IDS[i];
+      const pos = targets[i];
+      this.heroBasePositions[i] = { x: pos.x, y: pos.y };
+      hero.setPosition(pos.x, pos.y).setDepth(pos.y).setFlipX(pos.x > CENTER_X + 12);
+      if (this.anims.exists(`${FIGHTER_MAP[fid].textureKey}:victory`)) {
+        hero.play(`${FIGHTER_MAP[fid].textureKey}:victory`, true);
+      } else {
+        hero.setFrame(HERO_FRAMES.victory[0]);
+      }
+      const sh = this.heroShadows[i];
+      if (sh) {
+        sh.setPosition(pos.x, pos.y + 2).setAlpha(0.66).setDepth(pos.y - 1);
+        if (sh instanceof Phaser.GameObjects.Image) sh.setDisplaySize(52, 14);
+        else sh.setScale(1);
+      }
+      this.heroAuras[i]?.setPosition(pos.x, pos.y + 1).setVisible(true).setDepth(pos.y - 0.5);
+      this.heroBeams[i]?.setVisible(false);
+    });
+
+    this.spawnHeroOrbitFeathers();
+
+    // Snap Elder Corvid cleanly onto the Carved Stone Pedestal (240, 235)
+    if (this.elderSprite?.active) {
+      this.elderHoverActive = false;
+      this.elderBaseY = ELDER_PEDESTAL_Y;
+      this.elderSprite.setPosition(ELDER_PEDESTAL_X, ELDER_PEDESTAL_Y).setDepth(ELDER_PEDESTAL_Y).setAngle(0);
+      this.playElderAnim('idle', true);
+    }
+    this.elderShadow?.setPosition(ELDER_PEDESTAL_X, ELDER_PEDESTAL_Y + 1).setAlpha(0.56).setDepth(ELDER_PEDESTAL_Y - 1);
+    this.elderHalo?.setPosition(ELDER_PEDESTAL_X, ELDER_PEDESTAL_Y - 30).setAlpha(0.18).setScale(0.88).setDepth(ELDER_PEDESTAL_Y - 1.5);
+
+    // Snap every raven cleanly onto its settled Act 4 perch (zero floating mid-air birds!)
+    const isRich = this.getSanctuaryBirdKey() === 'corvid-sanctuary';
+    this.ravens.forEach((r, idx) => {
+      const dest = r.homePerch.act4Perch ?? r.homePerch;
+      r.activePerch = { ...dest };
+      r.state = 'perched';
+      r.flight = null;
+      r.behaviorTimerMs = 500 + (idx * 213) % 1600;
+      r.sprite
+        .setOrigin(0.5, isRich ? RAVEN_FOOT_ORIGIN_Y : 0.85)
+        .setPosition(dest.x, dest.y)
+        .setScale(dest.scale)
+        .setFlipX(dest.flipX)
+        .setAngle(0)
+        .clearTint()
+        .setDepth(dest.depth);
+      r.shadow.setPosition(dest.x, dest.y + 1).setAlpha(r.homePerch.surface === 'railing' ? 0.25 : 0.5).setDepth(dest.depth - 0.5);
+      this.playBirdAnim(r.sprite, 'idle', true);
+    });
+
+    this.actorLayer.sort('depth');
+    this.showCompleteCard();
+  }
+
+  // =========================================================================
+  // ACT 4: EMPOWERED SETTLE & ZERO-OVERLAP CORVID AWAKENING BANNER
+  // =========================================================================
+
   private showCompleteCard(): void {
+    if (this.phase === 'complete') return;
     this.phase = 'complete';
     this.phaseGuardMs = 280;
-    if (this.ritualElderShrine) {
-      this.ritualElderShrine.setVisible(false);
+    this.runeTargetGlow = 0.72;
+
+    if (this.titleBanner) {
+      this.titleBanner.setVisible(false);
     }
-    this.completeCard = this.add.container(0, 0);
-    // Position card cleanly at upper-mid (y=124) so heroes standing in the glowing cobblestone rune circle remain 100% visible below!
-    const cardY = 122;
-    const box = this.add.rectangle(CENTER_X, cardY, 438, 102, 0x120b24, 0.94).setStrokeStyle(2, 0xfacc15);
-    const hit = this.add.rectangle(CENTER_X, cardY, 438, 102, 0x000000, 0).setInteractive({ useHandCursor: true });
+
+    // Sleek upper-sky royal banner (x=67..413, y=10..74) leaving Elder Corvid (y=175..235),
+    // empowered heroes (y=218..326), rune circle, and ALL perched ravens 100% unobstructed!
+    const cardY = 42;
+    const cardW = 346;
+    const cardH = 64;
+    this.completeCard = this.add.container(0, 0).setAlpha(0);
+
+    const box = this.add
+      .rectangle(CENTER_X, cardY, cardW, cardH, 0x120b24, 0.92)
+      .setStrokeStyle(2, 0xfacc15);
+    const innerLine = this.add
+      .rectangle(CENTER_X, cardY, cardW - 6, cardH - 6, 0x000000, 0)
+      .setStrokeStyle(1, 0xc084fc, 0.45);
+    const hit = this.add
+      .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0)
+      .setInteractive({ useHandCursor: true });
     hit.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.phaseGuardMs <= 0) this.finishToArena();
+      if (this.phase === 'complete' && this.phaseGuardMs <= 0) this.finishToArena();
     });
+
+    const cta = this.add
+      .bitmapText(CENTER_X, cardY + 20, FONT_MED, 'ENTER / CLICK: FIGHT BAKI!', 12)
+      .setOrigin(0.5)
+      .setTint(0xf4f1fb);
+    this.trackTween({ targets: cta, alpha: 0.45, duration: 520, yoyo: true, repeat: -1 });
+
     this.completeCard.add([
-      box,
       hit,
-      this.add.bitmapText(CENTER_X, cardY - 30, FONT_SMALL, 'TEAM AWAKENED!', 24).setOrigin(0.5).setTint(0xfacc15),
-      this.add.bitmapText(CENTER_X, cardY - 2, FONT_MED, 'CORVID BLESSING UNLOCKED', 12).setOrigin(0.5).setTint(0xc084fc),
-      this.add.bitmapText(CENTER_X, cardY + 17, FONT_SMALL, '+15% DMG  +12% SPD  CORVID SURGE', 8).setOrigin(0.5).setTint(0x48e0f0),
-      this.add.bitmapText(CENTER_X, cardY + 35, FONT_MED, 'ENTER / CLICK: FIGHT BAKI!', 12).setOrigin(0.5).setTint(0xf4f1fb)
+      box,
+      innerLine,
+      this.add.bitmapText(CENTER_X, cardY - 20, FONT_MED, 'CORVID AWAKENING!', 12).setOrigin(0.5).setTint(0xfacc15),
+      this.add.bitmapText(CENTER_X, cardY - 6, FONT_SMALL, 'PARLIAMENT BLESSING UNLOCKED', 8).setOrigin(0.5).setTint(0xc084fc),
+      this.add.bitmapText(CENTER_X, cardY + 6, FONT_SMALL, '+15% DMG  +12% SPD  -25% SP  CORVID SURGE', 8).setOrigin(0.5).setTint(0x48e0f0),
+      cta
     ]);
-    this.phaseContainer.add(this.completeCard);
+    this.uiLayer.add(this.completeCard);
+
+    this.trackTween({
+      targets: this.completeCard,
+      alpha: 1,
+      duration: 320,
+      ease: 'Quad.easeOut'
+    });
   }
 
   private finishToArena(): void {
     if (isSceneTransitioning(this)) return;
     fmSynth.sfx('menu_select');
-    transitionToScene(this, 'StageScene', { stageId: 'w2-3' }, 200);
+    launchStage(this, 'w2-3', { stageId: 'w2-3' }, { transitionMs: 200 });
   }
+
+  // =========================================================================
+  // LIVING FLOCK SIMULATION, 3D MURMURATION & PROGRESSIVE RUNE RENDERER
+  // =========================================================================
+
+  private sampleMurmurationPoint(r: SanctuaryRaven, baseAngle: number): { x: number; y: number; z: number } {
+    const theta = baseAngle * r.angularSpeed + r.angleOffset;
+    const rx = r.radiusX + Math.sin(baseAngle * 1.15 + r.weavePhase) * 20;
+    const x = CENTER_X + Math.cos(theta) * rx;
+    // z in [-1, +1]: -1 = far behind archway/heroes, +1 = sweeping close across foreground!
+    const z = Math.sin(theta);
+    const y =
+      r.centerY +
+      z * r.radiusY +
+      Math.sin(baseAngle * r.bobFreq + r.weavePhase) * r.bobAmp;
+    return { x, y, z };
+  }
+
+  private startRavenHop(r: SanctuaryRaven, targetX: number, durationMs = 280): void {
+    r.state = 'hopping';
+    r.hopStartX = r.sprite.x;
+    r.hopTargetX = targetX;
+    r.hopElapsedMs = 0;
+    r.hopDurationMs = durationMs;
+    r.sprite.setFlipX(targetX < r.hopStartX);
+    this.playBirdAnim(r.sprite, 'hop');
+  }
+
+  private updateLivingFlock(dtMs: number): boolean {
+    if (this.ravens.length === 0) return false;
+    let needsDepthSort = false;
+    const isRich = this.getSanctuaryBirdKey() === 'corvid-sanctuary';
+
+    for (let i = 0; i < this.ravens.length; i++) {
+      const r = this.ravens[i];
+      if (!r.sprite.active) continue;
+
+      if (r.state === 'perched') {
+        r.behaviorTimerMs -= dtMs;
+        if (r.behaviorTimerMs <= 0) {
+          r.behaviorTimerMs = 1050 + Math.random() * 1900;
+          const roll = Math.random();
+          if (roll < 0.34) {
+            // Iconic curious corvid head-tilt!
+            if (Math.random() < 0.35) r.sprite.setFlipX(r.sprite.x > CENTER_X);
+            this.playBirdAnim(r.sprite, 'tilt');
+          } else if (roll < 0.54) {
+            this.playBirdAnim(r.sprite, 'idle', true);
+          } else if (roll < 0.72) {
+            this.playBirdAnim(r.sprite, 'ruffle');
+          } else if (roll < 0.88 && r.homePerch.hopX > 0) {
+            const minX = r.activePerch.x - r.homePerch.hopX;
+            const maxX = r.activePerch.x + r.homePerch.hopX;
+            const step = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 10);
+            const nextX = Phaser.Math.Clamp(r.sprite.x + step, minX, maxX);
+            if (Math.abs(nextX - r.sprite.x) >= 6) {
+              this.startRavenHop(r, Math.round(nextX), 280);
+            } else {
+              this.playBirdAnim(r.sprite, 'tilt');
+            }
+          } else {
+            this.playBirdAnim(r.sprite, 'caw');
+            if (this.time.now - this.lastAmbientCawMs >= 2600 && (this.phase === 'council' || this.phase === 'complete')) {
+              this.lastAmbientCawMs = this.time.now;
+              fmSynth.sfx('corvid_caw');
+            }
+          }
+        }
+        continue;
+      }
+
+      if (r.state === 'hopping') {
+        r.hopElapsedMs += dtMs;
+        const t = Math.min(1, r.hopElapsedMs / Math.max(1, r.hopDurationMs));
+        const ease = t * (2 - t);
+        const nx = r.hopStartX + (r.hopTargetX - r.hopStartX) * ease;
+        const arcY = Math.sin(t * Math.PI) * 6;
+        r.sprite.setPosition(Math.round(nx), Math.round(r.activePerch.y - arcY));
+        r.shadow.setPosition(Math.round(nx), r.activePerch.y + 1);
+        if (t >= 1) {
+          r.state = 'perched';
+          r.sprite.setPosition(Math.round(r.hopTargetX), r.activePerch.y);
+          r.shadow.setPosition(Math.round(r.hopTargetX), r.activePerch.y + 1);
+          r.behaviorTimerMs = 850 + Math.random() * 1500;
+          this.playBirdAnim(r.sprite, 'idle');
+        }
+        continue;
+      }
+
+      if (r.state === 'taking_off' && r.flight) {
+        needsDepthSort = true;
+        r.flight.elapsedMs += dtMs;
+        const t = Math.min(1, r.flight.elapsedMs / r.flight.durationMs);
+        const inv = 1 - t;
+        // Dynamically track moving orbit target at end of Bezier so join is 100% seamless!
+        const liveTarget = this.sampleMurmurationPoint(r, this.ritualAngle);
+        const p2x = liveTarget.x;
+        const p2y = liveTarget.y;
+        const nx = inv * inv * r.flight.p0x + 2 * inv * t * r.flight.p1x + t * t * p2x;
+        const ny = inv * inv * r.flight.p0y + 2 * inv * t * r.flight.p1y + t * t * p2y;
+
+        const vx = nx - r.prevX;
+        const vy = ny - r.prevY;
+        r.prevX = nx;
+        r.prevY = ny;
+
+        r.sprite.setPosition(Math.round(nx), Math.round(ny));
+        if (Math.abs(vx) > 0.25) r.sprite.setFlipX(vx < 0);
+        r.sprite.setAngle(Phaser.Math.Clamp(vy * 2.2 * (r.sprite.flipX ? -1 : 1), -18, 18));
+        r.sprite.setDepth(Phaser.Math.Linear(r.activePerch.depth, 304 + liveTarget.z * 86, t));
+
+        if (t > 0.45 && r.sprite.anims.currentAnim?.key !== `${r.sprite.texture.key}:fly`) {
+          this.playBirdAnim(r.sprite, r.preferSoar ? 'soar' : 'fly', true);
+        }
+
+        if (t >= 1) {
+          r.state = 'murmuration';
+          r.flight = null;
+          this.playBirdAnim(r.sprite, r.preferSoar ? 'soar' : 'fly', true);
+        }
+        continue;
+      }
+
+      if (r.state === 'murmuration') {
+        needsDepthSort = true;
+        const pt = this.sampleMurmurationPoint(r, this.ritualAngle);
+        const vx = pt.x - r.prevX;
+        const vy = pt.y - r.prevY;
+        r.prevX = pt.x;
+        r.prevY = pt.y;
+
+        // 3D depth sorting: sweeps smoothly behind (218) AND directly in front of (390) heroes & Elder!
+        const depth = 304 + pt.z * 86;
+        const perspScale = r.baseScale * (0.76 + 0.38 * ((pt.z + 1) * 0.5));
+
+        r.sprite.setPosition(Math.round(pt.x), Math.round(pt.y));
+        r.sprite.setScale(perspScale);
+        r.sprite.setDepth(depth);
+        if (Math.abs(vx) > 0.2) r.sprite.setFlipX(vx < 0);
+        r.sprite.setAngle(Phaser.Math.Clamp(vy * 2.4 * (r.sprite.flipX ? -1 : 1), -18, 18));
+
+        // Atmospheric depth tinting: recessed indigo behind archway, luminous moonlit clarity in foreground!
+        if (pt.z < -0.15) {
+          r.sprite.setTint(0x9ea8dd);
+        } else if (pt.z > 0.35 && this.runeGlowLevel > 0.65) {
+          r.sprite.setTint(0xfff4d6);
+        } else {
+          r.sprite.clearTint();
+        }
+        continue;
+      }
+
+      if (r.state === 'landing' && r.flight) {
+        needsDepthSort = true;
+        r.flight.elapsedMs += dtMs;
+        const rawT = Math.min(1, r.flight.elapsedMs / r.flight.durationMs);
+        // Smooth ease-out deceleration into flared-wing perch touch
+        const t = 1 - (1 - rawT) * (1 - rawT);
+        const inv = 1 - t;
+        const nx = inv * inv * r.flight.p0x + 2 * inv * t * r.flight.p1x + t * t * r.flight.p2x;
+        const ny = inv * inv * r.flight.p0y + 2 * inv * t * r.flight.p1y + t * t * r.flight.p2y;
+
+        const vx = nx - r.prevX;
+        const vy = ny - r.prevY;
+        r.prevX = nx;
+        r.prevY = ny;
+
+        r.sprite.setPosition(Math.round(nx), Math.round(ny));
+        r.sprite.setScale(Phaser.Math.Linear(r.sprite.scaleX, r.activePerch.scale, 0.14));
+        r.sprite.setDepth(Phaser.Math.Linear(r.sprite.depth, r.activePerch.depth, 0.14));
+        r.sprite.clearTint();
+        if (Math.abs(vx) > 0.25) r.sprite.setFlipX(vx < 0);
+        r.sprite.setAngle(Phaser.Math.Clamp(vy * 1.4 * (r.sprite.flipX ? -1 : 1) * (1 - rawT), -14, 14));
+
+        if (rawT >= 0.65 && !r.flight.landTriggered) {
+          r.flight.landTriggered = true;
+          this.playBirdAnim(r.sprite, 'land');
+        }
+
+        if (rawT >= 1) {
+          r.state = 'perched';
+          r.flight = null;
+          r.sprite
+            .setOrigin(0.5, isRich ? RAVEN_FOOT_ORIGIN_Y : 0.85)
+            .setPosition(r.activePerch.x, r.activePerch.y)
+            .setScale(r.activePerch.scale)
+            .setFlipX(r.activePerch.flipX)
+            .setAngle(0)
+            .setDepth(r.activePerch.depth);
+          r.shadow
+            .setPosition(r.activePerch.x, r.activePerch.y + 1)
+            .setAlpha(r.homePerch.surface === 'railing' ? 0.25 : 0.5)
+            .setDepth(r.activePerch.depth - 0.5);
+          r.behaviorTimerMs = 900 + Math.random() * 1600;
+          this.playBirdAnim(r.sprite, 'idle', true);
+        }
+      }
+    }
+
+    return needsDepthSort;
+  }
+
+  private drawCarvedRuneOverlay(dtSec: number): void {
+    if (!this.runeGraphics) return;
+    if (Math.abs(this.runeTargetGlow - this.runeGlowLevel) > 0.004) {
+      const rate = this.runeTargetGlow > this.runeGlowLevel ? 0.95 : 0.65;
+      this.runeGlowLevel = Phaser.Math.Clamp(
+        this.runeGlowLevel + Math.sign(this.runeTargetGlow - this.runeGlowLevel) * rate * dtSec,
+        0,
+        1
+      );
+    }
+
+    this.runeGraphics.clear();
+    if (this.runeGlowLevel <= 0.01) return;
+
+    this.runePulseAngle += dtSec * 1.6;
+    const pulse = 0.82 + 0.18 * Math.sin(this.runePulseAngle * 2.2);
+    const g = this.runeGlowLevel * pulse;
+
+    // 1. Soft inner violet floor wash inside the carved cobblestone circle
+    this.runeGraphics.fillStyle(0x7e22ce, 0.14 * g);
+    this.runeGraphics.fillEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 2, RUNE_RY * 2);
+
+    // 2. Outer segmented rune ring (12 concentric arcane arcs lighting progressively clockwise)
+    const litSegments = Math.max(1, Math.round(12 * Math.min(1, this.runeGlowLevel * 1.35)));
+    for (let s = 0; s < litSegments; s++) {
+      const a0 = -Math.PI * 0.5 + (s / 12) * Math.PI * 2 + 0.05;
+      const a1 = a0 + (Math.PI * 2) / 12 - 0.12;
+      const col = s % 2 === 0 ? 0xfacc15 : 0xc084fc;
+      this.runeGraphics.lineStyle(2, col, 0.72 * g);
+      this.runeGraphics.beginPath();
+      const steps = 6;
+      for (let k = 0; k <= steps; k++) {
+        const a = a0 + ((a1 - a0) * k) / steps;
+        const px = RUNE_CENTER_X + Math.cos(a) * RUNE_RX;
+        const py = RUNE_CENTER_Y + Math.sin(a) * RUNE_RY;
+        if (k === 0) this.runeGraphics.moveTo(px, py);
+        else this.runeGraphics.lineTo(px, py);
+      }
+      this.runeGraphics.strokePath();
+    }
+
+    // 3. Inner hexagram star lines & sanctum core ring (ignites after glow > 0.32)
+    if (this.runeGlowLevel > 0.32) {
+      const starAlpha = Math.min(1, (this.runeGlowLevel - 0.32) / 0.45) * 0.62 * pulse;
+      this.runeGraphics.lineStyle(1.5, 0xfacc15, starAlpha);
+      for (let tri = 0; tri < 2; tri++) {
+        this.runeGraphics.beginPath();
+        for (let v = 0; v <= 3; v++) {
+          const a = this.runePulseAngle * 0.18 + tri * (Math.PI / 3) + (v % 3) * ((Math.PI * 2) / 3);
+          const px = RUNE_CENTER_X + Math.cos(a) * (RUNE_RX * 0.78);
+          const py = RUNE_CENTER_Y + Math.sin(a) * (RUNE_RY * 0.78);
+          if (v === 0) this.runeGraphics.moveTo(px, py);
+          else this.runeGraphics.lineTo(px, py);
+        }
+        this.runeGraphics.strokePath();
+      }
+      this.runeGraphics.lineStyle(2, 0xe9d5ff, starAlpha * 1.1);
+      this.runeGraphics.strokeEllipse(RUNE_CENTER_X, RUNE_CENTER_Y, RUNE_RX * 0.56, RUNE_RY * 0.56);
+    }
+  }
+
+  private updateHeroOrbitFeathers(): boolean {
+    if (this.heroOrbitFeathers.length === 0) return false;
+    const t = this.time.now * 0.001;
+    for (let i = 0; i < this.heroOrbitFeathers.length; i++) {
+      const f = this.heroOrbitFeathers[i];
+      const hero = this.sanctuaryHeroes[f.heroIdx];
+      const basePos = this.heroBasePositions[f.heroIdx];
+      if (!hero?.active || !basePos || !f.sprite.active) continue;
+      const a = t * f.speed + f.angleOffset;
+      const fx = hero.x + Math.cos(a) * 26;
+      const fy = hero.y - 44 + Math.sin(a * 1.5) * 10;
+      const front = Math.sin(a) >= 0;
+      f.sprite.setPosition(Math.round(fx), Math.round(fy));
+      f.sprite.setDepth(basePos.y + (front ? 3 : -2));
+      f.sprite.setAngle(Math.round(Math.sin(a) * 28));
+    }
+    return true;
+  }
+
+  // =========================================================================
+  // MAIN FRAME UPDATE
+  // =========================================================================
 
   public update(_time: number, delta: number): void {
     const dtMs = Math.min(delta, 50);
     const dtSec = dtMs / 1000;
 
-    // Gentle ambient mist & warm lantern shimmer in sanctuary phases
-    if (this.mistBands.length > 0) {
+    // Gentle ambient mist, warm lantern shimmer, carved floor runes & living flock in sanctuary phases
+    if (this.phase !== 'rescue') {
       for (let i = 0; i < this.mistBands.length; i++) {
         const m = this.mistBands[i];
-        m.x += (12 + i * 5) * dtSec;
+        m.x += (11 + i * 4.5) * dtSec;
         if (m.x > GAME_WIDTH + 100) m.x = -100;
       }
       for (let i = 0; i < this.lanternHalos.length; i++) {
         this.lanternHalos[i].setAlpha(0.11 + 0.06 * Math.sin(this.time.now * 0.0032 + i * 1.6));
+      }
+      this.drawCarvedRuneOverlay(dtSec);
+
+      if (this.elderHoverActive && this.elderSprite?.active) {
+        this.elderSprite.y = Math.round(this.elderBaseY + Math.sin(this.time.now * 0.005) * 4);
+      }
+
+      if (this.phase === 'ritual' || this.phase === 'complete') {
+        this.ritualAngle += dtSec * 1.45;
+      }
+
+      const flockMoved = this.updateLivingFlock(dtMs);
+      const feathersMoved = this.updateHeroOrbitFeathers();
+      if ((flockMoved || feathersMoved) && this.actorLayer?.active) {
+        this.actorLayer.sort('depth');
+      }
+
+      if (this.phase === 'ritual' || this.phase === 'complete') {
+        this.heroAuras.forEach((aura, i) => {
+          if (aura.visible) {
+            aura.setScale(0.95 + Math.sin(this.ritualAngle * 2.2 + i) * 0.1);
+          }
+        });
       }
     }
 
@@ -762,14 +2303,23 @@ export class CorvidRitualScene extends Phaser.Scene {
           this.bodyText.setText(line.text.slice(0, this.charCount));
           const isSilent = ch === ' ' || (ch === '.' && prevCh === '.');
           if (!isSilent && this.charCount % 3 === 0) fmSynth.sfx('score_tick');
-          this.typeDelayMs += ch === '.' || ch === '!' || ch === '?' ? (prevCh === '.' ? 90 : 135) : ch === ',' ? 75 : 22;
+          this.typeDelayMs +=
+            ch === '.' || ch === '!' || ch === '?'
+              ? prevCh === '.'
+                ? 90
+                : 135
+              : ch === ','
+                ? 75
+                : 23;
         }
         if (this.charCount >= line.text.length) {
           this.lineDone = true;
+          this.talkMouthOpen = false;
           this.nextHint.setVisible(true);
         }
       }
-      this.syncCouncilPortrait();
+      this.syncCouncilPortraitAndElder(dtMs);
+
       if (inp.justStart || this.inputMgr.isEscJustDown()) {
         this.startRitualPhase();
         return;
@@ -778,27 +2328,23 @@ export class CorvidRitualScene extends Phaser.Scene {
       return;
     }
 
-    if (this.phase === 'ritual' || this.phase === 'complete') {
-      this.ritualAngle += dtMs * 0.0045;
-      this.orbitingBirds.forEach((b, i) => {
-        const a = this.ritualAngle + i * ((Math.PI * 2) / this.orbitingBirds.length);
-        const rx = 132 + Math.sin(this.ritualAngle * 1.4 + i) * 26;
-        const ry = 40;
-        const nx = CENTER_X + Math.cos(a) * rx;
-        const ny = 186 + Math.sin(a) * ry;
-        b.setFlipX(Math.sin(a) > 0);
-        b.setPosition(Math.round(nx), Math.round(ny));
-      });
-      this.heroAuras.forEach((aura, i) => {
-        aura.setScale(0.95 + Math.sin(this.ritualAngle * 2.5 + i) * 0.12);
-      });
+    if (this.phase === 'ritual') {
+      this.ritualTimerMs += dtMs;
+      if (this.ritualTimerMs >= 2550 && !this.ritualLandingStarted) {
+        this.beginFlockLandingSettle();
+      }
+      if (this.ritualTimerMs >= 3800) {
+        this.showCompleteCard();
+        return;
+      }
+      if (inp.justStart || this.inputMgr.isEscJustDown()) {
+        this.fastForwardRitualToComplete();
+      }
+      return;
+    }
 
-      if (this.phase === 'ritual') {
-        this.ritualTimerMs += dtMs;
-        if (this.ritualTimerMs >= 2600) {
-          this.showCompleteCard();
-        }
-      } else if (inp.justStart || inp.justAttack || inp.justJump) {
+    if (this.phase === 'complete') {
+      if (inp.justStart || inp.justAttack || inp.justJump) {
         this.finishToArena();
       }
     }

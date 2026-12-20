@@ -17,9 +17,9 @@ import {
   applyRetroCameraFilters,
   isSceneTransitioning,
   playStageWipeIn,
-  settingsStore,
-  transitionToScene
+  settingsStore
 } from '../systems/SettingsStore';
+import { advanceAfterCutscene } from '../systems/StageRouter';
 import type { CutsceneDef, CutsceneLine } from '../types/game';
 
 interface CutsceneInitData {
@@ -29,6 +29,13 @@ interface CutsceneInitData {
 const PORTRAIT_BASE_Y = 268;
 const PANEL_BASE_X = CENTER_X;
 const PANEL_BASE_Y = 112;
+
+/** Calm syllable mouth-dwell cadence (185ms -> ~2.7 open/close cycles/sec, zero rapid flashing!) */
+const TALK_SYLLABLE_DWELL_MS = 185;
+/** Natural calm idle blink interval (5.4s with 140ms blink hold) */
+const IDLE_BLINK_MIN_MS = 4600;
+const IDLE_BLINK_SPAN_MS = 2200;
+const IDLE_BLINK_HOLD_MS = 140;
 
 const PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
   'portrait-danny': 'portrait-danny-anim',
@@ -53,7 +60,10 @@ export class CutsceneScene extends Phaser.Scene {
   private lineDone = false;
   private guardMs = 220;
   private elapsedSec = 0;
-  private talkBobOffset = 0;
+  private talkFrame: 0 | 1 | 2 = 0;
+  private talkDwellMs = 0;
+  private idleBlinkCountdownMs = 5200;
+  private idleBlinkHoldMs = 0;
 
   private panelImage!: Phaser.GameObjects.Image;
   private speakerText!: Phaser.GameObjects.BitmapText;
@@ -77,7 +87,10 @@ export class CutsceneScene extends Phaser.Scene {
     this.lineDone = false;
     this.guardMs = 220;
     this.elapsedSec = 0;
-    this.talkBobOffset = 0;
+    this.talkFrame = 0;
+    this.talkDwellMs = 0;
+    this.idleBlinkCountdownMs = IDLE_BLINK_MIN_MS + Math.floor(Math.random() * IDLE_BLINK_SPAN_MS);
+    this.idleBlinkHoldMs = 0;
   }
 
   public create(): void {
@@ -178,50 +191,76 @@ export class CutsceneScene extends Phaser.Scene {
     );
   }
 
-  private syncPortraitFrame(): void {
+  private syncPortraitFrame(dtMs: number): void {
     const line = this.def.lines[this.lineIdx];
     if (!line) return;
     const animKey = this.resolvePortraitAnimKey(line.portraitKey);
     const dramatic = this.isDramaticLine(line);
+    const isSilentStageDir = line.text.trimStart().startsWith('...');
 
     if (animKey) {
-      let frame = 0;
+      let desired: 0 | 1 | 2 = this.talkFrame;
       if (!this.lineDone) {
-        // Expressive talking cadence (f1) synced to typewriter, flashing f2 fury/shout on intense cues
-        const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
-        const isPauseChar = ch === ' ' || ch === '.';
-        if (isPauseChar) {
-          frame = dramatic && this.charCount > line.text.length * 0.6 ? 2 : 0;
+        if (isSilentStageDir) {
+          // Ninja Brian silent stage-direction lines stay stoic & closed-mouth (no fidgeting!)
+          desired = 0;
+          this.talkDwellMs = TALK_SYLLABLE_DWELL_MS;
         } else {
-          frame = Math.floor(this.charCount / 4) % 2 === 0 ? 1 : dramatic ? 2 : 0;
+          const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
+          const isRest = ch === ' ' || ch === '.' || ch === ',' || ch === ':' || ch === '-';
+          this.talkDwellMs -= dtMs;
+          if (isRest) {
+            if (this.talkDwellMs <= 0) {
+              desired = dramatic && this.charCount > line.text.length * 0.72 ? 2 : 0;
+              this.talkDwellMs = TALK_SYLLABLE_DWELL_MS;
+            }
+          } else if (this.talkDwellMs <= 0) {
+            // Calm syllable cadence (185ms per open/close beat, never strobing per character!)
+            if (dramatic && this.charCount > line.text.length * 0.68) {
+              desired = this.talkFrame === 2 ? 1 : 2;
+            } else {
+              desired = this.talkFrame === 1 ? 0 : 1;
+            }
+            this.talkDwellMs = TALK_SYLLABLE_DWELL_MS;
+          }
         }
-      } else if (dramatic && this.charCount > 0) {
-        frame = Math.floor(this.time.now / 260) % 10 === 0 ? 1 : 2;
       } else {
-        frame = Math.floor(this.time.now / 180) % 22 === 0 ? 1 : 0;
+        // Line finished: serene resting pose (f0 neutral or f2 dramatic) with calm 4.6-6.8s natural blinks
+        const restFrame: 0 | 2 = dramatic && !isSilentStageDir && this.charCount > 0 ? 2 : 0;
+        if (this.idleBlinkHoldMs > 0) {
+          this.idleBlinkHoldMs = Math.max(0, this.idleBlinkHoldMs - dtMs);
+          desired = restFrame === 0 ? 1 : restFrame;
+        } else {
+          this.idleBlinkCountdownMs -= dtMs;
+          if (this.idleBlinkCountdownMs <= 0) {
+            this.idleBlinkHoldMs = IDLE_BLINK_HOLD_MS;
+            this.idleBlinkCountdownMs = IDLE_BLINK_MIN_MS + Math.floor(Math.random() * IDLE_BLINK_SPAN_MS);
+            desired = restFrame === 0 ? 1 : restFrame;
+          } else {
+            desired = restFrame;
+          }
+        }
       }
 
-      if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== frame) {
-        this.portrait.setTexture(animKey, frame);
+      this.talkFrame = desired;
+      if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== desired) {
+        this.portrait.setTexture(animKey, desired);
         this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
       }
+      // Rock-steady portrait framing on animated strips (zero fidgety vertical bounce!)
+      this.portrait.y = PORTRAIT_BASE_Y;
     } else if (this.portrait.texture.key !== line.portraitKey) {
-      // Clean immediate fallback if animatedPortraits is toggled OFF mid-line
       this.portrait.setTexture(line.portraitKey);
       this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
+      this.portrait.y = PORTRAIT_BASE_Y;
     }
 
-    // Subtle expressive talk-cadence vertical bob + active border pulse for ALL 9 speakers (incl. bosses & Elder Corvid)
+    // Subtle calm speaker border glow while active
     if (!this.lineDone) {
-      const ch = line.text[Math.max(0, this.charCount - 1)] ?? ' ';
-      const isSpoken = ch !== ' ' && ch !== '.';
-      this.talkBobOffset = isSpoken && Math.floor(this.charCount / 2) % 2 === 0 ? 1.5 : 0;
-      this.frameBorder.setStrokeStyle(2, line.accentColor, 0.72 + 0.28 * Math.abs(Math.sin(this.elapsedSec * 9)));
+      this.frameBorder.setStrokeStyle(2, line.accentColor, 0.8 + 0.2 * Math.abs(Math.sin(this.elapsedSec * 4.5)));
     } else {
-      this.talkBobOffset = 0;
       this.frameBorder.setStrokeStyle(2, line.accentColor, 1);
     }
-    this.portrait.y = Math.round(PORTRAIT_BASE_Y - this.talkBobOffset);
   }
 
   private loadLine(): void {
@@ -233,7 +272,10 @@ export class CutsceneScene extends Phaser.Scene {
     this.charCount = 0;
     this.typeDelayMs = 24;
     this.lineDone = false;
-    this.talkBobOffset = 0;
+    this.talkFrame = 0;
+    this.talkDwellMs = 40;
+    this.idleBlinkCountdownMs = IDLE_BLINK_MIN_MS + Math.floor(Math.random() * IDLE_BLINK_SPAN_MS);
+    this.idleBlinkHoldMs = 0;
     this.nextHint.setVisible(false);
 
     const dlgBox = this.children.getByName('dlg-box') as Phaser.GameObjects.Rectangle | null;
@@ -303,7 +345,7 @@ export class CutsceneScene extends Phaser.Scene {
   private finish(): void {
     if (isSceneTransitioning(this)) return;
     fmSynth.sfx('menu_select');
-    transitionToScene(this, this.def.nextScene, this.def.nextData, 200);
+    advanceAfterCutscene(this, this.def, 200);
   }
 
   public update(_time: number, delta: number): void {
@@ -342,7 +384,7 @@ export class CutsceneScene extends Phaser.Scene {
       }
     }
 
-    this.syncPortraitFrame();
+    this.syncPortraitFrame(dtMs);
 
     if (this.guardMs > 0 || isSceneTransitioning(this)) return;
 

@@ -30,6 +30,7 @@ export interface EnemyHitResult {
   armored?: boolean;
   armorBroken?: boolean;
   poiseCounter?: boolean;
+  wallJuggle?: boolean;
 }
 
 type PlannedEnemyMove = 'attack1' | 'attack2' | 'charge' | 'slam' | 'guard' | 'teleport' | 'jk_meteor';
@@ -76,6 +77,11 @@ export class EnemyEntity {
   public flankSign: 1 | -1 = 1;
   public onGroundImpact?: (x: number, groundY: number, heavy: boolean) => void;
   public onWallBounce?: (x: number, groundY: number, z: number, wallSide: -1 | 1) => void;
+
+  /** SoR4-style corner wall-bounce juggle window (max 2 follow-up pops per knockdown). */
+  public wallBounceJuggleWindowMs = 0;
+  public wallJuggleCount = 0;
+  private otgGraceMs = 0;
 
   private afterimageAccum = 0;
   private plannedMove: PlannedEnemyMove = 'attack1';
@@ -249,15 +255,19 @@ export class EnemyEntity {
     if (this.vx < 0 && this.worldX <= wallMinX) {
       this.worldX = wallMinX;
       this.wallBouncedThisFall = true;
+      this.wallBounceJuggleWindowMs = 750;
+      this.otgGraceMs = 140;
       this.vx = -this.vx * 0.48;
-      this.vz = Math.max(this.vz, 118);
+      this.vz = Math.max(this.vz, 155);
       this.facing = 1;
       this.onWallBounce?.(wallMinX, this.groundY, this.z, -1);
     } else if (this.vx > 0 && this.worldX >= wallMaxX) {
       this.worldX = wallMaxX;
       this.wallBouncedThisFall = true;
+      this.wallBounceJuggleWindowMs = 750;
+      this.otgGraceMs = 140;
       this.vx = -this.vx * 0.48;
-      this.vz = Math.max(this.vz, 118);
+      this.vz = Math.max(this.vz, 155);
       this.facing = -1;
       this.onWallBounce?.(wallMaxX, this.groundY, this.z, 1);
     }
@@ -338,7 +348,15 @@ export class EnemyEntity {
     armorDmg = 1
   ): EnemyHitResult {
     if (this.dead || this.state === 'dying' || this.state === 'teleport') return { killed: false, blocked: false };
-    if (this.state === 'knockdown' && this.knockedFlat) return { killed: false, blocked: false };
+
+    const inWallJuggleWindow =
+      this.state === 'knockdown' &&
+      this.wallBounceJuggleWindowMs > 0 &&
+      this.wallJuggleCount < 2 &&
+      (!this.knockedFlat || this.otgGraceMs > 0);
+    if (this.state === 'knockdown' && this.knockedFlat && !inWallJuggleWindow) {
+      return { killed: false, blocked: false };
+    }
 
     // Shield/forearm block behavior on heavy enemies & bosses (break with jump-strike/blitz/weapon/throw/flank!)
     const hitFromFront = (dirFrom === 1 && this.facing === -1) || (dirFrom === -1 && this.facing === 1);
@@ -348,8 +366,9 @@ export class EnemyEntity {
       return { killed: false, blocked: true };
     }
 
+    const effDmg = inWallJuggleWindow && this.wallJuggleCount >= 1 ? Math.max(1, Math.round(dmg * 0.85)) : dmg;
     const floorHp = this.scriptedInvincibleFloor > 0 ? Math.ceil(this.maxHp * this.scriptedInvincibleFloor) : 0;
-    this.hp = Math.max(floorHp, this.hp - dmg);
+    this.hp = Math.max(floorHp, this.hp - effDmg);
 
     if (this.hp <= 0) {
       this.clearSlamWarning();
@@ -357,6 +376,8 @@ export class EnemyEntity {
       this.superArmor = 0;
       this.bossPoiseBurstMs = 0;
       this.pendingRoarMs = 0;
+      this.wallBounceJuggleWindowMs = 0;
+      this.otgGraceMs = 0;
       this.state = 'dying';
       this.deathTimerMs = this.def.isFinalBoss ? 1900 : this.def.isBoss ? 1400 : 720;
       this.facing = dirFrom === 1 ? -1 : 1;
@@ -371,7 +392,27 @@ export class EnemyEntity {
       this.sprite.setTint(0xffffff);
       this.sprite.setTintMode(Phaser.TintModes.FILL);
       this.playAnim('knockdown', false);
-      return { killed: true, blocked: false };
+      return { killed: true, blocked: false, wallJuggle: inWallJuggleWindow || undefined };
+    }
+
+    // Crisp SoR4 corner Wall-Bounce Juggle follow-up pop (max 2 pops per knockdown!)
+    if (inWallJuggleWindow) {
+      this.wallJuggleCount += 1;
+      this.wallBounceJuggleWindowMs = 460;
+      this.otgGraceMs = 120;
+      this.state = 'knockdown';
+      this.stateTimerMs = 760;
+      this.facing = dirFrom === 1 ? -1 : 1;
+      this.vx = dirFrom * 74;
+      this.vz = Math.max(170, 208 - this.wallJuggleCount * 28);
+      this.z = Math.max(this.z, 10);
+      this.knockedFlat = false;
+      this.knockdownBounces = 0;
+      this.hitFlashMs = 100;
+      this.sprite.setTint(0xffffff);
+      this.sprite.setTintMode(Phaser.TintModes.FILL);
+      this.playAnim('knockdown', false);
+      return { killed: false, blocked: false, wallJuggle: true };
     }
 
     // Super Armor check (Colossus passive armor, Boss poise/charge/slam armor, Heavy windup poise)
@@ -509,6 +550,9 @@ export class EnemyEntity {
     this.knockedFlat = false;
     this.knockdownBounces = 0;
     this.wallBouncedThisFall = false;
+    this.wallBounceJuggleWindowMs = 0;
+    this.wallJuggleCount = 0;
+    this.otgGraceMs = 0;
     this.playAnim('knockdown', false);
   }
 
@@ -707,6 +751,12 @@ export class EnemyEntity {
 
     if (this.state === 'knockdown') {
       this.stateTimerMs -= dtMs;
+      if (this.wallBounceJuggleWindowMs > 0) {
+        this.wallBounceJuggleWindowMs = Math.max(0, this.wallBounceJuggleWindowMs - dtMs);
+      }
+      if (this.knockedFlat && this.otgGraceMs > 0) {
+        this.otgGraceMs = Math.max(0, this.otgGraceMs - dtMs);
+      }
       this.worldX += this.vx * dtSec;
       this.vx *= Math.pow(this.z > 0 ? 0.55 : 0.08, dtSec);
       if (this.z > 0 || this.vz > 0) {
@@ -733,6 +783,9 @@ export class EnemyEntity {
       if (this.stateTimerMs <= 0) {
         this.state = 'idle';
         this.knockedFlat = false;
+        this.wallBounceJuggleWindowMs = 0;
+        this.wallJuggleCount = 0;
+        this.otgGraceMs = 0;
         this.playAnim('idle', true);
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 16, lockMaxX - 16);

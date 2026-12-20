@@ -16,9 +16,13 @@ export type FeatureFlagKey =
   | 'animatedPortraits'
   | 'foregroundParallax'
   | 'enhancedAtmosphere'
+  | 'bonusRaceStage'
+  | 'inStageBanter'
   | 'hitSparksAndTrails'
   | 'weaponThrowAssist'
   | 'combatReadabilityHints'
+  | 'teamAssist'
+  | 'superMeterMode'
   | 'dynamicHitZoom'
   | 'damageNumbers'
   | 'modernAudioMix'
@@ -74,6 +78,20 @@ export const FEATURE_FLAG_CATALOG: readonly FeatureFlagMeta[] = [
     defaultValue: true
   },
   {
+    key: 'bonusRaceStage',
+    label: 'RIFT HIGHWAY STAGE',
+    description: 'Include W2-R: Rift Highway high-speed chase between Berlin (W2-3) and Fantasy (W3-1) in campaign flow.',
+    category: 'stage',
+    defaultValue: true
+  },
+  {
+    key: 'inStageBanter',
+    label: 'IN-STAGE BANTER',
+    description: 'Non-blocking mid-stage mini-portrait quips from Danny, Brian, and Arin during waves, swaps, and bosses.',
+    category: 'stage',
+    defaultValue: true
+  },
+  {
     key: 'hitSparksAndTrails',
     label: 'SLASH TRAILS/FX',
     description: 'Tapered crescent weapon slash arcs, echoes, directional impact sparks, and material shatter debris.',
@@ -93,6 +111,21 @@ export const FEATURE_FLAG_CATALOG: readonly FeatureFlagMeta[] = [
     description: 'Contextual PICK/SWAP prompts, boss slam danger rings, and ARMOR BREAK callouts.',
     category: 'combat',
     defaultValue: true
+  },
+  {
+    key: 'teamAssist',
+    label: 'TAG ASSIST STRIKE',
+    description: 'Press E / LT (or LB+Hit) to summon a benched partner for a drive-by assist attack (8s cooldown).',
+    category: 'combat',
+    defaultValue: true
+  },
+  {
+    key: 'superMeterMode',
+    label: 'STAR SUPER METER',
+    description: 'Modern SoR4/TMNT Star Meter: specials spend combo-charged meter instead of HP (OFF = classic HP cost).',
+    category: 'combat',
+    defaultValue: false,
+    experimental: true
   },
   {
     key: 'dynamicHitZoom',
@@ -121,7 +154,7 @@ export const FEATURE_FLAG_CATALOG: readonly FeatureFlagMeta[] = [
   {
     key: 'modernAudioMix',
     label: 'MODERN AUDIO MIX',
-    description: 'Modern-retro stereo hybrid synthwave/rock Web Audio engine (OFF switches live to classic dry 16-bit FM).',
+    description: 'Modern-retro stereo hybrid live-band Web Audio engine (OFF switches live to classic dry 16-bit FM).',
     category: 'audio',
     defaultValue: true
   },

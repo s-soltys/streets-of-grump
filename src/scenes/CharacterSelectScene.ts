@@ -22,6 +22,7 @@ import {
   settingsStore,
   transitionToScene
 } from '../systems/SettingsStore';
+import { launchStage } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
 interface SelectInitData {
@@ -274,7 +275,7 @@ export class CharacterSelectScene extends Phaser.Scene {
 
   private refreshPortraitFrames(): void {
     const useAnim = featureFlags.isEnabled('animatedPortraits');
-    const blinkTick = Math.floor(this.time.now / 160) % 20 === 0;
+    const blinkTick = this.time.now % 5400 < 140;
 
     this.slotPortraits.forEach((entry, i) => {
       if (!entry) return;
@@ -414,7 +415,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         if (this.startStageId === 'w1-1') {
           transitionToScene(this, 'CutsceneScene', { cutsceneId: 'intro' }, 200);
         } else {
-          transitionToScene(this, 'StageScene', { stageId: this.startStageId }, 200);
+          launchStage(this, this.startStageId, { stageId: this.startStageId }, { transitionMs: 200 });
         }
       }
       return;
