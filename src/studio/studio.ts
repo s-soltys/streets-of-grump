@@ -62,11 +62,18 @@ import {
 import { progressStore } from '../systems/ProgressStore';
 import { settingsStore } from '../systems/SettingsStore';
 import {
+  VISUAL_FLAG_KEYS,
+  VISUAL_FLAG_VARIANTS,
+  visualFlags
+} from '../systems/VisualFlags';
+import {
   CHARACTER_PORTRAIT_MAP,
   createCharacterInspector,
   getCharacterFeedbackCounts,
   type InspectorCharacterSpec
 } from './characterInspector';
+import { VISUAL_PITCHES } from './pitchCatalog';
+import { initVisualPitchesTab } from './visualPitches';
 import type {
   EnemyType,
   EntitySizeClass,
@@ -138,7 +145,7 @@ function subscribeVramTelemetry(listener: () => void): void {
 // Shared Studio Activity, Reduced-Motion & Game Launch URL Helpers
 // ---------------------------------------------------------------------------
 
-type StudioTabId = 'tab-characters' | 'tab-screens' | 'tab-audio' | 'tab-story' | 'tab-flags';
+type StudioTabId = 'tab-characters' | 'tab-screens' | 'tab-audio' | 'tab-story' | 'tab-pitches' | 'tab-flags';
 
 let activeTabId: StudioTabId = 'tab-characters';
 const tabChangeListeners = new Set<(tabId: StudioTabId) => void>();
@@ -213,7 +220,13 @@ reducedMotionQuery.addEventListener('change', (e) => {
 
 function buildGameHref(baseQuery: string, _forceIncludeAllIfDefault = false): string {
   const cleanBase = baseQuery.replace(/^\?/, '');
-  return cleanBase ? `../?${cleanBase}` : '../';
+  const vf = visualFlags.toQueryString();
+  const params = new URLSearchParams(cleanBase);
+  if (vf && !params.has('vf')) {
+    params.set('vf', vf);
+  }
+  const qs = params.toString();
+  return qs ? `../?${qs}` : '../';
 }
 
 function syncAllGameLinks(): void {
@@ -4961,16 +4974,23 @@ function initFlagsTab(): void {
   const statusEl = document.getElementById('flags-status')!;
   const tabBadge = document.getElementById('tab-flags-badge')!;
 
-  filterWrap.style.display = 'none';
   piPresetBtn.style.display = 'none';
-  copyBtn.style.display = 'none';
-  queryPreview.textContent = 'All feature flags have been productized (Pi Perf Mode removed).';
-  launchLink.href = '../';
+  filterWrap.style.display = '';
+  copyBtn.style.display = '';
+  filterWrap.innerHTML = `
+    <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (${1 + VISUAL_FLAG_KEYS.length})</button>
+    <button type="button" class="chip" data-filter="settings" aria-pressed="false">Settings (1)</button>
+    <button type="button" class="chip" data-filter="visual_pitch" aria-pressed="false">Visual Pitches (${VISUAL_FLAG_KEYS.length})</button>
+  `;
 
-  const card = document.createElement('article');
-  card.className = 'flag-card';
+  const cards: Array<{ kind: 'settings' | 'visual_pitch'; el: HTMLElement }> = [];
+  let activeFilter: 'all' | 'settings' | 'visual_pitch' = 'all';
+
+  // 1. Existing 2P Friendly Fire Setting Card
+  const ffCard = document.createElement('article');
+  ffCard.className = 'flag-card';
   const enabled = settingsStore.get().friendlyFire;
-  card.innerHTML = `
+  ffCard.innerHTML = `
     <div class="flag-card-top">
       <div>
         <h3>2P FRIENDLY FIRE</h3>
@@ -4993,29 +5013,110 @@ function initFlagsTab(): void {
       <span class="tag tag--enemy">DEFAULT: OFF</span>
     </div>
   `;
-  const input = card.querySelector<HTMLInputElement>('#setting-switch-friendly-fire')!;
-  const stateText = card.querySelector<HTMLElement>('.flag-state-text')!;
+  const ffInput = ffCard.querySelector<HTMLInputElement>('#setting-switch-friendly-fire')!;
+  const ffStateText = ffCard.querySelector<HTMLElement>('.flag-state-text')!;
+  ffInput.addEventListener('change', () => {
+    settingsStore.update({ friendlyFire: ffInput.checked });
+    statusEl.textContent = `settings.friendlyFire -> ${ffInput.checked ? 'ON' : 'OFF'} (saved to localStorage)`;
+  });
+  grid.appendChild(ffCard);
+  cards.push({ kind: 'settings', el: ffCard });
+
+  // 2. All 12 Visual Experiment Multi-Variant Flags
+  const selects = new Map<string, HTMLSelectElement>();
+  const pitchByFlag = new Map(VISUAL_PITCHES.map((p) => [p.flagKey, p]));
+
+  for (const key of VISUAL_FLAG_KEYS) {
+    const pitch = pitchByFlag.get(key);
+    const variants = VISUAL_FLAG_VARIANTS[key] as readonly string[];
+    const curVal = visualFlags.get(key);
+    const vCard = document.createElement('article');
+    vCard.className = 'flag-card';
+    const selId = `vf-select-${key}`;
+    vCard.innerHTML = `
+      <div class="flag-card-top">
+        <div>
+          <h3>${escapeHtml(pitch ? `${pitch.id}: ${pitch.title}` : key)}</h3>
+          <code class="flag-key">vf.${escapeHtml(key)}</code>
+        </div>
+        <select id="${selId}" class="vf-variant-select" aria-label="Variant for ${escapeHtml(key)}">
+          ${variants
+            .map((v) => {
+              const pVar = pitch?.variants.find((x) => x.id === v);
+              return `<option value="${escapeHtml(v)}"${v === curVal ? ' selected' : ''}>${escapeHtml(pVar ? pVar.label : v)}</option>`;
+            })
+            .join('')}
+        </select>
+      </div>
+      <p class="flag-desc">${escapeHtml(pitch?.tagline ?? 'Multi-variant visual experiment flag.')}</p>
+      <div class="flag-badges">
+        <span class="tag tag--v3">visual-pitch</span>
+        ${pitch ? `<span class="tag pitch-scale-badge pitch-scale--${pitch.scale}">SCALE: ${pitch.scale}</span>` : ''}
+        <span class="tag tag--enemy">DEFAULT: OFF</span>
+      </div>
+    `;
+    const sel = vCard.querySelector<HTMLSelectElement>(`#${selId}`)!;
+    sel.addEventListener('change', () => {
+      visualFlags.set(key, sel.value as never);
+      statusEl.textContent = `vf.${key} -> ${sel.value}`;
+    });
+    grid.appendChild(vCard);
+    selects.set(key, sel);
+    cards.push({ kind: 'visual_pitch', el: vCard });
+  }
+
   const syncUi = () => {
     const on = settingsStore.get().friendlyFire;
-    input.checked = on;
-    stateText.textContent = on ? 'ON' : 'OFF';
-    stateText.classList.toggle('is-on', on);
-    tabBadge.hidden = !on;
-    tabBadge.textContent = on ? '1' : '0';
+    ffInput.checked = on;
+    ffStateText.textContent = on ? 'ON' : 'OFF';
+    ffStateText.classList.toggle('is-on', on);
+
+    for (const key of VISUAL_FLAG_KEYS) {
+      const sel = selects.get(key);
+      if (sel) sel.value = visualFlags.get(key);
+    }
+
+    const activeCount = (on ? 1 : 0) + visualFlags.getActiveCount();
+    tabBadge.hidden = activeCount === 0;
+    tabBadge.textContent = String(activeCount);
+
+    const qs = visualFlags.toQueryString();
+    queryPreview.textContent = qs ? `?vf=${qs}` : '?vf=(all default off)';
+    launchLink.href = qs ? `../?stage=w1-1&vf=${qs}` : '../?stage=w1-1';
+    syncAllGameLinks();
   };
-  input.addEventListener('change', () => {
-    settingsStore.update({ friendlyFire: input.checked });
-    statusEl.textContent = `settings.friendlyFire -> ${input.checked ? 'ON' : 'OFF'} (saved to localStorage)`;
+
+  filterWrap.addEventListener('click', (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLButtonElement>('.chip');
+    if (!chip) return;
+    activeFilter = (chip.dataset.filter as 'all' | 'settings' | 'visual_pitch') ?? 'all';
+    setChipGroupActive(filterWrap, chip);
+    for (const c of cards) {
+      c.el.style.display = activeFilter === 'all' || c.kind === activeFilter ? '' : 'none';
+    }
   });
+
+  copyBtn.addEventListener('click', async () => {
+    const qs = visualFlags.toQueryString();
+    const url = `${window.location.origin}${window.location.pathname.replace(/studio\/.*$/, '')}${qs ? `?vf=${qs}` : ''}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      statusEl.textContent = 'Copied shareable ?vf= URL!';
+    } catch {
+      statusEl.textContent = qs ? `Query: ?vf=${qs}` : 'All flags are OFF.';
+    }
+  });
+
   resetBtn.addEventListener('click', () => {
     settingsStore.update({ friendlyFire: false });
-    statusEl.textContent = '2P Friendly Fire reset to OFF.';
+    visualFlags.resetAll();
+    statusEl.textContent = '2P Friendly Fire and all visual flags reset to OFF.';
   });
-  grid.appendChild(card);
+
   syncUi();
   settingsStore.subscribe(syncUi);
+  visualFlags.subscribe(syncUi);
   syncVisualStylePreview();
-  syncAllGameLinks();
 }
 
 // ---------------------------------------------------------------------------
@@ -5221,6 +5322,12 @@ initParallaxPreviewer();
 initArtTab();
 initAudioTab();
 initStoryTab();
+initVisualPitchesTab({
+  subscribeTabChange,
+  subscribeVisibility,
+  subscribeReducedMotion,
+  onFlagsChanged: syncAllGameLinks
+});
 initFlagsTab();
 initVramTelemetryStrip();
 initArcadeRecordsCard();

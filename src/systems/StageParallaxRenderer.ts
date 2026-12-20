@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
 import { PARALLAX_BANDS } from '../data/stageTemplates';
 import type { AmbientPresetId, ParallaxLayerSpec, StageVisualTemplate } from '../types/game';
+import { visualFlags } from './VisualFlags';
 
 interface WeatherParticle {
   obj: Phaser.GameObjects.Rectangle;
@@ -138,6 +139,13 @@ export class StageParallaxRenderer {
   private piPerfMode: boolean;
   private unsubscribers: Array<() => void> = [];
 
+  // Visual Pitch P09: World-Tuned Cinematic Lighting & Ambient Grade
+  private gradeTopWash: Phaser.GameObjects.Rectangle | null = null;
+  private gradeHorizonMist: Phaser.GameObjects.Rectangle | null = null;
+  private gradeRoadBounce: Phaser.GameObjects.Rectangle | null = null;
+  private gradeVignetteEdges: Phaser.GameObjects.Rectangle[] = [];
+  private gradeBounceBaseAlpha = 0;
+
   constructor(
     scene: Phaser.Scene,
     visuals: StageVisualTemplate,
@@ -165,7 +173,10 @@ export class StageParallaxRenderer {
     this.buildParallaxLayers(fallbackKeys);
     this.buildCurbShadow();
     this.buildAtmosphere(visuals.ambientPreset);
+    this.buildGradeOverlays(visuals.ambientPreset);
     this.applyFlagVisibility();
+    this.applyGradeVisuals();
+    this.unsubscribers.push(visualFlags.subscribe(() => this.applyGradeVisuals()));
   }
 
   private resolveTextureKey(primary: string, ...fallbacks: Array<string | undefined>): string | null {
@@ -1001,6 +1012,11 @@ export class StageParallaxRenderer {
       this.fgTile.setAlpha(this.fgCurrentAlpha);
     }
 
+    if (this.gradeRoadBounce && this.gradeBounceBaseAlpha > 0) {
+      const pulse = 0.78 + 0.22 * Math.sin(this.elapsedSec * 2.4);
+      this.gradeRoadBounce.setAlpha(this.gradeBounceBaseAlpha * pulse);
+    }
+
     if (!this.atmoEnabled) return;
 
     // 2. Dynamic Layer 1.5 Full-Width BVG U8 Express Train Pass-By (W2-2)
@@ -1164,6 +1180,85 @@ export class StageParallaxRenderer {
     }
   }
 
+  private buildGradeOverlays(preset: AmbientPresetId): void {
+    let washCol = 0x1e1b4b;
+    let mistCol = 0x38bdf8;
+    let bounceCol = 0xffb84d;
+    if (preset.startsWith('berlin')) {
+      washCol = 0xc026d3;
+      mistCol = 0x22d3ee;
+      bounceCol = 0xf97316;
+    } else if (preset === 'fantasy_emerald_meadow' || preset === 'fantasy_sky_airship') {
+      washCol = 0xfde68a;
+      mistCol = 0xfef3c7;
+      bounceCol = 0xf59e0b;
+    } else if (preset.startsWith('fantasy')) {
+      washCol = 0x7e22ce;
+      mistCol = 0xa855f7;
+      bounceCol = 0x67e8f9;
+    }
+
+    this.gradeTopWash = this.scene.add
+      .rectangle(0, 56, GAME_WIDTH, 162, washCol, 0.08)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.WEATHER + 1)
+      .setVisible(false);
+    this.gradeHorizonMist = this.scene.add
+      .rectangle(0, 194, GAME_WIDTH, 34, mistCol, 0.14)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 0.5)
+      .setVisible(false);
+    this.gradeRoadBounce = this.scene.add
+      .rectangle(0, GAME_HEIGHT - 28, GAME_WIDTH, 28, bounceCol, 0.09)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 0.6)
+      .setVisible(false);
+
+    const edges = [
+      this.scene.add.rectangle(0, 56, 26, GAME_HEIGHT - 56, 0x04050c, 0.28).setOrigin(0, 0),
+      this.scene.add.rectangle(GAME_WIDTH - 26, 56, 26, GAME_HEIGHT - 56, 0x04050c, 0.28).setOrigin(0, 0),
+      this.scene.add.rectangle(0, 56, GAME_WIDTH, 18, 0x04050c, 0.22).setOrigin(0, 0),
+      this.scene.add.rectangle(0, GAME_HEIGHT - 16, GAME_WIDTH, 16, 0x04050c, 0.24).setOrigin(0, 0)
+    ];
+    for (const edge of edges) {
+      edge.setScrollFactor(0).setDepth(STAGE_DEPTHS.WEATHER + 2).setVisible(false);
+      this.gradeVignetteEdges.push(edge);
+      this.managedObjects.push(edge);
+    }
+    this.managedObjects.push(this.gradeTopWash, this.gradeHorizonMist, this.gradeRoadBounce);
+  }
+
+  private applyGradeVisuals(): void {
+    const mode = visualFlags.get('worldAtmosphereGrade');
+    if (mode === 'off') {
+      this.gradeTopWash?.setVisible(false);
+      this.gradeHorizonMist?.setVisible(false);
+      this.gradeRoadBounce?.setVisible(false);
+      for (const edge of this.gradeVignetteEdges) edge.setVisible(false);
+      this.gradeBounceBaseAlpha = 0;
+      return;
+    }
+
+    if (mode === 'cinematic_wash') {
+      this.gradeTopWash?.setVisible(true).setAlpha(0.08);
+      this.gradeHorizonMist?.setVisible(true).setAlpha(0.14);
+      this.gradeBounceBaseAlpha = 0.09;
+      this.gradeRoadBounce?.setVisible(true).setAlpha(0.09);
+      for (const edge of this.gradeVignetteEdges) edge.setVisible(false);
+      return;
+    }
+
+    // arcade_noir variant
+    this.gradeTopWash?.setVisible(true).setAlpha(0.12);
+    this.gradeHorizonMist?.setVisible(true).setAlpha(0.1);
+    this.gradeBounceBaseAlpha = 0.15;
+    this.gradeRoadBounce?.setVisible(true).setAlpha(0.15);
+    for (const edge of this.gradeVignetteEdges) edge.setVisible(true);
+  }
+
   public getStageLength(): number {
     return this.stageLength;
   }
@@ -1210,5 +1305,9 @@ export class StageParallaxRenderer {
     this.skyFlashOverlay = null;
     this.trainHeadlight = null;
     this.trainFloorWash = null;
+    this.gradeTopWash = null;
+    this.gradeHorizonMist = null;
+    this.gradeRoadBounce = null;
+    this.gradeVignetteEdges = [];
   }
 }

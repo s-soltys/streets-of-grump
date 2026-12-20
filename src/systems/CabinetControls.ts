@@ -6,10 +6,15 @@ import { SHARED_KEYS, type PromptAction } from './Controls';
 import { gamepadToast, onControlsChange, playerGlyph } from './GamepadToast';
 import { playerDevices } from './PlayerDevices';
 import { settingsStore } from './SettingsStore';
+import { visualFlags } from './VisualFlags';
 
 export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): () => void {
   const controller = new AbortController();
   const { signal } = controller;
+  const embedded = new URLSearchParams(window.location.search).get('embed') === '1';
+  if (embedded) {
+    document.documentElement.classList.add('sog-embedded');
+  }
   const crt = document.getElementById('btn-scanlines')!;
   const vdp = document.getElementById('btn-vdp')!;
   const audio = document.getElementById('btn-mute')!;
@@ -41,6 +46,7 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
     crt.setAttribute('aria-pressed', String(s.crt));
     crt.textContent = s.crt ? 'CRT: ON' : 'CRT: OFF';
     document.getElementById('crt-overlay')?.classList.toggle('is-off', !s.crt);
+    viewport.setAttribute('data-crt-preset', visualFlags.get('crtDisplayFinish'));
     vdp.setAttribute('aria-pressed', String(classic));
     vdp.textContent = classic ? '9-BIT: ON' : '9-BIT: OFF';
     audio.setAttribute('aria-pressed', String(!s.muted));
@@ -70,7 +76,7 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
       : `${move} / ${playerGlyph('attack', 0)} HIT / ${playerGlyph('jump', 0)} JUMP / ${playerGlyph('special', 0)} SPEC / ${playerGlyph('dodge', 0)} ROLL / ${playerGlyph('swap', 0)} SWAP / ${playerGlyph('pause', 0)} PAUSE`;
   }
 
-  const unsubscribe = [settingsStore.subscribe(syncUi), onControlsChange(syncUi)];
+  const unsubscribe = [settingsStore.subscribe(syncUi), visualFlags.subscribe(syncUi), onControlsChange(syncUi)];
   syncUi();
   let audioTimer = 0;
   function unlock(): void {

@@ -350,6 +350,12 @@ export class BootScene extends Phaser.Scene {
       rawHero === 'danny' || rawHero === 'brian' || rawHero === 'arin' ? rawHero : 'danny';
     const p2Lead: FighterId = heroLead === 'brian' ? 'danny' : 'brian';
     const weaponParam = params.get('weapon') ?? undefined;
+    const rawDemoHp = params.get('demoHp');
+    const parsedDemoHp = rawDemoHp !== null && rawDemoHp !== '' ? Number(rawDemoHp) : NaN;
+    const demoHp = Number.isFinite(parsedDemoHp) ? Math.max(1, Math.min(100, Math.round(parsedDemoHp))) : undefined;
+    const rawDemoRegen = params.get('demoRegen');
+    const parsedDemoRegen = rawDemoRegen !== null && rawDemoRegen !== '' ? Number(rawDemoRegen) : NaN;
+    const demoRegen = Number.isFinite(parsedDemoRegen) ? Math.max(0, Math.min(30, Math.round(parsedDemoRegen))) : undefined;
 
     if (stageParam || sceneParam || cutsceneParam) {
       const initialStageId =
@@ -362,6 +368,14 @@ export class BootScene extends Phaser.Scene {
       sessionStore.startNewCampaign(false, heroLead, p2Lead, initialStageId);
       if (corvidParam) {
         sessionStore.unlockStoryNode('berlin_corvid_ritual', 'corvid_awakening');
+      }
+      if (sceneParam === 'TitleScene') {
+        this.scene.start('TitleScene');
+        return;
+      }
+      if (sceneParam === 'CharacterSelectScene') {
+        this.scene.start('CharacterSelectScene', { twoPlayer: false });
+        return;
       }
       if (sceneParam === 'CorvidRitualScene') {
         this.scene.start('CorvidRitualScene', { defeatedFighterIds: [heroLead], stageId: 'w2-2' });
@@ -397,7 +411,9 @@ export class BootScene extends Phaser.Scene {
             stageId: stageParam,
             startAtBoss: bossParam,
             hero: heroLead,
-            startWeapon: weaponParam
+            startWeapon: weaponParam,
+            demoHp,
+            demoRegen
           },
           { transitionMs: 0 }
         );

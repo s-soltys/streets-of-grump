@@ -19,6 +19,7 @@ import {
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
+import { visualFlags } from '../systems/VisualFlags';
 import { advanceAfterCutscene } from '../systems/StageRouter';
 import type { CutsceneDef } from '../types/game';
 
@@ -78,6 +79,9 @@ export class CutsceneScene extends Phaser.Scene {
     const unsub = settingsStore.subscribe(() => {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
+    const unsubVf = visualFlags.subscribe(() => {
+      if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
+    });
     const detachToast = gamepadToast.attachToScene(this);
     const unsubPad = onControlsChange(() => {
       if (this.skipHint?.active) {
@@ -86,6 +90,7 @@ export class CutsceneScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
+      unsubVf();
       unsubPad();
       detachToast();
       this.nextHintTween?.stop();

@@ -180,7 +180,7 @@
         <div>
           <h1>STREETS OF GRUMP</h1>
           <p class="studio-subtitle">
-            V3.0 Modern-Retro Content Browser · 480×360 · 3× 64f V3 Heroes · 12-Weapon 3-Layer Rig · 16f Enemies/Bosses · 21 Studio MP3s / 65 SFX · 19 Feature Flags
+            V3.0 Modern-Retro Content Browser · 480×360 · 3× 64f V3 Heroes · 12-Weapon 3-Layer Rig · 16f Enemies/Bosses · 21 Studio MP3s / 65 SFX · 12 Visual Pitches (Batch 01)
           </p>
         </div>
       </div>
@@ -271,6 +271,15 @@
             aria-selected="false"
           >
             STORY ARC &amp; PHASES
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-pitches"
+            aria-controls="panel-pitches"
+            aria-selected="false"
+          >
+            VISUAL PITCHES <span id="tab-pitches-badge" class="tab-pill" hidden>0</span>
           </button>
           <button
             type="button"
@@ -664,6 +673,16 @@
                 <p id="notebook-status" class="notebook-status" aria-live="polite"></p>
               </section>
             </div>
+          </section>
+
+          <!-- TAB 4.5: VISUAL PITCHES (MULTI-BATCH PLAYTEST & GITHUB ISSUE EXPORT) -->
+          <section
+            role="tabpanel"
+            id="panel-pitches"
+            aria-labelledby="tab-pitches"
+            hidden="until-found"
+          >
+            <div class="panel-inner" id="pitches-root"></div>
           </section>
 
           <!-- TAB 5: FEATURE FLAGS CONTROL PANEL -->

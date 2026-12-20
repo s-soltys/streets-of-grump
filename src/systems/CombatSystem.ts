@@ -1,7 +1,8 @@
 import { settingsStore } from './SettingsStore';
+import { visualFlags } from './VisualFlags';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
-import { FONT_SMALL, STAGE_DEPTHS } from '../config/display';
+import { FONT_SMALL, GAME_HEIGHT, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
 import { ITEM_DEFS, getWeaponTiming } from '../data/items';
 import { FX_FRAMES, FX_WEAPON_FRAMES } from '../data/spriteFrames';
 import type { BikerEnemy } from '../entities/BikerEnemy';
@@ -178,6 +179,88 @@ export class CombatSystem {
     }
   }
 
+  /** Directional comic burst or kinetic edge speedlines (Visual Pitch: hitImpactJuice). */
+  public spawnImpactBurst(x: number, y: number, dir: 1 | -1, color: number, heavy: boolean): void {
+    const mode = visualFlags.get('hitImpactJuice');
+    if (mode === 'off') return;
+
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    if (mode === 'comic_burst') {
+      const spikes = heavy ? 7 : 5;
+      const outer = heavy ? 34 : 22;
+      const inner = heavy ? 9 : 6;
+      const gfx = this.scene.add.graphics();
+      gfx.setPosition(rx, ry);
+      gfx.setDepth(STAGE_DEPTHS.POPUP - 1);
+      gfx.fillStyle(color, 0.92);
+      gfx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const ang = (i / (spikes * 2)) * Math.PI * 2;
+        const bias = Math.cos(ang) * dir > 0.2 ? 1.28 : 0.88;
+        const r = i % 2 === 0 ? outer * bias : inner;
+        const px = Math.cos(ang) * r;
+        const py = Math.sin(ang) * r;
+        if (i === 0) gfx.moveTo(px, py);
+        else gfx.lineTo(px, py);
+      }
+      gfx.closePath();
+      gfx.fillPath();
+      gfx.fillStyle(0xffffff, 0.96);
+      gfx.fillCircle(0, 0, heavy ? 8 : 5);
+      gfx.setScale(0.6);
+      this.scene.tweens.add({
+        targets: gfx,
+        scaleX: 1.28,
+        scaleY: 1.28,
+        alpha: 0,
+        duration: heavy ? 165 : 130,
+        ease: 'Quad.easeOut',
+        onComplete: () => gfx.destroy()
+      });
+      return;
+    }
+
+    // speedlines_flash variant: crisp double shockwave + screen-edge kinetic lines on heavy blows
+    const ring = this.scene.add.graphics();
+    ring.setPosition(rx, ry);
+    ring.setDepth(STAGE_DEPTHS.POPUP - 1);
+    ring.lineStyle(3, 0xffffff, 0.96);
+    ring.strokeCircle(0, 0, heavy ? 18 : 12);
+    ring.lineStyle(2, color, 0.88);
+    ring.strokeCircle(0, 0, heavy ? 26 : 18);
+    ring.setScale(0.5);
+    this.scene.tweens.add({
+      targets: ring,
+      scaleX: heavy ? 1.75 : 1.45,
+      scaleY: heavy ? 1.75 : 1.45,
+      alpha: 0,
+      duration: 170,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy()
+    });
+
+    if (heavy) {
+      for (let i = 0; i < 6; i++) {
+        const leftSide = i % 2 === 0;
+        const ly = 72 + Math.floor(i / 2) * 90 + Math.round((Math.random() - 0.5) * 28);
+        const lw = 34 + Math.round(Math.random() * 28);
+        const line = this.scene.add
+          .rectangle(leftSide ? lw / 2 : GAME_WIDTH - lw / 2, Math.min(GAME_HEIGHT - 24, ly), lw, 2, i % 3 === 0 ? color : 0xffffff, 0.82)
+          .setScrollFactor(0)
+          .setDepth(STAGE_DEPTHS.BANNER - 1);
+        this.scene.tweens.add({
+          targets: line,
+          x: leftSide ? -lw / 2 : GAME_WIDTH + lw / 2,
+          alpha: 0,
+          duration: 115,
+          ease: 'Quad.easeOut',
+          onComplete: () => line.destroy()
+        });
+      }
+    }
+  }
+
   private maybeHitZoom(scale: number, durationMs: number): void {
     if (true) {
       this.cb.onHitZoom?.(scale, durationMs);
@@ -188,20 +271,67 @@ export class CombatSystem {
   public showDamageNumber(dmg: number, x: number, y: number, crit = false): void {
     if (!true) return;
     const jitterX = Math.round((Math.random() * 2 - 1) * 7);
-    const t = this.scene.add
-      .bitmapText(Math.round(x + jitterX), Math.round(y), FONT_SMALL, crit ? `${dmg}!` : `${dmg}`, 8)
-      .setOrigin(0.5)
-      .setTint(crit ? 0xffe066 : 0xe2e8f0)
-      .setAlpha(crit ? 1 : 0.88)
-      .setDepth(STAGE_DEPTHS.POPUP - 1);
-    if (crit) t.setScale(1.15);
+    const popupMode = visualFlags.get('popupBackdrop');
+    if (popupMode === 'off') {
+      const t = this.scene.add
+        .bitmapText(Math.round(x + jitterX), Math.round(y), FONT_SMALL, crit ? `${dmg}!` : `${dmg}`, 8)
+        .setOrigin(0.5)
+        .setTint(crit ? 0xffe066 : 0xe2e8f0)
+        .setAlpha(crit ? 1 : 0.88)
+        .setDepth(STAGE_DEPTHS.POPUP - 1);
+      if (crit) t.setScale(1.15);
+      this.scene.tweens.add({
+        targets: t,
+        y: Math.round(y - (crit ? 26 : 20)),
+        alpha: 0,
+        duration: crit ? 520 : 460,
+        ease: 'Quad.easeOut',
+        onComplete: () => t.destroy()
+      });
+      return;
+    }
+
+    const label = crit ? `${dmg}!` : `${dmg}`;
+    const px = Math.round(x + jitterX);
+    const py = Math.round(y);
+    const fgColor = crit ? 0xffe066 : 0xf4f8ff;
+    const driftX = (Math.random() < 0.5 ? -1 : 1) * (crit ? 14 : 9);
+    const container = this.scene.add.container(px, py).setDepth(STAGE_DEPTHS.POPUP - 1);
+    if (popupMode === 'arcade_pill' && crit) {
+      const pillW = Math.max(24, label.length * 8 + 8);
+      const pill = this.scene.add
+        .rectangle(0, 0, pillW, 12, 0x070914, 0.86)
+        .setStrokeStyle(1, 0xffe066, 0.9);
+      container.add(pill);
+    }
+    const shadow = this.scene.add.bitmapText(1, 1, FONT_SMALL, label, 8).setOrigin(0.5).setTint(0x05060e).setAlpha(0.92);
+    const fg = this.scene.add.bitmapText(0, 0, FONT_SMALL, label, 8).setOrigin(0.5).setTint(fgColor);
+    container.add([shadow, fg]);
+    container.setScale(crit ? 1.45 : 1.2);
     this.scene.tweens.add({
-      targets: t,
-      y: Math.round(y - (crit ? 26 : 20)),
-      alpha: 0,
-      duration: crit ? 520 : 460,
+      targets: container,
+      scaleX: 1,
+      scaleY: 1,
+      duration: 120,
+      ease: 'Back.easeOut'
+    });
+    this.scene.tweens.add({
+      targets: container,
+      x: px + driftX,
+      y: py - (crit ? 26 : 22),
+      duration: 210,
       ease: 'Quad.easeOut',
-      onComplete: () => t.destroy()
+      onComplete: () => {
+        if (!container.active) return;
+        this.scene.tweens.add({
+          targets: container,
+          y: py - (crit ? 22 : 18),
+          alpha: 0,
+          duration: 290,
+          ease: 'Quad.easeIn',
+          onComplete: () => container.destroy()
+        });
+      }
     });
   }
 
@@ -367,6 +497,7 @@ export class CombatSystem {
         if (res.armorBroken) {
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, 0xfacc15, enemy.groundY + 10, sp.hitFlashScale * 1.15);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xfacc15, 7, true);
+          this.spawnImpactBurst(fxX, fxY, hitDir, 0xfacc15, true);
           fmSynth.sfx('armor_break');
           if (true) {
             this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
@@ -391,6 +522,7 @@ export class CombatSystem {
         if (res.wallJuggle) {
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, 0x48e0f0, enemy.groundY + 10, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0x48e0f0, 6, true);
+          this.spawnImpactBurst(fxX, fxY, hitDir, 0x48e0f0, true);
           fmSynth.sfx('combo_rank');
           this.awardScoreAndCheck1Up(fighter.playerIndex, 300, enemy.worldX, popY - 14);
           this.cb.onPopup('WALL JUGGLE! +300', enemy.worldX, popY, 0x48e0f0);
@@ -405,6 +537,7 @@ export class CombatSystem {
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, slashColor ?? 0xfacc15, enemy.groundY + 10, sp.hitFlashScale);
           this.spawnFx('debris_glass', fxX, fxY, hitDir === -1, slashColor ?? 0xfacc15, enemy.groundY + 11);
           this.spawnImpactSparks(fxX, fxY, hitDir, slashColor ?? 0xfacc15, 7, true);
+          this.spawnImpactBurst(fxX, fxY, hitDir, slashColor ?? 0xfacc15, true);
           fmSynth.sfx('prop_glass_smash');
           this.cb.onPopup('SHATTER!', enemy.worldX, popY, 0xfacc15);
           this.cb.onHitstop(86);
@@ -426,6 +559,9 @@ export class CombatSystem {
             sp.hitFlashScale
           );
           this.spawnImpactSparks(fxX, fxY, hitDir, slashColor ?? 0xffffff, isHeavyStep ? 6 : 4);
+          if (isHeavyStep || res.killed) {
+            this.spawnImpactBurst(fxX, fxY, hitDir, slashColor ?? 0xffcf44, isHeavyStep || res.killed);
+          }
           fmSynth.sfx(weaponProfile?.sfxHit ?? 'weapon_hit_metal');
           const hs =
             step === 3
@@ -445,6 +581,7 @@ export class CombatSystem {
         } else if (hb.heavy) {
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, undefined, enemy.groundY + 8, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xffcf44, 5);
+          this.spawnImpactBurst(fxX, fxY, hitDir, 0xffcf44, true);
           fmSynth.sfx('hit_heavy');
           this.cb.onHitstop(74);
           this.cb.onShake(2.8, 130);

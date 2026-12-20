@@ -15,6 +15,7 @@ const bundle = await build({
       export * from './src/systems/SessionStore';
       export * from './src/systems/SuperMeterSystem';
       export * from './src/systems/ProgressStore';
+      export * from './src/systems/VisualFlags';
       export * from './src/data/worlds';
       export * from './src/data/cutscenes';
     `,
@@ -26,7 +27,9 @@ const stored = '{"highestWorld":2,"stageBests":{"w1-1":{"bestScore":2000,"bestGr
 globalThis.localStorage = { getItem: () => stored };
 const {
   glyph, SHARED_KEYS, PlayerDevices, CameraDirector, afterClear, afterCutscene, ALL_STAGES, CUTSCENES,
-  DEFAULT_SETTINGS, parseSettings, sessionStore, SuperMeterSystem, progressStore
+  DEFAULT_SETTINGS, parseSettings, sessionStore, SuperMeterSystem, progressStore,
+  DEFAULT_VISUAL_FLAGS, VISUAL_FLAG_KEYS, parseVisualFlags, parseVisualFlagQuery,
+  serializeVisualFlagQuery, visualFlags
 } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 delete globalThis.localStorage;
 
@@ -164,4 +167,37 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   sessionStore.startNewCampaign(false, 'danny', 'arin');
   assert.equal(sessionStore.results.maxCombo, 0);
   assert.equal(sessionStore.results.bestStageGrade, null);
+});
+
+test('visual flags default to off, reject invalid values, and round-trip query strings', () => {
+  assert.equal(VISUAL_FLAG_KEYS.length, 12);
+  for (const key of VISUAL_FLAG_KEYS) {
+    assert.equal(DEFAULT_VISUAL_FLAGS[key], 'off');
+    assert.equal(visualFlags.get(key), 'off');
+  }
+
+  assert.deepEqual(
+    parseVisualFlags({ popupBackdrop: 'arcade_pill', hpTrailAndGray: 'bogus', unknownKey: 'on', crtDisplayFinish: 'pvm_aperture' }),
+    { ...DEFAULT_VISUAL_FLAGS, popupBackdrop: 'arcade_pill', crtDisplayFinish: 'pvm_aperture' }
+  );
+
+  const parsed = parseVisualFlagQuery('popupBackdrop:shadow_pop, laneDepthGuide:invalid, raceSpeedJuice:synthwave_pulse, fake:yes');
+  assert.deepEqual(parsed, { popupBackdrop: 'shadow_pop', raceSpeedJuice: 'synthwave_pulse' });
+  assert.equal(
+    serializeVisualFlagQuery({ ...DEFAULT_VISUAL_FLAGS, popupBackdrop: 'shadow_pop', raceSpeedJuice: 'synthwave_pulse' }),
+    'popupBackdrop:shadow_pop,raceSpeedJuice:synthwave_pulse'
+  );
+  assert.equal(serializeVisualFlagQuery(DEFAULT_VISUAL_FLAGS), '');
+
+  const events = [];
+  const off = visualFlags.subscribe(state => events.push(state.popupBackdrop));
+  visualFlags.set('popupBackdrop', 'arcade_pill');
+  visualFlags.setMany({ crtDisplayFinish: 'clean_bloom' }, { replaceAll: true, persist: false });
+  assert.equal(visualFlags.get('popupBackdrop'), 'off');
+  assert.equal(visualFlags.get('crtDisplayFinish'), 'clean_bloom');
+  assert.equal(visualFlags.getActiveCount(), 1);
+  visualFlags.resetAll();
+  off();
+  assert.equal(visualFlags.getActiveCount(), 0);
+  assert.deepEqual(events, ['arcade_pill', 'off', 'off']);
 });

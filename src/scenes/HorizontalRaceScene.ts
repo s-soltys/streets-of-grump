@@ -46,6 +46,7 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
+import { visualFlags } from '../systems/VisualFlags';
 import type {
   FighterId,
   HorizontalRaceConfig,
@@ -349,6 +350,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private lastRiftOverlayColor = 0x7c3aed;
   private speedLines: SpeedLine[] = [];
   private sparks: SparkParticle[] = [];
+  private raceJuiceGfx: Phaser.GameObjects.Graphics | null = null;
+  private raceGhostAccumMs = 0;
 
   // Entities
   private bikes: PlayerBike[] = [];
@@ -543,6 +546,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
       const c = this.cameras?.main;
       if (c) applyRetroCameraFilters(this, c);
     });
+    const unsubVisualFlags = visualFlags.subscribe(() => {
+      const c = this.cameras?.main;
+      if (c) applyRetroCameraFilters(this, c);
+    });
     const detachToast = gamepadToast.attachToScene(this);
     const onResume = () => {
       this.pauseGuardMs = 180;
@@ -551,12 +558,15 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubSettings();
+      unsubVisualFlags();
       detachToast();
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.cleanupSceneResources();
     });
 
     this.buildParallaxAndHighway();
+    this.raceJuiceGfx = this.add.graphics().setDepth(STAGE_DEPTHS.ROAD_FX + 2);
+    this.raceGhostAccumMs = 0;
     this.rebuildSpeedLines();
     this.spawnPlayerBikes();
     this.continueCtrl.build(this);
@@ -673,6 +683,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.projectiles.length = 0;
     this.speedLines.length = 0;
     this.sparks.length = 0;
+    this.raceJuiceGfx?.destroy();
+    this.raceJuiceGfx = null;
+    this.raceGhostAccumMs = 0;
     this.roadFallbackDashes.length = 0;
     this.hitSetPool.length = 0;
     this.boss = null;
@@ -2435,6 +2448,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
     // 6. Update World Layers & Entities
     this.updateParallaxAndSpeedlines(dtSec, this.scrollSpeedPx);
+    this.updateRaceSpeedJuice(dtMs);
     this.updateLaneWarnings(dtMs);
 
     if (this.bikes[0]) this.updatePlayerBike(this.bikes[0], inp1, dtSec, dtMs);
@@ -2484,6 +2498,84 @@ export class HorizontalRaceScene extends Phaser.Scene {
       sl.rect.width = Math.round(sl.baseLen * boostScale);
       if (sl.rect.x < -sl.rect.width) {
         sl.rect.x = GAME_WIDTH + Math.random() * 48;
+      }
+    }
+  }
+
+  private updateRaceSpeedJuice(dtMs: number): void {
+    const g = this.raceJuiceGfx;
+    if (!g) return;
+    g.clear();
+    const mode = visualFlags.get('raceSpeedJuice');
+    if (mode === 'off') return;
+
+    const lanes = this.raceConfig.laneYs;
+    const pulse = 0.5 + 0.5 * Math.sin(this.raceTimeSec * 9.5);
+    this.raceGhostAccumMs += dtMs;
+    const spawnGhost = this.raceGhostAccumMs >= 65;
+    if (spawnGhost) this.raceGhostAccumMs = 0;
+
+    for (let i = 0; i < this.bikes.length; i++) {
+      const bike = this.bikes[i];
+      if (bike.downWaiting) continue;
+      const accent = HERO_CHASSIS_ACCENT[bike.fighterId] ?? 0x48e0f0;
+      let laneY = lanes[0];
+      let bestDist = Infinity;
+      for (let li = 0; li < lanes.length; li++) {
+        const d = Math.abs(lanes[li] - bike.y);
+        if (d < bestDist) {
+          bestDist = d;
+          laneY = lanes[li];
+        }
+      }
+
+      if (mode === 'hyper_drift') {
+        g.fillStyle(accent, 0.11);
+        g.fillRect(0, laneY - 11, GAME_WIDTH, 22);
+        g.lineStyle(1, accent, 0.28 + (bike.turboActiveMs > 0 ? 0.25 : 0));
+        g.lineBetween(0, laneY - 11, GAME_WIDTH, laneY - 11);
+        g.lineBetween(0, laneY + 11, GAME_WIDTH, laneY + 11);
+
+        // Edge velocity streaks
+        const speedNorm = clamp((this.scrollSpeedPx - 240) / 160, 0.2, 1);
+        g.fillStyle(0xffffff, 0.35 + 0.28 * speedNorm);
+        for (let s = 0; s < 4; s++) {
+          const sx = GAME_WIDTH - (((this.raceTimeSec * (340 + s * 90) + s * 130) % (GAME_WIDTH + 90)) - 20);
+          const sy = s % 2 === 0 ? 202 + (s * 2) : 344 - (s * 2);
+          g.fillRect(sx, sy, Math.round(28 + 38 * speedNorm), 2);
+        }
+
+        if (spawnGhost && bike.turboActiveMs > 0 && bike.bikeSprite) {
+          const ghost = this.add
+            .sprite(Math.round(bike.x), Math.round(bike.y - bike.z - 16), 'race-bikes', bike.bikeSprite.frame.name)
+            .setTint(accent)
+            .setAlpha(0.42)
+            .setDepth(bike.y - 0.5);
+          this.trackTween({
+            targets: ghost,
+            x: Math.round(bike.x - 24),
+            alpha: 0,
+            duration: 140,
+            onComplete: () => ghost.destroy()
+          });
+        }
+      } else {
+        // synthwave_pulse variant
+        const railCol = bike.turboActiveMs > 0 ? 0xffcf44 : accent;
+        g.fillStyle(0xc026d3, 0.06 + 0.06 * pulse);
+        g.fillRect(0, laneY - 12, GAME_WIDTH, 24);
+        g.lineStyle(1.5, railCol, 0.28 + 0.32 * pulse);
+        g.lineBetween(0, laneY - 12, GAME_WIDTH, laneY - 12);
+        g.lineBetween(0, laneY + 12, GAME_WIDTH, laneY + 12);
+
+        // Twin plasma exhaust ribbons trailing behind the bike
+        const exX = Math.round(bike.x - 22);
+        const exY = Math.round(bike.y - bike.z - 10);
+        const trailLen = Math.round(42 + (bike.turboActiveMs > 0 ? 32 : 0) + pulse * 10);
+        g.fillStyle(0x22d3ee, 0.42);
+        g.fillTriangle(exX, exY - 5, exX - trailLen, exY - 3, exX, exY - 1);
+        g.fillStyle(0xf472b6, 0.42);
+        g.fillTriangle(exX, exY + 1, exX - trailLen, exY + 4, exX, exY + 6);
       }
     }
   }

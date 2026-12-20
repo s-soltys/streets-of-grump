@@ -35,6 +35,7 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
+import { visualFlags } from '../systems/VisualFlags';
 import { StageParallaxRenderer } from '../systems/StageParallaxRenderer';
 import { SuperMeterSystem, type SuperGainKind } from '../systems/SuperMeterSystem';
 import { TeamAssistSystem } from '../systems/TeamAssistSystem';
@@ -141,6 +142,10 @@ export class StageScene extends Phaser.Scene {
   private startAtBoss = false;
   private sandboxHero: FighterId | null = null;
   private sandboxWeapon: WeaponType | null = null;
+  private demoHpPct: number | null = null;
+  private demoRegenPct: number | null = null;
+  private laneGuideGfx: Phaser.GameObjects.Graphics | null = null;
+  private lowHpSweatMs = 0;
 
   // Live Boss & Final-Enemy Defeat Sequence state machine (fixes #166 instant-freeze!)
   private defeatDramaMode: 'none' | 'normal_final' | 'boss_final' | 'victory_hold' = 'none';
@@ -216,6 +221,11 @@ export class StageScene extends Phaser.Scene {
     this.sandboxWeapon =
       parseValidWeapon(data?.weapon ?? data?.startWeapon) ??
       (allowUrlFallback ? parseValidWeapon(urlParams?.get('weapon')) : null);
+    const rawDemoHp = data?.demoHp ?? (allowUrlFallback && urlParams?.get('demoHp') ? Number(urlParams.get('demoHp')) : NaN);
+    this.demoHpPct = Number.isFinite(rawDemoHp) ? Math.max(1, Math.min(100, Math.round(rawDemoHp as number))) : null;
+    const rawDemoRegen = data?.demoRegen ?? (allowUrlFallback && urlParams?.get('demoRegen') ? Number(urlParams.get('demoRegen')) : NaN);
+    this.demoRegenPct = Number.isFinite(rawDemoRegen) ? Math.max(0, Math.min(30, Math.round(rawDemoRegen as number))) : null;
+    this.lowHpSweatMs = 0;
     this.hitstopMs = 0;
     this.hitstopVictims.length = 0;
     this.shakeTimerMs = 0;
@@ -363,6 +373,7 @@ export class StageScene extends Phaser.Scene {
       this.applyHitstop(110);
       this.cameras?.main?.flash(220, 255, 255, 255);
       this.triggerHitZoom(1.04, 240);
+      this.spawnKoDramaFrame(killedEnemy.worldX, killedEnemy.groundY - 46, true);
       fmSynth.sfx('boss_transform');
       this.addShake(4.2, 420);
       return;
@@ -380,8 +391,66 @@ export class StageScene extends Phaser.Scene {
     this.clearEnemyHazardsOnFinalClear();
     this.defeatDramaMode = 'normal_final';
     this.defeatDramaElapsedMs = 0;
+    this.spawnKoDramaFrame(killedEnemy.worldX, killedEnemy.groundY - 38, false);
     this.applyHitstop(85);
     this.addShake(2.6, 200);
+  }
+
+  private spawnKoDramaFrame(worldX: number, worldY: number, isBoss: boolean): void {
+    const mode = visualFlags.get('hitImpactJuice');
+    if (mode === 'off') return;
+    if (mode === 'comic_burst') {
+      const bgPlate = this.add
+        .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, isBoss ? 0x2a0826 : 0x101334, 0.72)
+        .setScrollFactor(0)
+        .setDepth(STAGE_DEPTHS.ROAD_FX + 2);
+      this.tweens.add({
+        targets: bgPlate,
+        alpha: 0,
+        duration: isBoss ? 220 : 120,
+        ease: 'Quad.easeOut',
+        onComplete: () => bgPlate.destroy()
+      });
+      const rays = this.add.graphics().setDepth(STAGE_DEPTHS.POPUP - 2);
+      rays.setPosition(Math.round(worldX), Math.round(worldY));
+      rays.fillStyle(0xffffff, 0.85);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        rays.fillTriangle(
+          Math.cos(a) * 10, Math.sin(a) * 10,
+          Math.cos(a + 0.08) * (isBoss ? 120 : 72), Math.sin(a + 0.08) * (isBoss ? 120 : 72),
+          Math.cos(a - 0.08) * (isBoss ? 120 : 72), Math.sin(a - 0.08) * (isBoss ? 120 : 72)
+        );
+      }
+      this.tweens.add({
+        targets: rays,
+        alpha: 0,
+        scaleX: 1.35,
+        scaleY: 1.35,
+        duration: isBoss ? 260 : 150,
+        onComplete: () => rays.destroy()
+      });
+      return;
+    }
+
+    // speedlines_flash variant: full-border anime kinetic speedlines
+    for (let i = 0; i < 12; i++) {
+      const leftSide = i % 2 === 0;
+      const ly = 64 + Math.floor(i / 2) * 48;
+      const lw = isBoss ? 72 : 52;
+      const line = this.add
+        .rectangle(leftSide ? lw / 2 : GAME_WIDTH - lw / 2, ly, lw, i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 0xffcf44 : 0xffffff, 0.88)
+        .setScrollFactor(0)
+        .setDepth(STAGE_DEPTHS.BANNER - 1);
+      this.tweens.add({
+        targets: line,
+        x: leftSide ? -lw / 2 : GAME_WIDTH + lw / 2,
+        alpha: 0,
+        duration: isBoss ? 320 : 180,
+        ease: 'Quad.easeOut',
+        onComplete: () => line.destroy()
+      });
+    }
   }
 
   private emitBanter(trigger: BanterTrigger, key?: string, preferHeroId?: FighterId): void {
@@ -536,6 +605,9 @@ export class StageScene extends Phaser.Scene {
     const unsubSettings = settingsStore.subscribe(() => {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
+    const unsubVisualFlags = visualFlags.subscribe(() => {
+      if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
+    });
     const detachToast = gamepadToast.attachToScene(this);
     const unsubPadTip = onControlsChange(() => {
       if (this.tipText?.active && this.activeTipBeat !== 0) {
@@ -549,8 +621,11 @@ export class StageScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubSettings();
+      unsubVisualFlags();
       unsubPadTip();
       detachToast();
+      this.laneGuideGfx?.destroy();
+      this.laneGuideGfx = null;
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.hitZoomTween?.stop();
       this.hitZoomTween = null;
@@ -610,6 +685,7 @@ export class StageScene extends Phaser.Scene {
     if (this.fgTileRef) {
       this.fgTileRef.tilePositionX += 160;
     }
+    this.laneGuideGfx = this.add.graphics().setDepth(STAGE_DEPTHS.ROAD_FX + 1);
 
     this.bossDirector = new BossEventDirector(this, {
       getStageDef: () => this.stageDef,
@@ -894,6 +970,19 @@ export class StageScene extends Phaser.Scene {
       }
     } else if (this.sandboxWeapon) {
       f1.equipWeapon(this.sandboxWeapon);
+    }
+    if (!carry && this.demoHpPct !== null) {
+      f1.hp = Math.max(1, Math.round((f1.maxHp * this.demoHpPct) / 100));
+      if (this.demoRegenPct !== null && this.demoRegenPct > 0) {
+        const p1State = sessionStore.state.players[0];
+        const activeMem = sessionStore.getMember(0, f1.fighterId);
+        activeMem.pendingRegen = Math.min(activeMem.maxHp - activeMem.hp, Math.round((activeMem.maxHp * this.demoRegenPct) / 100));
+        const bench = p1State.team.find((m) => m.id !== f1.fighterId);
+        if (bench) {
+          bench.hp = Math.max(1, Math.round(bench.maxHp * 0.68));
+          bench.pendingRegen = Math.min(bench.maxHp - bench.hp, Math.round(bench.maxHp * 0.2));
+        }
+      }
     }
     f1.onDropWeapon = (wType, wx, wy, remUses, bounceDir) => {
       fmSynth.sfx('land_thud');
@@ -1402,6 +1491,100 @@ export class StageScene extends Phaser.Scene {
     this.parallax.update(dtMs, sx + shakeOx, this.cameraDirector.isLocked(), shakeOy);
     if (this.fgTileRef) {
       this.fgTileRef.tilePositionX += 160;
+    }
+    this.updateLaneDepthGuide();
+    this.updateLowHpSweatDroplets(dtMs);
+  }
+
+  private updateLaneDepthGuide(): void {
+    const g = this.laneGuideGfx;
+    if (!g) return;
+    g.clear();
+    const mode = visualFlags.get('laneDepthGuide');
+    if (mode === 'off' || this.defeatDramaMode !== 'none') return;
+
+    const pulse = 0.72 + 0.28 * Math.sin(this.time.now * 0.01);
+    for (let i = 0; i < this.fighters.length; i++) {
+      const f = this.fighters[i];
+      if (f.state === 'ko' || this.playerDownWaiting[f.playerIndex]) continue;
+      const col = f.playerIndex === 0 ? 0xffcf44 : 0x48e0f0;
+      const fy = Math.round(f.groundY + 2);
+      const fx = Math.round(f.worldX);
+
+      if (mode === 'tactical_ticks') {
+        g.lineStyle(1, col, 0.34);
+        for (let dx = -70; dx <= 70; dx += 14) {
+          if (Math.abs(dx) < 16) continue;
+          g.lineBetween(fx + dx - 3, fy, fx + dx + 3, fy);
+        }
+      }
+
+      for (let j = 0; j < this.enemies.length; j++) {
+        const en = this.enemies[j];
+        if (en.dead || en.state === 'dying') continue;
+        const distX = Math.abs(en.worldX - f.worldX);
+        const distY = Math.abs(en.groundY - f.groundY);
+        if (distX <= 150 && distY <= en.sizeProfile.meleeDepthToleranceY + 2) {
+          const ex = Math.round(en.worldX);
+          const ey = Math.round(en.groundY + 2);
+          const rw = en.sizeProfile.shadowWidth + 10;
+          const rh = en.sizeProfile.shadowHeight + 4;
+          if (mode === 'shadow_lock') {
+            g.lineStyle(1.5, col, 0.76 * pulse);
+            g.strokeEllipse(ex, ey, rw, rh);
+            const hw = Math.round(rw * 0.5 + 3);
+            g.lineBetween(ex - hw, ey - 3, ex - hw, ey + 3);
+            g.lineBetween(ex + hw, ey - 3, ex + hw, ey + 3);
+          } else {
+            const hw = Math.round(rw * 0.5 + 2);
+            const hh = Math.round(rh * 0.5 + 2);
+            g.lineStyle(1.5, col, 0.85 * pulse);
+            g.lineBetween(ex - hw, ey - hh + 4, ex - hw, ey - hh);
+            g.lineBetween(ex - hw, ey - hh, ex - hw + 5, ey - hh);
+            g.lineBetween(ex + hw, ey - hh + 4, ex + hw, ey - hh);
+            g.lineBetween(ex + hw, ey - hh, ex + hw - 5, ey - hh);
+            g.lineBetween(ex - hw, ey + hh - 4, ex - hw, ey + hh);
+            g.lineBetween(ex - hw, ey + hh, ex - hw + 5, ey + hh);
+            g.lineBetween(ex + hw, ey + hh - 4, ex + hw, ey + hh);
+            g.lineBetween(ex + hw, ey + hh, ex + hw - 5, ey + hh);
+            if (distX <= 110) {
+              const stepDir = en.worldX >= f.worldX ? 1 : -1;
+              g.fillStyle(col, 0.55);
+              for (let d = 24; d < distX - 18; d += 12) {
+                g.fillRect(fx + stepDir * d, fy, 2, 1);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private updateLowHpSweatDroplets(dtMs: number): void {
+    if (visualFlags.get('lowHpDangerHud') !== 'fighter_alert') {
+      this.lowHpSweatMs = 0;
+      return;
+    }
+    this.lowHpSweatMs += dtMs;
+    if (this.lowHpSweatMs < 540) return;
+    this.lowHpSweatMs = 0;
+
+    for (let i = 0; i < this.fighters.length; i++) {
+      const f = this.fighters[i];
+      if (f.state === 'ko' || this.playerDownWaiting[f.playerIndex]) continue;
+      if (f.hp / Math.max(1, f.maxHp) > 0.3) continue;
+      const sx = Math.round(f.worldX - f.facing * 8);
+      const sy = Math.round(f.groundY - f.z - 62);
+      const drop = this.add.rectangle(sx, sy, 2, 4, 0x67e8f9, 0.95).setDepth(f.groundY + 5);
+      this.tweens.add({
+        targets: drop,
+        x: sx - f.facing * 9,
+        y: sy + 12,
+        alpha: 0,
+        duration: 340,
+        ease: 'Quad.easeIn',
+        onComplete: () => drop.destroy()
+      });
     }
   }
 

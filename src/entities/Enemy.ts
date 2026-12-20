@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
 import { ENEMY_FRAMES } from '../data/spriteFrames';
+import { visualFlags } from '../systems/VisualFlags';
 import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
 import type { FighterEntity } from './Fighter';
 
@@ -96,9 +97,17 @@ export class EnemyEntity {
   private plannedMove: PlannedEnemyMove = 'attack1';
   private slamWarningRing: Phaser.GameObjects.Ellipse | null = null;
   private telegraphGlint: Phaser.GameObjects.Graphics | null = null;
+  private chargeLaneGfx: Phaser.GameObjects.Graphics | null = null;
+  private windupTotalMs = 240;
   private armorAuraRing: Phaser.GameObjects.Ellipse | null = null;
   private prevWorldX: number;
   private prevGroundY: number;
+
+  // Visual Pitch P05: kinetic squash-and-stretch
+  private squashX = 1;
+  private squashY = 1;
+  private squashMs = 0;
+  private squashDurMs = 1;
 
   /** Boss anti-stunlock poise counter (authentic SoR2/4 escape threshold). */
   private bossHitStreak = 0;
@@ -298,6 +307,20 @@ export class EnemyEntity {
       this.telegraphGlint.destroy();
       this.telegraphGlint = null;
     }
+    if (this.chargeLaneGfx) {
+      this.chargeLaneGfx.destroy();
+      this.chargeLaneGfx = null;
+    }
+  }
+
+  private triggerSquash(sx: number, sy: number, durationMs = 115): void {
+    const mode = visualFlags.get('squashStretch');
+    if (mode === 'off') return;
+    const amp = mode === 'expressive_cartoon' ? 1.6 : 1.0;
+    this.squashX = 1 + (sx - 1) * amp;
+    this.squashY = 1 + (sy - 1) * amp;
+    this.squashMs = durationMs;
+    this.squashDurMs = Math.max(1, durationMs);
   }
 
   private showSlamWarning(color: number): void {
@@ -314,18 +337,100 @@ export class EnemyEntity {
     if (!this.telegraphGlint) {
       this.telegraphGlint = this.scene.add.graphics();
     }
+    const mode = visualFlags.get('telegraphClarity');
     const gx = Math.round(this.worldX + this.facing * 14);
     const gy = Math.round(this.groundY - this.z - this.sizeProfile.targetHeightPx * 0.76);
     const pulse = 0.75 + 0.4 * Math.abs(Math.sin(this.scene.time.now * 0.025));
     const r = Math.round(9 * pulse);
+    const progress = Math.max(0, Math.min(1, 1 - this.stateTimerMs / Math.max(1, this.windupTotalMs)));
     const g = this.telegraphGlint;
     g.clear();
     g.setDepth(this.groundY + 5);
-    g.lineStyle(2, color, 0.95);
-    g.lineBetween(gx - r, gy, gx + r, gy);
-    g.lineBetween(gx, gy - r, gx, gy + r);
-    g.fillStyle(0xffffff, 0.95);
-    g.fillCircle(gx, gy, Math.max(2, Math.round(2.5 * pulse)));
+
+    if (mode === 'off') {
+      if (this.chargeLaneGfx) {
+        this.chargeLaneGfx.clear();
+        this.chargeLaneGfx.setVisible(false);
+      }
+      g.lineStyle(2, color, 0.95);
+      g.lineBetween(gx - r, gy, gx + r, gy);
+      g.lineBetween(gx, gy - r, gx, gy + r);
+      g.fillStyle(0xffffff, 0.95);
+      g.fillCircle(gx, gy, Math.max(2, Math.round(2.5 * pulse)));
+      return;
+    }
+
+    if (!this.chargeLaneGfx) {
+      this.chargeLaneGfx = this.scene.add.graphics();
+    }
+    const lg = this.chargeLaneGfx;
+    lg.clear();
+    lg.setVisible(true);
+    lg.setDepth(this.groundY - 0.72);
+
+    const rx = Math.round(this.worldX);
+    const ry = Math.round(this.groundY);
+
+    if (mode === 'chevron_lane') {
+      // High-contrast dark-rimmed star flash
+      g.lineStyle(4, 0x05060e, 0.92);
+      g.lineBetween(gx - r - 2, gy, gx + r + 2, gy);
+      g.lineBetween(gx, gy - r - 2, gx, gy + r + 2);
+      g.lineStyle(2, color, 1);
+      g.lineBetween(gx - r, gy, gx + r, gy);
+      g.lineBetween(gx, gy - r, gx, gy + r);
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(gx, gy, Math.max(3, Math.round(3 * pulse)));
+
+      if (this.plannedMove === 'charge') {
+        const len = 175;
+        const startX = this.facing === 1 ? rx : rx - len;
+        lg.fillStyle(color, 0.14 + 0.08 * progress);
+        lg.fillRect(startX, ry - 12, len, 24);
+        lg.lineStyle(1, color, 0.78);
+        lg.strokeRect(startX, ry - 12, len, 24);
+        const shift = (this.scene.time.now * 0.18) % 36;
+        for (let i = 0; i < 4; i++) {
+          const cx = rx + this.facing * (24 + i * 38 + shift * 0.6);
+          lg.lineStyle(2, 0xffffff, 0.72);
+          lg.lineBetween(cx - this.facing * 7, ry - 8, cx, ry);
+          lg.lineBetween(cx, ry, cx - this.facing * 7, ry + 8);
+        }
+      } else if (this.plannedMove === 'slam' || this.plannedMove === 'jk_meteor') {
+        const slam = this.getSlamRadius();
+        const fillScale = 0.15 + 0.85 * progress;
+        lg.fillStyle(color, 0.22 + 0.18 * progress);
+        lg.fillEllipse(rx, ry, slam.rx * 2 * fillScale, slam.ry * 2 * fillScale);
+        lg.lineStyle(1.5, 0xffffff, 0.7);
+        lg.strokeEllipse(rx, ry, slam.rx * 2 * fillScale, slam.ry * 2 * fillScale);
+      }
+      return;
+    }
+
+    // rim_beacon variant: radial countdown arc around glint + corner ground danger brackets
+    const endAngle = -Math.PI / 2 + progress * Math.PI * 2;
+    g.lineStyle(3, 0x05060e, 0.88);
+    g.strokeCircle(gx, gy, 11);
+    g.lineStyle(2, color, 0.98);
+    g.beginPath();
+    g.arc(gx, gy, 11, -Math.PI / 2, endAngle, false);
+    g.strokePath();
+    g.fillStyle(0xffffff, 0.96);
+    g.fillCircle(gx, gy, 3);
+
+    const bw = Math.round(this.sizeProfile.shadowWidth * 0.5 + 10);
+    const bh = Math.round(this.sizeProfile.shadowHeight * 0.5 + 4);
+    const cl = 6;
+    lg.lineStyle(2, color, 0.85);
+    // Top-left, top-right, bottom-left, bottom-right L brackets
+    lg.lineBetween(rx - bw, ry - bh + cl, rx - bw, ry - bh);
+    lg.lineBetween(rx - bw, ry - bh, rx - bw + cl, ry - bh);
+    lg.lineBetween(rx + bw, ry - bh + cl, rx + bw, ry - bh);
+    lg.lineBetween(rx + bw, ry - bh, rx + bw - cl, ry - bh);
+    lg.lineBetween(rx - bw, ry + bh - cl, rx - bw, ry + bh);
+    lg.lineBetween(rx - bw, ry + bh, rx - bw + cl, ry + bh);
+    lg.lineBetween(rx + bw, ry + bh - cl, rx + bw, ry + bh);
+    lg.lineBetween(rx + bw, ry + bh, rx + bw - cl, ry + bh);
   }
 
   private updateArmorAura(): void {
@@ -382,6 +487,7 @@ export class EnemyEntity {
     const effDmg = inWallJuggleWindow && this.wallJuggleCount >= 1 ? Math.max(1, Math.round(dmg * 0.85)) : dmg;
     const floorHp = this.scriptedInvincibleFloor > 0 ? Math.ceil(this.maxHp * this.scriptedInvincibleFloor) : 0;
     this.hp = Math.max(floorHp, this.hp - effDmg);
+    this.triggerSquash(0.87, 1.12, 115);
 
     if (this.hp <= 0) {
       this.enterDyingState(dirFrom);
@@ -832,6 +938,7 @@ export class EnemyEntity {
             this.vz = 104;
             this.vx *= 0.42;
             this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+            this.triggerSquash(1.15, 0.85, 120);
             this.onGroundImpact?.(this.worldX, this.groundY, true);
           } else {
             this.vz = 0;
@@ -915,6 +1022,7 @@ export class EnemyEntity {
             this.vz = 104;
             this.vx *= 0.42;
             this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+            this.triggerSquash(1.15, 0.85, 120);
             this.onGroundImpact?.(this.worldX, this.groundY, true);
           } else {
             this.vz = 0;
@@ -1249,6 +1357,7 @@ export class EnemyEntity {
           this.z = 0;
           this.vz = 0;
           this.clearSlamWarning();
+          this.triggerSquash(1.15, 0.85, 125);
           this.onGroundImpact?.(this.worldX, this.groundY, true);
           if (!this.slamFired) {
             this.slamFired = true;
@@ -1334,6 +1443,7 @@ export class EnemyEntity {
       } else {
         this.stateTimerMs = this.def.isBoss ? (isHard ? 210 : 250) : (isHard ? 200 : 240);
       }
+      this.windupTotalMs = this.stateTimerMs;
       // Heavy grunts get brief 1-hit poise during windup
       if (this.sizeProfile.sizeClass === 'heavy' && !this.def.isBoss) {
         this.superArmor = this.sizeProfile.superArmorHits;
@@ -1424,6 +1534,15 @@ export class EnemyEntity {
     this.sprite.setPosition(rx + this.jitterOffsetX, Math.round(this.groundY - this.z - hover));
     this.sprite.setFlipX(this.facing === -1);
     this.sprite.setDepth(this.groundY);
+    if (this.squashMs > 0) {
+      this.squashMs = Math.max(0, this.squashMs - dtSec * 1000);
+      const ds = this.sizeProfile.displayScale;
+      const t = this.squashMs / this.squashDurMs;
+      this.sprite.setScale(ds * (1 + (this.squashX - 1) * t), ds * (1 + (this.squashY - 1) * t));
+    } else if (Math.abs(this.sprite.scaleX - this.sizeProfile.displayScale) > 0.001 || Math.abs(this.sprite.scaleY - this.sizeProfile.displayScale) > 0.001) {
+      const ds = this.sizeProfile.displayScale;
+      this.sprite.setScale(ds, ds);
+    }
     this.updateArmorAura();
   }
 

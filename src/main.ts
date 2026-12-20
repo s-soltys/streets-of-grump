@@ -15,6 +15,7 @@ import { TitleScene } from './scenes/TitleScene';
 import { VerticalRaceScene } from './scenes/VerticalRaceScene';
 import { WorldMapScene } from './scenes/WorldMapScene';
 import { wireCabinetControls } from './systems/CabinetControls';
+import { attachVisualFlagsMessageBridge } from './systems/VisualFlags';
 
 declare const __STUDIO_ENABLED__: boolean;
 
@@ -72,10 +73,12 @@ const config: Phaser.Types.Core.GameConfig = {
 const game = new Phaser.Game(config);
 
 const disposeCabinet = wireCabinetControls(game, __STUDIO_ENABLED__);
+const disposeVisualFlags = attachVisualFlagsMessageBridge();
 
 // Clean Vite HMR teardown (Phaser 4 guideline)
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
+    disposeVisualFlags();
     disposeCabinet();
     fmSynth.stopMusic();
     game.destroy(true);

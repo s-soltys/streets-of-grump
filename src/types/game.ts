@@ -869,4 +869,6 @@ export interface StageInitData {
   hero?: FighterId;
   weapon?: WeaponType;
   startWeapon?: WeaponType | string;
+  demoHp?: number;
+  demoRegen?: number;
 }

@@ -46,6 +46,7 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
+import { visualFlags } from '../systems/VisualFlags';
 import type {
   FighterId,
   HudBanterPayload,
@@ -356,6 +357,8 @@ export class VerticalRaceScene extends Phaser.Scene {
   private rightWallTile: Phaser.GameObjects.TileSprite | null = null;
   private speedStreaks: SpeedStreak[] = [];
   private sparks: SparkParticle[] = [];
+  private raceJuiceGfx: Phaser.GameObjects.Graphics | null = null;
+  private raceGhostAccumMs = 0;
 
   // Entities
   private skiffs: PlayerSkiff[] = [];
@@ -540,6 +543,10 @@ export class VerticalRaceScene extends Phaser.Scene {
       const c = this.cameras?.main;
       if (c) applyRetroCameraFilters(this, c);
     });
+    const unsubVisualFlags = visualFlags.subscribe(() => {
+      const c = this.cameras?.main;
+      if (c) applyRetroCameraFilters(this, c);
+    });
     const detachToast = gamepadToast.attachToScene(this);
     const onResume = () => {
       this.pauseGuardMs = 180;
@@ -548,12 +555,15 @@ export class VerticalRaceScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubSettings();
+      unsubVisualFlags();
       detachToast();
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.cleanupSceneResources();
     });
 
     this.buildSpireCorridor();
+    this.raceJuiceGfx = this.add.graphics().setDepth(STAGE_DEPTHS.ROAD_FX + 2);
+    this.raceGhostAccumMs = 0;
     this.rebuildSpeedStreaks();
     this.spawnPlayerSkiffs();
     this.continueCtrl.build(this);
@@ -667,6 +677,9 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.projectiles.length = 0;
     this.speedStreaks.length = 0;
     this.sparks.length = 0;
+    this.raceJuiceGfx?.destroy();
+    this.raceJuiceGfx = null;
+    this.raceGhostAccumMs = 0;
     this.hitSetPool.length = 0;
     this.boss = null;
     this.schedule.length = 0;
@@ -2253,6 +2266,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     // 6. Update World, Players & Entities
     this.updateCorridorScroll(dtSec, this.scrollSpeedPx);
     this.updateTopWarnings(dtMs);
+    this.updateRaceSpeedJuice(dtMs);
 
     if (this.skiffs[0]) this.updatePlayerSkiff(this.skiffs[0], inp1, dtSec, dtMs);
     if (this.skiffs[1] && inp2) this.updatePlayerSkiff(this.skiffs[1], inp2, dtSec, dtMs);
@@ -2300,6 +2314,82 @@ export class VerticalRaceScene extends Phaser.Scene {
         st.rect.y = PLAYFIELD_TOP_Y - st.rect.height;
         const leftFlank = i % 2 === 0;
         st.rect.x = leftFlank ? 12 + Math.random() * 62 : 406 + Math.random() * 62;
+      }
+    }
+  }
+
+  private updateRaceSpeedJuice(dtMs: number): void {
+    const g = this.raceJuiceGfx;
+    if (!g) return;
+    g.clear();
+    const mode = visualFlags.get('raceSpeedJuice');
+    if (mode === 'off') return;
+
+    const lanes = this.raceConfig.laneXs ?? DEFAULT_LANE_XS;
+    const pulse = 0.5 + 0.5 * Math.sin(this.raceTimeSec * 9.5);
+    this.raceGhostAccumMs += dtMs;
+    const spawnGhost = this.raceGhostAccumMs >= 65;
+    if (spawnGhost) this.raceGhostAccumMs = 0;
+
+    for (let i = 0; i < this.skiffs.length; i++) {
+      const skiff = this.skiffs[i];
+      if (skiff.downWaiting) continue;
+      const accent = HERO_CHASSIS_ACCENT[skiff.fighterId] ?? 0x48e0f0;
+      let laneX = lanes[0];
+      let bestDist = Infinity;
+      for (let li = 0; li < lanes.length; li++) {
+        const d = Math.abs(lanes[li] - skiff.x);
+        if (d < bestDist) {
+          bestDist = d;
+          laneX = lanes[li];
+        }
+      }
+
+      if (mode === 'hyper_drift') {
+        g.fillStyle(accent, 0.1);
+        g.fillRect(laneX - 26, PLAYFIELD_TOP_Y, 52, GAME_HEIGHT - PLAYFIELD_TOP_Y);
+        g.lineStyle(1, accent, 0.28 + (skiff.turboActiveMs > 0 ? 0.24 : 0));
+        g.lineBetween(laneX - 26, PLAYFIELD_TOP_Y, laneX - 26, GAME_HEIGHT);
+        g.lineBetween(laneX + 26, PLAYFIELD_TOP_Y, laneX + 26, GAME_HEIGHT);
+
+        const speedNorm = clamp((this.scrollSpeedPx - 200) / 150, 0.2, 1);
+        g.fillStyle(0xffffff, 0.35 + 0.28 * speedNorm);
+        for (let s = 0; s < 4; s++) {
+          const sx = s % 2 === 0 ? 86 + s * 2 : 392 - s * 2;
+          const sy = PLAYFIELD_TOP_Y + (((this.raceTimeSec * (320 + s * 80) + s * 95) % (GAME_HEIGHT - PLAYFIELD_TOP_Y + 40)) - 20);
+          g.fillRect(sx, sy, 2, Math.round(24 + 34 * speedNorm));
+        }
+
+        if (spawnGhost && (skiff.turboActiveMs > 0 || skiff.vaultMs > 0) && skiff.skiffSprite) {
+          const ghost = this.add
+            .sprite(Math.round(skiff.x), Math.round(skiff.y - skiff.z), 'vertical-bikes', skiff.skiffSprite.frame.name)
+            .setTint(accent)
+            .setAlpha(0.42)
+            .setDepth(STAGE_DEPTHS.ROAD_FX + 12);
+          this.trackTween({
+            targets: ghost,
+            y: Math.round(skiff.y + 22),
+            alpha: 0,
+            duration: 140,
+            onComplete: () => ghost.destroy()
+          });
+        }
+      } else {
+        // synthwave_pulse variant
+        const railCol = skiff.turboActiveMs > 0 || skiff.windBoostMs > 0 ? 0xffcf44 : accent;
+        g.fillStyle(0xc026d3, 0.06 + 0.06 * pulse);
+        g.fillRect(laneX - 27, PLAYFIELD_TOP_Y, 54, GAME_HEIGHT - PLAYFIELD_TOP_Y);
+        g.lineStyle(1.5, railCol, 0.26 + 0.34 * pulse);
+        g.lineBetween(laneX - 27, PLAYFIELD_TOP_Y, laneX - 27, GAME_HEIGHT);
+        g.lineBetween(laneX + 27, PLAYFIELD_TOP_Y, laneX + 27, GAME_HEIGHT);
+
+        const exX = Math.round(skiff.x);
+        const exY = Math.round(skiff.y - skiff.z + 20);
+        const trailLen = Math.round(38 + (skiff.turboActiveMs > 0 ? 30 : 0) + pulse * 10);
+        g.fillStyle(0x22d3ee, 0.44);
+        g.fillTriangle(exX - 6, exY, exX - 3, exY + trailLen, exX - 1, exY);
+        g.fillStyle(0xf472b6, 0.44);
+        g.fillTriangle(exX + 1, exY, exX + 3, exY + trailLen, exX + 6, exY);
       }
     }
   }
