@@ -327,15 +327,21 @@ async function playCampaign(t, usePads) {
 test('Normal reaches the ending through all 11 stages on shared keys', t => playCampaign(t, false));
 test('Normal reaches the ending through all 11 stages on simulated gamepads', t => playCampaign(t, true));
 
-test('session overrides stay temporary and help reflects classic mode', async t => {
-  const { page } = await openGame(browser, t, '?ff=modernColorDepth:0,superMeterMode:0,teamAssist:0');
+test('session visual flag overrides stay temporary and help reflects productized controls', async t => {
+  const { page } = await openGame(browser, t, '?vfMode=preview&vf=crtDisplayFinish:pvm_aperture');
   await page.locator('#btn-scanlines').click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
+  assert.equal(saved.crt, false);
   assert.equal(saved.vdpQuantize, false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('streets-of-grump-visual-flags-v1')), null);
+  assert.equal(await page.locator('#screen-viewport').getAttribute('data-crt-preset'), 'pvm_aperture');
+  await page.locator('#btn-vdp').click();
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'true');
+  const savedAfterVdp = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
+  assert.equal(savedAfterVdp.vdpQuantize, true);
   await page.locator('#btn-controls').click();
-  assert.match(await page.locator('#controls-dialog').innerText(), /Costs HP/);
-  assert.equal(await page.locator('[data-assist]:visible').count(), 0);
+  assert.match(await page.locator('#controls-dialog').innerText(), /Star meter/);
+  assert.ok((await page.locator('[data-assist]:visible').count()) > 0);
 });
 
 test('cabinet fits handheld and desktop viewports without clipping', async t => {

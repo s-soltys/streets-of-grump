@@ -87,7 +87,7 @@ npx playwright install chromium --only-shell
 npm run verify
 ```
 
-`npm run verify` checks types, runs unit tests, builds the offline edition, checks assets and audio, builds the web game and Studio, then runs the Chromium tests. It never publishes. For a shorter loop, `npm test` runs the unit tests. Run `npm run test:game` after rebuilding both the standalone and web editions to test those files, including two scripted Normal co-op campaigns.
+`npm run verify` checks types, runs unit tests, builds the offline edition, checks assets and audio, builds the web game and Studio, then runs the Chromium tests. It never publishes. A local `.githooks/pre-push` hook runs `npm run verify` automatically before `git push` (wired by `npm install` or `npm run hooks:install`). For a shorter loop, `npm test` runs the unit tests. Run `npm run test:game` after rebuilding both the standalone and web editions to test those files, including two scripted Normal co-op campaigns.
 
 ## Controls
 
