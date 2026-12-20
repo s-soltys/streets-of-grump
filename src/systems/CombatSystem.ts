@@ -36,7 +36,6 @@ export interface CombatCallbacks {
   onPlayerHitEvent?: (playerIndex: 0 | 1, kind: 'lightHit' | 'heavyHit' | 'specialEvent') => void;
   onSuperMeterDelta?: (playerIndex: 0 | 1, delta: number) => void;
   onConeTossHit?: (x: number, y: number, playerIndex: 0 | 1) => void;
-  onPropShatter?: (prop: PropEntity, facing: 1 | -1) => void;
 }
 
 const SINGLE_FRAME_FX: Record<string, number> = {
@@ -317,7 +316,6 @@ export class CombatSystem {
         true
       );
       this.awardScoreAndCheck1Up(playerIndex, 250, prop.worldX, prop.groundY - 82);
-      this.cb.onPropShatter?.(prop, facing);
       if (prop.propType === 'hazard_drum') {
         this.spawnFx('rage_ring', prop.worldX, prop.groundY - 26, false, 0xff5a26, prop.groundY + 12);
         this.cb.onExplosion(prop.worldX, prop.groundY, playerIndex);

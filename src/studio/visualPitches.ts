@@ -393,7 +393,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
     batchSel.appendChild(opt);
   }
   batchSel.value = activeBatchId;
-  batchSub.textContent = PITCH_BATCHES[0].subtitle;
+  batchSub.textContent = (PITCH_BATCHES.find((b) => b.id === activeBatchId) ?? PITCH_BATCHES[0]).subtitle;
 
   // ---- Inline Playtest Sandbox <dialog> ----
   const sandbox = document.createElement('dialog');
@@ -725,6 +725,8 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
   const syncToolbarSummaryAndExports = () => {
     const batch = PITCH_BATCHES.find((b) => b.id === activeBatchId) ?? PITCH_BATCHES[0];
     const isResolved = batch.status === 'resolved';
+    const filterRow = root.querySelector<HTMLElement>('.pitches-filter-row');
+    if (filterRow) filterRow.hidden = isResolved;
     playCombinedLink.hidden = isResolved;
     copyMdBtn.hidden = isResolved;
     copyAgentBtn.hidden = isResolved;
@@ -736,6 +738,9 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
       const prod = records.filter((r) => r.outcome === 'productized').length;
       const rej = records.filter((r) => r.outcome === 'rejected').length;
       summaryPill.textContent = `ARCHIVED · ${prod} productized · ${rej} rejected`;
+      if (tabBadge && !PITCH_BATCHES.some((b) => b.status === 'active')) {
+        tabBadge.hidden = true;
+      }
       return;
     }
 

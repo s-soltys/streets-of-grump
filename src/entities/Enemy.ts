@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
 import { ENEMY_FRAMES } from '../data/spriteFrames';
-import { visualFlags } from '../systems/VisualFlags';
 import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
 import type { FighterEntity } from './Fighter';
 
@@ -860,26 +859,24 @@ export class EnemyEntity {
             this.vx *= 0.42;
             this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
             this.triggerSquash(1.15, 0.85, 120);
-            if (visualFlags.get('knockdownTumbleArc') !== 'off') {
-              for (let s = 0; s < 2; s++) {
-                const sd = this.scene.add
-                  .rectangle(
-                    Math.round(this.worldX - Math.sign(this.vx || this.facing) * (6 + s * 6)),
-                    Math.round(this.groundY - 2),
-                    6,
-                    3,
-                    0xdbe4f5,
-                    0.56
-                  )
-                  .setDepth(this.groundY - 0.3);
-                this.scene.tweens.add({
-                  targets: sd,
-                  x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 14),
-                  alpha: 0,
-                  duration: 180,
-                  onComplete: () => sd.destroy()
-                });
-              }
+            for (let s = 0; s < 2; s++) {
+              const sd = this.scene.add
+                .rectangle(
+                  Math.round(this.worldX - Math.sign(this.vx || this.facing) * (6 + s * 6)),
+                  Math.round(this.groundY - 2),
+                  6,
+                  3,
+                  0xdbe4f5,
+                  0.56
+                )
+                .setDepth(this.groundY - 0.3);
+              this.scene.tweens.add({
+                targets: sd,
+                x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 14),
+                alpha: 0,
+                duration: 180,
+                onComplete: () => sd.destroy()
+              });
             }
             this.onGroundImpact?.(this.worldX, this.groundY, true);
           } else {
@@ -965,26 +962,24 @@ export class EnemyEntity {
             this.vx *= 0.42;
             this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
             this.triggerSquash(1.15, 0.85, 120);
-            if (visualFlags.get('knockdownTumbleArc') !== 'off') {
-              for (let s = 0; s < 2; s++) {
-                const sd = this.scene.add
-                  .rectangle(
-                    Math.round(this.worldX - Math.sign(this.vx || this.facing) * (6 + s * 6)),
-                    Math.round(this.groundY - 2),
-                    6,
-                    3,
-                    0xdbe4f5,
-                    0.56
-                  )
-                  .setDepth(this.groundY - 0.3);
-                this.scene.tweens.add({
-                  targets: sd,
-                  x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 14),
-                  alpha: 0,
-                  duration: 180,
-                  onComplete: () => sd.destroy()
-                });
-              }
+            for (let s = 0; s < 2; s++) {
+              const sd = this.scene.add
+                .rectangle(
+                  Math.round(this.worldX - Math.sign(this.vx || this.facing) * (6 + s * 6)),
+                  Math.round(this.groundY - 2),
+                  6,
+                  3,
+                  0xdbe4f5,
+                  0.56
+                )
+                .setDepth(this.groundY - 0.3);
+              this.scene.tweens.add({
+                targets: sd,
+                x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 14),
+                alpha: 0,
+                duration: 180,
+                onComplete: () => sd.destroy()
+              });
             }
             this.onGroundImpact?.(this.worldX, this.groundY, true);
           } else {
@@ -1002,9 +997,7 @@ export class EnemyEntity {
         this.wallBounceJuggleWindowMs = 0;
         this.wallJuggleCount = 0;
         this.otgGraceMs = 0;
-        if (visualFlags.get('knockdownTumbleArc') !== 'off') {
-          this.getUpRiseMs = 160;
-        }
+        this.getUpRiseMs = 160;
         this.playAnim('idle', true);
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 16, lockMaxX - 16);
@@ -1500,37 +1493,28 @@ export class EnemyEntity {
     this.sprite.setFlipX(this.facing === -1);
     this.sprite.setDepth(this.groundY);
 
-    // Batch 02 P14: knockdownTumbleArc pitch/tumble
-    const tumbleMode = visualFlags.get('knockdownTumbleArc');
+    // Productized P14: weaker knockdown tumble pitch arc
     const isTumbleState =
       this.state === 'knockdown' || this.state === 'thrown' || this.defeatSubPhase === 'normal_fall';
-    if (tumbleMode !== 'off' && isTumbleState && this.z > 2) {
-      if (tumbleMode === 'acrobatic_tumble' && this.z > 10) {
-        this.sprite.setAngle(this.sprite.angle + this.facing * 500 * dtSec);
-      } else {
-        this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.11, -28, 24) * this.facing);
-      }
+    if (isTumbleState && this.z > 2) {
+      this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing);
     } else if (this.sprite.angle !== 0) {
       this.sprite.setAngle(0);
     }
 
-    // Single composed scale pass: P05 squash-stretch -> P14 get-up rise -> P13 living idle breathing
+    // Single composed scale pass: P05 squash-stretch -> P14 get-up rise -> P13 boss-only very subtle breathing
     const ds = this.sizeProfile.displayScale;
-    const breathMode = visualFlags.get('livingIdleBreathing');
     if (this.getUpRiseMs > 0) this.getUpRiseMs = Math.max(0, this.getUpRiseMs - dtSec * 1000);
     if (this.squashMs > 0) {
       this.squashMs = Math.max(0, this.squashMs - dtSec * 1000);
       const t = this.squashMs / this.squashDurMs;
       this.sprite.setScale(ds * (1 + (this.squashX - 1) * t), ds * (1 + (this.squashY - 1) * t));
-    } else if (this.getUpRiseMs > 0 && this.state === 'idle' && tumbleMode !== 'off') {
+    } else if (this.getUpRiseMs > 0 && this.state === 'idle') {
       const u = this.getUpRiseMs / 160;
       this.sprite.setScale(ds * (1 + 0.12 * u), ds * (1 - 0.2 * u));
-    } else if (breathMode !== 'off' && this.state === 'idle' && this.z <= 0) {
-      const ampY = breathMode === 'combat_bounce' ? 0.028 : 0.015;
-      const ampX = breathMode === 'combat_bounce' ? 0.016 : 0.009;
-      const rate = breathMode === 'combat_bounce' ? 5.2 : 3.4;
-      const wave = Math.sin(this.scene.time.now * 0.001 * rate + this.breathPhaseOffset);
-      this.sprite.setScale(ds * (1 - wave * ampX), ds * (1 + wave * ampY));
+    } else if (this.def.isBoss && this.state === 'idle' && this.z <= 0) {
+      const wave = Math.sin(this.scene.time.now * 0.001 * 3.0 + this.breathPhaseOffset);
+      this.sprite.setScale(ds * (1 - wave * 0.005), ds * (1 + wave * 0.009));
     } else if (Math.abs(this.sprite.scaleX - ds) > 0.001 || Math.abs(this.sprite.scaleY - ds) > 0.001) {
       this.sprite.setScale(ds, ds);
     }
@@ -1547,8 +1531,7 @@ export class EnemyEntity {
   }
 
   private updateBossPhaseAura(dtMs: number): void {
-    const mode = visualFlags.get('bossPhaseAura');
-    if (mode === 'off' || !this.def.isBoss || this.dead || this.state === 'dying') {
+    if (!this.def.isBoss || this.dead || this.state === 'dying') {
       if (this.phaseRingGfx) this.phaseRingGfx.setVisible(false);
       return;
     }
@@ -1599,7 +1582,7 @@ export class EnemyEntity {
         )
         .setStrokeStyle(1.5, auraCol, 0.72);
     }
-    const pulse = 0.5 + 0.5 * Math.sin(this.scene.time.now * (mode === 'wrath_overdrive' ? 0.012 : 0.008));
+    const pulse = 0.5 + 0.5 * Math.sin(this.scene.time.now * 0.008);
     this.phaseRingGfx.setVisible(true);
     this.phaseRingGfx.setPosition(Math.round(this.worldX), Math.round(this.groundY + 2));
     this.phaseRingGfx.setScale(0.95 + pulse * 0.14, 0.95 + pulse * 0.14);
@@ -1607,46 +1590,21 @@ export class EnemyEntity {
     this.phaseRingGfx.setDepth(this.groundY - 0.82);
 
     this.phaseAuraAccumMs += dtMs;
-    const cadence = mode === 'wrath_overdrive' ? 85 : 140;
-    if (this.phaseAuraAccumMs >= cadence) {
+    if (this.phaseAuraAccumMs >= 140) {
       this.phaseAuraAccumMs = 0;
       const ex = Math.round(this.worldX + (Math.random() - 0.5) * this.sizeProfile.shadowWidth);
       const ey = Math.round(this.groundY - 12 - Math.random() * (this.sizeProfile.targetHeightPx * 0.55));
-      const sz = mode === 'wrath_overdrive' && Math.random() < 0.4 ? 3 : 2;
       const ember = this.scene.add
-        .rectangle(ex, ey, sz, sz, Math.random() < 0.3 ? 0xffffff : auraCol, 0.92)
+        .rectangle(ex, ey, 2, 2, Math.random() < 0.3 ? 0xffffff : auraCol, 0.92)
         .setDepth(this.groundY + 1);
       this.scene.tweens.add({
         targets: ember,
-        y: ey - (mode === 'wrath_overdrive' ? 32 : 24),
+        y: ey - 24,
         alpha: 0,
-        duration: mode === 'wrath_overdrive' ? 320 : 280,
+        duration: 280,
         ease: 'Quad.easeOut',
         onComplete: () => ember.destroy()
       });
-
-      if (mode === 'wrath_overdrive' && Math.random() < 0.22) {
-        const echo = this.scene.add.sprite(
-          this.sprite.x,
-          this.sprite.y,
-          this.def.textureKey,
-          this.sprite.frame?.name ?? ENEMY_FRAMES.idle[0]
-        );
-        echo.setOrigin(0.5, this.sizeProfile.footAnchorY / this.sizeProfile.frameHeight);
-        echo.setFlipX(this.sprite.flipX);
-        echo.setScale(this.sprite.scaleX * 1.04, this.sprite.scaleY * 1.04);
-        echo.setTint(auraCol);
-        echo.setAlpha(0.28);
-        echo.setDepth(this.groundY - 0.4);
-        this.scene.tweens.add({
-          targets: echo,
-          scaleX: this.sprite.scaleX * 1.12,
-          scaleY: this.sprite.scaleY * 1.12,
-          alpha: 0,
-          duration: 180,
-          onComplete: () => echo.destroy()
-        });
-      }
     }
   }
 

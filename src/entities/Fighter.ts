@@ -18,7 +18,6 @@ import {
   type WeaponRigTransform
 } from '../data/weaponSockets';
 import { sessionStore } from '../systems/SessionStore';
-import { visualFlags } from '../systems/VisualFlags';
 import type {
   EntitySizeProfile,
   FighterDef,
@@ -175,14 +174,12 @@ export class FighterEntity {
   private squashMs = 0;
   private squashDurMs = 1;
 
-  // Batch 02 visual flags state
+  // Productized P13/P14/P15/P24 visual craft state
   private prevFacing: 1 | -1 = 1;
   private getUpRiseMs = 0;
   private momentumGhostAccumMs = 0;
   private swapEntryOffsetY = 0;
   private swapEntryDurMs = 120;
-  private strideSplashAccumMs = 0;
-  public onStrideStep?: (x: number, groundY: number) => void;
 
   private prevWorldX: number;
   private prevGroundY: number;
@@ -386,9 +383,6 @@ export class FighterEntity {
     } else if (next === 'finisher' || next === 'weapon_swing_3' || next === 'blitz' || next === 'weapon_blitz') {
       this.triggerSquash(1.1, 0.92, 95);
     }
-    if (this.state === 'idle' && this.z <= 0 && visualFlags.get('knockdownTumbleArc') !== 'off' && durationMs === 0) {
-      // Transition into standing idle checked at call site via triggerGetUpRise()
-    }
     if (next !== 'walk' && next !== 'sprint' && this.sprite?.anims) {
       this.sprite.anims.timeScale = 1;
     }
@@ -488,7 +482,6 @@ export class FighterEntity {
     const prevX = this.sprite.x;
     const prevY = this.sprite.y;
     const prevFacing = this.facing;
-    const choreoMode = visualFlags.get('tagAssistChoreo');
 
     this.releaseGrapple();
     this.fighterId = nextId;
@@ -522,65 +515,40 @@ export class FighterEntity {
       });
     }
 
-    // Batch 02 P24: tagAssistChoreo leap-swap & duo handshake
-    if (choreoMode !== 'off') {
-      const leapOut = this.scene.add.sprite(prevX, prevY, prevTexture, prevFrame);
-      leapOut.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
-      leapOut.setFlipX(prevFlip);
-      leapOut.setScale(prevScale);
-      leapOut.setTint(prevAccent);
-      leapOut.setAlpha(0.76);
-      leapOut.setDepth(this.groundY - 0.3);
-      this.scene.tweens.add({
-        targets: leapOut,
-        x: Math.round(prevX - prevFacing * 42),
-        y: Math.round(prevY - 64),
-        angle: -prevFacing * 18,
-        alpha: 0,
-        duration: 220,
-        ease: 'Quad.easeOut',
-        onComplete: () => leapOut.destroy()
-      });
+    // Productized P24: leap-swap choreography
+    const leapOut = this.scene.add.sprite(prevX, prevY, prevTexture, prevFrame);
+    leapOut.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+    leapOut.setFlipX(prevFlip);
+    leapOut.setScale(prevScale);
+    leapOut.setTint(prevAccent);
+    leapOut.setAlpha(0.76);
+    leapOut.setDepth(this.groundY - 0.3);
+    this.scene.tweens.add({
+      targets: leapOut,
+      x: Math.round(prevX - prevFacing * 42),
+      y: Math.round(prevY - 64),
+      angle: -prevFacing * 18,
+      alpha: 0,
+      duration: 220,
+      ease: 'Quad.easeOut',
+      onComplete: () => leapOut.destroy()
+    });
 
-      this.swapEntryOffsetY = -56;
-      this.swapEntryDurMs = 120;
-      const landRing = this.scene.add
-        .ellipse(Math.round(this.worldX), Math.round(this.groundY + 2), 26, 9, this.def.accentColor, 0.28)
-        .setStrokeStyle(1.5, this.def.accentColor, 0.9)
-        .setDepth(this.groundY - 0.6);
-      this.scene.tweens.add({
-        targets: landRing,
-        scaleX: 2.2,
-        scaleY: 1.8,
-        alpha: 0,
-        duration: 210,
-        ease: 'Quad.easeOut',
-        onComplete: () => landRing.destroy()
-      });
-
-      if (choreoMode === 'duo_handshake') {
-        const arc = this.scene.add.graphics().setDepth(this.groundY + 3);
-        const cx = Math.round(this.worldX);
-        const cy = Math.round(this.groundY - 34);
-        arc.lineStyle(2, prevAccent, 0.9);
-        arc.beginPath();
-        arc.arc(cx - prevFacing * 8, cy, 24, -Math.PI * 0.8, Math.PI * 0.15, false);
-        arc.strokePath();
-        arc.lineStyle(2, this.def.accentColor, 0.9);
-        arc.beginPath();
-        arc.arc(cx + prevFacing * 8, cy, 24, -Math.PI * 0.15, Math.PI * 0.8, false);
-        arc.strokePath();
-        this.scene.tweens.add({
-          targets: arc,
-          alpha: 0,
-          scaleX: 1.35,
-          scaleY: 1.35,
-          duration: 220,
-          ease: 'Quad.easeOut',
-          onComplete: () => arc.destroy()
-        });
-      }
-    }
+    this.swapEntryOffsetY = -56;
+    this.swapEntryDurMs = 120;
+    const landRing = this.scene.add
+      .ellipse(Math.round(this.worldX), Math.round(this.groundY + 2), 26, 9, this.def.accentColor, 0.28)
+      .setStrokeStyle(1.5, this.def.accentColor, 0.9)
+      .setDepth(this.groundY - 0.6);
+    this.scene.tweens.add({
+      targets: landRing,
+      scaleX: 2.2,
+      scaleY: 1.8,
+      alpha: 0,
+      duration: 210,
+      ease: 'Quad.easeOut',
+      onComplete: () => landRing.destroy()
+    });
 
     this.sprite.setTexture(this.def.textureKey, HERO_FRAMES.idle[0]);
     this.isV2Hero = this.detectV2HeroSheet();
@@ -1285,23 +1253,12 @@ export class FighterEntity {
       }
     }
 
-    const ghostMode = visualFlags.get('comboMomentumGhosts');
-    if (this.state === 'walk' || this.state === 'sprint') {
-      if (this.prevFacing !== this.facing && visualFlags.get('livingIdleBreathing') !== 'off') {
-        this.spawnFootDust(0.45);
-      }
-      this.strideSplashAccumMs += dtMs;
-      const stepMs = this.state === 'sprint' ? 165 : 270;
-      if (this.strideSplashAccumMs >= stepMs) {
-        this.strideSplashAccumMs = 0;
-        this.onStrideStep?.(this.worldX, this.groundY);
-      }
-    } else {
-      this.strideSplashAccumMs = 0;
+    if ((this.state === 'walk' || this.state === 'sprint') && this.prevFacing !== this.facing) {
+      this.spawnFootDust(0.45);
     }
     this.prevFacing = this.facing;
 
-    // Batch 02 P15: comboMomentumGhosts
+    // Productized P15: finisher_echo afterimages
     const heavyGhostState =
       this.state === 'finisher' ||
       this.state === 'blitz' ||
@@ -1309,8 +1266,7 @@ export class FighterEntity {
       this.state === 'weapon_swing_3' ||
       this.state === 'special_off' ||
       this.state === 'special_def';
-    const hyperGhostState = ghostMode === 'hyper_trail' && (this.state === 'sprint' || this.state === 'back_attack');
-    if (ghostMode !== 'off' && (heavyGhostState || hyperGhostState)) {
+    if (heavyGhostState) {
       this.momentumGhostAccumMs += dtMs;
       if (this.momentumGhostAccumMs >= 55) {
         this.momentumGhostAccumMs = 0;
@@ -1324,7 +1280,7 @@ export class FighterEntity {
         mg.setFlipX(this.sprite.flipX);
         mg.setScale(this.sprite.scaleX, this.sprite.scaleY);
         mg.setTint(this.def.accentColor);
-        mg.setAlpha(heavyGhostState ? 0.38 : 0.28);
+        mg.setAlpha(0.38);
         mg.setDepth(this.groundY - 0.5);
         this.scene.tweens.add({
           targets: mg,
@@ -1332,25 +1288,6 @@ export class FighterEntity {
           duration: 150,
           onComplete: () => mg.destroy()
         });
-        if (ghostMode === 'hyper_trail' && this.state === 'sprint') {
-          const streak = this.scene.add
-            .rectangle(
-              Math.round(this.worldX - this.facing * 18),
-              Math.round(this.groundY - 18 - Math.random() * 34),
-              14,
-              1,
-              Math.random() < 0.5 ? 0xffffff : this.def.accentColor,
-              0.78
-            )
-            .setDepth(this.groundY + 1);
-          this.scene.tweens.add({
-            targets: streak,
-            x: Math.round(streak.x - this.facing * 20),
-            alpha: 0,
-            duration: 120,
-            onComplete: () => streak.destroy()
-          });
-        }
       }
     } else {
       this.momentumGhostAccumMs = 0;
@@ -1367,14 +1304,9 @@ export class FighterEntity {
     } else if (this.state === 'dodge') {
       // handled above
     } else {
-      const tumbleMode = visualFlags.get('knockdownTumbleArc');
-      if (tumbleMode !== 'off' && this.state === 'knockdown' && this.z > 2) {
-        if (tumbleMode === 'acrobatic_tumble' && this.z > 10) {
-          this.sprite.setAngle(this.sprite.angle + this.facing * 520 * dtSec);
-        } else {
-          const pitch = Phaser.Math.Clamp(-this.vz * 0.11, -28, 24) * this.facing;
-          this.sprite.setAngle(pitch);
-        }
+      if (this.state === 'knockdown' && this.z > 2) {
+        const pitch = Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing;
+        this.sprite.setAngle(pitch);
       } else if (this.sprite.angle !== 0) {
         this.sprite.setAngle(0);
       }
@@ -1476,26 +1408,24 @@ export class FighterEntity {
             this.vz = 112;
             this.vx *= 0.45;
             this.sprite.setFrame(HERO_FRAMES.knockdown[0]);
-            if (visualFlags.get('knockdownTumbleArc') !== 'off') {
-              for (let s = 0; s < 2; s++) {
-                const sd = this.scene.add
-                  .rectangle(
-                    Math.round(this.worldX - Math.sign(this.vx || this.facing) * (6 + s * 6)),
-                    Math.round(this.groundY - 2),
-                    6,
-                    3,
-                    0xdbe4f5,
-                    0.56
-                  )
-                  .setDepth(this.groundY - 0.3);
-                this.scene.tweens.add({
-                  targets: sd,
-                  x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 14),
-                  alpha: 0,
-                  duration: 180,
-                  onComplete: () => sd.destroy()
-                });
-              }
+            for (let s = 0; s < 2; s++) {
+              const sd = this.scene.add
+                .rectangle(
+                  Math.round(this.worldX - Math.sign(this.vx || this.facing) * (6 + s * 6)),
+                  Math.round(this.groundY - 2),
+                  6,
+                  3,
+                  0xdbe4f5,
+                  0.56
+                )
+                .setDepth(this.groundY - 0.3);
+              this.scene.tweens.add({
+                targets: sd,
+                x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 14),
+                alpha: 0,
+                duration: 180,
+                onComplete: () => sd.destroy()
+              });
             }
             this.onGroundImpact?.(this.worldX, this.groundY, true);
           } else {
@@ -1503,9 +1433,7 @@ export class FighterEntity {
             this.knockedDownFlat = true;
             this.sprite.setFrame(HERO_FRAMES.knockdown[0]);
             this.vx = 0;
-            if (visualFlags.get('knockdownTumbleArc') !== 'off') {
-              this.getUpRiseMs = 150;
-            }
+            this.getUpRiseMs = 150;
             this.onGroundImpact?.(this.worldX, this.groundY, false);
           }
         } else {
@@ -1575,29 +1503,20 @@ export class FighterEntity {
       pg.lineBetween(chevX + this.facing * 3, ry + 2, chevX - this.facing * 2, ry + 6);
     }
 
-    // Single composed scale pass: P05 squash-stretch -> P14 get-up rise -> P13 living idle breathing
+    // Single composed scale pass: P05 squash-stretch -> P14 get-up rise -> P13 very subtle idle breathing
     const ds = this.sizeProfile.displayScale;
-    const breathMode = visualFlags.get('livingIdleBreathing');
     if (this.getUpRiseMs > 0) this.getUpRiseMs = Math.max(0, this.getUpRiseMs - dtMs);
 
     if (this.squashMs > 0) {
       this.squashMs = Math.max(0, this.squashMs - dtMs);
       const t = this.squashMs / this.squashDurMs;
       this.sprite.setScale(ds * (1 + (this.squashX - 1) * t), ds * (1 + (this.squashY - 1) * t));
-    } else if (this.getUpRiseMs > 0 && this.state === 'idle' && visualFlags.get('knockdownTumbleArc') !== 'off') {
+    } else if (this.getUpRiseMs > 0 && this.state === 'idle') {
       const u = this.getUpRiseMs / 150;
       this.sprite.setScale(ds * (1 + 0.12 * u), ds * (1 - 0.2 * u));
-    } else if (
-      breathMode !== 'off' &&
-      this.state === 'idle' &&
-      this.z <= 0 &&
-      this.landingCushionMs <= 0
-    ) {
-      const ampY = breathMode === 'combat_bounce' ? 0.028 : 0.016;
-      const ampX = breathMode === 'combat_bounce' ? 0.016 : 0.01;
-      const rate = breathMode === 'combat_bounce' ? 5.4 : 3.6;
-      const wave = Math.sin(this.scene.time.now * 0.001 * rate + this.playerIndex * 1.4);
-      this.sprite.setScale(ds * (1 - wave * ampX), ds * (1 + wave * ampY));
+    } else if (this.state === 'idle' && this.z <= 0 && this.landingCushionMs <= 0) {
+      const wave = Math.sin(this.scene.time.now * 0.001 * 3.2 + this.playerIndex * 1.4);
+      this.sprite.setScale(ds * (1 - wave * 0.005), ds * (1 + wave * 0.009));
     } else if (this.state !== 'dodge' || this.isV2Hero) {
       if (Math.abs(this.sprite.scaleX - ds) > 0.001 || Math.abs(this.sprite.scaleY - ds) > 0.001) {
         this.sprite.setScale(ds, ds);
@@ -1685,14 +1604,10 @@ export class FighterEntity {
 
         // Layer 2: Held Weapon (supports behindBody = -0.15 for Arin's heavy shoulder-rest!)
         const idleWeaponSwayY =
-          breathMode !== 'off' &&
           this.state === 'idle' &&
           this.z <= 0 &&
           (displayedFrame === 56 || displayedFrame === 57 || displayedFrame === 58)
-            ? Math.round(
-                Math.sin(this.scene.time.now * 0.001 * (breathMode === 'combat_bounce' ? 5.4 : 3.6) + this.playerIndex * 1.4) *
-                  (breathMode === 'combat_bounce' ? 2 : 1)
-              )
+            ? Math.round(Math.sin(this.scene.time.now * 0.001 * 3.2 + this.playerIndex * 1.4))
             : 0;
         const weaponY = Math.round(rig.y + this.swapEntryOffsetY + idleWeaponSwayY);
         this.weaponSprite.setVisible(true);

@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
 import { PARALLAX_BANDS } from '../data/stageTemplates';
 import type { AmbientPresetId, ParallaxLayerSpec, StageVisualTemplate } from '../types/game';
-import { visualFlags } from './VisualFlags';
 
 interface WeatherParticle {
   obj: Phaser.GameObjects.Rectangle;
@@ -60,27 +59,6 @@ interface SubwayCarPart {
   obj: Phaser.GameObjects.Rectangle;
   offsetX: number;
   baseY: number;
-}
-
-interface AmbientGlider {
-  sprite: Phaser.GameObjects.Sprite;
-  baseY: number;
-  speedX: number;
-  dir: 1 | -1;
-  bobAmp: number;
-  bobFreq: number;
-  phase: number;
-  isExtra: boolean;
-}
-
-interface AmbientCurbWisp {
-  obj: Phaser.GameObjects.Rectangle;
-  offsetX: number;
-  baseY: number;
-  periodX: number;
-  phase: number;
-  speedY: number;
-  isExtra: boolean;
 }
 
 interface JourneyTintStops {
@@ -215,14 +193,10 @@ export class StageParallaxRenderer {
   private fgEnabled: boolean;
   private atmoEnabled: boolean;
   private piPerfMode: boolean;
-  private unsubscribers: Array<() => void> = [];
 
-  // Batch 02 P17 stageJourneyShift, P19 depthCameraParallax, P20 ambientStageLife
+  // Productized P17 stageJourneyShift & P19 depthCameraParallax
   private readonly journeyStops: JourneyTintStops;
-  private journeyTintActive = false;
   private easedLaneNorm = 0;
-  private ambientGliders: AmbientGlider[] = [];
-  private ambientWisps: AmbientCurbWisp[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -252,17 +226,7 @@ export class StageParallaxRenderer {
     this.buildCurbShadow();
     this.buildAtmosphere(visuals.ambientPreset);
     this.journeyStops = getJourneyStops(visuals.ambientPreset);
-    this.buildAmbientStageLife(visuals.ambientPreset);
     this.applyFlagVisibility();
-    this.applyAmbientLifeVisibility();
-    this.unsubscribers.push(
-      visualFlags.subscribe(() => {
-        this.applyAmbientLifeVisibility();
-        if (visualFlags.get('stageJourneyShift') === 'off' && this.journeyTintActive) {
-          this.restoreBaseLayerTints();
-        }
-      })
-    );
   }
 
   private resolveTextureKey(primary: string, ...fallbacks: Array<string | undefined>): string | null {
@@ -1030,113 +994,18 @@ export class StageParallaxRenderer {
     }
   }
 
-  private restoreBaseLayerTints(): void {
-    this.journeyTintActive = false;
-    if (this.skyTile) {
-      if (this.visuals.sky.tint !== undefined) this.skyTile.setTint(this.visuals.sky.tint);
-      else this.skyTile.clearTint();
-    }
-    if (this.farTile) {
-      if (this.visuals.farLandmark.tint !== undefined) this.farTile.setTint(this.visuals.farLandmark.tint);
-      else this.farTile.clearTint();
-    }
-    if (this.midTile) {
-      if (this.visuals.midground.tint !== undefined) this.midTile.setTint(this.visuals.midground.tint);
-      else this.midTile.clearTint();
-    }
-  }
-
-  private buildAmbientStageLife(preset: AmbientPresetId): void {
-    const isIndoor = preset === 'berlin_fight_dome' || preset === 'berlin_ubahn_express';
-    const isFantasy = preset.startsWith('fantasy');
-    const isUrban = preset.startsWith('glasgow') || preset === 'berlin_kotti_night';
-
-    if (!isIndoor) {
-      const hasCorvid = this.scene.textures.exists('corvid');
-      const hasSeagull = this.scene.textures.exists('seagull');
-      const texKey = preset === 'glasgow_docks_rift' || preset === 'fantasy_sky_airship'
-        ? (hasSeagull ? 'seagull' : hasCorvid ? 'corvid' : null)
-        : (hasCorvid ? 'corvid' : hasSeagull ? 'seagull' : null);
-
-      if (texKey) {
-        const animKey = texKey === 'seagull' ? 'seagull:flap' : 'corvid:fly';
-        for (let i = 0; i < 4; i++) {
-          const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-          const baseY = 74 + (i % 3) * 18;
-          const sprite = this.scene.add
-            .sprite(Math.round(80 + i * 110), baseY, texKey, texKey === 'corvid' ? 2 : 0)
-            .setScrollFactor(0)
-            .setDepth(STAGE_DEPTHS.FAR_LANDMARK + 1)
-            .setScale(0.42 + (i % 2) * 0.12)
-            .setTint(isFantasy && i % 2 === 1 ? 0x3b2654 : 0x161c30)
-            .setAlpha(0.76)
-            .setFlipX(dir === -1)
-            .setVisible(false);
-          if (this.scene.anims.exists(animKey)) sprite.play(animKey);
-          this.managedObjects.push(sprite);
-          this.ambientGliders.push({
-            sprite,
-            baseY,
-            speedX: 28 + (i % 3) * 11,
-            dir,
-            bobAmp: 3 + (i % 2) * 2,
-            bobFreq: 1.8 + i * 0.4,
-            phase: i * 1.9,
-            isExtra: i >= 2
-          });
-        }
-      }
-    }
-
-    const wispColor = isFantasy ? 0xbbf7d0 : preset === 'berlin_fight_dome' ? 0xfdba74 : 0xd8ecff;
-    const wispCount = isUrban || isFantasy || isIndoor ? 6 : 0;
-    for (let i = 0; i < wispCount; i++) {
-      const wisp = this.scene.add
-        .rectangle(0, 212, isUrban ? 12 : 3, isUrban ? 6 : 3, wispColor, isUrban ? 0.16 : 0.44)
-        .setScrollFactor(0)
-        .setDepth(STAGE_DEPTHS.MID_ACCENTS)
-        .setVisible(false);
-      this.managedObjects.push(wisp);
-      this.ambientWisps.push({
-        obj: wisp,
-        offsetX: 90 + i * 150,
-        baseY: isUrban ? 214 : 206 - (i % 2) * 16,
-        periodX: 960,
-        phase: i * 1.35,
-        speedY: isUrban ? 14 : 20,
-        isExtra: i >= 3
-      });
-    }
-  }
-
-  private applyAmbientLifeVisibility(): void {
-    const mode = visualFlags.get('ambientStageLife');
-    const showBase = mode !== 'off' && this.atmoEnabled && !this.piPerfMode;
-    const showExtra = mode === 'bustling_world' && showBase;
-    for (const g of this.ambientGliders) {
-      g.sprite.setVisible(g.isExtra ? showExtra : showBase);
-    }
-    for (const w of this.ambientWisps) {
-      w.obj.setVisible(w.isExtra ? showExtra : showBase);
-    }
-  }
-
   public update(dtMs: number, scrollX: number, isLocked: boolean, shakeOy = 0, laneNorm = 0): void {
     const dtSec = dtMs / 1000;
-    const journeyMode = visualFlags.get('stageJourneyShift');
     const progress = Phaser.Math.Clamp(scrollX / Math.max(1, this.stageLength - GAME_WIDTH), 0, 1);
-    const pulseBoost = journeyMode === 'vivid_districts' && progress > 0.72 ? 1.25 : 1;
-    this.elapsedSec += dtSec * pulseBoost;
+    this.elapsedSec += dtSec;
 
-    // P19 depthCameraParallax seam-safe vertical parallax shifts
-    const depthMode = visualFlags.get('depthCameraParallax');
+    // Productized P19: very subtle seam-safe vertical parallax shifts (a few pixels max)
     const depthEase = 1 - Math.exp(-8 * dtSec);
     this.easedLaneNorm += (Phaser.Math.Clamp(laneNorm, -1, 1) - this.easedLaneNorm) * depthEase;
-    const depthScale = depthMode === 'cinematic_pan' ? 1.6 : depthMode === 'subtle_25d' ? 1.0 : 0;
-    const skyShiftY = depthScale > 0 ? Math.max(-3, Math.min(0, Math.round(-this.easedLaneNorm * 1.8 * depthScale))) : 0;
-    const farShiftY = depthScale > 0 ? Math.max(-2, Math.min(2, Math.round(-this.easedLaneNorm * 1.4 * depthScale))) : 0;
-    const midShiftY = depthScale > 0 ? Math.max(-4, Math.min(4, Math.round(-this.easedLaneNorm * 2.4 * depthScale))) : 0;
-    const fgShiftY = depthScale > 0 ? Math.max(-7, Math.min(7, Math.round(this.easedLaneNorm * 4.2 * depthScale))) : 0;
+    const skyShiftY = Math.max(-1, Math.min(0, Math.round(-this.easedLaneNorm * 0.8)));
+    const farShiftY = Math.max(-1, Math.min(1, Math.round(-this.easedLaneNorm * 0.9)));
+    const midShiftY = Math.max(-2, Math.min(2, Math.round(-this.easedLaneNorm * 1.6)));
+    const fgShiftY = Math.max(-3, Math.min(3, Math.round(this.easedLaneNorm * 2.6)));
 
     // 1. Update 5-Layer Parallax Tile Positions (vertical shake synced cleanly to world entities!)
     let trainRumbleOy = 0;
@@ -1183,19 +1052,13 @@ export class StageParallaxRenderer {
       this.midTile.y = this.midBaseY - worldShakeY + midShiftY;
     }
 
-    // P17 stageJourneyShift progressive RGB tinting
-    if (journeyMode !== 'off') {
-      this.journeyTintActive = true;
-      const strength = journeyMode === 'vivid_districts' ? 1.0 : 0.62;
-      const skyTint = lerpRgb(0xffffff, sampleThreeStop(this.journeyStops.sky, progress), strength);
-      const farTint = lerpRgb(0xffffff, sampleThreeStop(this.journeyStops.far, progress), strength);
-      const midTint = lerpRgb(0xffffff, sampleThreeStop(this.journeyStops.mid, progress), strength * 0.85);
-      this.skyTile?.setTint(skyTint);
-      this.farTile?.setTint(farTint);
-      this.midTile?.setTint(midTint);
-    } else if (this.journeyTintActive) {
-      this.restoreBaseLayerTints();
-    }
+    // Productized P17: slight progressive 3-stop RGB tinting preserving base spec.tint
+    const skyBase = this.visuals.sky.tint ?? 0xffffff;
+    const farBase = this.visuals.farLandmark.tint ?? 0xffffff;
+    const midBase = this.visuals.midground.tint ?? 0xffffff;
+    this.skyTile?.setTint(lerpRgb(skyBase, sampleThreeStop(this.journeyStops.sky, progress), 0.32));
+    this.farTile?.setTint(lerpRgb(farBase, sampleThreeStop(this.journeyStops.far, progress), 0.32));
+    this.midTile?.setTint(lerpRgb(midBase, sampleThreeStop(this.journeyStops.mid, progress), 0.26));
 
     if (this.roadTile) {
       this.roadTile.tilePositionX = Math.round(scrollX * this.visuals.road.scrollFactorX);
@@ -1377,30 +1240,6 @@ export class StageParallaxRenderer {
         obj.x = -32;
       }
     }
-
-    // 9. P20 ambientStageLife gliders & rising curb steam/sparkle wisps
-    const lifeMode = visualFlags.get('ambientStageLife');
-    if (lifeMode !== 'off' && !this.piPerfMode) {
-      const showExtra = lifeMode === 'bustling_world';
-      for (const g of this.ambientGliders) {
-        if (g.isExtra && !showExtra) continue;
-        g.sprite.x += g.dir * g.speedX * dtSec;
-        g.sprite.y = Math.round(
-          g.baseY + Math.sin(this.elapsedSec * g.bobFreq + g.phase) * g.bobAmp - shakeOy * 0.4 + farShiftY
-        );
-        if (g.dir === 1 && g.sprite.x > GAME_WIDTH + 32) g.sprite.x = -32;
-        if (g.dir === -1 && g.sprite.x < -32) g.sprite.x = GAME_WIDTH + 32;
-      }
-      for (const w of this.ambientWisps) {
-        if (w.isExtra && !showExtra) continue;
-        const wrappedX = (((w.offsetX - scrollX * 0.62) % w.periodX) + w.periodX) % w.periodX - 64;
-        const cycle = (this.elapsedSec * 0.72 + w.phase) % 1;
-        w.obj.x = Math.round(wrappedX + Math.sin(this.elapsedSec * 2.2 + w.phase) * 5);
-        w.obj.y = Math.round(w.baseY - cycle * (w.speedY * 2.2) - worldShakeY + midShiftY);
-        const fade = Math.sin(cycle * Math.PI);
-        w.obj.setAlpha((this.visuals.ambientPreset.startsWith('fantasy') ? 0.52 : 0.2) * fade);
-      }
-    }
   }
 
   public getStageLength(): number {
@@ -1428,8 +1267,6 @@ export class StageParallaxRenderer {
   }
 
   public destroy(): void {
-    for (const unsub of this.unsubscribers) unsub();
-    this.unsubscribers = [];
     for (const obj of this.managedObjects) {
       if (obj && obj.scene) obj.destroy();
     }
@@ -1440,8 +1277,6 @@ export class StageParallaxRenderer {
     this.sweepBeams = [];
     this.crowdFlashbulbs = [];
     this.subwaySweepParts = [];
-    this.ambientGliders = [];
-    this.ambientWisps = [];
     this.skyTile = null;
     this.farTile = null;
     this.midDynamicTrain = null;

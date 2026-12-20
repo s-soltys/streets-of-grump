@@ -35,7 +35,6 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
-import { visualFlags, type VisualFlagVariant } from '../systems/VisualFlags';
 import { StageParallaxRenderer } from '../systems/StageParallaxRenderer';
 import { SuperMeterSystem, type SuperGainKind } from '../systems/SuperMeterSystem';
 import { TeamAssistSystem } from '../systems/TeamAssistSystem';
@@ -57,26 +56,22 @@ interface PacedStageLayout {
   waves: WaveDef[];
   props: StageDef['props'];
   pickups: StageDef['pickups'];
-  cameraGlideScale: number;
 }
 
-function resolvePacedStageLayout(
-  stageDef: StageDef,
-  mode: VisualFlagVariant<'compactStagePacing'>
-): PacedStageLayout {
-  if (mode === 'off' || stageDef.waves.length === 0) {
+function resolvePacedStageLayout(stageDef: StageDef): PacedStageLayout {
+  if (stageDef.waves.length === 0) {
     return {
       length: stageDef.length,
       waves: stageDef.waves,
       props: stageDef.props,
-      pickups: stageDef.pickups,
-      cameraGlideScale: 1
+      pickups: stageDef.pickups
     };
   }
-  const gapKeep = mode === 'arcade_brisk' ? 0.18 : 0.4;
-  const targetArenaW = mode === 'arcade_brisk' ? 540 : 560;
-  const startTriggerLead = mode === 'arcade_brisk' ? 380 : 430;
-  const endTail = mode === 'arcade_brisk' ? 90 : 120;
+  // Productized P18: tight_street pacing
+  const gapKeep = 0.4;
+  const targetArenaW = 560;
+  const startTriggerLead = 430;
+  const endTail = 120;
 
   const mapAnchors: Array<{ src: number; dst: number }> = [{ src: 0, dst: 0 }];
   const waves: WaveDef[] = [];
@@ -120,8 +115,7 @@ function resolvePacedStageLayout(
     length,
     waves,
     props: stageDef.props.map((p) => ({ ...p, x: remapX(p.x) })),
-    pickups: stageDef.pickups.map((pk) => ({ ...pk, x: remapX(pk.x) })),
-    cameraGlideScale: mode === 'arcade_brisk' ? 1.35 : 1.0
+    pickups: stageDef.pickups.map((pk) => ({ ...pk, x: remapX(pk.x) }))
   };
 }
 
@@ -133,13 +127,6 @@ const WET_PRESETS = new Set<string>([
   'berlin_ubahn_express',
   'berlin_fight_dome',
   'fantasy_retcon_throne'
-]);
-
-const RAIN_PRESETS = new Set<string>([
-  'glasgow_neon_rain',
-  'glasgow_subway_plaza',
-  'glasgow_docks_rift',
-  'berlin_kotti_night'
 ]);
 
 const VALID_HERO_IDS = new Set<string>(['danny', 'brian', 'arin']);
@@ -235,11 +222,8 @@ export class StageScene extends Phaser.Scene {
   private sandboxWeapon: WeaponType | null = null;
   private demoHpPct: number | null = null;
   private demoRegenPct: number | null = null;
-  private lastInitData: StageInitData = {};
   private pacedLayout!: PacedStageLayout;
-  private appliedCompactPacing: VisualFlagVariant<'compactStagePacing'> = 'off';
   private floorReflections = new Map<object, Phaser.GameObjects.Sprite>();
-  private persistentDecals: Phaser.GameObjects.GameObject[] = [];
   private easedFacingLeadX = 0;
 
   // Live Boss & Final-Enemy Defeat Sequence state machine (fixes #166 instant-freeze!)
@@ -305,13 +289,10 @@ export class StageScene extends Phaser.Scene {
   }
 
   public init(data: StageInitData): void {
-    this.lastInitData = { ...(data ?? {}) };
     this.stageDef = getStageDef(data?.stageId ?? sessionStore.state.currentStageId);
-    this.appliedCompactPacing = visualFlags.get('compactStagePacing');
-    this.pacedLayout = resolvePacedStageLayout(this.stageDef, this.appliedCompactPacing);
+    this.pacedLayout = resolvePacedStageLayout(this.stageDef);
     this.easedFacingLeadX = 0;
     this.floorReflections.clear();
-    this.persistentDecals.length = 0;
     sessionStore.state.currentStageId = this.stageDef.id;
     this.startAtBoss = Boolean(data?.startAtBoss);
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -394,137 +375,13 @@ export class StageScene extends Phaser.Scene {
     this.shakeDurationMs = Math.max(this.shakeDurationMs, this.shakeTimerMs);
   }
 
-  private spawnGroundRippleOrDust(x: number, groundY: number, heavy: boolean): void {
-    const mode = visualFlags.get('streetDebrisAndSplashes');
-    if (mode === 'off') return;
-    const isRain = RAIN_PRESETS.has(this.stageDef.visuals?.ambientPreset ?? '');
-    const rx = Math.round(x);
-    const ry = Math.round(groundY + 1);
-    if (isRain) {
-      const ring = this.add
-        .ellipse(rx, ry, heavy ? 18 : 10, heavy ? 6 : 3, 0x9be2ff, 0.08)
-        .setStrokeStyle(1, 0x9be2ff, heavy ? 0.78 : 0.56)
-        .setDepth(STAGE_DEPTHS.ROAD_FX + 0.9);
-      this.tweens.add({
-        targets: ring,
-        scaleX: heavy ? 2.1 : 1.7,
-        scaleY: heavy ? 2.0 : 1.6,
-        alpha: 0,
-        duration: 260,
-        ease: 'Quad.easeOut',
-        onComplete: () => ring.destroy()
-      });
-      const drops = heavy ? 3 : 2;
-      for (let i = 0; i < drops; i++) {
-        const dx = (i - (drops - 1) * 0.5) * 8;
-        const drop = this.add
-          .rectangle(rx + Math.round(dx * 0.4), ry - 2, 2, 2, 0xbbe8ff, 0.85)
-          .setDepth(groundY + 1);
-        this.tweens.add({
-          targets: drop,
-          x: rx + Math.round(dx * 1.4),
-          y: ry - (heavy ? 14 : 9),
-          alpha: 0,
-          duration: 190,
-          ease: 'Quad.easeOut',
-          onComplete: () => drop.destroy()
-        });
-      }
-    } else {
-      const dust = this.add
-        .rectangle(rx, ry - 2, heavy ? 8 : 5, heavy ? 4 : 3, 0xd6d3c8, heavy ? 0.58 : 0.36)
-        .setDepth(STAGE_DEPTHS.ROAD_FX + 0.9);
-      this.tweens.add({
-        targets: dust,
-        y: ry - (heavy ? 10 : 6),
-        scaleX: 1.6,
-        alpha: 0,
-        duration: 220,
-        ease: 'Quad.easeOut',
-        onComplete: () => dust.destroy()
-      });
-    }
-  }
-
-  private pushPersistentDecal(obj: Phaser.GameObjects.GameObject): void {
-    this.persistentDecals.push(obj);
-    while (this.persistentDecals.length > 24) {
-      const oldest = this.persistentDecals.shift();
-      oldest?.destroy();
-    }
-  }
-
-  private spawnScorchMark(x: number, groundY: number, scale = 1): void {
-    if (visualFlags.get('streetDebrisAndSplashes') === 'off') return;
-    const mark = this.add
-      .ellipse(Math.round(x), Math.round(groundY + 2), Math.round(54 * scale), Math.round(16 * scale), 0x05060e, 0.35)
-      .setDepth(STAGE_DEPTHS.ROAD_FX + 0.3);
-    if (visualFlags.get('streetDebrisAndSplashes') === 'persistent_chaos') {
-      this.pushPersistentDecal(mark);
-    } else {
-      this.tweens.add({
-        targets: mark,
-        alpha: 0,
-        delay: 1800,
-        duration: 600,
-        onComplete: () => mark.destroy()
-      });
-    }
-  }
-
-  private spawnPropDebrisChunks(prop: PropEntity, facing: 1 | -1): void {
-    const mode = visualFlags.get('streetDebrisAndSplashes');
-    if (mode === 'off') return;
-    const mat = prop.getMaterial();
-    const cols =
-      mat === 'crystal' ? [0x67e8f9, 0xa5f3fc]
-        : mat === 'glass' ? [0xbae6fd, 0xe0f2fe]
-          : mat === 'metal' ? [0x94a3b8, 0x64748b]
-            : [0x92400e, 0xd97706];
-    const count = mode === 'persistent_chaos' ? 6 : 4;
-    for (let i = 0; i < count; i++) {
-      const startX = Math.round(prop.worldX + (Math.random() - 0.5) * 18);
-      const startY = Math.round(prop.groundY - 22 - Math.random() * 14);
-      const chunk = this.add
-        .rectangle(startX, startY, 5 + (i % 2) * 2, 4, cols[i % cols.length], 0.92)
-        .setDepth(STAGE_DEPTHS.ROAD_FX + 0.4);
-      const destX = Math.round(prop.worldX + facing * (12 + Math.random() * 34) + (Math.random() - 0.5) * 28);
-      const restY = Math.round(prop.groundY + (Math.random() - 0.5) * 12);
-      this.tweens.add({
-        targets: chunk,
-        x: destX,
-        y: restY,
-        angle: (Math.random() - 0.5) * 260,
-        duration: 280 + Math.random() * 120,
-        ease: 'Bounce.easeOut',
-        onComplete: () => {
-          if (!chunk.active) return;
-          if (visualFlags.get('streetDebrisAndSplashes') === 'persistent_chaos') {
-            chunk.setAlpha(0.55);
-            this.pushPersistentDecal(chunk);
-          } else {
-            this.tweens.add({
-              targets: chunk,
-              alpha: 0,
-              delay: 1900,
-              duration: 500,
-              onComplete: () => chunk.destroy()
-            });
-          }
-        }
-      });
-    }
-  }
-
   private spawnFinisherSpotlight(fighter: FighterEntity): void {
-    const mode = visualFlags.get('finisherSpotlight');
-    if (mode === 'off') return;
     const accent = fighter.def.accentColor;
-    const dur = mode === 'hero_flash_cut' ? 320 : 260;
+    const dur = 220;
 
-    // Backdrop-only dim curtain behind fighters (fighters & enemies stay brightly lit!)
+    // Productized P23: slighter backdrop dim curtain (fighters & enemies stay brightly lit)
     const curtain = this.add
-      .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x05060e, 0.48)
+      .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x05060e, 0.30)
       .setScrollFactor(0)
       .setDepth(STAGE_DEPTHS.ROAD_FX + 1.5);
     this.tweens.add({
@@ -536,45 +393,26 @@ export class StageScene extends Phaser.Scene {
     });
 
     const ring = this.add
-      .ellipse(Math.round(fighter.worldX), Math.round(fighter.groundY - 30), 34, 34, accent, 0.14)
-      .setStrokeStyle(2, accent, 0.92)
+      .ellipse(Math.round(fighter.worldX), Math.round(fighter.groundY - 30), 34, 34, accent, 0.10)
+      .setStrokeStyle(1.5, accent, 0.65)
       .setDepth(STAGE_DEPTHS.ROAD_FX + 1.6);
     this.tweens.add({
       targets: ring,
-      scaleX: 2.8,
-      scaleY: 2.8,
+      scaleX: 2.3,
+      scaleY: 2.3,
       alpha: 0,
       duration: dur,
       ease: 'Quad.easeOut',
       onComplete: () => ring.destroy()
     });
 
-    if (mode === 'hero_flash_cut') {
-      const yBase = Math.round(fighter.groundY - 38);
-      for (let i = 0; i < 2; i++) {
-        const line = this.add
-          .rectangle(CENTER_X, yBase + (i === 0 ? -14 : 14), GAME_WIDTH, 2, i === 0 ? accent : 0xffffff, 0.88)
-          .setScrollFactor(0)
-          .setDepth(STAGE_DEPTHS.ROAD_FX + 1.7);
-        this.tweens.add({
-          targets: line,
-          alpha: 0,
-          scaleY: 0.2,
-          duration: 210,
-          ease: 'Quad.easeOut',
-          onComplete: () => line.destroy()
-        });
-      }
-    }
-
-    this.triggerHitZoom(1.032, 160);
+    this.triggerHitZoom(1.022, 130);
   }
 
   private handleGroundImpact(x: number, groundY: number, heavy: boolean): void {
     if (true) {
       this.combat.spawnFx('dust_puff', x, groundY - 2, false, undefined, groundY - 0.3, heavy ? 1.05 : 0.55);
     }
-    this.spawnGroundRippleOrDust(x, groundY, heavy);
     fmSynth.sfx('land_thud');
     if (heavy) {
       this.addShake(1.6, 80);
@@ -868,7 +706,6 @@ export class StageScene extends Phaser.Scene {
       onBossSlam: (en, color) => {
         this.addShake(4.4, 260);
         fmSynth.sfx('boss_slam');
-        this.spawnScorchMark(en.worldX, en.groundY, 1.2);
         this.combat.spawnFx('shock_ring', en.worldX, en.groundY - 14, false, color, en.groundY + 6, en.sizeProfile.hitFlashScale);
         this.combat.spawnFx('rage_ring', en.worldX, en.groundY - 18, false, color, en.groundY + 8);
         const { rx, ry } = en.getSlamRadius();
@@ -910,21 +747,6 @@ export class StageScene extends Phaser.Scene {
     const unsubSettings = settingsStore.subscribe(() => {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
-    const unsubVisualFlags = visualFlags.subscribe(() => {
-      if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
-      if (visualFlags.get('compactStagePacing') !== this.appliedCompactPacing) {
-        this.scene.restart(this.lastInitData);
-        return;
-      }
-      if (visualFlags.get('wetStreetReflections') === 'off') {
-        for (const r of this.floorReflections.values()) r.destroy();
-        this.floorReflections.clear();
-      }
-      if (visualFlags.get('streetDebrisAndSplashes') !== 'persistent_chaos') {
-        for (const d of this.persistentDecals) d.destroy();
-        this.persistentDecals.length = 0;
-      }
-    });
     const detachToast = gamepadToast.attachToScene(this);
     const unsubPadTip = onControlsChange(() => {
       if (this.tipText?.active && this.activeTipBeat !== 0) {
@@ -938,13 +760,10 @@ export class StageScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubSettings();
-      unsubVisualFlags();
       unsubPadTip();
       detachToast();
       for (const r of this.floorReflections.values()) r.destroy();
       this.floorReflections.clear();
-      for (const d of this.persistentDecals) d.destroy();
-      this.persistentDecals.length = 0;
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.hitZoomTween?.stop();
       this.hitZoomTween = null;
@@ -1048,7 +867,6 @@ export class StageScene extends Phaser.Scene {
         this.addSuperMeter(playerIndex, delta);
       },
       onConeTossHit: (x, y, playerIndex) => this.handleConeTossEasterEgg(x, y, playerIndex),
-      onPropShatter: (prop, facing) => this.spawnPropDebrisChunks(prop, facing),
       onThrownWeaponBounce: (weaponType, x, groundY, remainingUses, bounceDir) => {
         const clampedX = Math.max(this.cameraDirector.getMinPlayerX(), Math.min(this.cameraDirector.getMaxPlayerX(), x));
         const clampedY = Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, groundY));
@@ -1081,7 +899,6 @@ export class StageScene extends Phaser.Scene {
       },
       onComboHit: (playerIndex, grantSuperMeter = true) => this.registerComboHit(playerIndex, grantSuperMeter),
       onExplosion: (x, groundY, playerIndex) => {
-        this.spawnScorchMark(x, groundY, 1.35);
         const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
         const boomDmg = Math.max(1, Math.round(42 * dmgScale));
         for (let i = 0; i < this.enemies.length; i++) {
@@ -1233,8 +1050,7 @@ export class StageScene extends Phaser.Scene {
           }
         }
       },
-      GAME_WIDTH,
-      this.pacedLayout.cameraGlideScale
+      GAME_WIDTH
     );
 
     const diff = settingsStore.get().difficulty;
@@ -1314,7 +1130,6 @@ export class StageScene extends Phaser.Scene {
       this.pickups.push(new PickupEntity(this, wType, cx, cy, true, remUses, 400, bounceDir));
     };
     f1.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
-    f1.onStrideStep = (gx, gy) => this.spawnGroundRippleOrDust(gx, gy, false);
     this.fighters.push(f1);
 
     if (sessionStore.state.players[1].active) {
@@ -1335,7 +1150,6 @@ export class StageScene extends Phaser.Scene {
         this.pickups.push(new PickupEntity(this, wType, cx, cy, true, remUses, 400, bounceDir));
       };
       f2.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
-      f2.onStrideStep = (gx, gy) => this.spawnGroundRippleOrDust(gx, gy, false);
       this.fighters.push(f2);
       this.playerMarkers = [0xffcf44, 0x48e0f0].map((color, i) => {
         const panel = this.add.rectangle(0, 0, 22, 12, 0x070914, 0.9).setStrokeStyle(1, color);
@@ -1834,9 +1648,8 @@ export class StageScene extends Phaser.Scene {
   }
 
   private updateWetStreetReflections(): void {
-    const mode = visualFlags.get('wetStreetReflections');
     const preset = this.stageDef.visuals?.ambientPreset ?? '';
-    if (mode === 'off' || !WET_PRESETS.has(preset)) {
+    if (!WET_PRESETS.has(preset)) {
       if (this.floorReflections.size > 0) {
         for (const r of this.floorReflections.values()) r.destroy();
         this.floorReflections.clear();
@@ -1844,9 +1657,9 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
+    // Productized P21: subtle_mirror (fighters + bosses only, zero ripple shimmer)
     const tint = this.getReflectionTint();
-    const baseAlpha = mode === 'shimmer_puddle' ? 0.2 : 0.14;
-    const ripple = mode === 'shimmer_puddle' ? Math.sin(this.time.now * 0.009) * 1.5 : 0;
+    const baseAlpha = 0.14;
     const seen = new Set<object>();
 
     const syncRef = (
@@ -1870,7 +1683,7 @@ export class StageScene extends Phaser.Scene {
       ref.setOrigin(src.originX, src.originY);
       ref.setFlipX(src.flipX);
       ref.setScale(src.scaleX, -src.scaleY * 0.72);
-      ref.setPosition(Math.round(src.x + ripple), Math.round(groundY + 3 + z * 0.65));
+      ref.setPosition(Math.round(src.x), Math.round(groundY + 3 + z * 0.65));
       ref.setTint(tint);
       ref.setAlpha(baseAlpha * heightFade * alphaScale * src.alpha);
       ref.setDepth(STAGE_DEPTHS.ROAD_FX + 0.8);
@@ -1884,12 +1697,10 @@ export class StageScene extends Phaser.Scene {
     }
 
     let enemyRefs = 0;
-    const maxEnemyRefs = mode === 'shimmer_puddle' ? 6 : 2;
-    for (let i = 0; i < this.enemies.length && enemyRefs < maxEnemyRefs; i++) {
+    for (let i = 0; i < this.enemies.length && enemyRefs < 2; i++) {
       const en = this.enemies[i];
-      if (en.dead || en.state === 'dying') continue;
-      if (!en.def.isBoss && mode !== 'shimmer_puddle') continue;
-      syncRef(en, en.sprite, en.groundY, en.z, en.def.isBoss ? 1 : 0.8);
+      if (en.dead || en.state === 'dying' || !en.def.isBoss) continue;
+      syncRef(en, en.sprite, en.groundY, en.z, 1);
       enemyRefs += 1;
     }
 
@@ -2574,12 +2385,8 @@ export class StageScene extends Phaser.Scene {
       this.fighterXsBuf.push(this.fighters[0].worldX);
     }
 
-    const depthMode = visualFlags.get('depthCameraParallax');
     const leadHero = this.fighters[0];
-    const targetLeadX =
-      depthMode !== 'off' && leadHero
-        ? leadHero.facing * (depthMode === 'cinematic_pan' ? 26 : 16)
-        : 0;
+    const targetLeadX = leadHero ? leadHero.facing * 8 : 0;
     this.easedFacingLeadX += (targetLeadX - this.easedFacingLeadX) * (1 - Math.exp(-6 * dtSec));
     this.cameraDirector.update(dtMs, this.fighterXsBuf, livingCount, this.easedFacingLeadX);
     if (isSceneTransitioning(this)) return;

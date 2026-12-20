@@ -64,15 +64,13 @@ export class CameraDirector implements StageBoundsProvider {
   /** Playable player horizontal margin from screen/lock edges. */
   private readonly edgeMarginX = 24;
   private coopEntryX: number | null = null;
-  private readonly glideScale: number;
 
   constructor(
     stageLength: number,
     waves: WaveDef[],
     hasPreBossCutscene: boolean,
     cb: CameraDirectorCallbacks,
-    viewWidth = GAME_WIDTH,
-    glideScale = 1
+    viewWidth = GAME_WIDTH
   ) {
     this.stageLength = stageLength;
     this.viewWidth = viewWidth;
@@ -80,7 +78,6 @@ export class CameraDirector implements StageBoundsProvider {
     this.waves = waves;
     this.hasPreBossCutscene = hasPreBossCutscene;
     this.cb = cb;
-    this.glideScale = Math.max(0.5, glideScale);
   }
 
   public startIntroPan(offsetX: number, durationMs = 1100): void {
@@ -211,7 +208,7 @@ export class CameraDirector implements StageBoundsProvider {
     } else {
       const maxScroll = Math.max(0, this.stageLength - this.viewWidth);
       const target = Math.max(this.scrollX, Math.min(maxScroll, desiredScroll));
-      const lerp = 1 - Math.exp(-7.5 * this.glideScale * dtSec);
+      const lerp = 1 - Math.exp(-7.5 * dtSec);
       this.scrollX += (target - this.scrollX) * lerp;
     }
 

@@ -355,6 +355,17 @@
                   <button type="button" class="studio-btn" id="toggle-modern-color" aria-pressed="true" title="Toggles modernColorDepth vs 9-bit VDP preview">
                     MODERN COLOR: ON
                   </button>
+                  <button
+                    type="button"
+                    class="studio-btn"
+                    id="toggle-scale-comparison"
+                    aria-pressed="false"
+                    aria-controls="scale-comparison-section"
+                    aria-expanded="false"
+                    title="Show or hide the 1:1 Pixel Scale Comparison strip"
+                  >
+                    SCALE COMPARE: OFF
+                  </button>
                 </div>
                 <p class="studio-subtitle toolbar-hint">
                   Hotkeys: <kbd>[</kbd> Prev frame · <kbd>]</kbd> Next frame · <kbd>Space</kbd> Play/Pause · Shared <code>resolveWeaponRigTransform()</code> + real <code>hand-clasps.png</code> across all 12 weapons
@@ -362,7 +373,12 @@
               </div>
 
               <!-- 1:1 Pixel Scale Comparison Strip -->
-              <section class="scale-strip-card" aria-label="Entity size-class 1:1 pixel height comparison">
+              <section
+                id="scale-comparison-section"
+                class="scale-strip-card"
+                aria-label="Entity size-class 1:1 pixel height comparison"
+                hidden
+              >
                 <div class="scale-strip-head">
                   <div>
                     <h2 class="section-heading" style="margin: 0;">
@@ -380,6 +396,9 @@
                     <span class="size-badge size-badge--colossus">COLOSSUS 172px</span>
                     <button type="button" class="studio-btn" id="scale-strip-zoom" aria-pressed="true">
                       SCALE: 2x
+                    </button>
+                    <button type="button" class="studio-btn" id="scale-strip-hide" title="Hide 1:1 Pixel Scale Comparison">
+                      HIDE
                     </button>
                   </div>
                 </div>

@@ -169,35 +169,20 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   assert.equal(sessionStore.results.bestStageGrade, null);
 });
 
-test('visual flags default to off, reject invalid values, and round-trip query strings', () => {
-  assert.equal(VISUAL_FLAG_KEYS.length, 12);
-  for (const key of VISUAL_FLAG_KEYS) {
-    assert.equal(DEFAULT_VISUAL_FLAGS[key], 'off');
-    assert.equal(visualFlags.get(key), 'off');
-  }
+test('visual flags stay empty between batches and reject unknown values cleanly', () => {
+  assert.equal(VISUAL_FLAG_KEYS.length, 0);
+  assert.deepEqual(DEFAULT_VISUAL_FLAGS, {});
+  assert.equal(visualFlags.getActiveCount(), 0);
+  assert.equal(visualFlags.toQueryString(), '');
 
-  assert.deepEqual(
-    parseVisualFlags({ livingIdleBreathing: 'subtle_breath', stageJourneyShift: 'bogus', unknownKey: 'on', wetStreetReflections: 'shimmer_puddle' }),
-    { ...DEFAULT_VISUAL_FLAGS, livingIdleBreathing: 'subtle_breath', wetStreetReflections: 'shimmer_puddle' }
-  );
-
-  const parsed = parseVisualFlagQuery('livingIdleBreathing:combat_bounce, bossPhaseAura:invalid, stageJourneyShift:vivid_districts, fake:yes');
-  assert.deepEqual(parsed, { livingIdleBreathing: 'combat_bounce', stageJourneyShift: 'vivid_districts' });
-  assert.equal(
-    serializeVisualFlagQuery({ ...DEFAULT_VISUAL_FLAGS, livingIdleBreathing: 'combat_bounce', stageJourneyShift: 'vivid_districts' }),
-    'livingIdleBreathing:combat_bounce,stageJourneyShift:vivid_districts'
-  );
-  assert.equal(serializeVisualFlagQuery(DEFAULT_VISUAL_FLAGS), '');
+  assert.deepEqual(parseVisualFlags({ anything: 'x', livingIdleBreathing: 'subtle_breath' }), {});
+  assert.deepEqual(parseVisualFlagQuery('foo:bar,baz:qux'), {});
+  assert.equal(serializeVisualFlagQuery({}), '');
 
   const events = [];
-  const off = visualFlags.subscribe(state => events.push(state.livingIdleBreathing));
-  visualFlags.set('livingIdleBreathing', 'combat_bounce');
-  visualFlags.setMany({ wetStreetReflections: 'subtle_mirror' }, { replaceAll: true, persist: false });
-  assert.equal(visualFlags.get('livingIdleBreathing'), 'off');
-  assert.equal(visualFlags.get('wetStreetReflections'), 'subtle_mirror');
-  assert.equal(visualFlags.getActiveCount(), 1);
+  const off = visualFlags.subscribe(state => events.push(state));
   visualFlags.resetAll();
   off();
   assert.equal(visualFlags.getActiveCount(), 0);
-  assert.deepEqual(events, ['combat_bounce', 'off', 'off']);
+  assert.deepEqual(events, []);
 });

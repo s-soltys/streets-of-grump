@@ -1,12 +1,12 @@
 /**
- * Multi-Variant Visual Experiment Feature Flags (Batch 02).
+ * Multi-Variant Visual Experiment Feature Flags.
  *
  * Shared between the game runtime and Dev Studio. All runtime code, strings,
  * and comments in this module are strictly printable ASCII (32..126) for
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Every flag defaults to 'off' so baseline gameplay and tests stay unchanged.
+ *  - Batch 01 and Batch 02 are resolved; 0 active flags remain until Batch 03.
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -18,58 +18,17 @@
 export const VISUAL_FLAGS_STORAGE_KEY = 'streets-of-grump-visual-flags-v1';
 export const VISUAL_FLAGS_MESSAGE_TYPE = 'sog:set-visual-flags';
 
-export const VISUAL_FLAG_VARIANTS = {
-  livingIdleBreathing: ['off', 'subtle_breath', 'combat_bounce'],
-  knockdownTumbleArc: ['off', 'arc_rise', 'acrobatic_tumble'],
-  comboMomentumGhosts: ['off', 'finisher_echo', 'hyper_trail'],
-  bossPhaseAura: ['off', 'ember_aura', 'wrath_overdrive'],
-  stageJourneyShift: ['off', 'dusk_to_boss', 'vivid_districts'],
-  compactStagePacing: ['off', 'tight_street', 'arcade_brisk'],
-  depthCameraParallax: ['off', 'subtle_25d', 'cinematic_pan'],
-  ambientStageLife: ['off', 'street_life', 'bustling_world'],
-  wetStreetReflections: ['off', 'subtle_mirror', 'shimmer_puddle'],
-  streetDebrisAndSplashes: ['off', 'tactile_ground', 'persistent_chaos'],
-  finisherSpotlight: ['off', 'curtain_dim', 'hero_flash_cut'],
-  tagAssistChoreo: ['off', 'leap_swap', 'duo_handshake']
-} as const;
+export const VISUAL_FLAG_VARIANTS: Readonly<Record<string, readonly string[]>> = {};
 
 export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
 export type VisualFlagVariant<K extends VisualFlagKey> = (typeof VISUAL_FLAG_VARIANTS)[K][number];
-export type VisualFlagState = {
-  [K in VisualFlagKey]: VisualFlagVariant<K>;
-};
+export type VisualFlagState = Record<VisualFlagKey, string>;
 
-export const VISUAL_FLAG_KEYS = Object.keys(VISUAL_FLAG_VARIANTS) as VisualFlagKey[];
+export const VISUAL_FLAG_KEYS: readonly VisualFlagKey[] = Object.keys(VISUAL_FLAG_VARIANTS);
 
-export const VISUAL_FLAG_BATCHES: Record<VisualFlagKey, string> = {
-  livingIdleBreathing: 'batch-02',
-  knockdownTumbleArc: 'batch-02',
-  comboMomentumGhosts: 'batch-02',
-  bossPhaseAura: 'batch-02',
-  stageJourneyShift: 'batch-02',
-  compactStagePacing: 'batch-02',
-  depthCameraParallax: 'batch-02',
-  ambientStageLife: 'batch-02',
-  wetStreetReflections: 'batch-02',
-  streetDebrisAndSplashes: 'batch-02',
-  finisherSpotlight: 'batch-02',
-  tagAssistChoreo: 'batch-02'
-};
+export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {};
 
-export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
-  livingIdleBreathing: 'off',
-  knockdownTumbleArc: 'off',
-  comboMomentumGhosts: 'off',
-  bossPhaseAura: 'off',
-  stageJourneyShift: 'off',
-  compactStagePacing: 'off',
-  depthCameraParallax: 'off',
-  ambientStageLife: 'off',
-  wetStreetReflections: 'off',
-  streetDebrisAndSplashes: 'off',
-  finisherSpotlight: 'off',
-  tagAssistChoreo: 'off'
-};
+export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {};
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {
   return Object.prototype.hasOwnProperty.call(VISUAL_FLAG_VARIANTS, key);
@@ -80,8 +39,8 @@ export function isValidVisualVariant<K extends VisualFlagKey>(
   value: unknown
 ): value is VisualFlagVariant<K> {
   if (typeof value !== 'string') return false;
-  const allowed = VISUAL_FLAG_VARIANTS[key] as readonly string[];
-  return allowed.includes(value);
+  const allowed = VISUAL_FLAG_VARIANTS[key];
+  return Boolean(allowed && allowed.includes(value));
 }
 
 export function parseVisualFlags(raw: unknown): VisualFlagState {

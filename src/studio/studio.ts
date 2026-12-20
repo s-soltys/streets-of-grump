@@ -1598,6 +1598,9 @@ function initCharactersTab(): void {
   const gridBtn = document.getElementById('toggle-grid') as HTMLButtonElement;
   const softContoursBtn = document.getElementById('toggle-soft-contours') as HTMLButtonElement;
   const modernColorBtn = document.getElementById('toggle-modern-color') as HTMLButtonElement;
+  const scaleSection = document.getElementById('scale-comparison-section') as HTMLElement;
+  const scaleToggleBtn = document.getElementById('toggle-scale-comparison') as HTMLButtonElement;
+  const scaleHideBtn = document.getElementById('scale-strip-hide') as HTMLButtonElement;
   const scaleCanvas = document.getElementById('scale-comparison-canvas') as HTMLCanvasElement;
   const scaleCtx = scaleCanvas.getContext('2d')!;
   const scaleZoomBtn = document.getElementById('scale-strip-zoom') as HTMLButtonElement;
@@ -1619,6 +1622,7 @@ function initCharactersTab(): void {
   let speed = 1;
   let zoom = 2;
   let scaleStripZoom = 2;
+  let showScaleComparison = false;
   let selectedWeapon: ExtendedWeaponType | '' = '';
   let showAura = true;
   let showSockets = false;
@@ -1866,6 +1870,18 @@ function initCharactersTab(): void {
     scaleZoomBtn.setAttribute('aria-pressed', String(scaleStripZoom === 2));
   };
   syncScaleCanvasSize();
+
+  const syncScaleComparisonVisibility = () => {
+    scaleSection.hidden = !showScaleComparison;
+    scaleToggleBtn.setAttribute('aria-pressed', String(showScaleComparison));
+    scaleToggleBtn.setAttribute('aria-expanded', String(showScaleComparison));
+    scaleToggleBtn.textContent = showScaleComparison ? 'SCALE COMPARE: ON' : 'SCALE COMPARE: OFF';
+    if (showScaleComparison) {
+      syncScaleCanvasSize();
+      markCharDirty();
+    }
+  };
+  syncScaleComparisonVisibility();
 
   const syncCanvasSize = (card: AnimatedCard) => {
     const { frameWidth, frameHeight } = card.spec;
@@ -2209,6 +2225,14 @@ function initCharactersTab(): void {
   scaleZoomBtn.addEventListener('click', () => {
     scaleStripZoom = scaleStripZoom === 2 ? 1 : 2;
     syncScaleCanvasSize();
+  });
+  scaleToggleBtn.addEventListener('click', () => {
+    showScaleComparison = !showScaleComparison;
+    syncScaleComparisonVisibility();
+  });
+  scaleHideBtn.addEventListener('click', () => {
+    showScaleComparison = false;
+    syncScaleComparisonVisibility();
   });
   auraBtn.addEventListener('click', () => {
     showAura = !showAura;
@@ -2654,7 +2678,9 @@ function initCharactersTab(): void {
       card.frameReadout.textContent = `${dimNote} · ${card.activeAnim} [${stepInAnim + 1}/${frames.length} · #${frameIdx}]${sockNote}`;
     }
 
-    renderScaleComparison(now);
+    if (showScaleComparison) {
+      renderScaleComparison(now);
+    }
     charDirty = false;
 
     if (shouldTickContinuous()) {

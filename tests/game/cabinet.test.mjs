@@ -328,13 +328,13 @@ test('Normal reaches the ending through all 11 stages on shared keys', t => play
 test('Normal reaches the ending through all 11 stages on simulated gamepads', t => playCampaign(t, true));
 
 test('session visual flag overrides stay temporary and help reflects productized controls', async t => {
-  const { page } = await openGame(browser, t, '?vfMode=preview&vf=wetStreetReflections:shimmer_puddle');
+  const { page } = await openGame(browser, t, '?vfMode=preview&vf=unknownFlag:test');
   await page.locator('#btn-scanlines').click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
   assert.equal(saved.crt, false);
   assert.equal(saved.vdpQuantize, false);
   assert.equal(await page.evaluate(() => localStorage.getItem('streets-of-grump-visual-flags-v1')), null);
-  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), 'wetStreetReflections:shimmer_puddle');
+  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), '');
   assert.equal(await page.locator('#screen-viewport').evaluate(el => el.classList.contains('bloom-off')), true);
   await page.locator('#btn-vdp').click();
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'true');
@@ -373,15 +373,15 @@ test('opposite W1-2 casters return to reach when the pair is at maximum separati
     const camera = s.cameraDirector;
     camera.jumpToBossWave(2);
     camera.pendingSpawns.length = 0;
-    camera.scrollX = 2241;
-    s.fighters[0].worldX = 2265;
-    s.fighters[1].worldX = 2697;
+    camera.scrollX = Math.round((camera.lockMinX + camera.lockMaxX - 480) / 2);
+    s.fighters[0].worldX = camera.scrollX + 24;
+    s.fighters[1].worldX = camera.scrollX + 456;
     for (const spawn of camera.activeWave.spawns.filter(sp => sp.type === 'artgoth')) {
       s.spawnEnemy(spawn, camera.lockMinX, camera.lockMaxX);
       const enemy = s.enemies.at(-1);
       const left = spawn.side === 'left';
       enemy.state = 'walk';
-      enemy.worldX = left ? 2198 : 2762;
+      enemy.worldX = left ? camera.lockMinX + 18 : camera.lockMaxX - 18;
       enemy.groundY = s.fighters[left ? 0 : 1].groundY;
       enemy.attackCooldownMs = 5000;
     }

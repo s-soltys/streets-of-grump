@@ -451,6 +451,10 @@ input[type='range'] {
   gap: 0.65rem;
 }
 
+.scale-strip-card[hidden] {
+  display: none;
+}
+
 .scale-strip-head {
   display: flex;
   flex-wrap: wrap;
@@ -2228,6 +2232,10 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 0.55rem 0.85rem;
+}
+
+.pitches-filter-row[hidden] {
+  display: none;
 }
 
 .pitches-actions-row {
