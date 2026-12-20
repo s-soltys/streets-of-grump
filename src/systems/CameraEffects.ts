@@ -1,17 +1,15 @@
 import Phaser from 'phaser';
 import { settingsStore } from './SettingsStore';
-import { visualFlags } from './VisualFlags';
 
 export interface RetroFilterOptions {
-  /** Overlay scenes (HudScene, PauseScene) skip Barrel & ColorMatrix to avoid redundant WebGL FBO passes. */
+  /** Overlay scenes (HudScene, PauseScene) skip heavy external WebGL FBO passes. */
   overlay?: boolean;
 }
 
 interface FilterHandles {
   quantize?: Phaser.Filters.Quantize;
   contrast?: Phaser.Filters.ColorMatrix;
-  barrel?: Phaser.Filters.Barrel;
-  barrelAmount?: number;
+  bloom?: Phaser.Filters.ParallelFilters;
   wipe?: Phaser.Filters.Wipe;
 }
 
@@ -58,17 +56,10 @@ export function applyRetroCameraFilters(
   }
 
   const s = settingsStore.get();
-  const crtPreset = visualFlags.get('crtDisplayFinish');
   const isOverlay = Boolean(opts?.overlay);
   const wantQuantize = !isOverlay && s.vdpQuantize;
   const wantClassicContrast = false;
-  const barrelAmount =
-    crtPreset === 'pvm_aperture'
-      ? 1.012
-      : crtPreset === 'arcade_cabinet_90s'
-        ? 1.022
-        : 1.008;
-  const wantBarrel = !isOverlay && s.crt && crtPreset !== 'clean_bloom';
+  const wantBloom = !isOverlay && s.crt;
 
   // 1. Classic 9-bit Sega Genesis VDP Quantization (primary scenes only; alpha steps=256 avoids binary alpha dithering)
   if (wantQuantize) {
@@ -96,22 +87,22 @@ export function applyRetroCameraFilters(
     handles.contrast = undefined;
   }
 
-  // 3. Subtle CRT Barrel Curvature (WebGL primary scenes only, removed cleanly when CRT or clean_bloom is active)
-  if (wantBarrel) {
-    if (handles.barrel && handles.barrelAmount !== barrelAmount) {
-      ext.remove(handles.barrel, true);
-      handles.barrel = undefined;
-      handles.barrelAmount = undefined;
+  // 3. Modern-Retro Bright-Pass WebGL Bloom (flat crisp pixels, no barrel warp or scanlines)
+  if (wantBloom) {
+    if (!handles.bloom && typeof Phaser.Actions?.AddEffectBloom === 'function') {
+      const res = Phaser.Actions.AddEffectBloom(camera, {
+        threshold: 0.56,
+        blurRadius: 2.8,
+        blurSteps: 2,
+        blurQuality: 0,
+        blendAmount: 0.72
+      });
+      handles.bloom = res[0]?.parallelFilters;
     }
-    if (!handles.barrel && typeof ext.addBarrel === 'function') {
-      handles.barrel = ext.addBarrel(barrelAmount);
-      handles.barrelAmount = barrelAmount;
-    }
-    if (handles.barrel) handles.barrel.active = true;
-  } else if (handles.barrel) {
-    ext.remove(handles.barrel, true);
-    handles.barrel = undefined;
-    handles.barrelAmount = undefined;
+    if (handles.bloom) handles.bloom.active = true;
+  } else if (handles.bloom) {
+    ext.remove(handles.bloom, true);
+    handles.bloom = undefined;
   }
 }
 

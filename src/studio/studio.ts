@@ -1646,13 +1646,113 @@ function initCharactersTab(): void {
   const toInspectorSpec = (spec: ResolvedSpriteSpec): InspectorCharacterSpec => {
     const loadedCard = cardById.get(spec.id);
     const anims: InspectorCharacterSpec['animations'] = {};
+    const animLabels: Record<string, string> = { ...(spec.animLabels ?? {}) };
+
+    const resolveDefaultWeapon = (animKey: string): ExtendedWeaponType | undefined => {
+      if (spec.category !== 'hero') return undefined;
+      if (animKey === 'weapon_heavy_rest' || animKey === 'weapon_swing_3') return 'buster_blade';
+      if (animKey === 'weapon_aim' || animKey === 'weapon_fire_recoil' || animKey === 'weapon_shoot') return 'synth_blaster';
+      if (animKey.startsWith('weapon_throw')) return 'kunai_pack';
+      if (
+        animKey === 'weapon_idle_ready' ||
+        animKey === 'weapon_swing_1' ||
+        animKey === 'weapon_swing_2' ||
+        animKey === 'weapon_jump' ||
+        animKey === 'weapon_blitz' ||
+        animKey === 'weapon_special'
+      ) {
+        return 'hero_sword';
+      }
+      return undefined;
+    };
+
     for (const [k, frames] of Object.entries(spec.animations)) {
+      const defWpn = resolveDefaultWeapon(k);
       anims[k] = {
         frames,
         fps: 8,
-        loop: true
+        loop: true,
+        stateName: k,
+        ...(defWpn ? { defaultWeapon: defWpn } : {})
       };
     }
+
+    // Add paired weapon stance & locomotion clips so heroes can be reviewed with small, big & ranged weapons attached
+    if (spec.category === 'hero') {
+      anims.stance_small_idle = {
+        frames: HERO_V3_FRAMES.weapon_idle_ready,
+        fps: 6,
+        loop: true,
+        stateName: 'idle',
+        defaultWeapon: 'hero_sword',
+        weaponGroup: 'small'
+      };
+      animLabels.stance_small_idle = 'Small Wpn: Idle';
+      anims.stance_small_walk = {
+        frames: HERO_V2_FRAMES.walk,
+        fps: 14,
+        loop: true,
+        stateName: 'walk',
+        defaultWeapon: 'hero_sword',
+        weaponGroup: 'small'
+      };
+      animLabels.stance_small_walk = 'Small Wpn: Walk';
+      anims.stance_small_swing = {
+        frames: [...HERO_V2_FRAMES.weapon_swing_1, ...HERO_V2_FRAMES.weapon_swing_2],
+        fps: 14,
+        loop: true,
+        stateName: 'weapon_swing_1',
+        defaultWeapon: 'hero_sword',
+        weaponGroup: 'small'
+      };
+      animLabels.stance_small_swing = 'Small Wpn: Swing';
+      anims.stance_big_rest = {
+        frames: HERO_V3_FRAMES.weapon_heavy_rest,
+        fps: 6,
+        loop: true,
+        stateName: 'idle',
+        defaultWeapon: 'buster_blade',
+        weaponGroup: 'big'
+      };
+      animLabels.stance_big_rest = 'Big Wpn: Rest';
+      anims.stance_big_walk = {
+        frames: HERO_V2_FRAMES.walk,
+        fps: 14,
+        loop: true,
+        stateName: 'walk',
+        defaultWeapon: 'buster_blade',
+        weaponGroup: 'big'
+      };
+      animLabels.stance_big_walk = 'Big Wpn: Walk';
+      anims.stance_big_cleave = {
+        frames: HERO_V2_FRAMES.weapon_swing_3,
+        fps: 12,
+        loop: true,
+        stateName: 'weapon_swing_3',
+        defaultWeapon: 'buster_blade',
+        weaponGroup: 'big'
+      };
+      animLabels.stance_big_cleave = 'Big Wpn: Cleave';
+      anims.stance_gun_walk = {
+        frames: HERO_V2_FRAMES.walk,
+        fps: 14,
+        loop: true,
+        stateName: 'walk',
+        defaultWeapon: 'synth_blaster',
+        weaponGroup: 'gun'
+      };
+      animLabels.stance_gun_walk = 'Ranged: Walk';
+      anims.stance_gun_fire = {
+        frames: HERO_V3_FRAMES.weapon_shoot,
+        fps: 10,
+        loop: true,
+        stateName: 'weapon_shoot',
+        defaultWeapon: 'synth_blaster',
+        weaponGroup: 'gun'
+      };
+      animLabels.stance_gun_fire = 'Ranged: Fire';
+    }
+
     return {
       id: spec.id,
       name: spec.name,
@@ -1664,8 +1764,9 @@ function initCharactersTab(): void {
       rows: spec.rows,
       frameWidth: spec.frameWidth,
       frameHeight: spec.frameHeight,
+      footAnchorY: spec.footAnchorY,
       animations: anims,
-      animLabels: spec.animLabels,
+      animLabels,
       defaultAnim: spec.defaultAnim
     };
   };

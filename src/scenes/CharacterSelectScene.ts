@@ -19,7 +19,6 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
-import { visualFlags } from '../systems/VisualFlags';
 import { launchStage } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
@@ -98,16 +97,12 @@ export class CharacterSelectScene extends Phaser.Scene {
     const unsub = settingsStore.subscribe(() => {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
-    const unsubVf = visualFlags.subscribe(() => {
-      if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
-    });
     const detachToast = gamepadToast.attachToScene(this);
     const unsubPad = onControlsChange(() => {
       if (this.detailContainer?.active) this.refreshView(false, false);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubVf();
       unsubPad();
       detachToast();
     });

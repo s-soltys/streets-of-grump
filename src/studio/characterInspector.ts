@@ -12,11 +12,19 @@
  *   `s-soltys/streets-of-grump` with structured review feedback.
  */
 
+import { ITEM_DEFS } from '../data/items';
+import {
+  HAND_CLASPS_SHEET,
+  HELD_WEAPON_FRAMES,
+  HELD_WEAPONS_SHEET
+} from '../data/spriteFrames';
+import { resolveWeaponRigTransform, type WeaponRigTransform } from '../data/weaponSockets';
 import { PortraitTalkController } from '../systems/PortraitTalkController';
+import type { FighterId, WeaponType } from '../types/game';
 
 const FEEDBACK_STORAGE_KEY = 'streets-of-grump-studio-feedback-v1';
 const GITHUB_REPO_SLUG = 's-soltys/streets-of-grump';
-const MAX_ISSUE_URL_BODY_CHARS = 5500;
+const MAX_ENCODED_ISSUE_BODY_CHARS = 3600;
 
 export type FeedbackVerdict = 'approved' | 'needs_change';
 
@@ -37,6 +45,15 @@ export interface InspectorPortraitMeta {
   sampleLine: string;
 }
 
+export interface InspectorAnimSpec {
+  frames: readonly number[];
+  fps: number;
+  loop?: boolean;
+  stateName?: string;
+  defaultWeapon?: WeaponType;
+  weaponGroup?: 'small' | 'big' | 'gun' | 'thrown';
+}
+
 export interface InspectorCharacterSpec {
   id: string;
   name: string;
@@ -48,7 +65,8 @@ export interface InspectorCharacterSpec {
   rows: number;
   frameWidth: number;
   frameHeight: number;
-  animations: Record<string, { frames: readonly number[]; fps: number; loop?: boolean }>;
+  footAnchorY?: number;
+  animations: Record<string, InspectorAnimSpec>;
   animLabels?: Record<string, string>;
   defaultAnim: string;
 }
@@ -245,6 +263,8 @@ interface ClipRuntime {
   frames: readonly number[];
   fps: number;
   loop: boolean;
+  stateName: string;
+  defaultWeapon?: WeaponType;
   step: number;
   accumMs: number;
   paused: boolean;
@@ -252,6 +272,7 @@ interface ClipRuntime {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   readout: HTMLElement;
+  weaponBadge: HTMLElement;
   tile: HTMLElement;
   toggleChip: HTMLButtonElement;
 }
@@ -304,6 +325,20 @@ export function createCharacterInspector(
               <option value="3">3x</option>
             </select>
           </label>
+          <label class="ctrl-label" for="insp-weapon-mode" id="insp-weapon-wrap" hidden>
+            WEAPON
+            <select id="insp-weapon-mode">
+              <option value="auto" selected>Auto (Small + Big + Gun)</option>
+              <option value="none">Unarmed Only (Raw Sprite)</option>
+              <option value="hero_sword">All: Small (Hero Sword)</option>
+              <option value="cone_bat">All: Small (Cone Bat)</option>
+              <option value="buster_blade">All: Big (Buster Blade)</option>
+              <option value="lead_pipe">All: Big (Lead Pipe)</option>
+              <option value="synth_blaster">All: Ranged (Synth Blaster)</option>
+              <option value="berlin_smg">All: Ranged (Berlin SMG)</option>
+              <option value="kunai_pack">All: Thrown (Kunai Pack)</option>
+            </select>
+          </label>
           <button type="button" class="studio-btn" id="insp-flip-x" aria-pressed="false">FLIP X</button>
           <button type="button" class="studio-btn" id="insp-grid" aria-pressed="true">GRID</button>
           <button type="button" class="studio-btn" id="insp-show-all">SHOW ALL CLIPS</button>
@@ -338,6 +373,8 @@ export function createCharacterInspector(
   const playBtn = modal.querySelector<HTMLButtonElement>('#insp-play-toggle')!;
   const speedSel = modal.querySelector<HTMLSelectElement>('#insp-speed')!;
   const zoomSel = modal.querySelector<HTMLSelectElement>('#insp-zoom')!;
+  const weaponWrap = modal.querySelector<HTMLElement>('#insp-weapon-wrap')!;
+  const weaponSel = modal.querySelector<HTMLSelectElement>('#insp-weapon-mode')!;
   const flipBtn = modal.querySelector<HTMLButtonElement>('#insp-flip-x')!;
   const gridBtn = modal.querySelector<HTMLButtonElement>('#insp-grid')!;
   const showAllBtn = modal.querySelector<HTMLButtonElement>('#insp-show-all')!;
@@ -349,6 +386,10 @@ export function createCharacterInspector(
   let currentSpec: InspectorCharacterSpec | null = null;
   let currentPortraitMeta: InspectorPortraitMeta | undefined;
   let spriteImg: HTMLImageElement | null = null;
+  const heldWeaponsImg = new Image();
+  heldWeaponsImg.src = '../assets/sprites/held-weapons.png';
+  const handClaspsImg = new Image();
+  handClaspsImg.src = '../assets/sprites/hand-clasps.png';
   let portraitAnimImg: HTMLImageElement | null = null;
   let portraitFallbackImg: HTMLImageElement | null = null;
   let portraitSpeakingCanvas: HTMLCanvasElement | null = null;
@@ -362,10 +403,28 @@ export function createCharacterInspector(
   let globalPlaying = true;
   let speed = 1;
   let zoom = 2;
+  let weaponMode: 'auto' | 'none' | WeaponType = 'auto';
   let flipX = false;
   let showGrid = true;
   let rafId: number | null = null;
   let lastTs = performance.now();
+
+  const rigScratch: WeaponRigTransform = {
+    visible: false,
+    x: 0,
+    y: 0,
+    angleDeg: 0,
+    worldAngleDeg: 0,
+    weaponDepthOff: 0.45,
+    claspDepthOff: 0.55,
+    claspVisible: false,
+    handClaspRow: 0,
+    claspStyle: 0,
+    claspFrame: 0,
+    behindBody: false,
+    muzzleX: 0,
+    muzzleY: 0
+  };
 
   const feedbackStore = loadAllFeedback();
 
@@ -398,12 +457,12 @@ export function createCharacterInspector(
     summaryPill.textContent = `${counts.approved} approved · ${counts.needsChange} changes${counts.notes > 0 ? ` · ${counts.notes} notes` : ''}`;
 
     const md = buildFeedbackMarkdown(currentSpec, getCharMap(currentSpec.id), currentPortraitMeta);
-    const truncated =
-      md.length > MAX_ISSUE_URL_BODY_CHARS
-        ? `${md.slice(0, MAX_ISSUE_URL_BODY_CHARS)}\n\n_(Truncated — click COPY MARKDOWN in Studio for full feedback.)_`
+    const trimmed =
+      encodeURIComponent(md).length > MAX_ENCODED_ISSUE_BODY_CHARS
+        ? `${md.slice(0, 1800)}\n\n_(Truncated — click COPY MARKDOWN in Studio for full feedback.)_`
         : md;
     const title = `[Studio Review] ${currentSpec.name} (${currentSpec.id}) — ${counts.needsChange > 0 ? `${counts.needsChange} animation change(s)` : 'review feedback'}`;
-    openIssueLink.href = `https://github.com/${GITHUB_REPO_SLUG}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(truncated)}&labels=${encodeURIComponent('art,studio-feedback')}`;
+    openIssueLink.href = `https://github.com/${GITHUB_REPO_SLUG}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(trimmed)}&labels=${encodeURIComponent('art,studio-feedback')}`;
   };
 
   const attachFeedbackControls = (parent: HTMLElement, charId: string, itemKey: string, label: string) => {
@@ -459,46 +518,146 @@ export function createCharacterInspector(
 
   const syncZoomSizes = () => {
     if (!currentSpec) return;
-    const { frameWidth, frameHeight } = currentSpec;
+    const { frameWidth, frameHeight, category } = currentSpec;
+    const padX = category === 'hero' ? 16 : 0;
+    const padTop = category === 'hero' ? 10 : 0;
+    const cw = frameWidth + padX * 2;
+    const ch = frameHeight + padTop;
     const effZoom = frameWidth <= 24 ? Math.max(zoom * 2, 4) : frameWidth <= 64 ? Math.max(zoom, 2) : zoom;
     for (const c of clips) {
-      c.canvas.width = frameWidth;
-      c.canvas.height = frameHeight;
-      c.canvas.style.width = `${Math.round(frameWidth * effZoom)}px`;
-      c.canvas.style.height = `${Math.round(frameHeight * effZoom)}px`;
+      c.canvas.width = cw;
+      c.canvas.height = ch;
+      c.canvas.style.width = `${Math.round(cw * effZoom)}px`;
+      c.canvas.style.height = `${Math.round(ch * effZoom)}px`;
     }
+  };
+
+  const resolveClipWeapon = (clip: ClipRuntime): WeaponType | undefined => {
+    if (!currentSpec || currentSpec.category !== 'hero') return undefined;
+    if (weaponMode === 'none') return undefined;
+    if (weaponMode === 'auto') return clip.defaultWeapon;
+    return weaponMode;
+  };
+
+  const drawHeldWeapon = (ctx: CanvasRenderingContext2D, weapon: WeaponType, rig: WeaponRigTransform) => {
+    if (!heldWeaponsImg.complete || heldWeaponsImg.naturalWidth <= 0) return;
+    const col = HELD_WEAPON_FRAMES[weapon];
+    const def = ITEM_DEFS[weapon];
+    const gripX = def.gripX ?? HELD_WEAPONS_SHEET.gripX;
+    const gripY = def.gripY ?? HELD_WEAPONS_SHEET.gripY;
+    const cellW = heldWeaponsImg.naturalWidth / HELD_WEAPONS_SHEET.cols;
+    const cellH = heldWeaponsImg.naturalHeight;
+    ctx.save();
+    ctx.translate(rig.x, rig.y);
+    ctx.rotate((rig.angleDeg * Math.PI) / 180);
+    ctx.drawImage(
+      heldWeaponsImg,
+      col * cellW,
+      0,
+      cellW,
+      cellH,
+      -gripX,
+      -gripY,
+      HELD_WEAPONS_SHEET.frameWidth,
+      HELD_WEAPONS_SHEET.frameHeight
+    );
+    ctx.restore();
+  };
+
+  const drawHandClasp = (ctx: CanvasRenderingContext2D, rig: WeaponRigTransform) => {
+    if (!rig.claspVisible || !handClaspsImg.complete || handClaspsImg.naturalWidth <= 0) return;
+    const cellW = handClaspsImg.naturalWidth / HAND_CLASPS_SHEET.cols;
+    const cellH = handClaspsImg.naturalHeight / HAND_CLASPS_SHEET.rows;
+    const col = rig.claspFrame % HAND_CLASPS_SHEET.cols;
+    const row = Math.floor(rig.claspFrame / HAND_CLASPS_SHEET.cols);
+    ctx.save();
+    ctx.translate(rig.x, rig.y);
+    ctx.rotate((rig.angleDeg * Math.PI) / 180);
+    ctx.drawImage(
+      handClaspsImg,
+      col * cellW,
+      row * cellH,
+      cellW,
+      cellH,
+      -HAND_CLASPS_SHEET.frameWidth / 2,
+      -HAND_CLASPS_SHEET.frameHeight / 2,
+      HAND_CLASPS_SHEET.frameWidth,
+      HAND_CLASPS_SHEET.frameHeight
+    );
+    ctx.restore();
   };
 
   const drawFrame = (
     ctx: CanvasRenderingContext2D,
     img: HTMLImageElement,
-    cols: number,
-    fw: number,
-    fh: number,
+    spec: InspectorCharacterSpec,
+    clip: ClipRuntime,
     frameIdx: number,
+    stepInAnim: number,
+    nowMs: number,
     mirror: boolean,
     grid: boolean
   ) => {
-    ctx.clearRect(0, 0, fw, fh);
+    const { cols, frameWidth: fw, frameHeight: fh, category } = spec;
+    const padX = category === 'hero' ? 16 : 0;
+    const padTop = category === 'hero' ? 10 : 0;
+    const cw = fw + padX * 2;
+    const ch = fh + padTop;
+    const footAnchorY = spec.footAnchorY ?? fh - 6;
+    ctx.clearRect(0, 0, cw, ch);
     if (grid) {
       ctx.strokeStyle = 'rgba(255,255,255,0.08)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(Math.floor(fw / 2) + 0.5, 0);
-      ctx.lineTo(Math.floor(fw / 2) + 0.5, fh);
-      ctx.moveTo(0, fh - 6 + 0.5);
-      ctx.lineTo(fw, fh - 6 + 0.5);
+      ctx.moveTo(Math.floor(cw / 2) + 0.5, 0);
+      ctx.lineTo(Math.floor(cw / 2) + 0.5, ch);
+      ctx.moveTo(0, padTop + footAnchorY + 0.5);
+      ctx.lineTo(cw, padTop + footAnchorY + 0.5);
       ctx.stroke();
     }
+    const weapon = resolveClipWeapon(clip);
+    const rig =
+      weapon && category === 'hero'
+        ? resolveWeaponRigTransform(
+            {
+              heroId: spec.id as FighterId,
+              state: clip.stateName,
+              frameIdx,
+              progress: clip.frames.length > 1 ? stepInAnim / (clip.frames.length - 1) : 0,
+              timeMs: nowMs,
+              facing: 1,
+              anchorX: padX + fw / 2,
+              anchorY: padTop + footAnchorY,
+              gripArchetype: ITEM_DEFS[weapon].gripArchetype ?? 'melee_light',
+              weaponId: weapon,
+              gripX: ITEM_DEFS[weapon].gripX,
+              gripY: ITEM_DEFS[weapon].gripY,
+              muzzleX: ITEM_DEFS[weapon].muzzleX,
+              muzzleY: ITEM_DEFS[weapon].muzzleY,
+              recoilPx: frameIdx === 59 ? (ITEM_DEFS[weapon].rangedProfile?.recoilPx ?? 3) : 0
+            },
+            rigScratch
+          )
+        : null;
+
     const sx = (frameIdx % cols) * fw;
     const sy = Math.floor(frameIdx / cols) * fh;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if (mirror) {
-      ctx.translate(fw, 0);
+      ctx.translate(cw, 0);
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(img, sx, sy, fw, fh, 0, 0, fw, fh);
+    if (weapon && rig && rig.visible && rig.behindBody) {
+      drawHeldWeapon(ctx, weapon, rig);
+    }
+    ctx.drawImage(img, sx, sy, fw, fh, padX, padTop, fw, fh);
+    if (weapon && rig && rig.visible) {
+      if (!rig.behindBody) {
+        drawHeldWeapon(ctx, weapon, rig);
+      }
+      drawHandClasp(ctx, rig);
+    }
     ctx.restore();
   };
 
@@ -611,6 +770,8 @@ export function createCharacterInspector(
 
   const renderCharacter = (spec: InspectorCharacterSpec) => {
     currentSpec = spec;
+    weaponWrap.hidden = spec.category !== 'hero';
+    weaponSel.value = weaponMode;
     nameEl.textContent = spec.name;
     metaEl.textContent = `${spec.roleLabel} · ${spec.worldTag} · ${spec.frameWidth}×${spec.frameHeight}px · ${Object.keys(spec.animations).length} animations`;
     statusEl.textContent = '';
@@ -651,6 +812,7 @@ export function createCharacterInspector(
         <div class="insp-clip-stage"></div>
         <div class="insp-clip-meta">
           <span class="frame-readout">f${anim.frames[0] ?? 0}</span>
+          <span class="tag tag--v3 insp-weapon-badge" hidden></span>
         </div>
       `;
 
@@ -660,6 +822,7 @@ export function createCharacterInspector(
       tile.querySelector('.insp-clip-stage')!.appendChild(canvas);
 
       const readout = tile.querySelector<HTMLElement>('.frame-readout')!;
+      const weaponBadge = tile.querySelector<HTMLElement>('.insp-weapon-badge')!;
       const pauseBtn = tile.querySelector<HTMLButtonElement>('.insp-clip-pause')!;
       const prevBtn = tile.querySelector<HTMLButtonElement>('.insp-step-prev')!;
       const nextBtn = tile.querySelector<HTMLButtonElement>('.insp-step-next')!;
@@ -670,6 +833,8 @@ export function createCharacterInspector(
         frames: anim.frames,
         fps: anim.fps || 8,
         loop: anim.loop !== false,
+        stateName: anim.stateName ?? key,
+        defaultWeapon: anim.defaultWeapon,
         step: 0,
         accumMs: 0,
         paused: false,
@@ -677,6 +842,7 @@ export function createCharacterInspector(
         canvas,
         ctx,
         readout,
+        weaponBadge,
         tile,
         toggleChip
       };
@@ -734,15 +900,23 @@ export function createCharacterInspector(
         }
       }
       const frameIdx = c.frames[c.step] ?? 0;
+      const activeWeapon = resolveClipWeapon(c);
       c.readout.textContent = `${c.step + 1}/${c.frames.length} · cell f${frameIdx}`;
+      if (activeWeapon) {
+        c.weaponBadge.hidden = false;
+        c.weaponBadge.textContent = ITEM_DEFS[activeWeapon].label.toUpperCase();
+      } else {
+        c.weaponBadge.hidden = true;
+      }
       if (ready && spriteImg) {
         drawFrame(
           c.ctx,
           spriteImg,
-          currentSpec.cols,
-          currentSpec.frameWidth,
-          currentSpec.frameHeight,
+          currentSpec,
+          c,
           frameIdx,
+          c.step,
+          ts,
           flipX,
           showGrid
         );
@@ -817,6 +991,9 @@ export function createCharacterInspector(
   zoomSel.addEventListener('change', () => {
     zoom = Number(zoomSel.value) || 2;
     syncZoomSizes();
+  });
+  weaponSel.addEventListener('change', () => {
+    weaponMode = (weaponSel.value as 'auto' | 'none' | WeaponType) || 'auto';
   });
   flipBtn.addEventListener('click', () => {
     flipX = !flipX;

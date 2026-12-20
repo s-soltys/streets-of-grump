@@ -8,4 +8,4 @@ Follow the full rules in [`AGENTS.md`](../AGENTS.md).
 - Update affected unit and Playwright tests in `tests/` whenever removing or refactoring features or flags.
 - Keep `src/{scenes,entities,systems,data,config}/` strictly printable ASCII (`32..126`) for QA Gate 4A.
 - Never import from `src/studio/` in game runtime modules; keep `dist-standalone/streets-of-grump.html` under `15.0 MiB`.
-- Follow `docs/VISUAL_PITCH_WORKFLOW.md` when resolving or adding Dev Studio visual pitches.
+- Follow `docs/VISUAL_PITCH_WORKFLOW.md` when resolving or adding Dev Studio visual pitches, and respect the **Visual Direction & User Steering Preferences** in `AGENTS.md`.

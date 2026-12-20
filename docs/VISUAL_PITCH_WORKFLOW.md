@@ -17,6 +17,14 @@ This guide defines how Streets of Grump pitches visual improvements behind multi
 2. **Gate 4A ASCII safety**: Everything under `src/{scenes,entities,systems,data,config}/` (including `src/systems/VisualFlags.ts`) must remain strictly printable ASCII (`32..126`).
 3. **Production & offline isolation**: Never import from `src/studio/` in game runtime code. Keep `dist-standalone/streets-of-grump.html` under `15.0 MiB`.
 4. **Preview isolation**: Studio's inline sandbox passes `?embed=1&vfMode=preview&vf=<key>:<variant>` so previewing one pitch never reads or overwrites the user's saved Studio flags.
+5. **Compact GitHub Issue URLs**: `OPEN GITHUB ISSUE` uses a compact table + minified JSON body capped so `encodeURIComponent(urlBody).length <= 3600` (full URL `< 4200` chars) to avoid GitHub HTTP 414 URI-length errors, while `COPY MARKDOWN` and `COPY AGENT PROMPT` keep the full verbose report.
+
+## User Visual Taste & Steering Preferences
+
+- **Avoid UI bloat / information overload:** Skip extra floor alignment guides, charge-lane corridors, portrait borders, or extra floating text clutter over gameplay.
+- **Subtle, UI-aligned juice:** Keep squash-and-stretch very subtle and style hit/KO effects with crisp pixel-snapped retro framing (`#05060e`, `#ffcf44`, `#48e0f0`, `#e63946`).
+- **Modern-retro bloom:** Prefer scanline-free flat crisp pixels with rich luminous bloom over dark CRT scanlines or barrel curvature.
+- **Where to invest next:** Animation craft, background presentation & stage pacing/length, and almost-new visual/gameplay features rather than extra HUD overlays.
 
 ## Resolving a GitHub Issue From a Previous Batch
 

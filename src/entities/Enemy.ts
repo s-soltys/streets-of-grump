@@ -97,17 +97,23 @@ export class EnemyEntity {
   private plannedMove: PlannedEnemyMove = 'attack1';
   private slamWarningRing: Phaser.GameObjects.Ellipse | null = null;
   private telegraphGlint: Phaser.GameObjects.Graphics | null = null;
-  private chargeLaneGfx: Phaser.GameObjects.Graphics | null = null;
-  private windupTotalMs = 240;
   private armorAuraRing: Phaser.GameObjects.Ellipse | null = null;
   private prevWorldX: number;
   private prevGroundY: number;
 
-  // Visual Pitch P05: kinetic squash-and-stretch
+  // Very subtle kinetic squash-and-stretch (productized P05)
   private squashX = 1;
   private squashY = 1;
   private squashMs = 0;
   private squashDurMs = 1;
+
+  // Batch 02 visual flags state
+  private getUpRiseMs = 0;
+  private lastObservedBossPhase: 1 | 2 | 3 = 1;
+  private lastObservedWrath = false;
+  private phaseAuraAccumMs = 0;
+  private phaseRingGfx: Phaser.GameObjects.Ellipse | null = null;
+  private readonly breathPhaseOffset: number;
 
   /** Boss anti-stunlock poise counter (authentic SoR2/4 escape threshold). */
   private bossHitStreak = 0;
@@ -157,6 +163,7 @@ export class EnemyEntity {
     this.prevGroundY = groundY;
     this.attackCooldownMs = 450 + Math.random() * 520;
     this.flankSign = Math.random() < 0.5 ? 1 : -1;
+    this.breathPhaseOffset = Math.random() * Math.PI * 2;
 
     if (this.def.tintVariants && this.def.tintVariants.length > 0) {
       this.baseTint = this.def.tintVariants[Math.floor(Math.random() * this.def.tintVariants.length)];
@@ -307,20 +314,16 @@ export class EnemyEntity {
       this.telegraphGlint.destroy();
       this.telegraphGlint = null;
     }
-    if (this.chargeLaneGfx) {
-      this.chargeLaneGfx.destroy();
-      this.chargeLaneGfx = null;
-    }
   }
 
-  private triggerSquash(sx: number, sy: number, durationMs = 115): void {
-    const mode = visualFlags.get('squashStretch');
-    if (mode === 'off') return;
-    const amp = mode === 'expressive_cartoon' ? 1.6 : 1.0;
+  /** Very subtle kinetic squash-and-stretch (productized P05 tweak). */
+  private triggerSquash(sx: number, sy: number, durationMs = 95): void {
+    const amp = 0.45;
+    const dur = Math.min(95, Math.max(1, durationMs));
     this.squashX = 1 + (sx - 1) * amp;
     this.squashY = 1 + (sy - 1) * amp;
-    this.squashMs = durationMs;
-    this.squashDurMs = Math.max(1, durationMs);
+    this.squashMs = dur;
+    this.squashDurMs = dur;
   }
 
   private showSlamWarning(color: number): void {
@@ -337,100 +340,18 @@ export class EnemyEntity {
     if (!this.telegraphGlint) {
       this.telegraphGlint = this.scene.add.graphics();
     }
-    const mode = visualFlags.get('telegraphClarity');
     const gx = Math.round(this.worldX + this.facing * 14);
     const gy = Math.round(this.groundY - this.z - this.sizeProfile.targetHeightPx * 0.76);
     const pulse = 0.75 + 0.4 * Math.abs(Math.sin(this.scene.time.now * 0.025));
     const r = Math.round(9 * pulse);
-    const progress = Math.max(0, Math.min(1, 1 - this.stateTimerMs / Math.max(1, this.windupTotalMs)));
     const g = this.telegraphGlint;
     g.clear();
     g.setDepth(this.groundY + 5);
-
-    if (mode === 'off') {
-      if (this.chargeLaneGfx) {
-        this.chargeLaneGfx.clear();
-        this.chargeLaneGfx.setVisible(false);
-      }
-      g.lineStyle(2, color, 0.95);
-      g.lineBetween(gx - r, gy, gx + r, gy);
-      g.lineBetween(gx, gy - r, gx, gy + r);
-      g.fillStyle(0xffffff, 0.95);
-      g.fillCircle(gx, gy, Math.max(2, Math.round(2.5 * pulse)));
-      return;
-    }
-
-    if (!this.chargeLaneGfx) {
-      this.chargeLaneGfx = this.scene.add.graphics();
-    }
-    const lg = this.chargeLaneGfx;
-    lg.clear();
-    lg.setVisible(true);
-    lg.setDepth(this.groundY - 0.72);
-
-    const rx = Math.round(this.worldX);
-    const ry = Math.round(this.groundY);
-
-    if (mode === 'chevron_lane') {
-      // High-contrast dark-rimmed star flash
-      g.lineStyle(4, 0x05060e, 0.92);
-      g.lineBetween(gx - r - 2, gy, gx + r + 2, gy);
-      g.lineBetween(gx, gy - r - 2, gx, gy + r + 2);
-      g.lineStyle(2, color, 1);
-      g.lineBetween(gx - r, gy, gx + r, gy);
-      g.lineBetween(gx, gy - r, gx, gy + r);
-      g.fillStyle(0xffffff, 1);
-      g.fillCircle(gx, gy, Math.max(3, Math.round(3 * pulse)));
-
-      if (this.plannedMove === 'charge') {
-        const len = 175;
-        const startX = this.facing === 1 ? rx : rx - len;
-        lg.fillStyle(color, 0.14 + 0.08 * progress);
-        lg.fillRect(startX, ry - 12, len, 24);
-        lg.lineStyle(1, color, 0.78);
-        lg.strokeRect(startX, ry - 12, len, 24);
-        const shift = (this.scene.time.now * 0.18) % 36;
-        for (let i = 0; i < 4; i++) {
-          const cx = rx + this.facing * (24 + i * 38 + shift * 0.6);
-          lg.lineStyle(2, 0xffffff, 0.72);
-          lg.lineBetween(cx - this.facing * 7, ry - 8, cx, ry);
-          lg.lineBetween(cx, ry, cx - this.facing * 7, ry + 8);
-        }
-      } else if (this.plannedMove === 'slam' || this.plannedMove === 'jk_meteor') {
-        const slam = this.getSlamRadius();
-        const fillScale = 0.15 + 0.85 * progress;
-        lg.fillStyle(color, 0.22 + 0.18 * progress);
-        lg.fillEllipse(rx, ry, slam.rx * 2 * fillScale, slam.ry * 2 * fillScale);
-        lg.lineStyle(1.5, 0xffffff, 0.7);
-        lg.strokeEllipse(rx, ry, slam.rx * 2 * fillScale, slam.ry * 2 * fillScale);
-      }
-      return;
-    }
-
-    // rim_beacon variant: radial countdown arc around glint + corner ground danger brackets
-    const endAngle = -Math.PI / 2 + progress * Math.PI * 2;
-    g.lineStyle(3, 0x05060e, 0.88);
-    g.strokeCircle(gx, gy, 11);
-    g.lineStyle(2, color, 0.98);
-    g.beginPath();
-    g.arc(gx, gy, 11, -Math.PI / 2, endAngle, false);
-    g.strokePath();
-    g.fillStyle(0xffffff, 0.96);
-    g.fillCircle(gx, gy, 3);
-
-    const bw = Math.round(this.sizeProfile.shadowWidth * 0.5 + 10);
-    const bh = Math.round(this.sizeProfile.shadowHeight * 0.5 + 4);
-    const cl = 6;
-    lg.lineStyle(2, color, 0.85);
-    // Top-left, top-right, bottom-left, bottom-right L brackets
-    lg.lineBetween(rx - bw, ry - bh + cl, rx - bw, ry - bh);
-    lg.lineBetween(rx - bw, ry - bh, rx - bw + cl, ry - bh);
-    lg.lineBetween(rx + bw, ry - bh + cl, rx + bw, ry - bh);
-    lg.lineBetween(rx + bw, ry - bh, rx + bw - cl, ry - bh);
-    lg.lineBetween(rx - bw, ry + bh - cl, rx - bw, ry + bh);
-    lg.lineBetween(rx - bw, ry + bh, rx - bw + cl, ry + bh);
-    lg.lineBetween(rx + bw, ry + bh - cl, rx + bw, ry + bh);
-    lg.lineBetween(rx + bw, ry + bh, rx + bw - cl, ry + bh);
+    g.lineStyle(2, color, 0.95);
+    g.lineBetween(gx - r, gy, gx + r, gy);
+    g.lineBetween(gx, gy - r, gx, gy + r);
+    g.fillStyle(0xffffff, 0.95);
+    g.fillCircle(gx, gy, Math.max(2, Math.round(2.5 * pulse)));
   }
 
   private updateArmorAura(): void {
@@ -939,6 +860,27 @@ export class EnemyEntity {
             this.vx *= 0.42;
             this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
             this.triggerSquash(1.15, 0.85, 120);
+            if (visualFlags.get('knockdownTumbleArc') !== 'off') {
+              for (let s = 0; s < 2; s++) {
+                const sd = this.scene.add
+                  .rectangle(
+                    Math.round(this.worldX - Math.sign(this.vx || this.facing) * (6 + s * 6)),
+                    Math.round(this.groundY - 2),
+                    6,
+                    3,
+                    0xdbe4f5,
+                    0.56
+                  )
+                  .setDepth(this.groundY - 0.3);
+                this.scene.tweens.add({
+                  targets: sd,
+                  x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 14),
+                  alpha: 0,
+                  duration: 180,
+                  onComplete: () => sd.destroy()
+                });
+              }
+            }
             this.onGroundImpact?.(this.worldX, this.groundY, true);
           } else {
             this.vz = 0;
@@ -1023,6 +965,27 @@ export class EnemyEntity {
             this.vx *= 0.42;
             this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
             this.triggerSquash(1.15, 0.85, 120);
+            if (visualFlags.get('knockdownTumbleArc') !== 'off') {
+              for (let s = 0; s < 2; s++) {
+                const sd = this.scene.add
+                  .rectangle(
+                    Math.round(this.worldX - Math.sign(this.vx || this.facing) * (6 + s * 6)),
+                    Math.round(this.groundY - 2),
+                    6,
+                    3,
+                    0xdbe4f5,
+                    0.56
+                  )
+                  .setDepth(this.groundY - 0.3);
+                this.scene.tweens.add({
+                  targets: sd,
+                  x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 14),
+                  alpha: 0,
+                  duration: 180,
+                  onComplete: () => sd.destroy()
+                });
+              }
+            }
             this.onGroundImpact?.(this.worldX, this.groundY, true);
           } else {
             this.vz = 0;
@@ -1039,6 +1002,9 @@ export class EnemyEntity {
         this.wallBounceJuggleWindowMs = 0;
         this.wallJuggleCount = 0;
         this.otgGraceMs = 0;
+        if (visualFlags.get('knockdownTumbleArc') !== 'off') {
+          this.getUpRiseMs = 160;
+        }
         this.playAnim('idle', true);
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 16, lockMaxX - 16);
@@ -1443,7 +1409,6 @@ export class EnemyEntity {
       } else {
         this.stateTimerMs = this.def.isBoss ? (isHard ? 210 : 250) : (isHard ? 200 : 240);
       }
-      this.windupTotalMs = this.stateTimerMs;
       // Heavy grunts get brief 1-hit poise during windup
       if (this.sizeProfile.sizeClass === 'heavy' && !this.def.isBoss) {
         this.superArmor = this.sizeProfile.superArmorHits;
@@ -1534,16 +1499,155 @@ export class EnemyEntity {
     this.sprite.setPosition(rx + this.jitterOffsetX, Math.round(this.groundY - this.z - hover));
     this.sprite.setFlipX(this.facing === -1);
     this.sprite.setDepth(this.groundY);
+
+    // Batch 02 P14: knockdownTumbleArc pitch/tumble
+    const tumbleMode = visualFlags.get('knockdownTumbleArc');
+    const isTumbleState =
+      this.state === 'knockdown' || this.state === 'thrown' || this.defeatSubPhase === 'normal_fall';
+    if (tumbleMode !== 'off' && isTumbleState && this.z > 2) {
+      if (tumbleMode === 'acrobatic_tumble' && this.z > 10) {
+        this.sprite.setAngle(this.sprite.angle + this.facing * 500 * dtSec);
+      } else {
+        this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.11, -28, 24) * this.facing);
+      }
+    } else if (this.sprite.angle !== 0) {
+      this.sprite.setAngle(0);
+    }
+
+    // Single composed scale pass: P05 squash-stretch -> P14 get-up rise -> P13 living idle breathing
+    const ds = this.sizeProfile.displayScale;
+    const breathMode = visualFlags.get('livingIdleBreathing');
+    if (this.getUpRiseMs > 0) this.getUpRiseMs = Math.max(0, this.getUpRiseMs - dtSec * 1000);
     if (this.squashMs > 0) {
       this.squashMs = Math.max(0, this.squashMs - dtSec * 1000);
-      const ds = this.sizeProfile.displayScale;
       const t = this.squashMs / this.squashDurMs;
       this.sprite.setScale(ds * (1 + (this.squashX - 1) * t), ds * (1 + (this.squashY - 1) * t));
-    } else if (Math.abs(this.sprite.scaleX - this.sizeProfile.displayScale) > 0.001 || Math.abs(this.sprite.scaleY - this.sizeProfile.displayScale) > 0.001) {
-      const ds = this.sizeProfile.displayScale;
+    } else if (this.getUpRiseMs > 0 && this.state === 'idle' && tumbleMode !== 'off') {
+      const u = this.getUpRiseMs / 160;
+      this.sprite.setScale(ds * (1 + 0.12 * u), ds * (1 - 0.2 * u));
+    } else if (breathMode !== 'off' && this.state === 'idle' && this.z <= 0) {
+      const ampY = breathMode === 'combat_bounce' ? 0.028 : 0.015;
+      const ampX = breathMode === 'combat_bounce' ? 0.016 : 0.009;
+      const rate = breathMode === 'combat_bounce' ? 5.2 : 3.4;
+      const wave = Math.sin(this.scene.time.now * 0.001 * rate + this.breathPhaseOffset);
+      this.sprite.setScale(ds * (1 - wave * ampX), ds * (1 + wave * ampY));
+    } else if (Math.abs(this.sprite.scaleX - ds) > 0.001 || Math.abs(this.sprite.scaleY - ds) > 0.001) {
       this.sprite.setScale(ds, ds);
     }
+
+    this.updateBossPhaseAura(dtSec * 1000);
     this.updateArmorAura();
+  }
+
+  private getBossAuraColor(): number {
+    if (this.def.role === 'boss_yujiro') return 0xef4444;
+    if (this.def.role === 'boss_sven') return 0x38bdf8;
+    if (this.def.role === 'boss_jk') return 0xc084fc;
+    return 0xf97316;
+  }
+
+  private updateBossPhaseAura(dtMs: number): void {
+    const mode = visualFlags.get('bossPhaseAura');
+    if (mode === 'off' || !this.def.isBoss || this.dead || this.state === 'dying') {
+      if (this.phaseRingGfx) this.phaseRingGfx.setVisible(false);
+      return;
+    }
+
+    const phase = this.getBossPhase();
+    const wrath = phase >= 2 || this.ogreUnleashed || this.jkPhase2Triggered;
+    const auraCol = this.getBossAuraColor();
+
+    if (phase > this.lastObservedBossPhase || (wrath && !this.lastObservedWrath)) {
+      this.lastObservedBossPhase = phase;
+      this.lastObservedWrath = wrath;
+      const burst = this.scene.add
+        .ellipse(
+          Math.round(this.worldX),
+          Math.round(this.groundY - 24),
+          this.sizeProfile.shadowWidth + 24,
+          this.sizeProfile.shadowWidth + 24,
+          auraCol,
+          0.2
+        )
+        .setStrokeStyle(2, auraCol, 0.92)
+        .setDepth(this.groundY + 3);
+      this.scene.tweens.add({
+        targets: burst,
+        scaleX: 2.2,
+        scaleY: 2.2,
+        alpha: 0,
+        duration: 360,
+        ease: 'Quad.easeOut',
+        onComplete: () => burst.destroy()
+      });
+    }
+
+    if (!wrath) {
+      if (this.phaseRingGfx) this.phaseRingGfx.setVisible(false);
+      return;
+    }
+
+    if (!this.phaseRingGfx) {
+      this.phaseRingGfx = this.scene.add
+        .ellipse(
+          Math.round(this.worldX),
+          Math.round(this.groundY + 2),
+          this.sizeProfile.shadowWidth + 18,
+          this.sizeProfile.shadowHeight + 8,
+          auraCol,
+          0.18
+        )
+        .setStrokeStyle(1.5, auraCol, 0.72);
+    }
+    const pulse = 0.5 + 0.5 * Math.sin(this.scene.time.now * (mode === 'wrath_overdrive' ? 0.012 : 0.008));
+    this.phaseRingGfx.setVisible(true);
+    this.phaseRingGfx.setPosition(Math.round(this.worldX), Math.round(this.groundY + 2));
+    this.phaseRingGfx.setScale(0.95 + pulse * 0.14, 0.95 + pulse * 0.14);
+    this.phaseRingGfx.setAlpha(0.22 + pulse * 0.2);
+    this.phaseRingGfx.setDepth(this.groundY - 0.82);
+
+    this.phaseAuraAccumMs += dtMs;
+    const cadence = mode === 'wrath_overdrive' ? 85 : 140;
+    if (this.phaseAuraAccumMs >= cadence) {
+      this.phaseAuraAccumMs = 0;
+      const ex = Math.round(this.worldX + (Math.random() - 0.5) * this.sizeProfile.shadowWidth);
+      const ey = Math.round(this.groundY - 12 - Math.random() * (this.sizeProfile.targetHeightPx * 0.55));
+      const sz = mode === 'wrath_overdrive' && Math.random() < 0.4 ? 3 : 2;
+      const ember = this.scene.add
+        .rectangle(ex, ey, sz, sz, Math.random() < 0.3 ? 0xffffff : auraCol, 0.92)
+        .setDepth(this.groundY + 1);
+      this.scene.tweens.add({
+        targets: ember,
+        y: ey - (mode === 'wrath_overdrive' ? 32 : 24),
+        alpha: 0,
+        duration: mode === 'wrath_overdrive' ? 320 : 280,
+        ease: 'Quad.easeOut',
+        onComplete: () => ember.destroy()
+      });
+
+      if (mode === 'wrath_overdrive' && Math.random() < 0.22) {
+        const echo = this.scene.add.sprite(
+          this.sprite.x,
+          this.sprite.y,
+          this.def.textureKey,
+          this.sprite.frame?.name ?? ENEMY_FRAMES.idle[0]
+        );
+        echo.setOrigin(0.5, this.sizeProfile.footAnchorY / this.sizeProfile.frameHeight);
+        echo.setFlipX(this.sprite.flipX);
+        echo.setScale(this.sprite.scaleX * 1.04, this.sprite.scaleY * 1.04);
+        echo.setTint(auraCol);
+        echo.setAlpha(0.28);
+        echo.setDepth(this.groundY - 0.4);
+        this.scene.tweens.add({
+          targets: echo,
+          scaleX: this.sprite.scaleX * 1.12,
+          scaleY: this.sprite.scaleY * 1.12,
+          alpha: 0,
+          duration: 180,
+          onComplete: () => echo.destroy()
+        });
+      }
+    }
   }
 
   public destroy(): void {
@@ -1552,6 +1656,10 @@ export class EnemyEntity {
     if (this.armorAuraRing) {
       this.armorAuraRing.destroy();
       this.armorAuraRing = null;
+    }
+    if (this.phaseRingGfx) {
+      this.phaseRingGfx.destroy();
+      this.phaseRingGfx = null;
     }
     this.sprite.destroy();
     this.shadow.destroy();

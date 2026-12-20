@@ -180,20 +180,26 @@ body {
   position: absolute;
   inset: 0;
   background:
-    repeating-linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0) 0px,
-      rgba(0, 0, 0, 0) 2px,
-      rgba(0, 0, 0, 0.24) 2px,
-      rgba(0, 0, 0, 0.24) 4px
-    ),
-    radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, 0.42) 100%);
-  opacity: 0.85;
+    radial-gradient(ellipse at center, rgba(255, 248, 224, 0.08) 0%, transparent 58%, rgba(4, 6, 14, 0.28) 100%);
+  opacity: 0.92;
   transition: opacity 140ms ease;
 }
 
 .crt-overlay.is-off {
   opacity: 0;
+}
+
+#screen-viewport:not(.bloom-off) {
+  box-shadow:
+    0 0 0 2px #090a0f,
+    0 0 0 4px #333a54,
+    0 0 26px rgba(104, 188, 255, 0.14),
+    0 20px 48px rgba(0, 0, 0, 0.72),
+    inset 0 0 20px rgba(0, 0, 0, 0.85);
+}
+
+#screen-viewport:not(.bloom-off) #game-container canvas {
+  filter: contrast(1.06) saturate(1.14) brightness(1.04);
 }
 
 .cabinet-bar--bottom {
@@ -367,52 +373,4 @@ html.sog-embedded .screen-viewport {
   border-width: 0;
   box-shadow: none;
   width: min(100cqw, calc(100cqh * 4 / 3));
-}
-
-/* Visual Pitch P12: CRT & Modern-Retro Display Presets */
-#screen-viewport[data-crt-preset='pvm_aperture'] .crt-overlay {
-  background:
-    repeating-linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0) 0px,
-      rgba(0, 0, 0, 0) 1px,
-      rgba(0, 0, 0, 0.14) 1px,
-      rgba(0, 0, 0, 0.14) 2px
-    ),
-    repeating-linear-gradient(
-      to right,
-      rgba(255, 40, 40, 0.03) 0px,
-      rgba(40, 255, 80, 0.03) 1px,
-      rgba(60, 140, 255, 0.03) 2px
-    ),
-    radial-gradient(ellipse at center, transparent 68%, rgba(0, 0, 0, 0.34) 100%);
-  opacity: 0.92;
-}
-
-#screen-viewport[data-crt-preset='clean_bloom'] .crt-overlay {
-  background:
-    radial-gradient(ellipse at center, rgba(255, 248, 224, 0.05) 0%, transparent 56%, rgba(4, 6, 14, 0.28) 100%);
-  opacity: 0.9;
-}
-
-#screen-viewport[data-crt-preset='clean_bloom'] #game-container canvas {
-  filter: contrast(1.04) saturate(1.08);
-}
-
-#screen-viewport[data-crt-preset='arcade_cabinet_90s'] .crt-overlay {
-  background:
-    repeating-linear-gradient(
-      to bottom,
-      rgba(0, 0, 0, 0) 0px,
-      rgba(0, 0, 0, 0) 1px,
-      rgba(0, 0, 0, 0.34) 2px,
-      rgba(0, 0, 0, 0.34) 3px
-    ),
-    linear-gradient(135deg, rgba(255, 210, 140, 0.07) 0%, transparent 32%, transparent 72%, rgba(0, 0, 0, 0.25) 100%),
-    radial-gradient(ellipse at center, transparent 54%, rgba(0, 0, 0, 0.56) 100%);
-  opacity: 0.96;
-}
-
-#screen-viewport[data-crt-preset='arcade_cabinet_90s'] #game-container canvas {
-  filter: contrast(1.06) brightness(1.03);
 }

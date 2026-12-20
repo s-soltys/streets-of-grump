@@ -9,6 +9,7 @@ import { ProjectileEntity } from '../entities/Projectile';
 import type { FighterId } from '../types/game';
 import type { CombatSystem } from './CombatSystem';
 import { sessionStore } from './SessionStore';
+import { visualFlags } from './VisualFlags';
 
 /**
  * Drive-By Tag Assist Strike System (v2.0 — gated by `teamAssist`).
@@ -181,6 +182,32 @@ export class TeamAssistSystem {
           : `${def.textureKey}:jump`;
     if (this.scene.anims.exists(animKey)) {
       sprite.play(animKey, false);
+    }
+
+    // Batch 02 P24: tagAssistChoreo dash-in ghosts
+    if (visualFlags.get('tagAssistChoreo') !== 'off') {
+      for (let g = 0; g < 3; g++) {
+        const ghost = this.scene.add.sprite(
+          Math.round(spawnX - facing * (12 + g * 16)),
+          Math.round(spawnY - spawnZ),
+          def.textureKey,
+          initFrame
+        );
+        ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+        ghost.setScale(size.displayScale);
+        ghost.setFlipX(facing === -1);
+        ghost.setTint(def.accentColor);
+        ghost.setAlpha(0.55 - g * 0.12);
+        ghost.setDepth(spawnY - 0.2);
+        this.scene.tweens.add({
+          targets: ghost,
+          x: Math.round(spawnX),
+          alpha: 0,
+          duration: 160 + g * 35,
+          ease: 'Quad.easeOut',
+          onComplete: () => ghost.destroy()
+        });
+      }
     }
 
     this.active.push({
@@ -365,6 +392,24 @@ export class TeamAssistSystem {
 
       if (a.elapsedMs >= a.durationMs) {
         const def = FIGHTER_MAP[a.assistId];
+        if (visualFlags.get('tagAssistChoreo') !== 'off') {
+          const exitGhost = this.scene.add.sprite(rx, Math.round(ry - a.z), def.textureKey, a.sprite.frame?.name ?? HERO_FRAMES.jump[0]);
+          exitGhost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+          exitGhost.setScale(a.sprite.scaleX, a.sprite.scaleY);
+          exitGhost.setFlipX(a.facing === -1);
+          exitGhost.setTint(def.accentColor);
+          exitGhost.setAlpha(0.72);
+          exitGhost.setDepth(a.groundY + 1);
+          this.scene.tweens.add({
+            targets: exitGhost,
+            x: Math.round(rx - a.facing * 26),
+            y: Math.round(ry - a.z - 52),
+            alpha: 0,
+            duration: 210,
+            ease: 'Quad.easeOut',
+            onComplete: () => exitGhost.destroy()
+          });
+        }
         this.combat.spawnFx(
           a.assistId === 'brian' ? 'smoke' : 'swap_warp',
           rx,

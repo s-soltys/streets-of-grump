@@ -39,3 +39,12 @@ Which runs, in order:
 - **Studio / Standalone Isolation:** Never import from `src/studio/` in game runtime modules. Keep `dist-standalone/streets-of-grump.html` under `15.0 MiB` (no embedded MP3s or Studio code).
 - **Visual Pitch Workflow:** Follow `docs/VISUAL_PITCH_WORKFLOW.md` when resolving Batch 01+ decisions or adding new feature-flagged visual pitches in Dev Studio.
 - **Prerequisites for full `npm run verify`:** Node.js 22, Python 3.12 with `numpy` and `pillow`, `ffmpeg` on `PATH`, and Playwright Chromium headless shell (`npx playwright install chromium --only-shell`).
+
+## Visual Direction & User Steering Preferences
+
+Use these preferences from the user's Batch 01 resolution when designing future pitches or polish passes:
+
+- **Avoid UI bloat & information overload:** Do not clutter the playfield with extra floor grids, telegraph lanes, extra HUD frames, sweat icons, or busy text popups over gameplay.
+- **Subtle, UI-aligned combat juice:** Keep squash-and-stretch very subtle and align impact/KO effects with the crisp pixel-snapped retro UI palette (`#05060e`, `#ffcf44`, `#48e0f0`, `#e63946`).
+- **Clean modern-retro bloom:** Favor scanline-free flat crisp pixels with rich luminous bloom rather than dark CRT scanlines or barrel curvature.
+- **Focus areas for future batches:** Prioritize animation craft (living idles, knockdown arcs, weapon stances, boss aura), background presentation & stage length/pacing, and bold almost-new gameplay/visual features (e.g. floor reflections, debris/ripples, finisher spotlight, tag choreography).

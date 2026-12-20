@@ -177,27 +177,27 @@ test('visual flags default to off, reject invalid values, and round-trip query s
   }
 
   assert.deepEqual(
-    parseVisualFlags({ popupBackdrop: 'arcade_pill', hpTrailAndGray: 'bogus', unknownKey: 'on', crtDisplayFinish: 'pvm_aperture' }),
-    { ...DEFAULT_VISUAL_FLAGS, popupBackdrop: 'arcade_pill', crtDisplayFinish: 'pvm_aperture' }
+    parseVisualFlags({ livingIdleBreathing: 'subtle_breath', stageJourneyShift: 'bogus', unknownKey: 'on', wetStreetReflections: 'shimmer_puddle' }),
+    { ...DEFAULT_VISUAL_FLAGS, livingIdleBreathing: 'subtle_breath', wetStreetReflections: 'shimmer_puddle' }
   );
 
-  const parsed = parseVisualFlagQuery('popupBackdrop:shadow_pop, laneDepthGuide:invalid, raceSpeedJuice:synthwave_pulse, fake:yes');
-  assert.deepEqual(parsed, { popupBackdrop: 'shadow_pop', raceSpeedJuice: 'synthwave_pulse' });
+  const parsed = parseVisualFlagQuery('livingIdleBreathing:combat_bounce, bossPhaseAura:invalid, stageJourneyShift:vivid_districts, fake:yes');
+  assert.deepEqual(parsed, { livingIdleBreathing: 'combat_bounce', stageJourneyShift: 'vivid_districts' });
   assert.equal(
-    serializeVisualFlagQuery({ ...DEFAULT_VISUAL_FLAGS, popupBackdrop: 'shadow_pop', raceSpeedJuice: 'synthwave_pulse' }),
-    'popupBackdrop:shadow_pop,raceSpeedJuice:synthwave_pulse'
+    serializeVisualFlagQuery({ ...DEFAULT_VISUAL_FLAGS, livingIdleBreathing: 'combat_bounce', stageJourneyShift: 'vivid_districts' }),
+    'livingIdleBreathing:combat_bounce,stageJourneyShift:vivid_districts'
   );
   assert.equal(serializeVisualFlagQuery(DEFAULT_VISUAL_FLAGS), '');
 
   const events = [];
-  const off = visualFlags.subscribe(state => events.push(state.popupBackdrop));
-  visualFlags.set('popupBackdrop', 'arcade_pill');
-  visualFlags.setMany({ crtDisplayFinish: 'clean_bloom' }, { replaceAll: true, persist: false });
-  assert.equal(visualFlags.get('popupBackdrop'), 'off');
-  assert.equal(visualFlags.get('crtDisplayFinish'), 'clean_bloom');
+  const off = visualFlags.subscribe(state => events.push(state.livingIdleBreathing));
+  visualFlags.set('livingIdleBreathing', 'combat_bounce');
+  visualFlags.setMany({ wetStreetReflections: 'subtle_mirror' }, { replaceAll: true, persist: false });
+  assert.equal(visualFlags.get('livingIdleBreathing'), 'off');
+  assert.equal(visualFlags.get('wetStreetReflections'), 'subtle_mirror');
   assert.equal(visualFlags.getActiveCount(), 1);
   visualFlags.resetAll();
   off();
   assert.equal(visualFlags.getActiveCount(), 0);
-  assert.deepEqual(events, ['arcade_pill', 'off', 'off']);
+  assert.deepEqual(events, ['combat_bounce', 'off', 'off']);
 });

@@ -14,4 +14,4 @@ Follow all rules in [AGENTS.md](./AGENTS.md).
 
 - Strictly printable ASCII (`32..126`) in `src/{scenes,entities,systems,data,config}/` (QA Gate 4A).
 - Keep `src/studio/` isolated from runtime/standalone builds (`dist-standalone/streets-of-grump.html` < `15.0 MiB`).
-- Follow `docs/VISUAL_PITCH_WORKFLOW.md` for Dev Studio visual pitch batches and resolutions.
+- Follow `docs/VISUAL_PITCH_WORKFLOW.md` for Dev Studio visual pitch batches and resolutions, and respect the **Visual Direction & User Steering Preferences** in `AGENTS.md`.

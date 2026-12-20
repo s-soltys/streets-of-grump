@@ -2595,3 +2595,26 @@ dialog::backdrop {
   background: #0d101c;
   border-top: 1px solid var(--border-dim);
 }
+
+/* Archived Batch 01 summary cards & Character Inspector weapon badges */
+.pitch-card--archived {
+  gap: 0.45rem;
+  opacity: 0.92;
+}
+
+.pitch-card--archived .pitch-copy {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.insp-weapon-badge {
+  margin-left: 0.4rem;
+  font-size: 0.6rem;
+  vertical-align: middle;
+}
+
+.studio-btn[hidden],
+.ctrl-label[hidden] {
+  display: none;
+}

@@ -1,5 +1,5 @@
 /**
- * Multi-Variant Visual Experiment Feature Flags (Batch 01).
+ * Multi-Variant Visual Experiment Feature Flags (Batch 02).
  *
  * Shared between the game runtime and Dev Studio. All runtime code, strings,
  * and comments in this module are strictly printable ASCII (32..126) for
@@ -19,18 +19,18 @@ export const VISUAL_FLAGS_STORAGE_KEY = 'streets-of-grump-visual-flags-v1';
 export const VISUAL_FLAGS_MESSAGE_TYPE = 'sog:set-visual-flags';
 
 export const VISUAL_FLAG_VARIANTS = {
-  popupBackdrop: ['off', 'shadow_pop', 'arcade_pill'],
-  hpTrailAndGray: ['off', 'classic_chip', 'pulse_glow'],
-  laneDepthGuide: ['off', 'shadow_lock', 'tactical_ticks'],
-  hitImpactJuice: ['off', 'comic_burst', 'speedlines_flash'],
-  squashStretch: ['off', 'subtle_arcade', 'expressive_cartoon'],
-  telegraphClarity: ['off', 'chevron_lane', 'rim_beacon'],
-  weaponAndPickupGlow: ['off', 'beacon_ribbon', 'pillar_flare'],
-  lowHpDangerHud: ['off', 'edge_pulse', 'fighter_alert'],
-  worldAtmosphereGrade: ['off', 'cinematic_wash', 'arcade_noir'],
-  heroPresenceAndShadows: ['off', 'arcade_halo', 'minimal_rim'],
-  raceSpeedJuice: ['off', 'hyper_drift', 'synthwave_pulse'],
-  crtDisplayFinish: ['off', 'pvm_aperture', 'clean_bloom', 'arcade_cabinet_90s']
+  livingIdleBreathing: ['off', 'subtle_breath', 'combat_bounce'],
+  knockdownTumbleArc: ['off', 'arc_rise', 'acrobatic_tumble'],
+  comboMomentumGhosts: ['off', 'finisher_echo', 'hyper_trail'],
+  bossPhaseAura: ['off', 'ember_aura', 'wrath_overdrive'],
+  stageJourneyShift: ['off', 'dusk_to_boss', 'vivid_districts'],
+  compactStagePacing: ['off', 'tight_street', 'arcade_brisk'],
+  depthCameraParallax: ['off', 'subtle_25d', 'cinematic_pan'],
+  ambientStageLife: ['off', 'street_life', 'bustling_world'],
+  wetStreetReflections: ['off', 'subtle_mirror', 'shimmer_puddle'],
+  streetDebrisAndSplashes: ['off', 'tactile_ground', 'persistent_chaos'],
+  finisherSpotlight: ['off', 'curtain_dim', 'hero_flash_cut'],
+  tagAssistChoreo: ['off', 'leap_swap', 'duo_handshake']
 } as const;
 
 export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
@@ -42,33 +42,33 @@ export type VisualFlagState = {
 export const VISUAL_FLAG_KEYS = Object.keys(VISUAL_FLAG_VARIANTS) as VisualFlagKey[];
 
 export const VISUAL_FLAG_BATCHES: Record<VisualFlagKey, string> = {
-  popupBackdrop: 'batch-01',
-  hpTrailAndGray: 'batch-01',
-  laneDepthGuide: 'batch-01',
-  hitImpactJuice: 'batch-01',
-  squashStretch: 'batch-01',
-  telegraphClarity: 'batch-01',
-  weaponAndPickupGlow: 'batch-01',
-  lowHpDangerHud: 'batch-01',
-  worldAtmosphereGrade: 'batch-01',
-  heroPresenceAndShadows: 'batch-01',
-  raceSpeedJuice: 'batch-01',
-  crtDisplayFinish: 'batch-01'
+  livingIdleBreathing: 'batch-02',
+  knockdownTumbleArc: 'batch-02',
+  comboMomentumGhosts: 'batch-02',
+  bossPhaseAura: 'batch-02',
+  stageJourneyShift: 'batch-02',
+  compactStagePacing: 'batch-02',
+  depthCameraParallax: 'batch-02',
+  ambientStageLife: 'batch-02',
+  wetStreetReflections: 'batch-02',
+  streetDebrisAndSplashes: 'batch-02',
+  finisherSpotlight: 'batch-02',
+  tagAssistChoreo: 'batch-02'
 };
 
 export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
-  popupBackdrop: 'off',
-  hpTrailAndGray: 'off',
-  laneDepthGuide: 'off',
-  hitImpactJuice: 'off',
-  squashStretch: 'off',
-  telegraphClarity: 'off',
-  weaponAndPickupGlow: 'off',
-  lowHpDangerHud: 'off',
-  worldAtmosphereGrade: 'off',
-  heroPresenceAndShadows: 'off',
-  raceSpeedJuice: 'off',
-  crtDisplayFinish: 'off'
+  livingIdleBreathing: 'off',
+  knockdownTumbleArc: 'off',
+  comboMomentumGhosts: 'off',
+  bossPhaseAura: 'off',
+  stageJourneyShift: 'off',
+  compactStagePacing: 'off',
+  depthCameraParallax: 'off',
+  ambientStageLife: 'off',
+  wetStreetReflections: 'off',
+  streetDebrisAndSplashes: 'off',
+  finisherSpotlight: 'off',
+  tagAssistChoreo: 'off'
 };
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {

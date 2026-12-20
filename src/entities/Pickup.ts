@@ -4,7 +4,6 @@ import { FONT_SMALL, STAGE_DEPTHS } from '../config/display';
 import { ITEM_DEFS } from '../data/items';
 import { playerDevices } from '../systems/PlayerDevices';
 import { playerGlyph } from '../systems/GamepadToast';
-import { visualFlags } from '../systems/VisualFlags';
 import type { ItemDef, ItemType } from '../types/game';
 
 export class PickupEntity {
@@ -239,9 +238,8 @@ export class PickupEntity {
       }
     }
 
-    // Visual Pitch P07: Floor weapon & pickup beacons / light pillars
-    const glowMode = visualFlags.get('weaponAndPickupGlow');
-    if (glowMode !== 'off' && this.z <= 6 && (this.def.kind === 'weapon' || this.def.kind === 'heal' || this.def.kind === 'oneup' || this.def.kind === 'score')) {
+    // Floor weapon & pickup beacons (productized beacon_ribbon)
+    if (this.z <= 6 && (this.def.kind === 'weapon' || this.def.kind === 'heal' || this.def.kind === 'oneup' || this.def.kind === 'score')) {
       if (!this.glowGfx) {
         this.glowGfx = this.sprite.scene.add.graphics();
       }
@@ -258,28 +256,13 @@ export class PickupEntity {
               ? 0xfacc15
               : 0xffcf44;
       const pulse = 0.72 + 0.28 * Math.sin(this.ageMs * 0.008);
-      if (glowMode === 'beacon_ribbon') {
-        g.lineStyle(1.5, col, 0.78 * pulse);
-        g.strokeEllipse(rx, ry + 2, 28 + pulse * 6, 9 + pulse * 2);
-        g.lineStyle(1, 0xffffff, 0.48 * pulse);
-        g.strokeEllipse(rx, ry + 2, 20, 6);
-        const dy = Math.round(Math.sin(this.ageMs * 0.006) * 2.5);
-        g.fillStyle(col, 0.9);
-        g.fillTriangle(rx, ry - 32 + dy, rx + 3, ry - 28 + dy, rx - 3, ry - 28 + dy);
-      } else {
-        // pillar_flare variant
-        const showPillar = this.def.kind === 'weapon' || this.def.kind === 'oneup';
-        if (showPillar) {
-          g.fillStyle(col, 0.14 * pulse);
-          g.fillRect(rx - 8, ry - 44, 16, 46);
-          g.fillStyle(col, 0.24 * pulse);
-          g.fillRect(rx - 4, ry - 48, 8, 50);
-          g.fillStyle(0xffffff, 0.18 * pulse);
-          g.fillRect(rx - 1, ry - 42, 2, 44);
-        }
-        g.lineStyle(1.5, col, 0.85 * pulse);
-        g.strokeEllipse(rx, ry + 2, 26, 9);
-      }
+      g.lineStyle(1.5, col, 0.78 * pulse);
+      g.strokeEllipse(rx, ry + 2, 28 + pulse * 6, 9 + pulse * 2);
+      g.lineStyle(1, 0xffffff, 0.48 * pulse);
+      g.strokeEllipse(rx, ry + 2, 20, 6);
+      const dy = Math.round(Math.sin(this.ageMs * 0.006) * 2.5);
+      g.fillStyle(col, 0.9);
+      g.fillTriangle(rx, ry - 32 + dy, rx + 3, ry - 28 + dy, rx - 3, ry - 28 + dy);
     } else if (this.glowGfx) {
       this.glowGfx.clear();
       this.glowGfx.setVisible(false);

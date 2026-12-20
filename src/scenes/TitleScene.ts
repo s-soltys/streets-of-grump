@@ -19,7 +19,6 @@ import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
-import { visualFlags } from '../systems/VisualFlags';
 
 type SubMode = 'main' | 'stage' | 'scores' | 'options' | 'controls';
 
@@ -131,13 +130,11 @@ export class TitleScene extends Phaser.Scene {
     };
 
     const unsubSettings = settingsStore.subscribe(onSync);
-    const unsubVisualFlags = visualFlags.subscribe(onSync);
     const unsubProgress = progressStore.subscribe(onProgress);
     const unsubPad = onControlsChange(onPadChange);
     const detachToast = gamepadToast.attachToScene(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubSettings();
-      unsubVisualFlags();
       unsubProgress();
       unsubPad();
       detachToast();
@@ -581,7 +578,7 @@ export class TitleScene extends Phaser.Scene {
           valueSelectedColor: 0xffcf44
         },
         {
-          label: 'CRT SCANLINES',
+          label: 'RETRO BLOOM',
           value: s.crt ? 'ON' : 'OFF',
           normalColor: 0xdbe2f4,
           selectedColor: 0xffcf44,

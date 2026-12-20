@@ -21,6 +21,7 @@ import {
   PITCH_BATCHES,
   PITCH_CATEGORY_LABELS,
   getPitchesForBatch,
+  getResolvedForBatch,
   type PitchCategory,
   type PitchDecision,
   type PitchScale,
@@ -30,7 +31,7 @@ import { ensurePreviewAssetsLoaded, renderPitchPreviewFrame, renderSplitComparis
 
 const DECISIONS_STORAGE_KEY = 'streets-of-grump-pitch-decisions-v1';
 const GITHUB_REPO_SLUG = 's-soltys/streets-of-grump';
-const MAX_ISSUE_URL_BODY_CHARS = 5800;
+const MAX_ENCODED_ISSUE_BODY_CHARS = 3600;
 const LOOP_DURATION_SEC = 4.0;
 
 interface StoredPitchDecision {
@@ -101,7 +102,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
   ensurePreviewAssetsLoaded();
 
   const decisions = loadDecisions();
-  let activeBatchId = PITCH_BATCHES[0].id;
+  let activeBatchId = PITCH_BATCHES.find((b) => b.status === 'active')?.id ?? PITCH_BATCHES[0].id;
   let activeCategory: PitchCategory | 'all' = 'all';
   let activeScale: PitchScale | 'all' = 'all';
   let activeDecisionFilter: PitchDecision | 'all' = 'all';
@@ -247,6 +248,56 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
 
     const markdown = lines.join('\n');
     const title = `[Visual Pitch ${batch.id}] ${accepted.length} accepted, ${tweak.length} tweak, ${rejected.length} rejected`;
+
+    // Build compact URL-safe issue body strictly bounded by ENCODED URL length so GitHub never rejects it!
+    const buildCompactUrlBody = (maxNoteChars: number): string => {
+      const compactDecisions = pitches.map((p) => {
+        const st = getState(p);
+        const note = st.note.trim().replace(/\r?\n/g, ' ').slice(0, maxNoteChars);
+        return { id: p.id, k: p.flagKey, d: st.decision, v: st.selectedVariant, ...(note ? { n: note } : {}) };
+      });
+      const compactLines: string[] = [
+        `## Visual Pitch Resolution: ${batch.id}`,
+        `${accepted.length} accept / ${tweak.length} tweak / ${rejected.length} reject / ${undecided} undecided`,
+        `Playtest: \`${combinedQuery ? `?stage=w1-1&vf=${combinedQuery}` : 'none'}\``,
+        '',
+        '| ID | Flag | Decision | Variant | Note |',
+        '| --- | --- | --- | --- | --- |'
+      ];
+      for (const item of compactDecisions) {
+        const safeNote = (item.n ?? '-').replace(/\|/g, '/');
+        compactLines.push(`| ${item.id} | \`${item.k}\` | **${item.d}** | \`${item.v}\` | ${safeNote} |`);
+      }
+      compactLines.push(
+        '',
+        '```json',
+        JSON.stringify({ schemaVersion: 1, batchId: batch.id, nextBatchRequested: true, decisions: compactDecisions }),
+        '```',
+        'Resolve per `docs/VISUAL_PITCH_WORKFLOW.md` and prepare next batch.'
+      );
+      return compactLines.join('\n');
+    };
+
+    let urlBody = buildCompactUrlBody(60);
+    if (encodeURIComponent(urlBody).length > MAX_ENCODED_ISSUE_BODY_CHARS) {
+      urlBody = buildCompactUrlBody(24);
+    }
+    if (encodeURIComponent(urlBody).length > MAX_ENCODED_ISSUE_BODY_CHARS) {
+      urlBody = buildCompactUrlBody(0);
+    }
+    if (encodeURIComponent(urlBody).length > MAX_ENCODED_ISSUE_BODY_CHARS) {
+      const minimalPayload = JSON.stringify({
+        schemaVersion: 1,
+        batchId: batch.id,
+        nextBatchRequested: true,
+        decisions: pitches.map((p) => {
+          const st = getState(p);
+          return [p.id, p.flagKey, st.decision, st.selectedVariant];
+        })
+      });
+      urlBody = `## Visual Pitch ${batch.id}\n${accepted.length}A/${tweak.length}T/${rejected.length}R/${undecided}U\n\`\`\`json\n${minimalPayload}\n\`\`\`\n_(Use COPY MARKDOWN in Studio for full notes.)_`;
+    }
+
     const agentPrompt = [
       `Please resolve Visual Pitch ${batch.id} following docs/VISUAL_PITCH_WORKFLOW.md using the decisions below:`,
       `- Accepted (${accepted.length}): ${accepted.map((x) => `${x.pitch.id} (${x.pitch.flagKey}=${x.st.selectedVariant})`).join(', ') || 'none'}`,
@@ -260,7 +311,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
       '```'
     ].join('\n');
 
-    return { accepted, tweak, rejected, undecided, combinedQuery, markdown, title, agentPrompt };
+    return { accepted, tweak, rejected, undecided, combinedQuery, markdown, urlBody, title, agentPrompt };
   };
 
   // ---- Build Top Toolbar + Grid Shell ----
@@ -278,14 +329,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
       </div>
 
       <div class="pitches-filter-row">
-        <div class="chip-row" id="pitch-cat-filters" role="group" aria-label="Filter pitches by category">
-          <button type="button" class="chip is-active" data-cat="all" aria-pressed="true">All (12)</button>
-          <button type="button" class="chip" data-cat="combat" aria-pressed="false">Combat Feel</button>
-          <button type="button" class="chip" data-cat="readability" aria-pressed="false">Readability</button>
-          <button type="button" class="chip" data-cat="atmosphere" aria-pressed="false">Atmosphere</button>
-          <button type="button" class="chip" data-cat="ui" aria-pressed="false">UI &amp; HUD</button>
-          <button type="button" class="chip" data-cat="quirks" aria-pressed="false">Quirks &amp; Fixes</button>
-        </div>
+        <div class="chip-row" id="pitch-cat-filters" role="group" aria-label="Filter pitches by category"></div>
         <div class="controls-row">
           <label class="ctrl-label" for="pitch-scale-filter">
             SCALE
@@ -661,7 +705,40 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
     }
   };
 
+  const syncCategoryChips = (pitches: VisualPitchDef[]) => {
+    const counts = new Map<PitchCategory, number>();
+    for (const p of pitches) {
+      counts.set(p.category, (counts.get(p.category) ?? 0) + 1);
+    }
+    const chipsHtml = [
+      `<button type="button" class="chip${activeCategory === 'all' ? ' is-active' : ''}" data-cat="all" aria-pressed="${activeCategory === 'all'}">All (${pitches.length})</button>`
+    ];
+    for (const [cat, count] of counts.entries()) {
+      const on = activeCategory === cat;
+      chipsHtml.push(
+        `<button type="button" class="chip${on ? ' is-active' : ''}" data-cat="${cat}" aria-pressed="${on}">${escapeHtml(PITCH_CATEGORY_LABELS[cat])} (${count})</button>`
+      );
+    }
+    catFilters.innerHTML = chipsHtml.join('');
+  };
+
   const syncToolbarSummaryAndExports = () => {
+    const batch = PITCH_BATCHES.find((b) => b.id === activeBatchId) ?? PITCH_BATCHES[0];
+    const isResolved = batch.status === 'resolved';
+    playCombinedLink.hidden = isResolved;
+    copyMdBtn.hidden = isResolved;
+    copyAgentBtn.hidden = isResolved;
+    openIssueLink.hidden = isResolved;
+    resetBtn.hidden = isResolved;
+
+    if (isResolved) {
+      const records = getResolvedForBatch(batch.id);
+      const prod = records.filter((r) => r.outcome === 'productized').length;
+      const rej = records.filter((r) => r.outcome === 'rejected').length;
+      summaryPill.textContent = `ARCHIVED · ${prod} productized · ${rej} rejected`;
+      return;
+    }
+
     const data = buildIssueData();
     const reviewed = data.accepted.length + data.tweak.length + data.rejected.length;
     summaryPill.textContent = `${data.accepted.length} accept · ${data.tweak.length} tweak · ${data.rejected.length} reject · ${data.undecided} undecided`;
@@ -678,11 +755,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
       ? `PLAYTEST COMBINED (${data.accepted.length + data.tweak.length})`
       : 'PLAYTEST COMBINED PICKS';
 
-    const body =
-      data.markdown.length > MAX_ISSUE_URL_BODY_CHARS
-        ? `${data.markdown.slice(0, MAX_ISSUE_URL_BODY_CHARS)}\n\n_(Truncated — click COPY MARKDOWN in Studio for full issue body.)_`
-        : data.markdown;
-    openIssueLink.href = `https://github.com/${GITHUB_REPO_SLUG}/issues/new?title=${encodeURIComponent(data.title)}&body=${encodeURIComponent(body)}&labels=${encodeURIComponent('visual-pitch,studio-feedback')}`;
+    openIssueLink.href = `https://github.com/${GITHUB_REPO_SLUG}/issues/new?title=${encodeURIComponent(data.title)}&body=${encodeURIComponent(data.urlBody)}&labels=${encodeURIComponent('visual-pitch,studio-feedback')}`;
   };
 
   const renderBatchCards = () => {
@@ -690,7 +763,37 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
     cardMap.clear();
     grid.innerHTML = '';
 
+    const batch = PITCH_BATCHES.find((b) => b.id === activeBatchId) ?? PITCH_BATCHES[0];
+    if (batch.status === 'resolved') {
+      catFilters.innerHTML = '';
+      const records = getResolvedForBatch(batch.id);
+      for (const r of records) {
+        const card = document.createElement('article');
+        card.className = `pitch-card pitch-card--archived ${r.outcome === 'productized' ? 'is-accepted' : 'is-rejected'}`;
+        card.innerHTML = `
+          <header class="pitch-card-head">
+            <div class="pitch-card-title">
+              <span class="tag tag--v3">${escapeHtml(r.id)}</span>
+              <h3>${escapeHtml(r.title)}</h3>
+            </div>
+            <div class="pitch-card-badges">
+              <span class="tag pitch-dec-badge" data-decision="${r.outcome === 'productized' ? 'accept' : 'reject'}">${r.outcome === 'productized' ? 'PRODUCTIZED' : 'REJECTED'}</span>
+            </div>
+          </header>
+          <p class="pitch-tagline"><code>${escapeHtml(r.flagKey)}</code> · Variant: <strong>${escapeHtml(r.variant)}</strong></p>
+          <p class="pitch-copy">${escapeHtml(r.note)}</p>
+        `;
+        grid.appendChild(card);
+      }
+      syncToolbarSummaryAndExports();
+      return;
+    }
+
     const pitches = getPitchesForBatch(activeBatchId);
+    if (activeCategory !== 'all' && !pitches.some((p) => p.category === activeCategory)) {
+      activeCategory = 'all';
+    }
+    syncCategoryChips(pitches);
     for (const pitch of pitches) {
       const st = getState(pitch);
       const card = document.createElement('article');

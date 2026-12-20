@@ -46,6 +46,7 @@ export interface FighterControllerContext {
   handleFighterKO: (fighter: FighterEntity) => void;
   spawnPopup: (text: string, x: number, y: number, color: number) => void;
   spawnCorvidSurge: (fighter: FighterEntity, fromSpecial?: boolean) => void;
+  onSpecialSpotlight?: (fighter: FighterEntity) => void;
   emitBanter: (trigger: BanterTrigger, key?: string, preferHeroId?: FighterId) => void;
 }
 
@@ -857,6 +858,7 @@ export class FighterController {
     fighter.invulnMs = 300;
     fighter.setState('special_def', 360);
     fighter.playAnim('special_def', false);
+    this.ctx.onSpecialSpotlight?.(fighter);
     fmSynth.sfx(paid === 'super' ? 'super_burst' : 'special');
     fighter.triggerHitbox(148, 40, fighter.def.damage.specialDef, true, true, {
       activeStartPct: 0.08,
@@ -880,6 +882,7 @@ export class FighterController {
     fighter.facing = moveX > 0 ? 1 : -1;
     fighter.setState('special_off', 420);
     fighter.playAnim('special_off', false);
+    this.ctx.onSpecialSpotlight?.(fighter);
     fmSynth.sfx(paid === 'super' ? 'super_burst' : 'special');
     this.ctx.combat.spawnFx(
       fighter.fighterId === 'danny' ? 'star_burst' : fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke',

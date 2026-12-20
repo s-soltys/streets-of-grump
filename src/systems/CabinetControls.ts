@@ -44,9 +44,10 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
     const s = settingsStore.get();
     const classic = s.vdpQuantize;
     crt.setAttribute('aria-pressed', String(s.crt));
-    crt.textContent = s.crt ? 'CRT: ON' : 'CRT: OFF';
+    crt.textContent = s.crt ? 'BLOOM: ON' : 'BLOOM: OFF';
     document.getElementById('crt-overlay')?.classList.toggle('is-off', !s.crt);
-    viewport.setAttribute('data-crt-preset', visualFlags.get('crtDisplayFinish'));
+    viewport.classList.toggle('bloom-off', !s.crt);
+    viewport.setAttribute('data-vf-active', visualFlags.toQueryString());
     vdp.setAttribute('aria-pressed', String(classic));
     vdp.textContent = classic ? '9-BIT: ON' : '9-BIT: OFF';
     audio.setAttribute('aria-pressed', String(!s.muted));

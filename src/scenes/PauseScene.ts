@@ -315,7 +315,7 @@ export class PauseScene extends Phaser.Scene {
         valueSelectedColor: 0xffcf44
       },
       {
-        label: 'CRT SCANLINES',
+        label: 'RETRO BLOOM',
         value: s.crt ? 'ON' : 'OFF',
         normalColor: 0xdbe2f4,
         selectedColor: 0xffcf44,

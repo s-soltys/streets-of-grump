@@ -104,7 +104,6 @@ export class FighterEntity {
   private shadowBaseScaleX = 1;
   private shadowBaseScaleY = 1;
   private readonly usesSoftShadow: boolean;
-  private readonly locatorRing: Phaser.GameObjects.Ellipse;
   private pedestalGfx: Phaser.GameObjects.Graphics | null = null;
   public weaponSprite: Phaser.GameObjects.Sprite | null = null;
   public handClaspSprite: Phaser.GameObjects.Sprite | null = null;
@@ -170,11 +169,20 @@ export class FighterEntity {
   private landingCushionMs = 0;
   private readonly activeCasings: BrassCasing[] = [];
 
-  // Visual Pitch P05: kinetic squash-and-stretch
+  // Very subtle kinetic squash-and-stretch (productized P05)
   private squashX = 1;
   private squashY = 1;
   private squashMs = 0;
   private squashDurMs = 1;
+
+  // Batch 02 visual flags state
+  private prevFacing: 1 | -1 = 1;
+  private getUpRiseMs = 0;
+  private momentumGhostAccumMs = 0;
+  private swapEntryOffsetY = 0;
+  private swapEntryDurMs = 120;
+  private strideSplashAccumMs = 0;
+  public onStrideStep?: (x: number, groundY: number) => void;
 
   private prevWorldX: number;
   private prevGroundY: number;
@@ -258,19 +266,6 @@ export class FighterEntity {
     }
     this.shadow.setDepth(groundY - 1);
 
-    // Crisp understated 1px P1/P2 ground locator ring (enhances Ninja Brian & 2P Co-op legibility)
-    const locatorColor = playerIndex === 0 ? 0xf5b942 : 0x48e0f0;
-    this.locatorRing = scene.add.ellipse(
-      Math.round(x),
-      Math.round(groundY + 2),
-      this.sizeProfile.shadowWidth + 8,
-      this.sizeProfile.shadowHeight + 3,
-      locatorColor,
-      0.06
-    );
-    this.locatorRing.setStrokeStyle(1, locatorColor, 0.42);
-    this.locatorRing.setDepth(groundY - 0.9);
-
     this.corvidRing = scene.add.ellipse(Math.round(x), Math.round(groundY + 2), 52, 14, 0x7e22ce, 0.24);
     this.corvidRing.setStrokeStyle(1, 0xfacc15, 0.8);
     this.corvidRing.setDepth(groundY - 0.8);
@@ -345,15 +340,14 @@ export class FighterEntity {
     }
   }
 
-  /** Visual Pitch P05: Triggers kinetic squash-and-stretch scaled by active variant. */
-  public triggerSquash(sx: number, sy: number, durationMs = 100): void {
-    const mode = visualFlags.get('squashStretch');
-    if (mode === 'off') return;
-    const amp = mode === 'expressive_cartoon' ? 1.6 : 1.0;
+  /** Very subtle kinetic squash-and-stretch (productized P05 tweak). */
+  public triggerSquash(sx: number, sy: number, durationMs = 95): void {
+    const amp = 0.45;
+    const dur = Math.min(95, Math.max(1, durationMs));
     this.squashX = 1 + (sx - 1) * amp;
     this.squashY = 1 + (sy - 1) * amp;
-    this.squashMs = durationMs;
-    this.squashDurMs = Math.max(1, durationMs);
+    this.squashMs = dur;
+    this.squashDurMs = dur;
   }
 
   public setState(next: FighterState, durationMs: number): void {
@@ -391,6 +385,9 @@ export class FighterEntity {
       this.triggerSquash(0.91, 1.11, 110);
     } else if (next === 'finisher' || next === 'weapon_swing_3' || next === 'blitz' || next === 'weapon_blitz') {
       this.triggerSquash(1.1, 0.92, 95);
+    }
+    if (this.state === 'idle' && this.z <= 0 && visualFlags.get('knockdownTumbleArc') !== 'off' && durationMs === 0) {
+      // Transition into standing idle checked at call site via triggerGetUpRise()
     }
     if (next !== 'walk' && next !== 'sprint' && this.sprite?.anims) {
       this.sprite.anims.timeScale = 1;
@@ -483,13 +480,15 @@ export class FighterEntity {
   }
 
   public swapTo(nextId: FighterId): void {
-    const presenceMode = visualFlags.get('heroPresenceAndShadows');
+    const prevAccent = this.def.accentColor;
     const prevTexture = this.def.textureKey;
     const prevFrame = this.sprite.frame?.name ?? HERO_FRAMES.idle[0];
     const prevFlip = this.sprite.flipX;
     const prevScale = this.sizeProfile.displayScale;
     const prevX = this.sprite.x;
     const prevY = this.sprite.y;
+    const prevFacing = this.facing;
+    const choreoMode = visualFlags.get('tagAssistChoreo');
 
     this.releaseGrapple();
     this.fighterId = nextId;
@@ -498,63 +497,87 @@ export class FighterEntity {
     const pState = sessionStore.state.players[this.playerIndex];
     pState.activeFighter = nextId;
 
-    if (presenceMode === 'arcade_halo') {
-      const ghost = this.scene.add.sprite(prevX, prevY, prevTexture, prevFrame);
-      ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
-      ghost.setFlipX(prevFlip);
-      ghost.setScale(prevScale);
-      ghost.setTint(this.def.accentColor);
-      ghost.setAlpha(0.68);
-      ghost.setDepth(this.groundY - 0.3);
+    // Productized P10 minimal_rim: 6-particle accent smoke puff on swap
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const puff = this.scene.add
+        .rectangle(
+          Math.round(this.worldX + Math.cos(ang) * 10),
+          Math.round(this.groundY - 26 + Math.sin(ang) * 10),
+          8,
+          8,
+          this.def.accentColor,
+          0.7
+        )
+        .setDepth(this.groundY + 2);
       this.scene.tweens.add({
-        targets: ghost,
+        targets: puff,
+        x: Math.round(this.worldX + Math.cos(ang) * 28),
+        y: Math.round(this.groundY - 26 + Math.sin(ang) * 24),
         alpha: 0,
-        scaleX: prevScale * 1.12,
-        scaleY: prevScale * 1.08,
-        duration: 210,
+        scale: 0.35,
+        duration: 180,
         ease: 'Quad.easeOut',
-        onComplete: () => ghost.destroy()
+        onComplete: () => puff.destroy()
       });
+    }
 
-      const beam = this.scene.add
-        .rectangle(Math.round(this.worldX), Math.round(this.groundY - 54), 28, 110, this.def.accentColor, 0.56)
-        .setDepth(this.groundY + 4);
-      const beamCore = this.scene.add
-        .rectangle(Math.round(this.worldX), Math.round(this.groundY - 54), 8, 110, 0xffffff, 0.72)
-        .setDepth(this.groundY + 4.1);
+    // Batch 02 P24: tagAssistChoreo leap-swap & duo handshake
+    if (choreoMode !== 'off') {
+      const leapOut = this.scene.add.sprite(prevX, prevY, prevTexture, prevFrame);
+      leapOut.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+      leapOut.setFlipX(prevFlip);
+      leapOut.setScale(prevScale);
+      leapOut.setTint(prevAccent);
+      leapOut.setAlpha(0.76);
+      leapOut.setDepth(this.groundY - 0.3);
       this.scene.tweens.add({
-        targets: [beam, beamCore],
-        scaleX: 0.14,
+        targets: leapOut,
+        x: Math.round(prevX - prevFacing * 42),
+        y: Math.round(prevY - 64),
+        angle: -prevFacing * 18,
         alpha: 0,
         duration: 220,
         ease: 'Quad.easeOut',
-        onComplete: () => {
-          beam.destroy();
-          beamCore.destroy();
-        }
+        onComplete: () => leapOut.destroy()
       });
-    } else if (presenceMode === 'minimal_rim') {
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2;
-        const puff = this.scene.add
-          .rectangle(
-            Math.round(this.worldX + Math.cos(ang) * 10),
-            Math.round(this.groundY - 26 + Math.sin(ang) * 10),
-            8,
-            8,
-            this.def.accentColor,
-            0.7
-          )
-          .setDepth(this.groundY + 2);
+
+      this.swapEntryOffsetY = -56;
+      this.swapEntryDurMs = 120;
+      const landRing = this.scene.add
+        .ellipse(Math.round(this.worldX), Math.round(this.groundY + 2), 26, 9, this.def.accentColor, 0.28)
+        .setStrokeStyle(1.5, this.def.accentColor, 0.9)
+        .setDepth(this.groundY - 0.6);
+      this.scene.tweens.add({
+        targets: landRing,
+        scaleX: 2.2,
+        scaleY: 1.8,
+        alpha: 0,
+        duration: 210,
+        ease: 'Quad.easeOut',
+        onComplete: () => landRing.destroy()
+      });
+
+      if (choreoMode === 'duo_handshake') {
+        const arc = this.scene.add.graphics().setDepth(this.groundY + 3);
+        const cx = Math.round(this.worldX);
+        const cy = Math.round(this.groundY - 34);
+        arc.lineStyle(2, prevAccent, 0.9);
+        arc.beginPath();
+        arc.arc(cx - prevFacing * 8, cy, 24, -Math.PI * 0.8, Math.PI * 0.15, false);
+        arc.strokePath();
+        arc.lineStyle(2, this.def.accentColor, 0.9);
+        arc.beginPath();
+        arc.arc(cx + prevFacing * 8, cy, 24, -Math.PI * 0.15, Math.PI * 0.8, false);
+        arc.strokePath();
         this.scene.tweens.add({
-          targets: puff,
-          x: Math.round(this.worldX + Math.cos(ang) * 28),
-          y: Math.round(this.groundY - 26 + Math.sin(ang) * 24),
+          targets: arc,
           alpha: 0,
-          scale: 0.35,
-          duration: 180,
+          scaleX: 1.35,
+          scaleY: 1.35,
+          duration: 220,
           ease: 'Quad.easeOut',
-          onComplete: () => puff.destroy()
+          onComplete: () => arc.destroy()
         });
       }
     }
@@ -569,7 +592,6 @@ export class FighterEntity {
     } else if (this.shadow instanceof Phaser.GameObjects.Ellipse) {
       this.shadow.setSize(this.sizeProfile.shadowWidth, this.sizeProfile.shadowHeight);
     }
-    this.locatorRing.setSize(this.sizeProfile.shadowWidth + 8, this.sizeProfile.shadowHeight + 3);
 
     this.invulnMs = Math.max(this.invulnMs, 580);
     this.swapCooldownMs = sessionStore.getTeamModifiers().swapCooldownMs;
@@ -997,31 +1019,29 @@ export class FighterEntity {
       gfx.closePath();
       gfx.fillPath();
 
-      const glowMode = visualFlags.get('weaponAndPickupGlow');
-      if (glowMode === 'beacon_ribbon') {
-        gfx.lineStyle(5, slashColor, 0.32);
-        gfx.beginPath();
-        gfx.moveTo(outerPts[0].x, outerPts[0].y);
-        for (let i = 1; i <= steps; i++) gfx.lineTo(outerPts[i].x, outerPts[i].y);
-        gfx.strokePath();
-        for (let s = 0; s < 4; s++) {
-          const tip = outerPts[Math.min(steps, 2 + s * 2)];
-          const spDot = this.scene.add
-            .rectangle(Math.round(tip.x), Math.round(tip.y), 3, 3, s % 2 === 0 ? 0xffffff : slashColor, 0.95)
-            .setDepth(this.groundY + 8);
-          this.scene.tweens.add({
-            targets: spDot,
-            x: Math.round(tip.x + this.facing * (10 + s * 3)),
-            y: Math.round(tip.y + (s - 1.5) * 6),
-            alpha: 0,
-            duration: 190,
-            ease: 'Quad.easeOut',
-            onComplete: () => spDot.destroy()
-          });
-        }
+      // Productized P07 beacon_ribbon: outer glow ribbon + 4 crisp tip sparks
+      gfx.lineStyle(5, slashColor, 0.32);
+      gfx.beginPath();
+      gfx.moveTo(outerPts[0].x, outerPts[0].y);
+      for (let i = 1; i <= steps; i++) gfx.lineTo(outerPts[i].x, outerPts[i].y);
+      gfx.strokePath();
+      for (let s = 0; s < 4; s++) {
+        const tip = outerPts[Math.min(steps, 2 + s * 2)];
+        const spDot = this.scene.add
+          .rectangle(Math.round(tip.x), Math.round(tip.y), 3, 3, s % 2 === 0 ? 0xffffff : slashColor, 0.95)
+          .setDepth(this.groundY + 8);
+        this.scene.tweens.add({
+          targets: spDot,
+          x: Math.round(tip.x + this.facing * (10 + s * 3)),
+          y: Math.round(tip.y + (s - 1.5) * 6),
+          alpha: 0,
+          duration: 190,
+          ease: 'Quad.easeOut',
+          onComplete: () => spDot.destroy()
+        });
       }
 
-      const coreWidth = glowMode === 'pillar_flare' ? (style === 'greatsword_cleave' ? 4 : 3) : (style === 'greatsword_cleave' ? 3 : 2);
+      const coreWidth = style === 'greatsword_cleave' ? 3 : 2;
       gfx.lineStyle(coreWidth, 0xffffff, 0.94);
       gfx.beginPath();
       gfx.moveTo(outerPts[1].x, outerPts[1].y);
@@ -1263,7 +1283,80 @@ export class FighterEntity {
           this.sprite.setScale(ds, ds);
         }
       }
-    } else if (this.state === 'sprint') {
+    }
+
+    const ghostMode = visualFlags.get('comboMomentumGhosts');
+    if (this.state === 'walk' || this.state === 'sprint') {
+      if (this.prevFacing !== this.facing && visualFlags.get('livingIdleBreathing') !== 'off') {
+        this.spawnFootDust(0.45);
+      }
+      this.strideSplashAccumMs += dtMs;
+      const stepMs = this.state === 'sprint' ? 165 : 270;
+      if (this.strideSplashAccumMs >= stepMs) {
+        this.strideSplashAccumMs = 0;
+        this.onStrideStep?.(this.worldX, this.groundY);
+      }
+    } else {
+      this.strideSplashAccumMs = 0;
+    }
+    this.prevFacing = this.facing;
+
+    // Batch 02 P15: comboMomentumGhosts
+    const heavyGhostState =
+      this.state === 'finisher' ||
+      this.state === 'blitz' ||
+      this.state === 'weapon_blitz' ||
+      this.state === 'weapon_swing_3' ||
+      this.state === 'special_off' ||
+      this.state === 'special_def';
+    const hyperGhostState = ghostMode === 'hyper_trail' && (this.state === 'sprint' || this.state === 'back_attack');
+    if (ghostMode !== 'off' && (heavyGhostState || hyperGhostState)) {
+      this.momentumGhostAccumMs += dtMs;
+      if (this.momentumGhostAccumMs >= 55) {
+        this.momentumGhostAccumMs = 0;
+        const mg = this.scene.add.sprite(
+          this.sprite.x,
+          this.sprite.y,
+          this.def.textureKey,
+          this.sprite.frame?.name ?? HERO_FRAMES.idle[0]
+        );
+        mg.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+        mg.setFlipX(this.sprite.flipX);
+        mg.setScale(this.sprite.scaleX, this.sprite.scaleY);
+        mg.setTint(this.def.accentColor);
+        mg.setAlpha(heavyGhostState ? 0.38 : 0.28);
+        mg.setDepth(this.groundY - 0.5);
+        this.scene.tweens.add({
+          targets: mg,
+          alpha: 0,
+          duration: 150,
+          onComplete: () => mg.destroy()
+        });
+        if (ghostMode === 'hyper_trail' && this.state === 'sprint') {
+          const streak = this.scene.add
+            .rectangle(
+              Math.round(this.worldX - this.facing * 18),
+              Math.round(this.groundY - 18 - Math.random() * 34),
+              14,
+              1,
+              Math.random() < 0.5 ? 0xffffff : this.def.accentColor,
+              0.78
+            )
+            .setDepth(this.groundY + 1);
+          this.scene.tweens.add({
+            targets: streak,
+            x: Math.round(streak.x - this.facing * 20),
+            alpha: 0,
+            duration: 120,
+            onComplete: () => streak.destroy()
+          });
+        }
+      }
+    } else {
+      this.momentumGhostAccumMs = 0;
+    }
+
+    if (this.state === 'sprint') {
       this.sprintDustAccumMs += dtMs;
       if (this.sprintDustAccumMs >= 175) {
         this.sprintDustAccumMs = 0;
@@ -1271,8 +1364,20 @@ export class FighterEntity {
         fmSynth.sfx('sprint_step');
       }
       this.sprite.setAngle(this.isV2Hero ? 0 : this.facing * 6);
+    } else if (this.state === 'dodge') {
+      // handled above
     } else {
-      if (this.sprite.angle !== 0) this.sprite.setAngle(0);
+      const tumbleMode = visualFlags.get('knockdownTumbleArc');
+      if (tumbleMode !== 'off' && this.state === 'knockdown' && this.z > 2) {
+        if (tumbleMode === 'acrobatic_tumble' && this.z > 10) {
+          this.sprite.setAngle(this.sprite.angle + this.facing * 520 * dtSec);
+        } else {
+          const pitch = Phaser.Math.Clamp(-this.vz * 0.11, -28, 24) * this.facing;
+          this.sprite.setAngle(pitch);
+        }
+      } else if (this.sprite.angle !== 0) {
+        this.sprite.setAngle(0);
+      }
       if (this.state === 'blitz' || this.state === 'weapon_blitz') {
         this.worldX += this.vx * dtSec;
         this.dustAccumMs += dtMs;
@@ -1371,12 +1476,36 @@ export class FighterEntity {
             this.vz = 112;
             this.vx *= 0.45;
             this.sprite.setFrame(HERO_FRAMES.knockdown[0]);
+            if (visualFlags.get('knockdownTumbleArc') !== 'off') {
+              for (let s = 0; s < 2; s++) {
+                const sd = this.scene.add
+                  .rectangle(
+                    Math.round(this.worldX - Math.sign(this.vx || this.facing) * (6 + s * 6)),
+                    Math.round(this.groundY - 2),
+                    6,
+                    3,
+                    0xdbe4f5,
+                    0.56
+                  )
+                  .setDepth(this.groundY - 0.3);
+                this.scene.tweens.add({
+                  targets: sd,
+                  x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 14),
+                  alpha: 0,
+                  duration: 180,
+                  onComplete: () => sd.destroy()
+                });
+              }
+            }
             this.onGroundImpact?.(this.worldX, this.groundY, true);
           } else {
             this.vz = 0;
             this.knockedDownFlat = true;
             this.sprite.setFrame(HERO_FRAMES.knockdown[0]);
             this.vx = 0;
+            if (visualFlags.get('knockdownTumbleArc') !== 'off') {
+              this.getUpRiseMs = 150;
+            }
             this.onGroundImpact?.(this.worldX, this.groundY, false);
           }
         } else {
@@ -1418,74 +1547,65 @@ export class FighterEntity {
     this.shadow.setScale(this.shadowBaseScaleX * shadowScale, this.shadowBaseScaleY * shadowScale);
     this.shadow.setDepth(this.groundY - 1);
 
-    const presenceMode = visualFlags.get('heroPresenceAndShadows');
-    if (presenceMode === 'off') {
+    // Productized P10 minimal_rim pedestal & facing toe chevron
+    if (this.state === 'ko') {
       if (this.pedestalGfx) {
         this.pedestalGfx.clear();
         this.pedestalGfx.setVisible(false);
       }
-      this.locatorRing.setVisible(this.state !== 'ko');
-      if (this.state !== 'ko') {
-        this.locatorRing.setPosition(rx, ry + 2);
-        this.locatorRing.setScale(shadowScale, shadowScale);
-        this.locatorRing.setDepth(this.groundY - 0.9);
-      }
     } else {
-      this.locatorRing.setVisible(false);
-      if (this.state === 'ko') {
-        if (this.pedestalGfx) {
-          this.pedestalGfx.clear();
-          this.pedestalGfx.setVisible(false);
-        }
-      } else {
-        if (!this.pedestalGfx) {
-          this.pedestalGfx = this.scene.add.graphics();
-        }
-        const pg = this.pedestalGfx;
-        pg.clear();
-        pg.setVisible(true);
-        pg.setDepth(this.groundY - 0.88);
-        const col = this.playerIndex === 0 ? 0xffcf44 : 0x48e0f0;
-        const innerCol = this.playerIndex === 0 ? 0xfff5c0 : 0xd0faff;
-        const movePulse = this.state === 'walk' || this.state === 'sprint' ? 1 + 0.06 * Math.sin(this.scene.time.now * 0.015) : 1;
-        const rw = (this.sizeProfile.shadowWidth + 12) * shadowScale * movePulse;
-        const rh = (this.sizeProfile.shadowHeight + 5) * shadowScale * movePulse;
-        const chevX = rx + this.facing * Math.round(rw * 0.52 + 4);
-        if (presenceMode === 'arcade_halo') {
-          pg.fillStyle(col, 0.14);
-          pg.fillEllipse(rx, ry + 2, rw, rh);
-          pg.lineStyle(1.5, col, 0.85);
-          pg.strokeEllipse(rx, ry + 2, rw, rh);
-          pg.lineStyle(1, innerCol, 0.72);
-          pg.strokeEllipse(rx, ry + 2, rw * 0.78, rh * 0.72);
-          pg.fillStyle(innerCol, 0.9);
-          pg.fillTriangle(chevX + this.facing * 5, ry + 2, chevX, ry - 2, chevX, ry + 6);
-        } else {
-          // minimal_rim variant
-          pg.lineStyle(1.5, 0x05060e, 0.7);
-          pg.strokeEllipse(rx, ry + 2, rw * 0.92, rh * 0.88);
-          pg.lineStyle(1, col, 0.65);
-          pg.strokeEllipse(rx, ry + 2, rw * 0.84, rh * 0.78);
-          pg.lineStyle(1.5, col, 0.9);
-          pg.lineBetween(chevX - this.facing * 2, ry - 2, chevX + this.facing * 3, ry + 2);
-          pg.lineBetween(chevX + this.facing * 3, ry + 2, chevX - this.facing * 2, ry + 6);
-        }
+      if (!this.pedestalGfx) {
+        this.pedestalGfx = this.scene.add.graphics();
       }
+      const pg = this.pedestalGfx;
+      pg.clear();
+      pg.setVisible(true);
+      pg.setDepth(this.groundY - 0.88);
+      const col = this.playerIndex === 0 ? 0xffcf44 : 0x48e0f0;
+      const movePulse = this.state === 'walk' || this.state === 'sprint' ? 1 + 0.06 * Math.sin(this.scene.time.now * 0.015) : 1;
+      const rw = (this.sizeProfile.shadowWidth + 12) * shadowScale * movePulse;
+      const rh = (this.sizeProfile.shadowHeight + 5) * shadowScale * movePulse;
+      const chevX = rx + this.facing * Math.round(rw * 0.52 + 4);
+      pg.lineStyle(1.5, 0x05060e, 0.7);
+      pg.strokeEllipse(rx, ry + 2, rw * 0.92, rh * 0.88);
+      pg.lineStyle(1, col, 0.65);
+      pg.strokeEllipse(rx, ry + 2, rw * 0.84, rh * 0.78);
+      pg.lineStyle(1.5, col, 0.9);
+      pg.lineBetween(chevX - this.facing * 2, ry - 2, chevX + this.facing * 3, ry + 2);
+      pg.lineBetween(chevX + this.facing * 3, ry + 2, chevX - this.facing * 2, ry + 6);
     }
 
-    // Apply kinetic squash-and-stretch decay (P05)
+    // Single composed scale pass: P05 squash-stretch -> P14 get-up rise -> P13 living idle breathing
+    const ds = this.sizeProfile.displayScale;
+    const breathMode = visualFlags.get('livingIdleBreathing');
+    if (this.getUpRiseMs > 0) this.getUpRiseMs = Math.max(0, this.getUpRiseMs - dtMs);
+
     if (this.squashMs > 0) {
       this.squashMs = Math.max(0, this.squashMs - dtMs);
-      const ds = this.sizeProfile.displayScale;
       const t = this.squashMs / this.squashDurMs;
-      const curSx = 1 + (this.squashX - 1) * t;
-      const curSy = 1 + (this.squashY - 1) * t;
-      this.sprite.setScale(ds * curSx, ds * curSy);
-    } else if (visualFlags.get('squashStretch') === 'off' && (this.state !== 'dodge' || this.isV2Hero)) {
-      const ds = this.sizeProfile.displayScale;
+      this.sprite.setScale(ds * (1 + (this.squashX - 1) * t), ds * (1 + (this.squashY - 1) * t));
+    } else if (this.getUpRiseMs > 0 && this.state === 'idle' && visualFlags.get('knockdownTumbleArc') !== 'off') {
+      const u = this.getUpRiseMs / 150;
+      this.sprite.setScale(ds * (1 + 0.12 * u), ds * (1 - 0.2 * u));
+    } else if (
+      breathMode !== 'off' &&
+      this.state === 'idle' &&
+      this.z <= 0 &&
+      this.landingCushionMs <= 0
+    ) {
+      const ampY = breathMode === 'combat_bounce' ? 0.028 : 0.016;
+      const ampX = breathMode === 'combat_bounce' ? 0.016 : 0.01;
+      const rate = breathMode === 'combat_bounce' ? 5.4 : 3.6;
+      const wave = Math.sin(this.scene.time.now * 0.001 * rate + this.playerIndex * 1.4);
+      this.sprite.setScale(ds * (1 - wave * ampX), ds * (1 + wave * ampY));
+    } else if (this.state !== 'dodge' || this.isV2Hero) {
       if (Math.abs(this.sprite.scaleX - ds) > 0.001 || Math.abs(this.sprite.scaleY - ds) > 0.001) {
         this.sprite.setScale(ds, ds);
       }
+    }
+
+    if (this.swapEntryOffsetY < 0) {
+      this.swapEntryOffsetY = Math.min(0, this.swapEntryOffsetY + (56 / Math.max(1, this.swapEntryDurMs)) * dtMs);
     }
 
     // Crisp integer forward/backward lunge scaled for 480x360
@@ -1505,7 +1625,8 @@ export class FighterEntity {
     }
 
     const legacyBackFlip = this.state === 'back_attack' && !this.isV2Hero && p >= 0.14 && p <= 0.76;
-    this.sprite.setPosition(rx + lungeX, Math.round(this.groundY - this.z));
+    const visualY = Math.round(this.groundY - this.z + this.swapEntryOffsetY);
+    this.sprite.setPosition(rx + lungeX, visualY);
     this.sprite.setFlipX(legacyBackFlip ? this.facing === 1 : this.facing === -1);
     this.sprite.setDepth(this.groundY);
 
@@ -1563,10 +1684,21 @@ export class FighterEntity {
         const gripYNorm = gripY / HELD_WEAPONS_SHEET.frameHeight;
 
         // Layer 2: Held Weapon (supports behindBody = -0.15 for Arin's heavy shoulder-rest!)
+        const idleWeaponSwayY =
+          breathMode !== 'off' &&
+          this.state === 'idle' &&
+          this.z <= 0 &&
+          (displayedFrame === 56 || displayedFrame === 57 || displayedFrame === 58)
+            ? Math.round(
+                Math.sin(this.scene.time.now * 0.001 * (breathMode === 'combat_bounce' ? 5.4 : 3.6) + this.playerIndex * 1.4) *
+                  (breathMode === 'combat_bounce' ? 2 : 1)
+              )
+            : 0;
+        const weaponY = Math.round(rig.y + this.swapEntryOffsetY + idleWeaponSwayY);
         this.weaponSprite.setVisible(true);
         this.weaponSprite.setOrigin(this.facing === 1 ? gripRight : 1 - gripRight, gripYNorm);
         this.weaponSprite.setFlipX(this.facing === -1);
-        this.weaponSprite.setPosition(rig.x, rig.y);
+        this.weaponSprite.setPosition(rig.x, weaponY);
         this.weaponSprite.setAngle(rig.worldAngleDeg);
         this.weaponSprite.setScale(this.sizeProfile.displayScale);
         this.weaponSprite.setAlpha(this.sprite.alpha);
@@ -1592,7 +1724,7 @@ export class FighterEntity {
             this.handClaspSprite.setVisible(true);
             this.handClaspSprite.setFrame(rig.claspFrame);
             this.handClaspSprite.setFlipX(this.facing === -1);
-            this.handClaspSprite.setPosition(rig.x, rig.y);
+            this.handClaspSprite.setPosition(rig.x, weaponY);
             this.handClaspSprite.setAngle(rig.worldAngleDeg);
             this.handClaspSprite.setScale(this.sizeProfile.displayScale);
             this.handClaspSprite.setAlpha(this.sprite.alpha);
@@ -1634,13 +1766,6 @@ export class FighterEntity {
             this.spawnWeaponEcho(rig.x, rig.y, rig.worldAngleDeg, slashColor);
           } else if (this.weaponEchoCount === 1 && p >= 0.48) {
             this.weaponEchoCount = 2;
-            this.spawnWeaponEcho(rig.x, rig.y, rig.worldAngleDeg, slashColor);
-          } else if (
-            visualFlags.get('weaponAndPickupGlow') === 'pillar_flare' &&
-            this.weaponEchoCount === 2 &&
-            p >= 0.62
-          ) {
-            this.weaponEchoCount = 3;
             this.spawnWeaponEcho(rig.x, rig.y, rig.worldAngleDeg, slashColor);
           }
         }
@@ -1730,7 +1855,6 @@ export class FighterEntity {
     this.activeCasings.length = 0;
     this.sprite.destroy();
     this.shadow.destroy();
-    this.locatorRing.destroy();
     this.pedestalGfx?.destroy();
     this.pedestalGfx = null;
     this.corvidRing.destroy();

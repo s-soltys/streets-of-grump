@@ -35,7 +35,7 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
-import { visualFlags } from '../systems/VisualFlags';
+import { visualFlags, type VisualFlagVariant } from '../systems/VisualFlags';
 import { StageParallaxRenderer } from '../systems/StageParallaxRenderer';
 import { SuperMeterSystem, type SuperGainKind } from '../systems/SuperMeterSystem';
 import { TeamAssistSystem } from '../systems/TeamAssistSystem';
@@ -47,9 +47,100 @@ import type {
   PauseSceneData,
   StageDef,
   StageInitData,
+  WaveDef,
   WaveEnemySpawn,
   WeaponType
 } from '../types/game';
+
+interface PacedStageLayout {
+  length: number;
+  waves: WaveDef[];
+  props: StageDef['props'];
+  pickups: StageDef['pickups'];
+  cameraGlideScale: number;
+}
+
+function resolvePacedStageLayout(
+  stageDef: StageDef,
+  mode: VisualFlagVariant<'compactStagePacing'>
+): PacedStageLayout {
+  if (mode === 'off' || stageDef.waves.length === 0) {
+    return {
+      length: stageDef.length,
+      waves: stageDef.waves,
+      props: stageDef.props,
+      pickups: stageDef.pickups,
+      cameraGlideScale: 1
+    };
+  }
+  const gapKeep = mode === 'arcade_brisk' ? 0.18 : 0.4;
+  const targetArenaW = mode === 'arcade_brisk' ? 540 : 560;
+  const startTriggerLead = mode === 'arcade_brisk' ? 380 : 430;
+  const endTail = mode === 'arcade_brisk' ? 90 : 120;
+
+  const mapAnchors: Array<{ src: number; dst: number }> = [{ src: 0, dst: 0 }];
+  const waves: WaveDef[] = [];
+  let cursor = startTriggerLead - 140;
+
+  for (let i = 0; i < stageDef.waves.length; i++) {
+    const w = stageDef.waves[i];
+    if (i > 0) {
+      const prev = stageDef.waves[i - 1];
+      const rawGap = Math.max(0, w.lockMinX - prev.lockMaxX);
+      cursor += Math.round(rawGap * gapKeep) + 80;
+    }
+    const lockMinX = Math.max(220, cursor);
+    const rawW = Math.max(480, w.lockMaxX - w.lockMinX);
+    const arenaW = Math.min(rawW, targetArenaW);
+    const lockMaxX = lockMinX + arenaW;
+    const triggerX = lockMinX + 140;
+    waves.push({ ...w, triggerX, lockMinX, lockMaxX });
+    mapAnchors.push({ src: w.lockMinX, dst: lockMinX });
+    mapAnchors.push({ src: w.lockMaxX, dst: lockMaxX });
+    cursor = lockMaxX;
+  }
+
+  const length = cursor + endTail;
+  mapAnchors.push({ src: stageDef.length, dst: length });
+
+  const remapX = (x: number): number => {
+    for (let i = 0; i < mapAnchors.length - 1; i++) {
+      const a = mapAnchors[i];
+      const b = mapAnchors[i + 1];
+      if (x <= b.src || i === mapAnchors.length - 2) {
+        const span = Math.max(1, b.src - a.src);
+        const t = Math.max(0, Math.min(1, (x - a.src) / span));
+        return Math.round(a.dst + (b.dst - a.dst) * t);
+      }
+    }
+    return x;
+  };
+
+  return {
+    length,
+    waves,
+    props: stageDef.props.map((p) => ({ ...p, x: remapX(p.x) })),
+    pickups: stageDef.pickups.map((pk) => ({ ...pk, x: remapX(pk.x) })),
+    cameraGlideScale: mode === 'arcade_brisk' ? 1.35 : 1.0
+  };
+}
+
+const WET_PRESETS = new Set<string>([
+  'glasgow_neon_rain',
+  'glasgow_subway_plaza',
+  'glasgow_docks_rift',
+  'berlin_kotti_night',
+  'berlin_ubahn_express',
+  'berlin_fight_dome',
+  'fantasy_retcon_throne'
+]);
+
+const RAIN_PRESETS = new Set<string>([
+  'glasgow_neon_rain',
+  'glasgow_subway_plaza',
+  'glasgow_docks_rift',
+  'berlin_kotti_night'
+]);
 
 const VALID_HERO_IDS = new Set<string>(['danny', 'brian', 'arin']);
 const VALID_WEAPON_TYPES = new Set<string>(ALL_WEAPON_IDS);
@@ -144,8 +235,12 @@ export class StageScene extends Phaser.Scene {
   private sandboxWeapon: WeaponType | null = null;
   private demoHpPct: number | null = null;
   private demoRegenPct: number | null = null;
-  private laneGuideGfx: Phaser.GameObjects.Graphics | null = null;
-  private lowHpSweatMs = 0;
+  private lastInitData: StageInitData = {};
+  private pacedLayout!: PacedStageLayout;
+  private appliedCompactPacing: VisualFlagVariant<'compactStagePacing'> = 'off';
+  private floorReflections = new Map<object, Phaser.GameObjects.Sprite>();
+  private persistentDecals: Phaser.GameObjects.GameObject[] = [];
+  private easedFacingLeadX = 0;
 
   // Live Boss & Final-Enemy Defeat Sequence state machine (fixes #166 instant-freeze!)
   private defeatDramaMode: 'none' | 'normal_final' | 'boss_final' | 'victory_hold' = 'none';
@@ -210,7 +305,13 @@ export class StageScene extends Phaser.Scene {
   }
 
   public init(data: StageInitData): void {
+    this.lastInitData = { ...(data ?? {}) };
     this.stageDef = getStageDef(data?.stageId ?? sessionStore.state.currentStageId);
+    this.appliedCompactPacing = visualFlags.get('compactStagePacing');
+    this.pacedLayout = resolvePacedStageLayout(this.stageDef, this.appliedCompactPacing);
+    this.easedFacingLeadX = 0;
+    this.floorReflections.clear();
+    this.persistentDecals.length = 0;
     sessionStore.state.currentStageId = this.stageDef.id;
     this.startAtBoss = Boolean(data?.startAtBoss);
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -225,7 +326,6 @@ export class StageScene extends Phaser.Scene {
     this.demoHpPct = Number.isFinite(rawDemoHp) ? Math.max(1, Math.min(100, Math.round(rawDemoHp as number))) : null;
     const rawDemoRegen = data?.demoRegen ?? (allowUrlFallback && urlParams?.get('demoRegen') ? Number(urlParams.get('demoRegen')) : NaN);
     this.demoRegenPct = Number.isFinite(rawDemoRegen) ? Math.max(0, Math.min(30, Math.round(rawDemoRegen as number))) : null;
-    this.lowHpSweatMs = 0;
     this.hitstopMs = 0;
     this.hitstopVictims.length = 0;
     this.shakeTimerMs = 0;
@@ -294,10 +394,187 @@ export class StageScene extends Phaser.Scene {
     this.shakeDurationMs = Math.max(this.shakeDurationMs, this.shakeTimerMs);
   }
 
+  private spawnGroundRippleOrDust(x: number, groundY: number, heavy: boolean): void {
+    const mode = visualFlags.get('streetDebrisAndSplashes');
+    if (mode === 'off') return;
+    const isRain = RAIN_PRESETS.has(this.stageDef.visuals?.ambientPreset ?? '');
+    const rx = Math.round(x);
+    const ry = Math.round(groundY + 1);
+    if (isRain) {
+      const ring = this.add
+        .ellipse(rx, ry, heavy ? 18 : 10, heavy ? 6 : 3, 0x9be2ff, 0.08)
+        .setStrokeStyle(1, 0x9be2ff, heavy ? 0.78 : 0.56)
+        .setDepth(STAGE_DEPTHS.ROAD_FX + 0.9);
+      this.tweens.add({
+        targets: ring,
+        scaleX: heavy ? 2.1 : 1.7,
+        scaleY: heavy ? 2.0 : 1.6,
+        alpha: 0,
+        duration: 260,
+        ease: 'Quad.easeOut',
+        onComplete: () => ring.destroy()
+      });
+      const drops = heavy ? 3 : 2;
+      for (let i = 0; i < drops; i++) {
+        const dx = (i - (drops - 1) * 0.5) * 8;
+        const drop = this.add
+          .rectangle(rx + Math.round(dx * 0.4), ry - 2, 2, 2, 0xbbe8ff, 0.85)
+          .setDepth(groundY + 1);
+        this.tweens.add({
+          targets: drop,
+          x: rx + Math.round(dx * 1.4),
+          y: ry - (heavy ? 14 : 9),
+          alpha: 0,
+          duration: 190,
+          ease: 'Quad.easeOut',
+          onComplete: () => drop.destroy()
+        });
+      }
+    } else {
+      const dust = this.add
+        .rectangle(rx, ry - 2, heavy ? 8 : 5, heavy ? 4 : 3, 0xd6d3c8, heavy ? 0.58 : 0.36)
+        .setDepth(STAGE_DEPTHS.ROAD_FX + 0.9);
+      this.tweens.add({
+        targets: dust,
+        y: ry - (heavy ? 10 : 6),
+        scaleX: 1.6,
+        alpha: 0,
+        duration: 220,
+        ease: 'Quad.easeOut',
+        onComplete: () => dust.destroy()
+      });
+    }
+  }
+
+  private pushPersistentDecal(obj: Phaser.GameObjects.GameObject): void {
+    this.persistentDecals.push(obj);
+    while (this.persistentDecals.length > 24) {
+      const oldest = this.persistentDecals.shift();
+      oldest?.destroy();
+    }
+  }
+
+  private spawnScorchMark(x: number, groundY: number, scale = 1): void {
+    if (visualFlags.get('streetDebrisAndSplashes') === 'off') return;
+    const mark = this.add
+      .ellipse(Math.round(x), Math.round(groundY + 2), Math.round(54 * scale), Math.round(16 * scale), 0x05060e, 0.35)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 0.3);
+    if (visualFlags.get('streetDebrisAndSplashes') === 'persistent_chaos') {
+      this.pushPersistentDecal(mark);
+    } else {
+      this.tweens.add({
+        targets: mark,
+        alpha: 0,
+        delay: 1800,
+        duration: 600,
+        onComplete: () => mark.destroy()
+      });
+    }
+  }
+
+  private spawnPropDebrisChunks(prop: PropEntity, facing: 1 | -1): void {
+    const mode = visualFlags.get('streetDebrisAndSplashes');
+    if (mode === 'off') return;
+    const mat = prop.getMaterial();
+    const cols =
+      mat === 'crystal' ? [0x67e8f9, 0xa5f3fc]
+        : mat === 'glass' ? [0xbae6fd, 0xe0f2fe]
+          : mat === 'metal' ? [0x94a3b8, 0x64748b]
+            : [0x92400e, 0xd97706];
+    const count = mode === 'persistent_chaos' ? 6 : 4;
+    for (let i = 0; i < count; i++) {
+      const startX = Math.round(prop.worldX + (Math.random() - 0.5) * 18);
+      const startY = Math.round(prop.groundY - 22 - Math.random() * 14);
+      const chunk = this.add
+        .rectangle(startX, startY, 5 + (i % 2) * 2, 4, cols[i % cols.length], 0.92)
+        .setDepth(STAGE_DEPTHS.ROAD_FX + 0.4);
+      const destX = Math.round(prop.worldX + facing * (12 + Math.random() * 34) + (Math.random() - 0.5) * 28);
+      const restY = Math.round(prop.groundY + (Math.random() - 0.5) * 12);
+      this.tweens.add({
+        targets: chunk,
+        x: destX,
+        y: restY,
+        angle: (Math.random() - 0.5) * 260,
+        duration: 280 + Math.random() * 120,
+        ease: 'Bounce.easeOut',
+        onComplete: () => {
+          if (!chunk.active) return;
+          if (visualFlags.get('streetDebrisAndSplashes') === 'persistent_chaos') {
+            chunk.setAlpha(0.55);
+            this.pushPersistentDecal(chunk);
+          } else {
+            this.tweens.add({
+              targets: chunk,
+              alpha: 0,
+              delay: 1900,
+              duration: 500,
+              onComplete: () => chunk.destroy()
+            });
+          }
+        }
+      });
+    }
+  }
+
+  private spawnFinisherSpotlight(fighter: FighterEntity): void {
+    const mode = visualFlags.get('finisherSpotlight');
+    if (mode === 'off') return;
+    const accent = fighter.def.accentColor;
+    const dur = mode === 'hero_flash_cut' ? 320 : 260;
+
+    // Backdrop-only dim curtain behind fighters (fighters & enemies stay brightly lit!)
+    const curtain = this.add
+      .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x05060e, 0.48)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 1.5);
+    this.tweens.add({
+      targets: curtain,
+      alpha: 0,
+      duration: dur,
+      ease: 'Quad.easeOut',
+      onComplete: () => curtain.destroy()
+    });
+
+    const ring = this.add
+      .ellipse(Math.round(fighter.worldX), Math.round(fighter.groundY - 30), 34, 34, accent, 0.14)
+      .setStrokeStyle(2, accent, 0.92)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 1.6);
+    this.tweens.add({
+      targets: ring,
+      scaleX: 2.8,
+      scaleY: 2.8,
+      alpha: 0,
+      duration: dur,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy()
+    });
+
+    if (mode === 'hero_flash_cut') {
+      const yBase = Math.round(fighter.groundY - 38);
+      for (let i = 0; i < 2; i++) {
+        const line = this.add
+          .rectangle(CENTER_X, yBase + (i === 0 ? -14 : 14), GAME_WIDTH, 2, i === 0 ? accent : 0xffffff, 0.88)
+          .setScrollFactor(0)
+          .setDepth(STAGE_DEPTHS.ROAD_FX + 1.7);
+        this.tweens.add({
+          targets: line,
+          alpha: 0,
+          scaleY: 0.2,
+          duration: 210,
+          ease: 'Quad.easeOut',
+          onComplete: () => line.destroy()
+        });
+      }
+    }
+
+    this.triggerHitZoom(1.032, 160);
+  }
+
   private handleGroundImpact(x: number, groundY: number, heavy: boolean): void {
     if (true) {
       this.combat.spawnFx('dust_puff', x, groundY - 2, false, undefined, groundY - 0.3, heavy ? 1.05 : 0.55);
     }
+    this.spawnGroundRippleOrDust(x, groundY, heavy);
     fmSynth.sfx('land_thud');
     if (heavy) {
       this.addShake(1.6, 80);
@@ -346,7 +623,7 @@ export class StageScene extends Phaser.Scene {
     if (killedEnemy.hp > 0 && !killedEnemy.dead) return;
     const activeWave = this.cameraDirector.activeWave;
     if (!activeWave || activeWave.isScriptedDefeatWave) return;
-    if (this.cameraDirector.currentWaveIndex !== this.stageDef.waves.length - 1) return;
+    if (this.cameraDirector.currentWaveIndex !== this.pacedLayout.waves.length - 1) return;
 
     if (killedEnemy.def.isBoss) {
       // Ensure no other living boss remains (e.g. Hanma Duo Baki + Yujiro on W2-3!)
@@ -374,6 +651,7 @@ export class StageScene extends Phaser.Scene {
       this.cameras?.main?.flash(220, 255, 255, 255);
       this.triggerHitZoom(1.04, 240);
       this.spawnKoDramaFrame(killedEnemy.worldX, killedEnemy.groundY - 46, true);
+      if (this.fighters[0]) this.spawnFinisherSpotlight(this.fighters[0]);
       fmSynth.sfx('boss_transform');
       this.addShake(4.2, 420);
       return;
@@ -397,60 +675,86 @@ export class StageScene extends Phaser.Scene {
   }
 
   private spawnKoDramaFrame(worldX: number, worldY: number, isBoss: boolean): void {
-    const mode = visualFlags.get('hitImpactJuice');
-    if (mode === 'off') return;
-    if (mode === 'comic_burst') {
-      const bgPlate = this.add
-        .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, isBoss ? 0x2a0826 : 0x101334, 0.72)
-        .setScrollFactor(0)
-        .setDepth(STAGE_DEPTHS.ROAD_FX + 2);
-      this.tweens.add({
-        targets: bgPlate,
-        alpha: 0,
-        duration: isBoss ? 220 : 120,
-        ease: 'Quad.easeOut',
-        onComplete: () => bgPlate.destroy()
-      });
-      const rays = this.add.graphics().setDepth(STAGE_DEPTHS.POPUP - 2);
-      rays.setPosition(Math.round(worldX), Math.round(worldY));
-      rays.fillStyle(0xffffff, 0.85);
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        rays.fillTriangle(
-          Math.cos(a) * 10, Math.sin(a) * 10,
-          Math.cos(a + 0.08) * (isBoss ? 120 : 72), Math.sin(a + 0.08) * (isBoss ? 120 : 72),
-          Math.cos(a - 0.08) * (isBoss ? 120 : 72), Math.sin(a - 0.08) * (isBoss ? 120 : 72)
-        );
-      }
-      this.tweens.add({
-        targets: rays,
-        alpha: 0,
-        scaleX: 1.35,
-        scaleY: 1.35,
-        duration: isBoss ? 260 : 150,
-        onComplete: () => rays.destroy()
-      });
-      return;
-    }
+    const accent = isBoss ? 0xe63946 : 0xffcf44;
+    const barH = isBoss ? 14 : 9;
+    const dur = isBoss ? 260 : 160;
 
-    // speedlines_flash variant: full-border anime kinetic speedlines
-    for (let i = 0; i < 12; i++) {
-      const leftSide = i % 2 === 0;
-      const ly = 64 + Math.floor(i / 2) * 48;
-      const lw = isBoss ? 72 : 52;
-      const line = this.add
-        .rectangle(leftSide ? lw / 2 : GAME_WIDTH - lw / 2, ly, lw, i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 0xffcf44 : 0xffffff, 0.88)
-        .setScrollFactor(0)
-        .setDepth(STAGE_DEPTHS.BANNER - 1);
-      this.tweens.add({
-        targets: line,
-        x: leftSide ? -lw / 2 : GAME_WIDTH + lw / 2,
-        alpha: 0,
-        duration: isBoss ? 320 : 180,
-        ease: 'Quad.easeOut',
-        onComplete: () => line.destroy()
-      });
-    }
+    // UI-aligned sleek letterbox bars below HUD (y=56) and at bottom edge
+    const topBar = this.add
+      .rectangle(CENTER_X, 56 + barH / 2, GAME_WIDTH, barH, 0x05060e, 0.94)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.BANNER - 2);
+    const topTrim = this.add
+      .rectangle(CENTER_X, 56 + barH, GAME_WIDTH, 1, accent, 0.95)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.BANNER - 1);
+    const botBar = this.add
+      .rectangle(CENTER_X, GAME_HEIGHT - barH / 2, GAME_WIDTH, barH, 0x05060e, 0.94)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.BANNER - 2);
+    const botTrim = this.add
+      .rectangle(CENTER_X, GAME_HEIGHT - barH, GAME_WIDTH, 1, accent, 0.95)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.BANNER - 1);
+
+    this.tweens.add({
+      targets: [topBar, topTrim],
+      y: `-=${barH + 2}`,
+      alpha: 0,
+      duration: dur,
+      delay: isBoss ? 90 : 40,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        topBar.destroy();
+        topTrim.destroy();
+      }
+    });
+    this.tweens.add({
+      targets: [botBar, botTrim],
+      y: `+=${barH + 2}`,
+      alpha: 0,
+      duration: dur,
+      delay: isBoss ? 90 : 40,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        botBar.destroy();
+        botTrim.destroy();
+      }
+    });
+
+    // Pixel-snapped 4-way cross-flare & stepped diamond ring matching HudScene aesthetic
+    const rx = Math.round(worldX);
+    const ry = Math.round(worldY);
+    const arm = isBoss ? 48 : 30;
+    const thick = isBoss ? 6 : 4;
+    const dBox = isBoss ? 18 : 11;
+    const gfx = this.add.graphics().setDepth(STAGE_DEPTHS.POPUP - 2);
+    gfx.setPosition(rx, ry);
+    gfx.fillStyle(0x05060e, 0.92);
+    gfx.fillRect(-arm - 1, -thick / 2 - 1, arm * 2 + 2, thick + 2);
+    gfx.fillRect(-thick / 2 - 1, -arm - 1, thick + 2, arm * 2 + 2);
+    gfx.fillRect(-dBox - 1, -dBox - 1, dBox * 2 + 2, dBox * 2 + 2);
+
+    gfx.fillStyle(accent, 0.96);
+    gfx.fillRect(-arm, -thick / 2, arm * 2, thick);
+    gfx.fillRect(-thick / 2, -arm, thick, arm * 2);
+    gfx.fillRect(-dBox, -dBox, dBox * 2, dBox * 2);
+
+    gfx.fillStyle(0xffffff, 0.98);
+    gfx.fillRect(-dBox + 3, -dBox + 3, (dBox - 3) * 2, (dBox - 3) * 2);
+    gfx.fillRect(-arm + 6, -1, arm * 2 - 12, 2);
+    gfx.fillRect(-1, -arm + 6, 2, arm * 2 - 12);
+
+    gfx.setScale(0.75);
+    this.tweens.add({
+      targets: gfx,
+      scaleX: isBoss ? 1.25 : 1.15,
+      scaleY: isBoss ? 1.25 : 1.15,
+      alpha: 0,
+      duration: isBoss ? 250 : 165,
+      ease: 'Quad.easeOut',
+      onComplete: () => gfx.destroy()
+    });
   }
 
   private emitBanter(trigger: BanterTrigger, key?: string, preferHeroId?: FighterId): void {
@@ -564,6 +868,7 @@ export class StageScene extends Phaser.Scene {
       onBossSlam: (en, color) => {
         this.addShake(4.4, 260);
         fmSynth.sfx('boss_slam');
+        this.spawnScorchMark(en.worldX, en.groundY, 1.2);
         this.combat.spawnFx('shock_ring', en.worldX, en.groundY - 14, false, color, en.groundY + 6, en.sizeProfile.hitFlashScale);
         this.combat.spawnFx('rage_ring', en.worldX, en.groundY - 18, false, color, en.groundY + 8);
         const { rx, ry } = en.getSlamRadius();
@@ -607,6 +912,18 @@ export class StageScene extends Phaser.Scene {
     });
     const unsubVisualFlags = visualFlags.subscribe(() => {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
+      if (visualFlags.get('compactStagePacing') !== this.appliedCompactPacing) {
+        this.scene.restart(this.lastInitData);
+        return;
+      }
+      if (visualFlags.get('wetStreetReflections') === 'off') {
+        for (const r of this.floorReflections.values()) r.destroy();
+        this.floorReflections.clear();
+      }
+      if (visualFlags.get('streetDebrisAndSplashes') !== 'persistent_chaos') {
+        for (const d of this.persistentDecals) d.destroy();
+        this.persistentDecals.length = 0;
+      }
     });
     const detachToast = gamepadToast.attachToScene(this);
     const unsubPadTip = onControlsChange(() => {
@@ -624,8 +941,10 @@ export class StageScene extends Phaser.Scene {
       unsubVisualFlags();
       unsubPadTip();
       detachToast();
-      this.laneGuideGfx?.destroy();
-      this.laneGuideGfx = null;
+      for (const r of this.floorReflections.values()) r.destroy();
+      this.floorReflections.clear();
+      for (const d of this.persistentDecals) d.destroy();
+      this.persistentDecals.length = 0;
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.hitZoomTween?.stop();
       this.hitZoomTween = null;
@@ -663,7 +982,7 @@ export class StageScene extends Phaser.Scene {
       this.scene.stop('HudScene');
     });
 
-    this.cameras?.main?.setBounds(0, 0, this.stageDef.length, GAME_HEIGHT);
+    this.cameras?.main?.setBounds(0, 0, this.pacedLayout.length, GAME_HEIGHT);
     const worldNames = ['W1: GLASGOW', 'W2: BERLIN', 'W3: FANTASY'];
     window.dispatchEvent(
       new CustomEvent('sog:stage-change', {
@@ -672,7 +991,7 @@ export class StageScene extends Phaser.Scene {
     );
 
     // 5-Layer Multi-Level Parallax & Atmospheric Stage Renderer (+160px initial FG phase so poles never cover hero at x=96!)
-    this.parallax = new StageParallaxRenderer(this, resolveStageVisuals(this.stageDef), this.stageDef.length, {
+    this.parallax = new StageParallaxRenderer(this, resolveStageVisuals(this.stageDef), this.pacedLayout.length, {
       skylineKey: this.stageDef.skylineKey,
       midBgKey: this.stageDef.midBgKey,
       roadKey: this.stageDef.roadKey
@@ -685,7 +1004,6 @@ export class StageScene extends Phaser.Scene {
     if (this.fgTileRef) {
       this.fgTileRef.tilePositionX += 160;
     }
-    this.laneGuideGfx = this.add.graphics().setDepth(STAGE_DEPTHS.ROAD_FX + 1);
 
     this.bossDirector = new BossEventDirector(this, {
       getStageDef: () => this.stageDef,
@@ -730,6 +1048,7 @@ export class StageScene extends Phaser.Scene {
         this.addSuperMeter(playerIndex, delta);
       },
       onConeTossHit: (x, y, playerIndex) => this.handleConeTossEasterEgg(x, y, playerIndex),
+      onPropShatter: (prop, facing) => this.spawnPropDebrisChunks(prop, facing),
       onThrownWeaponBounce: (weaponType, x, groundY, remainingUses, bounceDir) => {
         const clampedX = Math.max(this.cameraDirector.getMinPlayerX(), Math.min(this.cameraDirector.getMaxPlayerX(), x));
         const clampedY = Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, groundY));
@@ -762,6 +1081,7 @@ export class StageScene extends Phaser.Scene {
       },
       onComboHit: (playerIndex, grantSuperMeter = true) => this.registerComboHit(playerIndex, grantSuperMeter),
       onExplosion: (x, groundY, playerIndex) => {
+        this.spawnScorchMark(x, groundY, 1.35);
         const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
         const boomDmg = Math.max(1, Math.round(42 * dmgScale));
         for (let i = 0; i < this.enemies.length; i++) {
@@ -855,13 +1175,14 @@ export class StageScene extends Phaser.Scene {
       handleFighterKO: (f) => this.handleFighterKO(f),
       spawnPopup: (text, x, y, color) => this.popups.show(text, x, y, color),
       spawnCorvidSurge: (f, fromSpecial = false) => this.spawnCorvidSurge(f, fromSpecial),
+      onSpecialSpotlight: (f) => this.spawnFinisherSpotlight(f),
       emitBanter: (trigger, key, preferHeroId) => this.emitBanter(trigger, key, preferHeroId)
     });
 
     const preBossKey = this.stageDef.preBossCutsceneId;
     this.cameraDirector = new CameraDirector(
-      this.stageDef.length,
-      this.stageDef.waves,
+      this.pacedLayout.length,
+      this.pacedLayout.waves,
       Boolean(preBossKey && !sessionStore.state.bossIntrosSeen[preBossKey]),
       {
         onSpawnEnemy: (sp, minX, maxX) => {
@@ -878,7 +1199,7 @@ export class StageScene extends Phaser.Scene {
           this.bossDirector.onWaveStart(wave);
         },
         onWaveCleared: (wave) => {
-          if (!wave.isBossWave && this.cameraDirector.currentWaveIndex < this.stageDef.waves.length) {
+          if (!wave.isBossWave && this.cameraDirector.currentWaveIndex < this.pacedLayout.waves.length) {
             fmSynth.sfx('go_chime');
             this.emitBanter('wave_clear');
             if (this.stageDef.id === 'w1-1' && !this.w1Beat2Shown) {
@@ -911,11 +1232,13 @@ export class StageScene extends Phaser.Scene {
             this.beginVictoryHold(950, false);
           }
         }
-      }
+      },
+      GAME_WIDTH,
+      this.pacedLayout.cameraGlideScale
     );
 
     const diff = settingsStore.get().difficulty;
-    for (const p of this.stageDef.props) {
+    for (const p of this.pacedLayout.props) {
       // Nudge curb props +6px onto road edge & strengthen contact shadows (alpha 0.72, +8px width, #169 Sec 2A #5)
       const isCurbProp = p.groundY <= 236;
       const resolvedY = isCurbProp ? p.groundY + 6 : p.groundY;
@@ -934,7 +1257,7 @@ export class StageScene extends Phaser.Scene {
       }
       this.props.push(prop);
     }
-    for (const pk of this.stageDef.pickups) {
+    for (const pk of this.pacedLayout.pickups) {
       // Authentic SoR2 Hard mode balance: W3-3 floor full-heal becomes mid-heal Irn-Bru
       const resolvedType: ItemType =
         this.stageDef.id === 'w3-3' && diff === 'hard' && pk.type === 'doner' ? 'irnbru' : pk.type;
@@ -948,7 +1271,7 @@ export class StageScene extends Phaser.Scene {
       sessionStore.results.beginAttempt();
     }
 
-    const startX = this.startAtBoss ? this.stageDef.waves[this.stageDef.waves.length - 1].lockMinX + 80 : 96;
+    const startX = this.startAtBoss ? this.pacedLayout.waves[this.pacedLayout.waves.length - 1].lockMinX + 80 : 96;
     if (!carry) {
       sessionStore.resetTeamHealthForStage(0);
       if (this.sandboxHero) {
@@ -991,6 +1314,7 @@ export class StageScene extends Phaser.Scene {
       this.pickups.push(new PickupEntity(this, wType, cx, cy, true, remUses, 400, bounceDir));
     };
     f1.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
+    f1.onStrideStep = (gx, gy) => this.spawnGroundRippleOrDust(gx, gy, false);
     this.fighters.push(f1);
 
     if (sessionStore.state.players[1].active) {
@@ -1011,6 +1335,7 @@ export class StageScene extends Phaser.Scene {
         this.pickups.push(new PickupEntity(this, wType, cx, cy, true, remUses, 400, bounceDir));
       };
       f2.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
+      f2.onStrideStep = (gx, gy) => this.spawnGroundRippleOrDust(gx, gy, false);
       this.fighters.push(f2);
       this.playerMarkers = [0xffcf44, 0x48e0f0].map((color, i) => {
         const panel = this.add.rectangle(0, 0, 22, 12, 0x070914, 0.9).setStrokeStyle(1, color);
@@ -1028,7 +1353,7 @@ export class StageScene extends Phaser.Scene {
       fmSynth.prefetchTrack('yujiro_ogre');
     }
 
-    if (this.startAtBoss) this.cameraDirector.jumpToBossWave(this.stageDef.waves.length - 1);
+    if (this.startAtBoss) this.cameraDirector.jumpToBossWave(this.pacedLayout.waves.length - 1);
 
     this.hud = new BrawlerHud(
       this.stageDef.stageNumber, this.fighters, this.playerDownWaiting, this.cameraDirector,
@@ -1214,6 +1539,7 @@ export class StageScene extends Phaser.Scene {
     if (!sessionStore.getTeamModifiers().corvidSurgeFinisher) return;
     if (fighter.corvidSurgeCooldownMs > 0) return;
     fighter.corvidSurgeCooldownMs = 1800;
+    this.spawnFinisherSpotlight(fighter);
 
     const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
     const bird = new ProjectileEntity(
@@ -1488,103 +1814,90 @@ export class StageScene extends Phaser.Scene {
       this.cameras.main.scrollX = sx + shakeOx;
       this.cameras.main.scrollY = shakeOy;
     }
-    this.parallax.update(dtMs, sx + shakeOx, this.cameraDirector.isLocked(), shakeOy);
+    const lead = this.fighters[0];
+    const laneNorm = lead
+      ? ((lead.groundY - this.stageDef.walkMinY) / Math.max(1, this.stageDef.walkMaxY - this.stageDef.walkMinY)) * 2 - 1
+      : 0;
+    this.parallax.update(dtMs, sx + shakeOx, this.cameraDirector.isLocked(), shakeOy, laneNorm);
     if (this.fgTileRef) {
       this.fgTileRef.tilePositionX += 160;
     }
-    this.updateLaneDepthGuide();
-    this.updateLowHpSweatDroplets(dtMs);
+    this.updateWetStreetReflections();
   }
 
-  private updateLaneDepthGuide(): void {
-    const g = this.laneGuideGfx;
-    if (!g) return;
-    g.clear();
-    const mode = visualFlags.get('laneDepthGuide');
-    if (mode === 'off' || this.defeatDramaMode !== 'none') return;
-
-    const pulse = 0.72 + 0.28 * Math.sin(this.time.now * 0.01);
-    for (let i = 0; i < this.fighters.length; i++) {
-      const f = this.fighters[i];
-      if (f.state === 'ko' || this.playerDownWaiting[f.playerIndex]) continue;
-      const col = f.playerIndex === 0 ? 0xffcf44 : 0x48e0f0;
-      const fy = Math.round(f.groundY + 2);
-      const fx = Math.round(f.worldX);
-
-      if (mode === 'tactical_ticks') {
-        g.lineStyle(1, col, 0.34);
-        for (let dx = -70; dx <= 70; dx += 14) {
-          if (Math.abs(dx) < 16) continue;
-          g.lineBetween(fx + dx - 3, fy, fx + dx + 3, fy);
-        }
-      }
-
-      for (let j = 0; j < this.enemies.length; j++) {
-        const en = this.enemies[j];
-        if (en.dead || en.state === 'dying') continue;
-        const distX = Math.abs(en.worldX - f.worldX);
-        const distY = Math.abs(en.groundY - f.groundY);
-        if (distX <= 150 && distY <= en.sizeProfile.meleeDepthToleranceY + 2) {
-          const ex = Math.round(en.worldX);
-          const ey = Math.round(en.groundY + 2);
-          const rw = en.sizeProfile.shadowWidth + 10;
-          const rh = en.sizeProfile.shadowHeight + 4;
-          if (mode === 'shadow_lock') {
-            g.lineStyle(1.5, col, 0.76 * pulse);
-            g.strokeEllipse(ex, ey, rw, rh);
-            const hw = Math.round(rw * 0.5 + 3);
-            g.lineBetween(ex - hw, ey - 3, ex - hw, ey + 3);
-            g.lineBetween(ex + hw, ey - 3, ex + hw, ey + 3);
-          } else {
-            const hw = Math.round(rw * 0.5 + 2);
-            const hh = Math.round(rh * 0.5 + 2);
-            g.lineStyle(1.5, col, 0.85 * pulse);
-            g.lineBetween(ex - hw, ey - hh + 4, ex - hw, ey - hh);
-            g.lineBetween(ex - hw, ey - hh, ex - hw + 5, ey - hh);
-            g.lineBetween(ex + hw, ey - hh + 4, ex + hw, ey - hh);
-            g.lineBetween(ex + hw, ey - hh, ex + hw - 5, ey - hh);
-            g.lineBetween(ex - hw, ey + hh - 4, ex - hw, ey + hh);
-            g.lineBetween(ex - hw, ey + hh, ex - hw + 5, ey + hh);
-            g.lineBetween(ex + hw, ey + hh - 4, ex + hw, ey + hh);
-            g.lineBetween(ex + hw, ey + hh, ex + hw - 5, ey + hh);
-            if (distX <= 110) {
-              const stepDir = en.worldX >= f.worldX ? 1 : -1;
-              g.fillStyle(col, 0.55);
-              for (let d = 24; d < distX - 18; d += 12) {
-                g.fillRect(fx + stepDir * d, fy, 2, 1);
-              }
-            }
-          }
-        }
-      }
-    }
+  private getReflectionTint(): number {
+    const preset = this.stageDef.visuals?.ambientPreset ?? '';
+    if (preset === 'berlin_fight_dome') return 0xfde68a;
+    if (preset.startsWith('berlin')) return 0xa5b4fc;
+    if (preset === 'fantasy_retcon_throne') return 0xd8b4fe;
+    return 0x7cc8ff;
   }
 
-  private updateLowHpSweatDroplets(dtMs: number): void {
-    if (visualFlags.get('lowHpDangerHud') !== 'fighter_alert') {
-      this.lowHpSweatMs = 0;
+  private updateWetStreetReflections(): void {
+    const mode = visualFlags.get('wetStreetReflections');
+    const preset = this.stageDef.visuals?.ambientPreset ?? '';
+    if (mode === 'off' || !WET_PRESETS.has(preset)) {
+      if (this.floorReflections.size > 0) {
+        for (const r of this.floorReflections.values()) r.destroy();
+        this.floorReflections.clear();
+      }
       return;
     }
-    this.lowHpSweatMs += dtMs;
-    if (this.lowHpSweatMs < 540) return;
-    this.lowHpSweatMs = 0;
+
+    const tint = this.getReflectionTint();
+    const baseAlpha = mode === 'shimmer_puddle' ? 0.2 : 0.14;
+    const ripple = mode === 'shimmer_puddle' ? Math.sin(this.time.now * 0.009) * 1.5 : 0;
+    const seen = new Set<object>();
+
+    const syncRef = (
+      owner: object,
+      src: Phaser.GameObjects.Sprite,
+      groundY: number,
+      z: number,
+      alphaScale: number
+    ) => {
+      if (!src.active || !src.visible) return;
+      seen.add(owner);
+      let ref = this.floorReflections.get(owner);
+      if (!ref || !ref.active) {
+        ref = this.add.sprite(src.x, groundY + 3, src.texture.key, src.frame?.name ?? 0);
+        ref.setDepth(STAGE_DEPTHS.ROAD_FX + 0.8);
+        this.floorReflections.set(owner, ref);
+      } else if (ref.texture.key !== src.texture.key || ref.frame.name !== src.frame?.name) {
+        ref.setTexture(src.texture.key, src.frame?.name ?? 0);
+      }
+      const heightFade = Math.max(0.2, 1 - z / 130);
+      ref.setOrigin(src.originX, src.originY);
+      ref.setFlipX(src.flipX);
+      ref.setScale(src.scaleX, -src.scaleY * 0.72);
+      ref.setPosition(Math.round(src.x + ripple), Math.round(groundY + 3 + z * 0.65));
+      ref.setTint(tint);
+      ref.setAlpha(baseAlpha * heightFade * alphaScale * src.alpha);
+      ref.setDepth(STAGE_DEPTHS.ROAD_FX + 0.8);
+    };
 
     for (let i = 0; i < this.fighters.length; i++) {
       const f = this.fighters[i];
-      if (f.state === 'ko' || this.playerDownWaiting[f.playerIndex]) continue;
-      if (f.hp / Math.max(1, f.maxHp) > 0.3) continue;
-      const sx = Math.round(f.worldX - f.facing * 8);
-      const sy = Math.round(f.groundY - f.z - 62);
-      const drop = this.add.rectangle(sx, sy, 2, 4, 0x67e8f9, 0.95).setDepth(f.groundY + 5);
-      this.tweens.add({
-        targets: drop,
-        x: sx - f.facing * 9,
-        y: sy + 12,
-        alpha: 0,
-        duration: 340,
-        ease: 'Quad.easeIn',
-        onComplete: () => drop.destroy()
-      });
+      if (f.state !== 'ko' && !this.playerDownWaiting[f.playerIndex]) {
+        syncRef(f, f.sprite, f.groundY, f.z, 1);
+      }
+    }
+
+    let enemyRefs = 0;
+    const maxEnemyRefs = mode === 'shimmer_puddle' ? 6 : 2;
+    for (let i = 0; i < this.enemies.length && enemyRefs < maxEnemyRefs; i++) {
+      const en = this.enemies[i];
+      if (en.dead || en.state === 'dying') continue;
+      if (!en.def.isBoss && mode !== 'shimmer_puddle') continue;
+      syncRef(en, en.sprite, en.groundY, en.z, en.def.isBoss ? 1 : 0.8);
+      enemyRefs += 1;
+    }
+
+    for (const [owner, ref] of this.floorReflections) {
+      if (!seen.has(owner)) {
+        ref.destroy();
+        this.floorReflections.delete(owner);
+      }
     }
   }
 
@@ -2239,7 +2552,7 @@ export class StageScene extends Phaser.Scene {
     compactInPlace(this.projectiles, keepActiveProjectile);
 
     // Count dying enemies ONLY on final wave so CameraDirector never prematurely ends the stage mid-collapse (#166)!
-    const isFinalWave = this.cameraDirector.currentWaveIndex === this.stageDef.waves.length - 1;
+    const isFinalWave = this.cameraDirector.currentWaveIndex === this.pacedLayout.waves.length - 1;
     let livingCount = this.defeatDramaMode !== 'none' ? 1 : 0;
     for (let i = 0; i < this.enemies.length; i++) {
       const en = this.enemies[i];
@@ -2261,7 +2574,14 @@ export class StageScene extends Phaser.Scene {
       this.fighterXsBuf.push(this.fighters[0].worldX);
     }
 
-    this.cameraDirector.update(dtMs, this.fighterXsBuf, livingCount);
+    const depthMode = visualFlags.get('depthCameraParallax');
+    const leadHero = this.fighters[0];
+    const targetLeadX =
+      depthMode !== 'off' && leadHero
+        ? leadHero.facing * (depthMode === 'cinematic_pan' ? 26 : 16)
+        : 0;
+    this.easedFacingLeadX += (targetLeadX - this.easedFacingLeadX) * (1 - Math.exp(-6 * dtSec));
+    this.cameraDirector.update(dtMs, this.fighterXsBuf, livingCount, this.easedFacingLeadX);
     if (isSceneTransitioning(this)) return;
     this.applyCameraAndShake(dtMs);
     this.bossDirector.syncCombatMusicIntensity();

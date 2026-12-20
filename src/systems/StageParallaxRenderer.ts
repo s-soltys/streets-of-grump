@@ -62,6 +62,84 @@ interface SubwayCarPart {
   baseY: number;
 }
 
+interface AmbientGlider {
+  sprite: Phaser.GameObjects.Sprite;
+  baseY: number;
+  speedX: number;
+  dir: 1 | -1;
+  bobAmp: number;
+  bobFreq: number;
+  phase: number;
+  isExtra: boolean;
+}
+
+interface AmbientCurbWisp {
+  obj: Phaser.GameObjects.Rectangle;
+  offsetX: number;
+  baseY: number;
+  periodX: number;
+  phase: number;
+  speedY: number;
+  isExtra: boolean;
+}
+
+interface JourneyTintStops {
+  sky: [number, number, number];
+  far: [number, number, number];
+  mid: [number, number, number];
+}
+
+function lerpRgb(c1: number, c2: number, t: number): number {
+  const u = Math.max(0, Math.min(1, t));
+  const r1 = (c1 >> 16) & 0xff;
+  const g1 = (c1 >> 8) & 0xff;
+  const b1 = c1 & 0xff;
+  const r2 = (c2 >> 16) & 0xff;
+  const g2 = (c2 >> 8) & 0xff;
+  const b2 = c2 & 0xff;
+  return (
+    (Math.round(r1 + (r2 - r1) * u) << 16) |
+    (Math.round(g1 + (g2 - g1) * u) << 8) |
+    Math.round(b1 + (b2 - b1) * u)
+  );
+}
+
+function sampleThreeStop(stops: [number, number, number], p: number): number {
+  const u = Math.max(0, Math.min(1, p));
+  if (u <= 0.5) return lerpRgb(stops[0], stops[1], u * 2);
+  return lerpRgb(stops[1], stops[2], (u - 0.5) * 2);
+}
+
+function getJourneyStops(preset: AmbientPresetId): JourneyTintStops {
+  if (preset.startsWith('berlin')) {
+    return {
+      sky: [0xe6f0ff, 0xffe0fa, 0xffc8c2],
+      far: [0xe6ecff, 0xf2d9ff, 0xffd0ca],
+      mid: [0xf2f4ff, 0xf7e6ff, 0xffe2dc]
+    };
+  }
+  if (preset === 'fantasy_emerald_meadow' || preset === 'fantasy_sky_airship') {
+    return {
+      sky: [0xf7fff0, 0xfff0cc, 0xffcfa8],
+      far: [0xf4ffe8, 0xffe8cc, 0xffd4b8],
+      mid: [0xfafff5, 0xfff2db, 0xffe2cc]
+    };
+  }
+  if (preset.startsWith('fantasy')) {
+    return {
+      sky: [0xebe0ff, 0xf4c8ff, 0xffb8cf],
+      far: [0xe8dcff, 0xeec4ff, 0xffc2d6],
+      mid: [0xf5edff, 0xf8e0ff, 0xffdce8]
+    };
+  }
+  // Glasgow default: cool harbor blue -> electric neon dusk -> stormy amber boss climax
+  return {
+    sky: [0xe0f2ff, 0xd4dcff, 0xffcfb8],
+    far: [0xe4f0ff, 0xdfd8ff, 0xffd8c8],
+    mid: [0xf2f7ff, 0xf0ebff, 0xffe4d8]
+  };
+}
+
 export interface StageFallbackKeys {
   skylineKey?: string;
   midBgKey?: string;
@@ -139,12 +217,12 @@ export class StageParallaxRenderer {
   private piPerfMode: boolean;
   private unsubscribers: Array<() => void> = [];
 
-  // Visual Pitch P09: World-Tuned Cinematic Lighting & Ambient Grade
-  private gradeTopWash: Phaser.GameObjects.Rectangle | null = null;
-  private gradeHorizonMist: Phaser.GameObjects.Rectangle | null = null;
-  private gradeRoadBounce: Phaser.GameObjects.Rectangle | null = null;
-  private gradeVignetteEdges: Phaser.GameObjects.Rectangle[] = [];
-  private gradeBounceBaseAlpha = 0;
+  // Batch 02 P17 stageJourneyShift, P19 depthCameraParallax, P20 ambientStageLife
+  private readonly journeyStops: JourneyTintStops;
+  private journeyTintActive = false;
+  private easedLaneNorm = 0;
+  private ambientGliders: AmbientGlider[] = [];
+  private ambientWisps: AmbientCurbWisp[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -173,10 +251,18 @@ export class StageParallaxRenderer {
     this.buildParallaxLayers(fallbackKeys);
     this.buildCurbShadow();
     this.buildAtmosphere(visuals.ambientPreset);
-    this.buildGradeOverlays(visuals.ambientPreset);
+    this.journeyStops = getJourneyStops(visuals.ambientPreset);
+    this.buildAmbientStageLife(visuals.ambientPreset);
     this.applyFlagVisibility();
-    this.applyGradeVisuals();
-    this.unsubscribers.push(visualFlags.subscribe(() => this.applyGradeVisuals()));
+    this.applyAmbientLifeVisibility();
+    this.unsubscribers.push(
+      visualFlags.subscribe(() => {
+        this.applyAmbientLifeVisibility();
+        if (visualFlags.get('stageJourneyShift') === 'off' && this.journeyTintActive) {
+          this.restoreBaseLayerTints();
+        }
+      })
+    );
   }
 
   private resolveTextureKey(primary: string, ...fallbacks: Array<string | undefined>): string | null {
@@ -944,9 +1030,113 @@ export class StageParallaxRenderer {
     }
   }
 
-  public update(dtMs: number, scrollX: number, isLocked: boolean, shakeOy = 0): void {
+  private restoreBaseLayerTints(): void {
+    this.journeyTintActive = false;
+    if (this.skyTile) {
+      if (this.visuals.sky.tint !== undefined) this.skyTile.setTint(this.visuals.sky.tint);
+      else this.skyTile.clearTint();
+    }
+    if (this.farTile) {
+      if (this.visuals.farLandmark.tint !== undefined) this.farTile.setTint(this.visuals.farLandmark.tint);
+      else this.farTile.clearTint();
+    }
+    if (this.midTile) {
+      if (this.visuals.midground.tint !== undefined) this.midTile.setTint(this.visuals.midground.tint);
+      else this.midTile.clearTint();
+    }
+  }
+
+  private buildAmbientStageLife(preset: AmbientPresetId): void {
+    const isIndoor = preset === 'berlin_fight_dome' || preset === 'berlin_ubahn_express';
+    const isFantasy = preset.startsWith('fantasy');
+    const isUrban = preset.startsWith('glasgow') || preset === 'berlin_kotti_night';
+
+    if (!isIndoor) {
+      const hasCorvid = this.scene.textures.exists('corvid');
+      const hasSeagull = this.scene.textures.exists('seagull');
+      const texKey = preset === 'glasgow_docks_rift' || preset === 'fantasy_sky_airship'
+        ? (hasSeagull ? 'seagull' : hasCorvid ? 'corvid' : null)
+        : (hasCorvid ? 'corvid' : hasSeagull ? 'seagull' : null);
+
+      if (texKey) {
+        const animKey = texKey === 'seagull' ? 'seagull:flap' : 'corvid:fly';
+        for (let i = 0; i < 4; i++) {
+          const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+          const baseY = 74 + (i % 3) * 18;
+          const sprite = this.scene.add
+            .sprite(Math.round(80 + i * 110), baseY, texKey, texKey === 'corvid' ? 2 : 0)
+            .setScrollFactor(0)
+            .setDepth(STAGE_DEPTHS.FAR_LANDMARK + 1)
+            .setScale(0.42 + (i % 2) * 0.12)
+            .setTint(isFantasy && i % 2 === 1 ? 0x3b2654 : 0x161c30)
+            .setAlpha(0.76)
+            .setFlipX(dir === -1)
+            .setVisible(false);
+          if (this.scene.anims.exists(animKey)) sprite.play(animKey);
+          this.managedObjects.push(sprite);
+          this.ambientGliders.push({
+            sprite,
+            baseY,
+            speedX: 28 + (i % 3) * 11,
+            dir,
+            bobAmp: 3 + (i % 2) * 2,
+            bobFreq: 1.8 + i * 0.4,
+            phase: i * 1.9,
+            isExtra: i >= 2
+          });
+        }
+      }
+    }
+
+    const wispColor = isFantasy ? 0xbbf7d0 : preset === 'berlin_fight_dome' ? 0xfdba74 : 0xd8ecff;
+    const wispCount = isUrban || isFantasy || isIndoor ? 6 : 0;
+    for (let i = 0; i < wispCount; i++) {
+      const wisp = this.scene.add
+        .rectangle(0, 212, isUrban ? 12 : 3, isUrban ? 6 : 3, wispColor, isUrban ? 0.16 : 0.44)
+        .setScrollFactor(0)
+        .setDepth(STAGE_DEPTHS.MID_ACCENTS)
+        .setVisible(false);
+      this.managedObjects.push(wisp);
+      this.ambientWisps.push({
+        obj: wisp,
+        offsetX: 90 + i * 150,
+        baseY: isUrban ? 214 : 206 - (i % 2) * 16,
+        periodX: 960,
+        phase: i * 1.35,
+        speedY: isUrban ? 14 : 20,
+        isExtra: i >= 3
+      });
+    }
+  }
+
+  private applyAmbientLifeVisibility(): void {
+    const mode = visualFlags.get('ambientStageLife');
+    const showBase = mode !== 'off' && this.atmoEnabled && !this.piPerfMode;
+    const showExtra = mode === 'bustling_world' && showBase;
+    for (const g of this.ambientGliders) {
+      g.sprite.setVisible(g.isExtra ? showExtra : showBase);
+    }
+    for (const w of this.ambientWisps) {
+      w.obj.setVisible(w.isExtra ? showExtra : showBase);
+    }
+  }
+
+  public update(dtMs: number, scrollX: number, isLocked: boolean, shakeOy = 0, laneNorm = 0): void {
     const dtSec = dtMs / 1000;
-    this.elapsedSec += dtSec;
+    const journeyMode = visualFlags.get('stageJourneyShift');
+    const progress = Phaser.Math.Clamp(scrollX / Math.max(1, this.stageLength - GAME_WIDTH), 0, 1);
+    const pulseBoost = journeyMode === 'vivid_districts' && progress > 0.72 ? 1.25 : 1;
+    this.elapsedSec += dtSec * pulseBoost;
+
+    // P19 depthCameraParallax seam-safe vertical parallax shifts
+    const depthMode = visualFlags.get('depthCameraParallax');
+    const depthEase = 1 - Math.exp(-8 * dtSec);
+    this.easedLaneNorm += (Phaser.Math.Clamp(laneNorm, -1, 1) - this.easedLaneNorm) * depthEase;
+    const depthScale = depthMode === 'cinematic_pan' ? 1.6 : depthMode === 'subtle_25d' ? 1.0 : 0;
+    const skyShiftY = depthScale > 0 ? Math.max(-3, Math.min(0, Math.round(-this.easedLaneNorm * 1.8 * depthScale))) : 0;
+    const farShiftY = depthScale > 0 ? Math.max(-2, Math.min(2, Math.round(-this.easedLaneNorm * 1.4 * depthScale))) : 0;
+    const midShiftY = depthScale > 0 ? Math.max(-4, Math.min(4, Math.round(-this.easedLaneNorm * 2.4 * depthScale))) : 0;
+    const fgShiftY = depthScale > 0 ? Math.max(-7, Math.min(7, Math.round(this.easedLaneNorm * 4.2 * depthScale))) : 0;
 
     // 1. Update 5-Layer Parallax Tile Positions (vertical shake synced cleanly to world entities!)
     let trainRumbleOy = 0;
@@ -967,7 +1157,7 @@ export class StageParallaxRenderer {
 
     if (this.skyTile) {
       this.skyTile.tilePositionX = Math.round(scrollX * this.visuals.sky.scrollFactorX + this.skyDriftAccum);
-      this.skyTile.y = this.skyBaseY - Math.round(shakeOy * 0.25) + airshipBob;
+      this.skyTile.y = this.skyBaseY - Math.round(shakeOy * 0.25) + airshipBob + skyShiftY;
     }
 
     const farDrift = this.visuals.farLandmark.driftSpeedX ?? 0;
@@ -983,14 +1173,28 @@ export class StageParallaxRenderer {
       if (this.visuals.ambientPreset === 'berlin_fight_dome' && this.atmoEnabled) {
         farExtraY = Math.sin(this.elapsedSec * 5.2) > 0.35 ? -1 : 0;
       }
-      this.farTile.y = this.farBaseY - Math.round(shakeOy * 0.5) + farExtraY;
+      this.farTile.y = this.farBaseY - Math.round(shakeOy * 0.5) + farExtraY + farShiftY;
     }
 
     const worldShakeY = Math.round(shakeOy) + trainRumbleOy;
 
     if (this.midTile) {
       this.midTile.tilePositionX = Math.round(scrollX * this.visuals.midground.scrollFactorX);
-      this.midTile.y = this.midBaseY - worldShakeY;
+      this.midTile.y = this.midBaseY - worldShakeY + midShiftY;
+    }
+
+    // P17 stageJourneyShift progressive RGB tinting
+    if (journeyMode !== 'off') {
+      this.journeyTintActive = true;
+      const strength = journeyMode === 'vivid_districts' ? 1.0 : 0.62;
+      const skyTint = lerpRgb(0xffffff, sampleThreeStop(this.journeyStops.sky, progress), strength);
+      const farTint = lerpRgb(0xffffff, sampleThreeStop(this.journeyStops.far, progress), strength);
+      const midTint = lerpRgb(0xffffff, sampleThreeStop(this.journeyStops.mid, progress), strength * 0.85);
+      this.skyTile?.setTint(skyTint);
+      this.farTile?.setTint(farTint);
+      this.midTile?.setTint(midTint);
+    } else if (this.journeyTintActive) {
+      this.restoreBaseLayerTints();
     }
 
     if (this.roadTile) {
@@ -1005,16 +1209,11 @@ export class StageParallaxRenderer {
     // Layer 4: Foreground Parallax Framing + smooth combat-lock readability auto-dim
     if (this.fgTile && this.fgEnabled) {
       this.fgTile.tilePositionX = Math.round(scrollX * (this.visuals.foreground?.scrollFactorX ?? 1.22));
-      this.fgTile.y = this.fgBaseY - worldShakeY;
+      this.fgTile.y = this.fgBaseY - worldShakeY + fgShiftY;
       const targetAlpha = isLocked ? this.fgLockDimAlpha : this.fgBaseAlpha;
       const ease = 1 - Math.exp(-9 * dtSec);
       this.fgCurrentAlpha += (targetAlpha - this.fgCurrentAlpha) * ease;
       this.fgTile.setAlpha(this.fgCurrentAlpha);
-    }
-
-    if (this.gradeRoadBounce && this.gradeBounceBaseAlpha > 0) {
-      const pulse = 0.78 + 0.22 * Math.sin(this.elapsedSec * 2.4);
-      this.gradeRoadBounce.setAlpha(this.gradeBounceBaseAlpha * pulse);
     }
 
     if (!this.atmoEnabled) return;
@@ -1178,85 +1377,30 @@ export class StageParallaxRenderer {
         obj.x = -32;
       }
     }
-  }
 
-  private buildGradeOverlays(preset: AmbientPresetId): void {
-    let washCol = 0x1e1b4b;
-    let mistCol = 0x38bdf8;
-    let bounceCol = 0xffb84d;
-    if (preset.startsWith('berlin')) {
-      washCol = 0xc026d3;
-      mistCol = 0x22d3ee;
-      bounceCol = 0xf97316;
-    } else if (preset === 'fantasy_emerald_meadow' || preset === 'fantasy_sky_airship') {
-      washCol = 0xfde68a;
-      mistCol = 0xfef3c7;
-      bounceCol = 0xf59e0b;
-    } else if (preset.startsWith('fantasy')) {
-      washCol = 0x7e22ce;
-      mistCol = 0xa855f7;
-      bounceCol = 0x67e8f9;
+    // 9. P20 ambientStageLife gliders & rising curb steam/sparkle wisps
+    const lifeMode = visualFlags.get('ambientStageLife');
+    if (lifeMode !== 'off' && !this.piPerfMode) {
+      const showExtra = lifeMode === 'bustling_world';
+      for (const g of this.ambientGliders) {
+        if (g.isExtra && !showExtra) continue;
+        g.sprite.x += g.dir * g.speedX * dtSec;
+        g.sprite.y = Math.round(
+          g.baseY + Math.sin(this.elapsedSec * g.bobFreq + g.phase) * g.bobAmp - shakeOy * 0.4 + farShiftY
+        );
+        if (g.dir === 1 && g.sprite.x > GAME_WIDTH + 32) g.sprite.x = -32;
+        if (g.dir === -1 && g.sprite.x < -32) g.sprite.x = GAME_WIDTH + 32;
+      }
+      for (const w of this.ambientWisps) {
+        if (w.isExtra && !showExtra) continue;
+        const wrappedX = (((w.offsetX - scrollX * 0.62) % w.periodX) + w.periodX) % w.periodX - 64;
+        const cycle = (this.elapsedSec * 0.72 + w.phase) % 1;
+        w.obj.x = Math.round(wrappedX + Math.sin(this.elapsedSec * 2.2 + w.phase) * 5);
+        w.obj.y = Math.round(w.baseY - cycle * (w.speedY * 2.2) - worldShakeY + midShiftY);
+        const fade = Math.sin(cycle * Math.PI);
+        w.obj.setAlpha((this.visuals.ambientPreset.startsWith('fantasy') ? 0.52 : 0.2) * fade);
+      }
     }
-
-    this.gradeTopWash = this.scene.add
-      .rectangle(0, 56, GAME_WIDTH, 162, washCol, 0.08)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(STAGE_DEPTHS.WEATHER + 1)
-      .setVisible(false);
-    this.gradeHorizonMist = this.scene.add
-      .rectangle(0, 194, GAME_WIDTH, 34, mistCol, 0.14)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(STAGE_DEPTHS.ROAD_FX + 0.5)
-      .setVisible(false);
-    this.gradeRoadBounce = this.scene.add
-      .rectangle(0, GAME_HEIGHT - 28, GAME_WIDTH, 28, bounceCol, 0.09)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(STAGE_DEPTHS.ROAD_FX + 0.6)
-      .setVisible(false);
-
-    const edges = [
-      this.scene.add.rectangle(0, 56, 26, GAME_HEIGHT - 56, 0x04050c, 0.28).setOrigin(0, 0),
-      this.scene.add.rectangle(GAME_WIDTH - 26, 56, 26, GAME_HEIGHT - 56, 0x04050c, 0.28).setOrigin(0, 0),
-      this.scene.add.rectangle(0, 56, GAME_WIDTH, 18, 0x04050c, 0.22).setOrigin(0, 0),
-      this.scene.add.rectangle(0, GAME_HEIGHT - 16, GAME_WIDTH, 16, 0x04050c, 0.24).setOrigin(0, 0)
-    ];
-    for (const edge of edges) {
-      edge.setScrollFactor(0).setDepth(STAGE_DEPTHS.WEATHER + 2).setVisible(false);
-      this.gradeVignetteEdges.push(edge);
-      this.managedObjects.push(edge);
-    }
-    this.managedObjects.push(this.gradeTopWash, this.gradeHorizonMist, this.gradeRoadBounce);
-  }
-
-  private applyGradeVisuals(): void {
-    const mode = visualFlags.get('worldAtmosphereGrade');
-    if (mode === 'off') {
-      this.gradeTopWash?.setVisible(false);
-      this.gradeHorizonMist?.setVisible(false);
-      this.gradeRoadBounce?.setVisible(false);
-      for (const edge of this.gradeVignetteEdges) edge.setVisible(false);
-      this.gradeBounceBaseAlpha = 0;
-      return;
-    }
-
-    if (mode === 'cinematic_wash') {
-      this.gradeTopWash?.setVisible(true).setAlpha(0.08);
-      this.gradeHorizonMist?.setVisible(true).setAlpha(0.14);
-      this.gradeBounceBaseAlpha = 0.09;
-      this.gradeRoadBounce?.setVisible(true).setAlpha(0.09);
-      for (const edge of this.gradeVignetteEdges) edge.setVisible(false);
-      return;
-    }
-
-    // arcade_noir variant
-    this.gradeTopWash?.setVisible(true).setAlpha(0.12);
-    this.gradeHorizonMist?.setVisible(true).setAlpha(0.1);
-    this.gradeBounceBaseAlpha = 0.15;
-    this.gradeRoadBounce?.setVisible(true).setAlpha(0.15);
-    for (const edge of this.gradeVignetteEdges) edge.setVisible(true);
   }
 
   public getStageLength(): number {
@@ -1296,6 +1440,8 @@ export class StageParallaxRenderer {
     this.sweepBeams = [];
     this.crowdFlashbulbs = [];
     this.subwaySweepParts = [];
+    this.ambientGliders = [];
+    this.ambientWisps = [];
     this.skyTile = null;
     this.farTile = null;
     this.midDynamicTrain = null;
@@ -1305,9 +1451,5 @@ export class StageParallaxRenderer {
     this.skyFlashOverlay = null;
     this.trainHeadlight = null;
     this.trainFloorWash = null;
-    this.gradeTopWash = null;
-    this.gradeHorizonMist = null;
-    this.gradeRoadBounce = null;
-    this.gradeVignetteEdges = [];
   }
 }
