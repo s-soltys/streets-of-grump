@@ -34,6 +34,8 @@ const {
 delete globalThis.localStorage;
 
 test('settings reject corrupt fields and clamp finite volume levels', () => {
+  assert.equal(DEFAULT_SETTINGS.crt, true);
+  assert.equal(DEFAULT_SETTINGS.vdpQuantize, true);
   assert.deepEqual(parseSettings(null), DEFAULT_SETTINGS);
   assert.deepEqual(parseSettings({ muted: 'true', crt: 1, sfxVol: Infinity, difficulty: 'easy' }), DEFAULT_SETTINGS);
   assert.deepEqual(parseSettings({ musicVol: 4, sfxVol: -1, difficulty: 'hard', extra: 1 }),

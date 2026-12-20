@@ -329,17 +329,18 @@ test('Normal reaches the ending through all 11 stages on simulated gamepads', t 
 
 test('session visual flag overrides stay temporary and help reflects productized controls', async t => {
   const { page } = await openGame(browser, t, '?vfMode=preview&vf=unknownFlag:test');
+  assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'true');
   await page.locator('#btn-scanlines').click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
   assert.equal(saved.crt, false);
-  assert.equal(saved.vdpQuantize, false);
+  assert.equal(saved.vdpQuantize, true);
   assert.equal(await page.evaluate(() => localStorage.getItem('streets-of-grump-visual-flags-v1')), null);
   assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), '');
   assert.equal(await page.locator('#screen-viewport').evaluate(el => el.classList.contains('bloom-off')), true);
   await page.locator('#btn-vdp').click();
-  assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'false');
   const savedAfterVdp = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
-  assert.equal(savedAfterVdp.vdpQuantize, true);
+  assert.equal(savedAfterVdp.vdpQuantize, false);
   await page.locator('#btn-controls').click();
   assert.match(await page.locator('#controls-dialog').innerText(), /Star meter/);
   assert.ok((await page.locator('[data-assist]:visible').count()) > 0);

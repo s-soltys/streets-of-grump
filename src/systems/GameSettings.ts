@@ -2,7 +2,7 @@ import type { GameSettings } from '../types/game';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   crt: true,
-  vdpQuantize: false,
+  vdpQuantize: true,
   friendlyFire: false,
   muted: false,
   musicVol: 0.36,
