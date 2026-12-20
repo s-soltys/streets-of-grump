@@ -1,0 +1,465 @@
+#!/usr/bin/env python3
+"""
+Streets of Grump v4 — Upright Volumetric Pose-Guide Generator (Pilot: Danny 100f, Baki 48f, Corner 24f).
+
+Fixes user feedback across all sheets:
+  - Upright, natural walk posture (spine_lean 2.0-4.0 deg, NOT 9-20 deg forward hunch!)
+  - Relaxed bent-elbow natural arm swing by sides (NO stiff outstretched zombie arms!)
+  - Athletic upright sprint (spine_lean 10.5 deg, NOT 22 deg dive!)
+  - Full expanded frame counts:
+      * Danny (`hero-danny`): 11 sheets covering all 100 slots 0..99 (10x10 of 120x120 = 1200x1200)
+        including real 3-frame collar-clinch grapple [88,89,90] & clean #60 throw windup
+      * Baki  (`boss-baki`):  5 sheets covering all 48 slots 0..47 (8x6 of 144x144 = 1152x864)
+      * Corner (`enemy-corner`): 3 sheets covering all 24 slots 0..23 (6x4 of 120x120 = 720x480)
+  - Emits exact guide joint telemetry (`sockets_danny_v4.json`) and `manifest.json`
+    so `tools/sprite_pipeline_v4.py` extracts deterministically.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+import sys
+from typing import Any, Dict, List, Tuple
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from generate_pose_guides import (
+    _record_cell_joint,
+    _tri_wave,
+    build_grid_canvas,
+    draw_mannequin_3q,
+)
+from palette_lock import build_master_reference_card
+
+REPO_ROOT = SCRIPT_DIR.parent
+SPR_DIR = REPO_ROOT / "public/assets/sprites"
+DEFAULT_OUT = Path(
+    "/Users/szymon/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/ec0c8674-1846-47dc-a326-d475eecccdba/scratch/v4_guides"
+)
+
+
+def _render_sheet(
+    cols: int,
+    rows: int,
+    hero_key: str,
+    poses: List[Tuple[int, str, Dict[str, Any]]],
+    scale: float,
+    out_path: Path,
+    cx_frac: float = 0.50,
+    gy_frac: float = 0.89,
+):
+    img, draw, cw, ch = build_grid_canvas(cols, rows)
+    joints: List[Dict[str, Any]] = []
+    for idx, (slot, label, pose) in enumerate(poses):
+        c, r = idx % cols, idx // cols
+        cx = (c + cx_frac) * cw
+        gy = int((r + gy_frac) * ch)
+        j = draw_mannequin_3q(draw, hero_key, cx, gy, scale, pose)
+        joints.append(_record_cell_joint(idx, slot, label, j, c, r, cw, ch))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, format="PNG")
+    return joints
+
+
+def _upright_walk_poses(
+    slots: List[int],
+    label_prefix: str,
+    spine_lean: float,
+    arm_amp: float = 24.0,
+    elbow_base: float = 48.0,
+    stride_amp: float = 19.5,
+) -> List[Tuple[int, str, Dict[str, Any]]]:
+    n = len(slots)
+    kf_pts = [8.0, 20.0, 12.0, 12.0, 22.0, 42.0, 52.0, 46.0, 36.0, 18.0]
+    ft_pts = [-10.0, 0.0, 0.0, 8.0, 16.0, 24.0, 20.0, 12.0, 4.0, -4.0]
+
+    def _sample(tbl: List[float], deg: float) -> float:
+        pos = ((deg % 360.0) / 360.0) * len(tbl)
+        i0 = int(pos) % len(tbl)
+        i1 = (i0 + 1) % len(tbl)
+        t = pos - math.floor(pos)
+        return tbl[i0] * (1.0 - t) + tbl[i1] * t
+
+    out: List[Tuple[int, str, Dict[str, Any]]] = []
+    for i, slot in enumerate(slots):
+        deg_near = (i * (360.0 / n)) % 360.0
+        deg_far = (deg_near + 180.0) % 360.0
+        wn = 0.72 * _tri_wave(deg_near) + 0.28 * math.cos(math.radians(deg_near))
+        wf = 0.72 * _tri_wave(deg_far) + 0.28 * math.cos(math.radians(deg_far))
+        nth = 2.0 + stride_amp * wn
+        nsh = nth - _sample(kf_pts, deg_near)
+        nft = _sample(ft_pts, deg_near)
+        fth = -1.0 + stride_amp * wf
+        fsh = fth - _sample(kf_pts, deg_far)
+        fft = _sample(ft_pts, deg_far)
+
+        # Relaxed natural bent-elbow counter-swing close to sides (NOT outstretched forward!)
+        w_arm = math.cos(math.radians(deg_near - 32.0))
+        w_farm = math.cos(math.radians(deg_near - 42.0))
+        near_u = 2.0 - arm_amp * w_arm
+        near_f = elbow_base - 24.0 * w_farm
+        far_u = 8.0 + (arm_amp - 2.0) * w_arm
+        far_f = (elbow_base + 8.0) + 22.0 * w_farm
+
+        ra = math.radians(deg_near)
+        out.append((
+            slot,
+            f"{label_prefix}_{i}",
+            dict(
+                near_thigh=nth, near_shin=nsh, near_foot=nft,
+                far_thigh=fth, far_shin=fsh, far_foot=fft,
+                near_uarm=near_u, near_farm=near_f,
+                far_uarm=far_u, far_farm=far_f,
+                spine_lean=spine_lean + 0.4 * math.sin(2.0 * ra),
+                chest_twist=0.45 * w_arm,
+                pin_lowest_foot=True,
+                cape_phase=(i / float(n)) * math.tau,
+                cape_billow=0.98 + 0.05 * math.sin(ra),
+                cape_lift=-1.0 + 2.0 * math.cos(ra),
+            ),
+        ))
+    return out
+
+
+def generate_danny_guides(out_dir: Path) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    hero = "danny"
+    sc = 1.12
+    pin_idle = ((-34.0, 0.0), (30.0, 0.0))
+    pin_aim = ((-38.0, 0.0), (36.0, 0.0))
+
+    # 8-frame upright athletic sprint (spine_lean = 10.5 deg, NOT 22 deg hunched dive!)
+    sprint_slots = [34, 35, 66, 36, 37, 38, 67, 39]
+    sprint_poses: List[Tuple[int, str, Dict[str, Any]]] = []
+    for i, slot in enumerate(sprint_slots):
+        deg = (i * 45.0) % 360.0
+        rad = math.radians(deg)
+        w = math.cos(rad)
+        nth = 10.0 + 34.0 * w
+        nsh = nth - (20.0 + 38.0 * max(0.0, -math.sin(rad - 0.3)))
+        fth = 10.0 - 34.0 * w
+        fsh = fth - (20.0 + 38.0 * max(0.0, math.sin(rad - 0.3)))
+        air = max(0.0, abs(math.sin(rad)) - 0.55) * 9.0
+        sprint_poses.append((
+            slot, f"sprint_{i}",
+            dict(
+                near_thigh=nth, near_shin=nsh, near_foot=-4.0 + 18.0 * max(0.0, -w),
+                far_thigh=fth, far_shin=fsh, far_foot=-4.0 + 18.0 * max(0.0, w),
+                near_uarm=-36.0 * w, near_farm=74.0 - 40.0 * w,
+                far_uarm=36.0 * w, far_farm=74.0 + 40.0 * w,
+                spine_lean=10.5, chest_twist=0.45 * w, air_y_offset=air,
+                cape_phase=(i / 8.0) * math.tau, cape_billow=1.32, cape_lift=-16.0,
+            ),
+        ))
+
+    sheets_spec = [
+        ("guide_danny_s01_walk", 5, 2, _upright_walk_poses(
+            [0, 1, 2, 3, 4, 5, 6, 7, 29, 30], "walk", spine_lean=2.0
+        ), sc, "10-frame UPRIGHT 3/4 walk cycle (straight spine, relaxed bent elbows swinging naturally at sides)"),
+        ("guide_danny_s02_sprint", 4, 2, sprint_poses, 1.10, "8-frame athletic run cycle (slight upright 10-deg forward lean, NOT hunched over, locked head height)"),
+        ("guide_danny_s03_idle_dodge", 4, 2, [
+            (8, "idle_0", dict(pin_feet_ik=pin_idle, hip_dy=0.0, near_uarm=-6, near_farm=84, far_uarm=26, far_farm=108, spine_lean=2.0, chest_twist=0.30, cape_phase=0.0, cape_billow=0.92, cape_lift=0.0)),
+            (9, "idle_1", dict(pin_feet_ik=pin_idle, hip_dy=-1.5, near_uarm=-8, near_farm=88, far_uarm=28, far_farm=112, spine_lean=1.5, chest_twist=0.31, cape_phase=1.0, cape_billow=0.98, cape_lift=-2.0)),
+            (64, "idle_2", dict(pin_feet_ik=pin_idle, hip_dy=-3.0, near_uarm=-9, near_farm=92, far_uarm=30, far_farm=116, spine_lean=1.2, chest_twist=0.30, cape_phase=2.1, cape_billow=1.04, cape_lift=-4.0)),
+            (10, "idle_3", dict(pin_feet_ik=pin_idle, hip_dy=-2.0, near_uarm=-7, near_farm=90, far_uarm=29, far_farm=114, spine_lean=1.8, chest_twist=0.29, cape_phase=3.2, cape_billow=1.02, cape_lift=-3.0)),
+            (65, "idle_4", dict(pin_feet_ik=pin_idle, hip_dy=0.5, near_uarm=-5, near_farm=84, far_uarm=26, far_farm=108, spine_lean=2.2, chest_twist=0.30, cape_phase=4.4, cape_billow=0.95, cape_lift=-1.0)),
+            (31, "idle_5", dict(pin_feet_ik=pin_idle, hip_dy=1.5, near_uarm=-4, near_farm=80, far_uarm=24, far_farm=104, spine_lean=2.5, chest_twist=0.31, cape_phase=5.3, cape_billow=0.93, cape_lift=0.0)),
+            (40, "dodge_0", dict(near_thigh=52, near_shin=-30, far_thigh=-18, far_shin=-68, near_uarm=44, near_farm=96, far_uarm=30, far_farm=82, spine_lean=34.0, chest_twist=0.38, cape_phase=0.5, cape_billow=1.25, cape_lift=-22.0)),
+            (68, "dodge_1", dict(tuck_roll=True, roll_h=94, roll_rot=15.0, cape_phase=1.3)),
+        ], 1.12, "6-frame feet-pinned breathing idle + dodge launch & dive start"),
+        ("guide_danny_s04_dodge_jump", 4, 2, [
+            (41, "dodge_2", dict(tuck_roll=True, roll_h=92, roll_rot=110.0, cape_phase=2.1)),
+            (69, "dodge_3", dict(tuck_roll=True, roll_h=92, roll_rot=225.0, cape_phase=2.9)),
+            (42, "dodge_4", dict(near_thigh=68, near_shin=-10, far_thigh=-40, far_shin=-78, near_uarm=24, near_farm=58, far_uarm=-26, far_farm=12, spine_lean=26.0, chest_twist=-0.25, cape_phase=3.7, cape_billow=1.28, cape_lift=-18.0)),
+            (43, "dodge_5", dict(near_thigh=34, near_shin=-8, far_thigh=-20, far_shin=-32, near_uarm=-10, near_farm=78, far_uarm=24, far_farm=96, spine_lean=10.0, chest_twist=0.22, cape_phase=4.8, cape_billow=1.10, cape_lift=-8.0)),
+            (32, "jump_0", dict(near_thigh=-24, near_shin=-42, far_thigh=48, far_shin=-18, near_uarm=-32, near_farm=28, far_uarm=18, far_farm=76, spine_lean=10.0, chest_twist=0.30, cape_phase=0.4, cape_billow=1.02, cape_lift=4.0)),
+            (11, "jump_1", dict(near_thigh=64, near_shin=-24, near_foot=16, far_thigh=-10, far_shin=-20, far_foot=24, near_uarm=-18, near_farm=84, far_uarm=40, far_farm=132, spine_lean=4.0, chest_twist=0.40, air_y_offset=18.0, cape_phase=1.8, cape_billow=1.10, cape_lift=22.0)),
+            (70, "jump_2", dict(near_thigh=58, near_shin=-40, near_foot=20, far_thigh=18, far_shin=-46, far_foot=24, near_uarm=-24, near_farm=78, far_uarm=42, far_farm=122, spine_lean=6.0, chest_twist=0.35, air_y_offset=24.0, cape_phase=2.5, cape_billow=1.22, cape_lift=6.0)),
+            (33, "jump_3", dict(near_thigh=54, near_shin=-48, near_foot=22, far_thigh=34, far_shin=-64, far_foot=26, near_uarm=-28, near_farm=72, far_uarm=38, far_farm=114, spine_lean=6.0, chest_twist=0.28, air_y_offset=28.0, cape_phase=3.2, cape_billow=1.32, cape_lift=-16.0)),
+        ], 1.10, "4-frame dodge roll completion + 4-frame jump takeoff/rise/apex"),
+        ("guide_danny_s05_jump_kick_pickup", 4, 2, [
+            (71, "jump_4", dict(near_thigh=34, near_shin=-26, near_foot=18, far_thigh=6, far_shin=-42, far_foot=22, near_uarm=-40, near_farm=10, far_uarm=48, far_farm=98, spine_lean=4.0, chest_twist=0.24, air_y_offset=20.0, cape_phase=4.0, cape_billow=1.38, cape_lift=-36.0)),
+            (12, "jump_5", dict(near_thigh=22, near_shin=-10, near_foot=14, far_thigh=-14, far_shin=-34, far_foot=22, near_uarm=-46, near_farm=-18, far_uarm=54, far_farm=90, spine_lean=2.0, chest_twist=0.20, air_y_offset=12.0, cape_phase=4.8, cape_billow=1.42, cape_lift=-50.0)),
+            (72, "jkick_0", dict(near_thigh=78, near_shin=-44, near_foot=0, far_thigh=-18, far_shin=-72, near_uarm=-24, near_farm=60, far_uarm=26, far_farm=98, spine_lean=-6.0, chest_twist=0.35, air_y_offset=18.0, cape_phase=1.2, cape_billow=1.22, cape_lift=-10.0)),
+            (13, "jkick_1", dict(near_thigh=84, near_shin=82, near_foot=0, far_thigh=-28, far_shin=-90, near_uarm=-30, near_farm=54, far_uarm=38, far_farm=96, spine_lean=-10.0, chest_twist=0.20, air_y_offset=18.0, cape_phase=2.4, cape_billow=1.36, cape_lift=-16.0)),
+            (73, "jkick_2", dict(near_thigh=62, near_shin=-24, far_thigh=-16, far_shin=-56, near_uarm=-26, near_farm=40, far_uarm=32, far_farm=86, spine_lean=-2.0, chest_twist=0.25, air_y_offset=14.0, cape_phase=3.6, cape_billow=1.28, cape_lift=-24.0)),
+            (74, "pickup_0", dict(near_thigh=38, near_shin=-28, far_thigh=-18, far_shin=-34, near_uarm=32, near_farm=68, far_uarm=24, far_farm=64, spine_lean=18.0, chest_twist=0.20, cape_phase=0.8, cape_billow=1.05, cape_lift=-4.0)),
+            (14, "pickup_1", dict(near_thigh=64, near_shin=-20, far_thigh=-28, far_shin=-90, near_uarm=46, near_farm=18, far_uarm=34, far_farm=28, spine_lean=34.0, chest_twist=0.15, cape_phase=1.6, cape_billow=1.10, cape_lift=-8.0)),
+            (75, "pickup_2", dict(near_thigh=34, near_shin=-14, far_thigh=-16, far_shin=-26, near_uarm=22, near_farm=78, far_uarm=18, far_farm=82, spine_lean=12.0, chest_twist=0.22, cape_phase=2.6, cape_billow=1.02, cape_lift=-2.0)),
+        ], 1.12, "jump descent/fall + 3-frame flying jump kick + 3-frame kneel pickup sequence"),
+        ("guide_danny_s06_hurt_ko_vic", 4, 2, [
+            (15, "hurt_0", dict(near_thigh=-20, near_shin=-12, far_thigh=24, far_shin=8, near_uarm=-28, near_farm=40, far_uarm=28, far_farm=88, spine_lean=-14.0, chest_twist=0.35, head_tilt=-12.0, cape_phase=0.6, cape_billow=1.18, cape_lift=-8.0)),
+            (76, "hurt_1", dict(near_thigh=-28, near_shin=-18, far_thigh=30, far_shin=10, near_uarm=-44, near_farm=22, far_uarm=42, far_farm=102, spine_lean=-22.0, chest_twist=0.45, head_tilt=-16.0, cape_phase=1.6, cape_billow=1.30, cape_lift=-14.0)),
+            (52, "hurt_2", dict(near_thigh=-24, near_shin=-16, far_thigh=28, far_shin=6, near_uarm=-36, near_farm=28, far_uarm=34, far_farm=92, spine_lean=-18.0, chest_twist=0.32, head_tilt=-10.0, cape_phase=2.8, cape_billow=1.24, cape_lift=-12.0)),
+            (77, "hurt_3", dict(near_thigh=-12, near_shin=-8, far_thigh=18, far_shin=6, near_uarm=-14, near_farm=66, far_uarm=22, far_farm=98, spine_lean=-4.0, chest_twist=0.25, head_tilt=-4.0, cape_phase=3.9, cape_billow=1.08, cape_lift=-4.0)),
+            (78, "ko_launch", dict(near_thigh=-24, near_shin=-20, far_thigh=36, far_shin=12, near_uarm=-68, near_farm=-40, far_uarm=58, far_farm=106, spine_lean=-34.0, chest_twist=0.30, head_tilt=-18.0, air_y_offset=20.0, cape_phase=4.6, cape_billow=1.40, cape_lift=-28.0)),
+            (79, "ko_fall", dict(near_thigh=-42, near_shin=-24, far_thigh=-14, far_shin=-34, near_uarm=-90, near_farm=-60, far_uarm=82, far_farm=120, spine_lean=-64.0, chest_twist=0.20, air_y_offset=14.0, cape_phase=5.2, cape_billow=1.45, cape_lift=-42.0)),
+            (27, "ko_flat", dict(near_thigh=-90, near_shin=-90, far_thigh=-86, far_shin=-92, near_uarm=-88, near_farm=-90, far_uarm=86, far_farm=92, spine_lean=-88.0, chest_twist=0.10, air_y_offset=0.0, cape_phase=0.2, cape_billow=0.55, cape_lift=-112.0)),
+            (28, "victory_0", dict(pin_feet_ik=((-30.0, 0.0), (26.0, 0.0)), hip_dy=0.0, near_uarm=-20, near_farm=78, far_uarm=154, far_farm=168, spine_lean=-2.0, chest_twist=0.20, cape_phase=1.0, cape_billow=1.18, cape_lift=-8.0)),
+        ], 1.06, "4-frame hurt recoil + 3-frame knockdown launch/fall/flat + victory fist-raise"),
+        ("guide_danny_s07_jab_fin", 5, 2, [
+            (16, "jab_wind", dict(near_thigh=-24, near_shin=-18, far_thigh=26, far_shin=8, near_uarm=-28, near_farm=56, far_uarm=40, far_farm=114, spine_lean=-2.0, chest_twist=0.72, cape_phase=0.4, cape_billow=1.04, cape_lift=-2.0)),
+            (48, "jab1_smear", dict(near_thigh=-22, near_shin=-14, far_thigh=30, far_shin=6, near_uarm=66, near_farm=86, far_uarm=-14, far_farm=66, spine_lean=8.0, chest_twist=-0.38, cape_phase=1.2, cape_billow=1.18, cape_lift=-8.0)),
+            (17, "jab1_hit", dict(near_thigh=-24, near_shin=-14, far_thigh=34, far_shin=4, near_uarm=86, near_farm=90, far_uarm=-22, far_farm=52, spine_lean=10.0, chest_twist=-0.65, cape_phase=1.8, cape_billow=1.24, cape_lift=-10.0)),
+            (80, "jab1_follow", dict(near_thigh=-20, near_shin=-12, far_thigh=30, far_shin=6, near_uarm=60, near_farm=102, far_uarm=-16, far_farm=62, spine_lean=7.0, chest_twist=-0.42, cape_phase=2.4, cape_billow=1.16, cape_lift=-8.0)),
+            (49, "jab_recoil", dict(near_thigh=-18, near_shin=-12, far_thigh=26, far_shin=6, near_uarm=18, near_farm=90, far_uarm=-10, far_farm=70, spine_lean=4.0, chest_twist=-0.20, cape_phase=3.0, cape_billow=1.10, cape_lift=-4.0)),
+            (50, "jab2_smear", dict(near_thigh=-26, near_shin=-16, far_thigh=34, far_shin=4, near_uarm=72, near_farm=92, far_uarm=-22, far_farm=46, spine_lean=10.0, chest_twist=-0.55, cape_phase=3.6, cape_billow=1.22, cape_lift=-12.0)),
+            (18, "jab2_hit", dict(near_thigh=-28, near_shin=-18, far_thigh=38, far_shin=4, near_uarm=88, near_farm=90, far_uarm=-28, far_farm=42, spine_lean=12.0, chest_twist=-0.76, cape_phase=4.2, cape_billow=1.32, cape_lift=-14.0)),
+            (81, "jab2_follow", dict(near_thigh=-22, near_shin=-14, far_thigh=30, far_shin=6, near_uarm=54, near_farm=96, far_uarm=-12, far_farm=66, spine_lean=7.0, chest_twist=-0.38, cape_phase=4.8, cape_billow=1.18, cape_lift=-8.0)),
+            (19, "fin_wind", dict(near_thigh=-30, near_shin=-24, far_thigh=34, far_shin=6, near_uarm=-44, near_farm=32, far_uarm=38, far_farm=102, spine_lean=-8.0, chest_twist=0.70, cape_phase=5.4, cape_billow=1.24, cape_lift=-12.0)),
+            (44, "fin_chamber", dict(near_thigh=86, near_shin=-22, near_foot=10, far_thigh=-8, far_shin=-10, near_uarm=-26, near_farm=52, far_uarm=32, far_farm=102, spine_lean=-6.0, chest_twist=0.40, cape_phase=0.2, cape_billow=1.26, cape_lift=-18.0)),
+        ], 1.12, "5f jab1 combo + 3f jab2 cross combo + 2f roundhouse finisher windup/chamber"),
+        ("guide_danny_s08_fin_back_blitz", 5, 2, [
+            (82, "fin_drive", dict(hip_dx=10.0, near_thigh=92, near_shin=44, near_foot=0, far_thigh=-12, far_shin=-10, near_uarm=-28, near_farm=48, far_uarm=36, far_farm=98, spine_lean=-12.0, chest_twist=0.15, cape_phase=0.8, cape_billow=1.16, cape_lift=-20.0)),
+            (20, "fin_peak", dict(hip_dx=12.0, near_thigh=96, near_shin=96, near_foot=0, far_thigh=-16, far_shin=-10, near_uarm=-36, near_farm=36, far_uarm=42, far_farm=94, spine_lean=-18.0, chest_twist=-0.10, cape_phase=1.6, cape_billow=1.18, cape_lift=-24.0)),
+            (83, "fin_retract", dict(near_thigh=72, near_shin=-14, near_foot=10, far_thigh=-14, far_shin=-12, near_uarm=-22, near_farm=56, far_uarm=30, far_farm=90, spine_lean=-4.0, chest_twist=0.10, cape_phase=2.4, cape_billow=1.14, cape_lift=-16.0)),
+            (45, "fin_plant", dict(near_thigh=34, near_shin=-8, far_thigh=-24, far_shin=-28, near_uarm=-18, near_farm=54, far_uarm=32, far_farm=88, spine_lean=6.0, chest_twist=-0.18, cape_phase=3.2, cape_billow=1.08, cape_lift=-10.0)),
+            (84, "back_wind", dict(near_thigh=-20, near_shin=-12, far_thigh=26, far_shin=8, near_uarm=24, near_farm=86, far_uarm=-16, far_farm=66, spine_lean=4.0, chest_twist=-0.45, look_back=True, cape_phase=3.8, cape_billow=1.08, cape_lift=-6.0)),
+            (51, "back_hit", dict(near_thigh=-24, near_shin=-12, far_thigh=32, far_shin=10, near_uarm=-84, near_farm=-48, far_uarm=26, far_farm=92, spine_lean=-10.0, chest_twist=0.80, look_back=True, cape_phase=4.4, cape_billow=1.18, cape_lift=-12.0)),
+            (85, "back_rec", dict(near_thigh=-16, near_shin=-10, far_thigh=24, far_shin=8, near_uarm=-44, near_farm=28, far_uarm=22, far_farm=88, spine_lean=-2.0, chest_twist=0.45, look_back=True, cape_phase=5.0, cape_billow=1.08, cape_lift=-6.0)),
+            (86, "blitz_launch", dict(near_thigh=52, near_shin=-18, far_thigh=-26, far_shin=-56, near_uarm=42, near_farm=92, far_uarm=-30, far_farm=28, spine_lean=16.0, chest_twist=-0.42, cape_phase=5.6, cape_billow=1.22, cape_lift=-22.0)),
+            (21, "blitz_peak", dict(near_thigh=62, near_shin=-8, far_thigh=-34, far_shin=-64, near_uarm=78, near_farm=92, far_uarm=-44, far_farm=18, spine_lean=18.0, chest_twist=-0.70, air_y_offset=8.0, cape_phase=0.4, cape_billow=1.28, cape_lift=-26.0)),
+            (87, "blitz_skid", dict(near_thigh=44, near_shin=-6, far_thigh=-28, far_shin=-34, near_uarm=46, near_farm=78, far_uarm=-24, far_farm=34, spine_lean=10.0, chest_twist=-0.38, cape_phase=1.2, cape_billow=1.18, cape_lift=-14.0)),
+        ], 1.04, "4f finisher completion + 3f spinning back-attack + 3f flying blitz dash"),
+        ("guide_danny_s09_grapple_throw_spec", 5, 2, [
+            (88, "grap_reach", dict(pin_feet_ik=((-34.0, 0.0), (30.0, 0.0)), hip_dy=2.0, near_uarm=62, near_farm=90, far_uarm=70, far_farm=94, spine_lean=6.0, chest_twist=-0.25, cape_phase=0.3, cape_billow=1.00, cape_lift=-2.0)),
+            (89, "grap_hold", dict(pin_feet_ik=((-36.0, 0.0), (34.0, 0.0)), hip_dy=4.0, near_uarm=48, near_farm=88, far_uarm=56, far_farm=92, spine_lean=8.0, chest_twist=-0.20, cape_phase=1.2, cape_billow=1.04, cape_lift=-4.0)),
+            (90, "grap_knee", dict(near_thigh=86, near_shin=-12, far_thigh=-10, far_shin=-12, near_uarm=52, near_farm=84, far_uarm=60, far_farm=88, spine_lean=10.0, chest_twist=-0.25, cape_phase=2.0, cape_billow=1.18, cape_lift=-10.0)),
+            (91, "throw_lift", dict(near_thigh=-24, near_shin=-24, far_thigh=32, far_shin=8, near_uarm=120, near_farm=140, far_uarm=114, far_farm=136, spine_lean=-6.0, chest_twist=0.18, cape_phase=2.8, cape_billow=1.20, cape_lift=-10.0)),
+            (26, "throw_heave", dict(hip_dx=-18.0, near_thigh=-28, near_shin=-24, far_thigh=38, far_shin=6, near_uarm=76, near_farm=90, far_uarm=60, far_farm=84, spine_lean=16.0, chest_twist=-0.62, cape_phase=3.6, cape_billow=1.32, cape_lift=-16.0)),
+            (54, "throw_follow", dict(near_thigh=-28, near_shin=-22, far_thigh=36, far_shin=6, near_uarm=54, near_farm=68, far_uarm=-28, far_farm=20, spine_lean=14.0, chest_twist=-0.72, cape_phase=4.4, cape_billow=1.32, cape_lift=-14.0)),
+            (24, "spdef_0", dict(near_thigh=-18, near_shin=-10, far_thigh=24, far_shin=6, near_uarm=-76, near_farm=-86, far_uarm=76, far_farm=86, spine_lean=0.0, chest_twist=0.10, spin_wrap=True, cape_phase=0.6)),
+            (92, "spdef_1", dict(near_thigh=14, near_shin=-10, far_thigh=-16, far_shin=-18, near_uarm=-62, near_farm=-84, far_uarm=64, far_farm=88, spine_lean=-2.0, chest_twist=-0.45, spin_wrap=True, cape_phase=2.2)),
+            (47, "spdef_2", dict(near_thigh=16, near_shin=-14, far_thigh=-18, far_shin=-24, near_uarm=-72, near_farm=-86, far_uarm=74, far_farm=92, spine_lean=0.0, chest_twist=-0.85, spin_wrap=True, cape_phase=3.8)),
+            (93, "spdef_3", dict(near_thigh=-12, near_shin=-10, far_thigh=18, far_shin=6, near_uarm=-44, near_farm=-26, far_uarm=52, far_farm=82, spine_lean=2.0, chest_twist=0.35, spin_wrap=True, cape_phase=5.2)),
+        ], 1.12, "REAL 3-frame collar-clinch grapple (hands gripping forward at chest!) + knee + 3f throw + 4f spinning cape special"),
+        ("guide_danny_s10_spec_vic_wpn1", 5, 2, [
+            (94, "spoff_wind", dict(near_thigh=-24, near_shin=-18, far_thigh=28, far_shin=8, near_uarm=-28, near_farm=42, far_uarm=-22, far_farm=46, spine_lean=-6.0, chest_twist=0.45, cape_phase=0.4, cape_billow=1.18, cape_lift=-10.0)),
+            (25, "spoff_cast", dict(near_thigh=-28, near_shin=-18, far_thigh=38, far_shin=6, near_uarm=82, near_farm=92, far_uarm=74, far_farm=88, spine_lean=10.0, chest_twist=-0.50, cape_phase=1.6, cape_billow=1.40, cape_lift=-18.0)),
+            (53, "spoff_peak", dict(near_thigh=-30, near_shin=-20, far_thigh=40, far_shin=4, near_uarm=88, near_farm=90, far_uarm=80, far_farm=92, spine_lean=12.0, chest_twist=-0.62, cape_phase=2.8, cape_billow=1.50, cape_lift=-22.0)),
+            (95, "spoff_rec", dict(near_thigh=-20, near_shin=-12, far_thigh=26, far_shin=6, near_uarm=38, near_farm=84, far_uarm=32, far_farm=88, spine_lean=4.0, chest_twist=-0.20, cape_phase=4.0, cape_billow=1.22, cape_lift=-10.0)),
+            (55, "victory_1", dict(pin_feet_ik=((-30.0, 0.0), (26.0, 0.0)), hip_dy=-2.0, near_uarm=-24, near_farm=72, far_uarm=156, far_farm=170, spine_lean=-3.0, chest_twist=0.22, cape_phase=2.2, cape_billow=1.26, cape_lift=-12.0)),
+            (96, "victory_2", dict(pin_feet_ik=((-30.0, 0.0), (26.0, 0.0)), hip_dy=0.0, near_uarm=148, near_farm=164, far_uarm=152, far_farm=166, spine_lean=-4.0, chest_twist=0.08, cape_phase=4.0, cape_billow=1.34, cape_lift=-14.0)),
+            (22, "wpn_wind", dict(near_thigh=-26, near_shin=-18, far_thigh=30, far_shin=8, near_uarm=-112, near_farm=-138, far_uarm=38, far_farm=96, spine_lean=-4.0, chest_twist=0.65, cape_phase=0.8, cape_billow=1.18, cape_lift=-10.0)),
+            (98, "wpn_pull", dict(near_thigh=-24, near_shin=-16, far_thigh=30, far_shin=8, near_uarm=-38, near_farm=18, far_uarm=28, far_farm=76, spine_lean=4.0, chest_twist=0.22, cape_phase=1.8, cape_billow=1.24, cape_lift=-12.0)),
+            (46, "wpn_mid", dict(near_thigh=-24, near_shin=-16, far_thigh=34, far_shin=6, near_uarm=64, near_farm=104, far_uarm=-28, far_farm=24, spine_lean=10.0, chest_twist=-0.42, cape_phase=2.8, cape_billow=1.34, cape_lift=-16.0)),
+            (23, "wpn_cleave", dict(near_thigh=-28, near_shin=-18, far_thigh=38, far_shin=4, near_uarm=84, near_farm=88, far_uarm=-38, far_farm=12, spine_lean=12.0, chest_twist=-0.70, cape_phase=3.8, cape_billow=1.40, cape_lift=-20.0)),
+        ], 1.12, "4f blast special + 2f victory + 4f melee weapon swing arc (empty fists holding pose)"),
+        ("guide_danny_s11_weapons_mastery", 5, 2, [
+            (56, "wpn_ready", dict(pin_feet_ik=((-34.0, 0.0), (32.0, 0.0)), hip_dy=1.0, near_uarm=24, near_farm=86, far_uarm=20, far_farm=118, spine_lean=3.0, chest_twist=-0.18, cape_phase=0.5, cape_billow=0.98, cape_lift=-2.0)),
+            (57, "wpn_heavy", dict(pin_feet_ik=((-38.0, 0.0), (36.0, 0.0)), hip_dy=3.0, near_uarm=26, near_farm=86, far_uarm=18, far_farm=98, spine_lean=4.0, chest_twist=-0.20, cape_phase=1.2, cape_billow=1.06, cape_lift=-4.0)),
+            (58, "wpn_aim", dict(pin_feet_ik=pin_aim, hip_dy=2.5, near_uarm=56, near_farm=92, far_uarm=68, far_farm=94, spine_lean=5.0, chest_twist=-0.36, cape_phase=2.0, cape_billow=1.05, cape_lift=-4.0)),
+            (59, "wpn_recoil", dict(pin_feet_ik=pin_aim, hip_dy=2.5, near_uarm=42, near_farm=106, far_uarm=58, far_farm=104, spine_lean=0.0, chest_twist=-0.22, head_tilt=-3.0, cape_phase=3.2, cape_billow=1.24, cape_lift=-14.0)),
+            (97, "wpn_shoot_rec", dict(pin_feet_ik=pin_aim, hip_dy=2.5, near_uarm=50, near_farm=98, far_uarm=64, far_farm=98, spine_lean=3.0, chest_twist=-0.30, cape_phase=4.0, cape_billow=1.14, cape_lift=-8.0)),
+            (60, "throw_wind_w", dict(near_thigh=-28, near_shin=-20, far_thigh=32, far_shin=8, near_uarm=-124, near_farm=-154, far_uarm=64, far_farm=92, spine_lean=-4.0, chest_twist=0.72, cape_phase=1.0, cape_billow=1.12, cape_lift=-8.0)),
+            (61, "throw_rel_w", dict(near_thigh=-30, near_shin=-34, near_foot=18, far_thigh=40, far_shin=-2, near_uarm=78, near_farm=86, far_uarm=-40, far_farm=-14, spine_lean=12.0, chest_twist=-0.72, cape_phase=3.8, cape_billow=1.36, cape_lift=-20.0)),
+            (62, "wspec_0", dict(near_thigh=-30, near_shin=-20, far_thigh=34, far_shin=6, near_uarm=-42, near_farm=18, far_uarm=46, far_farm=96, spine_lean=-3.0, chest_twist=0.60, cape_phase=1.8, cape_billow=1.30, cape_lift=-16.0)),
+            (99, "wspec_mid", dict(near_thigh=32, near_shin=-14, far_thigh=-18, far_shin=-46, near_uarm=24, near_farm=66, far_uarm=18, far_farm=62, spine_lean=6.0, chest_twist=-0.10, cape_phase=3.2, cape_billow=1.42, cape_lift=-24.0)),
+            (63, "wspec_1", dict(near_thigh=72, near_shin=-10, far_thigh=-30, far_shin=-98, near_foot=0, far_foot=34, near_uarm=72, near_farm=88, far_uarm=-38, far_farm=-10, spine_lean=8.0, chest_twist=-0.62, cape_phase=4.6, cape_billow=1.50, cape_lift=-28.0)),
+        ], 1.12, "weapon stances: ready, heavy guard, aim, recoil, recover, throw windup/release, signature power-slide special (EMPTY hands — NO weapon drawn!)"),
+    ]
+
+    manifest_entries: List[Dict[str, Any]] = []
+    sockets_by_frame: Dict[str, Any] = {}
+    seen_slots = set()
+    for name, cols, rows, poses, sc_val, desc in sheets_spec:
+        guide_path = out_dir / f"{name}.png"
+        joints = _render_sheet(cols, rows, hero, poses, sc_val, guide_path)
+        for j in joints:
+            sf = j["hero_frame"]
+            if sf in seen_slots:
+                raise RuntimeError(f"Duplicate Danny slot {sf} in {name}")
+            seen_slots.add(sf)
+            sockets_by_frame[str(sf)] = j
+        manifest_entries.append({
+            "sheet": name,
+            "target": "hero-danny",
+            "char_id": "danny",
+            "kind": "hero",
+            "cols": cols,
+            "rows": rows,
+            "slots": [p[0] for p in poses],
+            "labels": [p[1] for p in poses],
+            "desc": desc,
+            "guide_path": str(guide_path),
+            "ref_path": str(out_dir / "ref_danny_master.png"),
+        })
+
+    assert seen_slots == set(range(100)), f"Missing Danny slots: {set(range(100)) - seen_slots}"
+    sock_out = out_dir / "sockets_danny_v4.json"
+    sock_out.write_text(json.dumps({"hero": "danny", "by_frame": sockets_by_frame}, indent=2) + "\n", encoding="utf-8")
+    return manifest_entries, sockets_by_frame
+
+
+def generate_baki_guides(out_dir: Path) -> List[Dict[str, Any]]:
+    pin_feet = ((-36.0, 0.0), (34.0, 0.0))
+    sc = 1.15
+    sheets_spec = [
+        ("guide_baki_s01_walk", 5, 2, _upright_walk_poses(
+            [8, 9, 10, 11, 16, 12, 13, 1, 2, 17], "walk", spine_lean=4.0, arm_amp=22.0, elbow_base=66.0, stride_amp=18.5
+        ), sc, "10-frame UPRIGHT martial-arts stalking walk (coiled guard fists, barefoot, red shorts, 4-deg lean NOT hunched)"),
+        ("guide_baki_s02_idle_windup", 5, 2, [
+            (0, "idle_0", dict(pin_feet_ik=pin_feet, hip_dy=0.0, near_uarm=-4, near_farm=86, far_uarm=26, far_farm=110, spine_lean=3.0, chest_twist=0.35)),
+            (3, "idle_1", dict(pin_feet_ik=pin_feet, hip_dy=-1.5, near_uarm=-6, near_farm=90, far_uarm=28, far_farm=114, spine_lean=2.5, chest_twist=0.36)),
+            (18, "idle_2", dict(pin_feet_ik=pin_feet, hip_dy=-3.0, near_uarm=-8, near_farm=94, far_uarm=30, far_farm=118, spine_lean=2.0, chest_twist=0.35)),
+            (19, "idle_3", dict(pin_feet_ik=pin_feet, hip_dy=-1.5, near_uarm=-6, near_farm=92, far_uarm=29, far_farm=115, spine_lean=2.8, chest_twist=0.34)),
+            (20, "idle_4", dict(pin_feet_ik=pin_feet, hip_dy=0.5, near_uarm=-3, near_farm=84, far_uarm=25, far_farm=108, spine_lean=3.5, chest_twist=0.35)),
+            (21, "idle_5", dict(pin_feet_ik=pin_feet, hip_dy=2.0, near_uarm=-2, near_farm=80, far_uarm=24, far_farm=104, spine_lean=4.0, chest_twist=0.36)),
+            (45, "wind_0", dict(near_thigh=-24, near_shin=-24, far_thigh=34, far_shin=4, near_uarm=-24, near_farm=72, far_uarm=34, far_farm=108, spine_lean=8.0, chest_twist=0.55)),
+            (46, "wind_1", dict(near_thigh=-32, near_shin=-34, far_thigh=44, far_shin=0, near_uarm=-36, near_farm=60, far_uarm=42, far_farm=118, spine_lean=12.0, chest_twist=0.72)),
+            (47, "wind_2", dict(near_thigh=-36, near_shin=-42, far_thigh=50, far_shin=-4, near_uarm=-44, near_farm=46, far_uarm=48, far_farm=122, spine_lean=14.0, chest_twist=0.80)),
+            (14, "guard_0", dict(pin_feet_ik=pin_feet, hip_dy=3.0, near_uarm=22, near_farm=126, far_uarm=32, far_farm=132, spine_lean=5.0, chest_twist=0.18)),
+        ], sc, "6-frame breathing martial-arts idle (feet pinned) + 3-frame coiled attack windup + guard stance"),
+        ("guide_baki_s03_atk1_guard", 5, 2, [
+            (22, "atk1_0", dict(near_thigh=-24, near_shin=-18, far_thigh=30, far_shin=8, near_uarm=-30, near_farm=52, far_uarm=42, far_farm=114, spine_lean=-2.0, chest_twist=0.75)),
+            (23, "atk1_1", dict(near_thigh=-26, near_shin=-16, far_thigh=34, far_shin=6, near_uarm=18, near_farm=86, far_uarm=20, far_farm=88, spine_lean=6.0, chest_twist=0.10)),
+            (24, "atk1_2", dict(near_thigh=-28, near_shin=-16, far_thigh=38, far_shin=4, near_uarm=68, near_farm=88, far_uarm=-18, far_farm=54, spine_lean=10.0, chest_twist=-0.50)),
+            (4, "atk1_peak", dict(near_thigh=-32, near_shin=-18, far_thigh=44, far_shin=2, near_uarm=88, near_farm=90, far_uarm=-28, far_farm=42, spine_lean=12.0, chest_twist=-0.78)),
+            (25, "atk1_fol", dict(near_thigh=-26, near_shin=-14, far_thigh=36, far_shin=4, near_uarm=64, near_farm=98, far_uarm=-18, far_farm=56, spine_lean=8.0, chest_twist=-0.52)),
+            (26, "atk1_rec", dict(near_thigh=-20, near_shin=-12, far_thigh=26, far_shin=6, near_uarm=22, near_farm=86, far_uarm=12, far_farm=86, spine_lean=4.0, chest_twist=0.05)),
+            (32, "guard_1", dict(pin_feet_ik=pin_feet, hip_dy=4.0, near_uarm=24, near_farm=130, far_uarm=34, far_farm=134, spine_lean=6.0, chest_twist=0.15)),
+            (33, "guard_2", dict(pin_feet_ik=pin_feet, hip_dy=5.5, near_uarm=26, near_farm=134, far_uarm=36, far_farm=136, spine_lean=7.0, chest_twist=0.12)),
+            (34, "guard_3", dict(pin_feet_ik=pin_feet, hip_dy=3.5, near_uarm=20, near_farm=124, far_uarm=30, far_farm=130, spine_lean=4.0, chest_twist=0.20)),
+            (15, "roar_peak", dict(pin_feet_ik=((-40.0, 0.0), (38.0, 0.0)), hip_dy=6.0, near_uarm=-36, near_farm=62, far_uarm=42, far_farm=96, spine_lean=-6.0, chest_twist=0.05)),
+        ], sc, "6-frame fast straight punch combo (attack1) + 3-frame braced guard + roar peak"),
+        ("guide_baki_s04_atk2_roar", 5, 2, [
+            (27, "atk2_0", dict(near_thigh=-20, near_shin=-18, far_thigh=24, far_shin=8, near_uarm=-22, near_farm=62, far_uarm=28, far_farm=100, spine_lean=-4.0, chest_twist=0.45)),
+            (28, "atk2_1", dict(near_thigh=62, near_shin=-36, far_thigh=-10, far_shin=-10, near_uarm=-28, near_farm=50, far_uarm=34, far_farm=98, spine_lean=-8.0, chest_twist=0.35)),
+            (29, "atk2_2", dict(near_thigh=92, near_shin=24, far_thigh=-14, far_shin=-10, near_uarm=-32, near_farm=44, far_uarm=38, far_farm=94, spine_lean=-14.0, chest_twist=0.12)),
+            (5, "atk2_peak", dict(near_thigh=98, near_shin=96, far_thigh=-18, far_shin=-10, near_uarm=-38, near_farm=36, far_uarm=44, far_farm=92, spine_lean=-18.0, chest_twist=-0.10)),
+            (30, "atk2_fol", dict(near_thigh=76, near_shin=-12, far_thigh=-14, far_shin=-10, near_uarm=-24, near_farm=54, far_uarm=32, far_farm=92, spine_lean=-6.0, chest_twist=0.10)),
+            (31, "atk2_rec", dict(near_thigh=30, near_shin=-10, far_thigh=-20, far_shin=-24, near_uarm=-12, near_farm=72, far_uarm=28, far_farm=98, spine_lean=4.0, chest_twist=0.22)),
+            (35, "roar_0", dict(pin_feet_ik=((-38.0, 0.0), (36.0, 0.0)), hip_dy=4.0, near_uarm=-20, near_farm=68, far_uarm=30, far_farm=92, spine_lean=6.0, chest_twist=0.15)),
+            (36, "roar_1", dict(pin_feet_ik=((-40.0, 0.0), (38.0, 0.0)), hip_dy=8.0, near_uarm=-32, near_farm=60, far_uarm=38, far_farm=90, spine_lean=2.0, chest_twist=0.08)),
+            (37, "roar_2", dict(pin_feet_ik=((-40.0, 0.0), (38.0, 0.0)), hip_dy=5.0, near_uarm=-30, near_farm=64, far_uarm=36, far_farm=94, spine_lean=-4.0, chest_twist=0.10)),
+            (38, "roar_3", dict(pin_feet_ik=((-38.0, 0.0), (36.0, 0.0)), hip_dy=2.0, near_uarm=-16, near_farm=76, far_uarm=28, far_farm=102, spine_lean=2.0, chest_twist=0.22)),
+        ], sc, "6-frame high whip kick (attack2) + 4-frame roar windup and settle"),
+        ("guide_baki_s05_hurt_ko", 4, 2, [
+            (6, "hurt_0", dict(near_thigh=-20, near_shin=-12, far_thigh=24, far_shin=8, near_uarm=-28, near_farm=40, far_uarm=28, far_farm=88, spine_lean=-14.0, chest_twist=0.35, head_tilt=-10.0)),
+            (39, "hurt_1", dict(near_thigh=-28, near_shin=-18, far_thigh=30, far_shin=10, near_uarm=-44, near_farm=20, far_uarm=42, far_farm=100, spine_lean=-22.0, chest_twist=0.45, head_tilt=-16.0)),
+            (40, "hurt_2", dict(near_thigh=-24, near_shin=-14, far_thigh=28, far_shin=6, near_uarm=-34, near_farm=28, far_uarm=34, far_farm=92, spine_lean=-16.0, chest_twist=0.32, head_tilt=-8.0)),
+            (41, "hurt_3", dict(near_thigh=-12, near_shin=-8, far_thigh=18, far_shin=6, near_uarm=-14, near_farm=66, far_uarm=22, far_farm=96, spine_lean=-4.0, chest_twist=0.25)),
+            (42, "ko_0", dict(near_thigh=-24, near_shin=-20, far_thigh=36, far_shin=12, near_uarm=-66, near_farm=-38, far_uarm=58, far_farm=104, spine_lean=-34.0, chest_twist=0.28, air_y_offset=18.0)),
+            (43, "ko_1", dict(near_thigh=-42, near_shin=-24, far_thigh=-14, far_shin=-32, near_uarm=-88, near_farm=-58, far_uarm=80, far_farm=118, spine_lean=-64.0, chest_twist=0.20, air_y_offset=12.0)),
+            (7, "ko_flat", dict(near_thigh=-90, near_shin=-90, far_thigh=-86, far_shin=-92, near_uarm=-88, near_farm=-90, far_uarm=86, far_farm=92, spine_lean=-88.0, chest_twist=0.10)),
+            (44, "ko_rise", dict(near_thigh=64, near_shin=-28, far_thigh=-24, far_shin=-88, near_uarm=38, near_farm=22, far_uarm=28, far_farm=30, spine_lean=36.0, chest_twist=0.18)),
+        ], 1.08, "4-frame hurt stagger + 4-frame knockdown launch/fall/flat/push-up rise"),
+    ]
+
+    manifest_entries: List[Dict[str, Any]] = []
+    seen_slots = set()
+    for name, cols, rows, poses, sc_val, desc in sheets_spec:
+        guide_path = out_dir / f"{name}.png"
+        _render_sheet(cols, rows, "neutral", poses, sc_val, guide_path)
+        for p in poses:
+            if p[0] in seen_slots:
+                raise RuntimeError(f"Duplicate Baki slot {p[0]} in {name}")
+            seen_slots.add(p[0])
+        manifest_entries.append({
+            "sheet": name,
+            "target": "boss-baki",
+            "char_id": "boss-baki",
+            "kind": "boss",
+            "cols": cols,
+            "rows": rows,
+            "slots": [p[0] for p in poses],
+            "labels": [p[1] for p in poses],
+            "desc": desc,
+            "guide_path": str(guide_path),
+            "ref_path": str(out_dir / "ref_baki_master.png"),
+        })
+    assert seen_slots == set(range(48)), f"Missing Baki slots: {set(range(48)) - seen_slots}"
+    return manifest_entries
+
+
+def generate_corner_guides(out_dir: Path) -> List[Dict[str, Any]]:
+    pin_feet = ((-32.0, 0.0), (28.0, 0.0))
+    sc = 1.14
+    sheets_spec = [
+        ("guide_corner_s01_walk", 4, 2, _upright_walk_poses(
+            [8, 9, 10, 11, 12, 13, 14, 15], "walk", spine_lean=2.5, arm_amp=22.0, elbow_base=52.0, stride_amp=18.5
+        ), sc, "8-frame UPRIGHT street-brawler walk (teal puffer jacket, plaid bucket hat, grey joggers, straight spine, relaxed bent elbows)"),
+        ("guide_corner_s02_idle_atk1", 4, 2, [
+            (0, "idle_0", dict(pin_feet_ik=pin_feet, hip_dy=0.0, near_uarm=-4, near_farm=86, far_uarm=24, far_farm=108, spine_lean=2.0, chest_twist=0.30)),
+            (1, "idle_1", dict(pin_feet_ik=pin_feet, hip_dy=-1.5, near_uarm=-6, near_farm=90, far_uarm=26, far_farm=112, spine_lean=1.5, chest_twist=0.31)),
+            (3, "idle_2", dict(pin_feet_ik=pin_feet, hip_dy=-2.5, near_uarm=-8, near_farm=92, far_uarm=28, far_farm=114, spine_lean=1.2, chest_twist=0.30)),
+            (16, "idle_3", dict(pin_feet_ik=pin_feet, hip_dy=1.0, near_uarm=-3, near_farm=82, far_uarm=22, far_farm=104, spine_lean=2.5, chest_twist=0.30)),
+            (17, "atk1_wind", dict(near_thigh=-22, near_shin=-16, far_thigh=26, far_shin=8, near_uarm=-28, near_farm=56, far_uarm=36, far_farm=110, spine_lean=-2.0, chest_twist=0.68)),
+            (4, "atk1_hit", dict(near_thigh=-26, near_shin=-16, far_thigh=36, far_shin=4, near_uarm=86, near_farm=90, far_uarm=-22, far_farm=52, spine_lean=10.0, chest_twist=-0.70)),
+            (18, "atk1_rec", dict(near_thigh=-20, near_shin=-12, far_thigh=26, far_shin=6, near_uarm=28, near_farm=92, far_uarm=6, far_farm=80, spine_lean=5.0, chest_twist=-0.15)),
+            (2, "guard_0", dict(pin_feet_ik=pin_feet, hip_dy=3.0, near_uarm=22, near_farm=126, far_uarm=32, far_farm=132, spine_lean=4.0, chest_twist=0.18)),
+        ], sc, "4-frame breathing idle (feet pinned) + 3-frame street punch (attack1) + guard stance"),
+        ("guide_corner_s03_atk2_hurt_ko", 4, 2, [
+            (19, "atk2_wind", dict(near_thigh=64, near_shin=-34, far_thigh=-10, far_shin=-10, near_uarm=-24, near_farm=54, far_uarm=32, far_farm=96, spine_lean=-6.0, chest_twist=0.30)),
+            (5, "atk2_hit", dict(near_thigh=92, near_shin=90, far_thigh=-16, far_shin=-10, near_uarm=-34, near_farm=40, far_uarm=40, far_farm=92, spine_lean=-14.0, chest_twist=-0.10)),
+            (20, "atk2_rec", dict(near_thigh=34, near_shin=-12, far_thigh=-18, far_shin=-24, near_uarm=-12, near_farm=72, far_uarm=26, far_farm=96, spine_lean=4.0, chest_twist=0.22)),
+            (21, "guard_1", dict(pin_feet_ik=pin_feet, hip_dy=4.5, near_uarm=26, near_farm=132, far_uarm=36, far_farm=136, spine_lean=6.0, chest_twist=0.14)),
+            (6, "hurt_0", dict(near_thigh=-20, near_shin=-12, far_thigh=24, far_shin=8, near_uarm=-28, near_farm=40, far_uarm=28, far_farm=88, spine_lean=-14.0, chest_twist=0.35)),
+            (22, "hurt_1", dict(near_thigh=-26, near_shin=-16, far_thigh=30, far_shin=10, near_uarm=-42, near_farm=22, far_uarm=40, far_farm=98, spine_lean=-22.0, chest_twist=0.45)),
+            (23, "ko_fall", dict(near_thigh=-42, near_shin=-24, far_thigh=-14, far_shin=-32, near_uarm=-88, near_farm=-58, far_uarm=80, far_farm=118, spine_lean=-64.0, chest_twist=0.20, air_y_offset=12.0)),
+            (7, "ko_flat", dict(near_thigh=-90, near_shin=-90, far_thigh=-86, far_shin=-92, near_uarm=-88, near_farm=-90, far_uarm=86, far_farm=92, spine_lean=-88.0, chest_twist=0.10)),
+        ], 1.08, "3-frame kick (attack2) + guard brace + 2-frame hurt recoil + 2-frame knockdown fall/flat"),
+    ]
+
+    manifest_entries: List[Dict[str, Any]] = []
+    seen_slots = set()
+    for name, cols, rows, poses, sc_val, desc in sheets_spec:
+        guide_path = out_dir / f"{name}.png"
+        _render_sheet(cols, rows, "neutral", poses, sc_val, guide_path)
+        for p in poses:
+            if p[0] in seen_slots:
+                raise RuntimeError(f"Duplicate Corner slot {p[0]} in {name}")
+            seen_slots.add(p[0])
+        manifest_entries.append({
+            "sheet": name,
+            "target": "enemy-corner",
+            "char_id": "enemy-corner",
+            "kind": "enemy",
+            "cols": cols,
+            "rows": rows,
+            "slots": [p[0] for p in poses],
+            "labels": [p[1] for p in poses],
+            "desc": desc,
+            "guide_path": str(guide_path),
+            "ref_path": str(out_dir / "ref_corner_master.png"),
+        })
+    assert seen_slots == set(range(24)), f"Missing Corner slots: {set(range(24)) - seen_slots}"
+    return manifest_entries
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate v4 upright pose guides and master reference cards.")
+    parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--pilot", action="store_true", default=True)
+    args = parser.parse_args()
+    out_dir: Path = args.out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Master reference cards anchored directly to current canonical idle frames
+    build_master_reference_card("danny", SPR_DIR / "hero-danny.png", 120, 120, 8, 8, out_dir / "ref_danny_master.png")
+    build_master_reference_card("boss-baki", SPR_DIR / "boss-baki.png", 144, 144, 0, 4, out_dir / "ref_baki_master.png")
+    build_master_reference_card("enemy-corner", SPR_DIR / "enemy-corner.png", 120, 120, 0, 4, out_dir / "ref_corner_master.png")
+
+    danny_entries, _ = generate_danny_guides(out_dir)
+    baki_entries = generate_baki_guides(out_dir)
+    corner_entries = generate_corner_guides(out_dir)
+
+    manifest = {
+        "schemaVersion": 1,
+        "sheets": danny_entries + baki_entries + corner_entries,
+    }
+    m_path = out_dir / "manifest.json"
+    m_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"Generated {len(danny_entries)} Danny guides (100f), "
+        f"{len(baki_entries)} Baki guides (48f), "
+        f"{len(corner_entries)} Corner guides (24f), + 3 master ref cards -> {m_path}"
+    )
+
+
+if __name__ == "__main__":
+    main()

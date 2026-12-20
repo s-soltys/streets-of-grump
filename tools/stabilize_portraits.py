@@ -112,38 +112,36 @@ PORTRAIT_SPECS: List[PortraitStabilizeSpec] = [
         power=2.2,
         clamp_box=(42, 62, 75, 81),
         mouth=MouthProfile(
-            # Upper lip & cheerful bright upper teeth stay locked above y_top;
-            # parting opens cleanly below his upper teeth inside the exact smile corners!
+            # Follow Danny's slanted smile contour: keep 2 clean rows of upper teeth locked
+            # along the top lip line and sample the lower lip STRICTLY below f0's white teeth
+            # block (y=74.5..75.5) so zero floating white lower-tooth pixels leak into f1/f2!
             upper_curve=(
-                (49.5, 68.8),
-                (52.5, 70.0),
-                (56.0, 70.7),
-                (60.5, 70.8),
-                (64.5, 70.3),
-                (67.2, 69.2),
+                (49.5, 68.5),
+                (52.5, 69.7),
+                (56.0, 70.9),
+                (60.0, 71.6),
+                (64.0, 71.6),
+                (66.5, 70.8),
             ),
-            # In f0, teeth extend down to ~y=73.5 before the dark lower rim at y=74.0.
-            # Keep f1's lower lip gently tucked right at y=73.5..74 (clean ~2px parting),
-            # while f2 drops the lower lip ~2px cleanly into a lively open smile!
             lower_src_offset=(
-                (49.5, 0.4),
-                (52.5, 1.8),
-                (56.0, 2.7),
-                (60.5, 2.8),
-                (64.5, 2.2),
-                (67.2, 0.5),
+                (49.5, 0.8),
+                (52.5, 2.3),
+                (56.0, 3.6),
+                (60.0, 3.9),
+                (64.0, 3.9),
+                (66.5, 3.0),
             ),
-            open_f1=2.1,
-            open_f2=4.7,
-            y_anchor=79.0,
+            open_f1=1.9,
+            open_f2=3.9,
+            y_anchor=79.5,
             shape_exp=0.72,
-            cavity_dark=(56, 18, 18),
-            cavity_mid=(92, 32, 28),
-            tongue_col=(164, 68, 60),
-            teeth_col=None,  # Keeps real f0 bright upper teeth untouched above upper_curve
-            inner_rim_col=(44, 15, 16),
+            cavity_dark=(82, 26, 22),
+            cavity_mid=(124, 42, 34),
+            tongue_col=(182, 76, 66),
+            teeth_col=None,
+            inner_rim_col=(72, 26, 22),
             tongue_start=0.52,
-            lower_rim_blend=0.22,
+            lower_rim_blend=0.20,
         ),
     ),
     PortraitStabilizeSpec(

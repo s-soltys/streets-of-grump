@@ -276,6 +276,62 @@ export const HERO_V3_FRAMES = {
   weapon_special: [62, 63]
 } as const;
 
+/**
+ * 100-frame v4.0 Hero sheet layout (10x10 of 120x120 = 1200x1200, <=1280px Pi Zero 2 W safe!).
+ * Preserves canonical slots 0..63 and expands every move to 4-10 smooth frames across 64..99.
+ */
+export const HERO_V4_SHEET = {
+  frameWidth: 120,
+  frameHeight: 120,
+  footAnchorY: 114,
+  cols: 10,
+  rows: 10,
+  totalFrames: 100
+} as const;
+
+export const HERO_V4_FRAMES = {
+  walk: [0, 1, 2, 3, 4, 5, 6, 7, 29, 30],
+  idle: [8, 9, 64, 10, 65, 31],
+  sprint: [34, 35, 66, 36, 37, 38, 67, 39],
+  dodge: [40, 68, 41, 69, 42, 43],
+  jump: [32, 11, 70, 33, 71, 12],
+  jump_takeoff: [32],
+  jump_rise: [11],
+  jump_apex: [33],
+  jump_fall: [12],
+  jump_kick: [33, 72, 13, 73],
+  pickup: [74, 14, 75, 32],
+  hurt: [15, 76, 52, 77],
+  knockdown: [78, 79, 27],
+  jab1: [16, 48, 17, 80, 49, 8],
+  jab2: [49, 50, 18, 81, 49, 8],
+  finisher: [19, 44, 82, 20, 83, 45, 8],
+  back_attack: [16, 84, 51, 85, 49, 8],
+  blitz: [34, 86, 21, 87, 45, 8],
+  grapple: [88, 89, 90, 89],
+  throw: [89, 91, 26, 54, 45],
+  special_def: [24, 92, 47, 93, 24, 45],
+  special_off: [19, 94, 25, 53, 95, 45],
+  victory: [28, 55, 96, 55],
+  weapon_idle_ready: [56],
+  weapon_heavy_rest: [57],
+  weapon_aim: [58],
+  weapon_fire_recoil: [59],
+  weapon_shoot: [58, 59, 97, 58],
+  weapon_throw_windup: [60],
+  weapon_throw_release: [61],
+  weapon_throw: [60, 98, 61, 45],
+  weapon_special_0: [62],
+  weapon_special_1: [63],
+  weapon_special: [62, 99, 63, 99, 45],
+  weapon_swing_1: [22, 98, 46, 23, 80, 56],
+  weapon_swing_2: [23, 81, 46, 22, 98, 56],
+  weapon_swing_3: [19, 22, 98, 46, 23, 83, 45],
+  weapon_blitz: [62, 86, 99, 63, 45],
+  weapon_jump: [33, 22, 46, 23, 12],
+  weapon_swing: [22, 98, 46, 23, 80, 56]
+} as const;
+
 // Legacy 8-frame poses for standard (120x120), heavy (144x144), large_boss (160x160), and colossus (208x208)
 export const ENEMY_FRAMES = {
   idle: [0],
@@ -298,6 +354,17 @@ export const ENEMY_EXTENDED_FRAMES = {
   knockdown: [7]
 } as const;
 
+// 24-frame v4 6x4 regular enemy & miniboss sheets (preserves legacy 0..15 + expands combat & idle)
+export const ENEMY_V4_FRAMES = {
+  walk: [8, 9, 10, 11, 12, 13, 14, 15],
+  idle: [0, 1, 3, 16],
+  attack1: [17, 4, 18, 0],
+  attack2: [19, 5, 20, 0],
+  guard: [2, 21],
+  hurt: [6, 22],
+  knockdown: [23, 7]
+} as const;
+
 // 16-frame extended 4x4 boss sheets (0:idle, 3:idle_2, 8..13+1..2 8f 3/4 walk, 4..7 combat, 14:guard, 15:roar)
 export const BOSS_EXTENDED_FRAMES = {
   idle: [0, 3],
@@ -308,6 +375,19 @@ export const BOSS_EXTENDED_FRAMES = {
   roar: [15],
   hurt: [6],
   knockdown: [7]
+} as const;
+
+// 48-frame v4 8x6 boss sheets (preserves legacy 0..15 + expands every state to 3-10 frames)
+export const BOSS_V4_FRAMES = {
+  walk: [8, 9, 10, 11, 16, 12, 13, 1, 2, 17],
+  idle: [0, 3, 18, 19, 20, 21],
+  attack1: [22, 23, 24, 4, 25, 26],
+  attack2: [27, 28, 29, 5, 30, 31],
+  guard: [14, 32, 33, 34],
+  roar: [35, 36, 15, 37, 38],
+  hurt: [6, 39, 40, 41],
+  knockdown: [42, 43, 7, 44],
+  windup: [45, 46, 47]
 } as const;
 
 // 6 mounted biker/scooter/boar poses (6x1 of 144x120 = 864x120)

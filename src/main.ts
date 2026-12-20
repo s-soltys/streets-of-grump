@@ -9,6 +9,7 @@ import { EndingScene } from './scenes/EndingScene';
 import { HorizontalRaceScene } from './scenes/HorizontalRaceScene';
 import { HudScene } from './scenes/HudScene';
 import { PauseScene } from './scenes/PauseScene';
+import { SceneLoaderScene } from './scenes/SceneLoaderScene';
 import { StageClearScene } from './scenes/StageClearScene';
 import { StageScene } from './scenes/StageScene';
 import { TitleScene } from './scenes/TitleScene';
@@ -55,6 +56,7 @@ const config: Phaser.Types.Core.GameConfig = {
   },
   scene: [
     BootScene,
+    SceneLoaderScene,
     TitleScene,
     CharacterSelectScene,
     CutsceneScene,

@@ -748,50 +748,69 @@ def check_characters(
     if not biker_paths:
         res.failures.append("No biker-*.png sheets found in public/assets/sprites/")
 
-    # --- Heroes (64f 960x960 V3 strict default) ---
+    # --- Heroes (100f 1200x1200 V4 or 64f 960x960 V3 strict default) ---
     for path in hero_paths:
         with Image.open(path) as raw:
             im = raw.convert("RGBA")
         w, h = im.size
+        is_v4 = False
         if (w, h) == (960, 480):
             is_v2 = False
             is_v3 = False
+            cols = 8
             walk_indices = list(range(8))
+            sprint_indices: List[int] = []
+            idle_indices = [8, 9, 10, 31]
             required_non_empty = list(range(29))
             total_frames = 32
         elif (w, h) == (960, 840):
             is_v2 = True
             is_v3 = False
+            cols = 8
             walk_indices = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
+            sprint_indices = [34, 35, 36, 37, 38, 39]
+            idle_indices = [8, 9, 10, 31]
             required_non_empty = list(range(56))
             total_frames = 56
         elif (w, h) == (960, 960):
             is_v2 = True
             is_v3 = True
+            cols = 8
             walk_indices = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
+            sprint_indices = [34, 35, 36, 37, 38, 39]
+            idle_indices = [8, 9, 10, 31]
             required_non_empty = list(range(64))
             total_frames = 64
+        elif (w, h) == (1200, 1200):
+            is_v2 = True
+            is_v3 = True
+            is_v4 = True
+            cols = 10
+            walk_indices = [0, 1, 2, 3, 4, 5, 6, 7, 29, 30]
+            sprint_indices = [34, 35, 66, 36, 37, 38, 67, 39]
+            idle_indices = [8, 9, 64, 10, 65, 31]
+            required_non_empty = list(range(100))
+            total_frames = 100
         else:
             res.failures.append(
-                f"{path.name}: expected 960x960 (64f V3), 960x840 (56f V2), or 960x480 (32f), got {w}x{h}"
+                f"{path.name}: expected 1200x1200 (100f V4), 960x960 (64f V3), 960x840 (56f V2), or 960x480 (32f), got {w}x{h}"
             )
             continue
 
         if require_v3_heroes and not is_v3:
             res.failures.append(
                 f"{path.name}: non-V3 hero sheet ({w}x{h}, {total_frames}f) rejected under --require-v3-heroes "
-                f"(must be 960x960 64f V3!)"
+                f"(must be 1200x1200 100f V4 or 960x960 64f V3!)"
             )
             continue
         if require_v2_heroes and not is_v2:
             res.failures.append(
                 f"{path.name}: legacy 32f sheet ({w}x{h}) rejected under --require-v2-heroes "
-                f"(must be 960x960 64f V3 or 960x840 56f HD!)"
+                f"(must be 1200x1200 100f V4, 960x960 64f V3, or 960x840 56f HD!)"
             )
             continue
 
         fw = fh = 120
-        cols = 8
         masks: Dict[int, bytearray] = {}
         bounds: Dict[int, Tuple[int, int]] = {}
         chroma_total = 0
@@ -862,6 +881,7 @@ def check_characters(
         hero_note = "32f-legacy"
         h_stat: Dict[str, Any] = {
             "dims": f"{w}x{h}",
+            "v4_100f": is_v4,
             "v3_64f": is_v3,
             "v2_hd": is_v2,
             "foot_spread": foot_spread,
@@ -918,8 +938,7 @@ def check_characters(
                     f"upperMin={min_upper:.3f} [>=0.70])"
                 )
 
-            # Wave 6B Sprint6 headX lock (<= 2.5px — bans SP1 head-snap!)
-            sprint_indices = [34, 35, 36, 37, 38, 39]
+            # Wave 6B Sprint headX lock (<= 2.5px — bans SP1 head-snap!)
             sprint_hxs = [
                 measure_head_x_frame(
                     im, masks[fi], (fi % cols) * fw, (fi // cols) * fh, fw, fh,
@@ -932,12 +951,11 @@ def check_characters(
             if sprint_hx_rng > 2.5:
                 ok = False
                 res.failures.append(
-                    f"{path.name}: Sprint6 headX_range {sprint_hx_rng:.2f}px > 2.5px "
+                    f"{path.name}: Sprint{len(sprint_indices)} headX_range {sprint_hx_rng:.2f}px > 2.5px "
                     f"(SP1 head-snap! hxs={[round(v, 1) for v in sprint_hxs]})"
                 )
 
-            # Wave 6B Idle4 foot-span pin (<= 3px — bans idle boot sliding!)
-            idle_indices = [8, 9, 10, 31]
+            # Wave 6B Idle foot-span pin (<= 3px — bans idle boot sliding!)
             idle_fspans = [
                 measure_foot_span(masks[fi], fw, fh, bounds[fi][0], bounds[fi][1])
                 for fi in idle_indices if fi in masks
@@ -946,7 +964,7 @@ def check_characters(
             if idle_fspan_rng > 3:
                 ok = False
                 res.failures.append(
-                    f"{path.name}: Idle4 foot_span_range {idle_fspan_rng}px > 3px "
+                    f"{path.name}: Idle{len(idle_indices)} foot_span_range {idle_fspan_rng}px > 3px "
                     f"(boot sliding! spans={idle_fspans})"
                 )
 
@@ -1050,7 +1068,7 @@ def check_characters(
                 "sockets_ok": len(hero_socks) - len(bad_sockets),
                 "sockets_total": total_frames,
             })
-            tag = "64f-V3" if is_v3 else "56f-HD"
+            tag = "100f-V4" if is_v4 else ("64f-V3" if is_v3 else "56f-HD")
             hero_note = (
                 f"{tag} adj=[{min_consec:.2f}..{max_consec:.2f}] half<={max_half:.3f} ret={torso_ret:.2f} "
                 f"spHX={sprint_hx_rng:.2f} idlFS={idle_fspan_rng}px D1={d1_h} I0!=I3={i0_i3_changed} "
@@ -1083,11 +1101,13 @@ def check_characters(
         w, h = im.size
         if path.name in boss_expected_specs:
             cell, head_mode, max_head_x, allow_hover = boss_expected_specs[path.name]
-            expected_dims = {(cell * 4, cell * 4)}
+            expected_dims = {(cell * 4, cell * 4), (cell * 8, cell * 6)}
         else:
             head_mode, max_head_x, allow_hover = "skull_top", 1.5, False
             cell = w // 4
-            expected_dims = {(c * 4, c * r) for c in (144, 160, 208) for r in (2, 4)}
+            expected_dims = {(c * 4, c * r) for c in (144, 160, 208) for r in (2, 4)} | {
+                (c * 8, c * 6) for c in (144, 160)
+            }
 
         if (w, h) not in expected_dims:
             res.failures.append(
@@ -1095,10 +1115,16 @@ def check_characters(
             )
             continue
 
-        cols = 4
-        rows = h // cell
+        is_v4_boss = (w == cell * 8 and h == cell * 6)
+        cols = 8 if is_v4_boss else 4
+        rows = 6 if is_v4_boss else (h // cell)
         total_frames = cols * rows
-        walk_indices = [8, 9, 10, 11, 12, 13, 1, 2] if total_frames >= 16 else [1, 2, 3]
+        if is_v4_boss:
+            walk_indices = [8, 9, 10, 11, 16, 12, 13, 1, 2, 17]
+        elif total_frames >= 16:
+            walk_indices = [8, 9, 10, 11, 12, 13, 1, 2]
+        else:
+            walk_indices = [1, 2, 3]
 
         masks = {}
         bounds = {}
@@ -1163,9 +1189,10 @@ def check_characters(
 
         half_leg_avg = 0.0
         torso_ret = 1.0
-        if len(walk_indices) == 8 and all(fi in masks for fi in walk_indices) and 0 in masks:
+        if len(walk_indices) in (8, 10) and all(fi in masks for fi in walk_indices) and 0 in masks:
+            half_n = len(walk_indices) // 2
             leg_masks = {fi: extract_leg_mask(masks[fi], cell, cell, bounds[fi][0], bounds[fi][1]) for fi in walk_indices}
-            half_legs = [set_iou(leg_masks[walk_indices[k]], leg_masks[walk_indices[k + 4]]) for k in range(4)]
+            half_legs = [set_iou(leg_masks[walk_indices[k]], leg_masks[walk_indices[k + half_n]]) for k in range(half_n)]
             half_leg_avg = sum(half_legs) / len(half_legs)
             idle_tw = measure_torso_width(masks[0], cell, cell, bounds[0][0], bounds[0][1])
             walk_tws = [measure_torso_width(masks[fi], cell, cell, bounds[fi][0], bounds[fi][1]) for fi in walk_indices]
@@ -1221,20 +1248,21 @@ def check_characters(
         w, h = im.size
         if path.name in enemy_expected_specs:
             cell, allow_hover = enemy_expected_specs[path.name]
-            expected_size = (cell * 4, cell * 4)
+            expected_sizes = {(cell * 4, cell * 4), (cell * 6, cell * 4)}
         else:
             allow_hover = False
-            cell = w // 4
-            expected_size = (cell * 4, cell * 4)
+            cell = w // 6 if w % 6 == 0 and h == (w // 6) * 4 else w // 4
+            expected_sizes = {(cell * 4, cell * 4), (cell * 6, cell * 4)}
 
-        if (w, h) != expected_size:
+        if (w, h) not in expected_sizes:
             res.failures.append(
-                f"{path.name}: expected {expected_size[0]}x{expected_size[1]} (16f 4x4), got {w}x{h}"
+                f"{path.name}: expected {cell*6}x{cell*4} (24f V4 6x4) or {cell*4}x{cell*4} (16f 4x4), got {w}x{h}"
             )
             continue
 
-        cols = 4
-        total_frames = 16
+        is_v4_enemy = (w == cell * 6 and h == cell * 4)
+        cols = 6 if is_v4_enemy else 4
+        total_frames = cols * 4
         walk_indices = list(range(8, 16))
         masks = {}
         bounds = {}
@@ -2388,6 +2416,181 @@ def is_active_runtime_png(path: Path) -> bool:
     return True
 
 
+def _collect_asset_registry_pngs() -> Tuple[Set[str], Set[str]]:
+    """Return `(core_pngs, streamable_pngs)` declared by BootScene.ts + AssetRegistry.ts."""
+    boot_src = (SRC_DIR / "scenes" / "BootScene.ts").read_text(encoding="utf-8")
+    reg_src = (SRC_DIR / "systems" / "AssetRegistry.ts").read_text(encoding="utf-8")
+    chars_src = (SRC_DIR / "data" / "characters.ts").read_text(encoding="utf-8")
+    enemies_src = (SRC_DIR / "data" / "enemies.ts").read_text(encoding="utf-8")
+
+    core_pngs: Set[str] = set()
+    stream_pngs: Set[str] = set()
+
+    for rel in re.findall(r"resolveAsset\(\s*'([^']+\.png)'\s*\)", boot_src):
+        core_pngs.add(rel)
+
+    m_core_fn = re.search(r"function\s+buildCoreAssets\b.*?\n\}", reg_src, re.S)
+    if m_core_fn:
+        for rel in re.findall(r"'(assets/[^']+\.png)'", m_core_fn.group(0)):
+            core_pngs.add(rel)
+    for pid in _extract_const_str_array(reg_src, "HERO_CORE_PORTRAIT_IDS"):
+        core_pngs.add(f"assets/art/portrait-{pid}.png")
+        core_pngs.add(f"assets/art/hud-{pid}.png")
+    for block in re.split(r"\n\s*\{", chars_src):
+        if re.search(r"unlocked:\s*true\b", block):
+            tk = re.search(r"textureKey:\s*'([^']+)'", block)
+            pa = re.search(r"portraitAnimKey:\s*'([^']+)'", block)
+            hid = re.search(r"id:\s*'([^']+)'", block)
+            if tk:
+                core_pngs.add(f"assets/sprites/{tk.group(1)}.png")
+            if pa:
+                core_pngs.add(f"assets/art/{pa.group(1)}.png")
+            elif hid:
+                core_pngs.add(f"assets/art/portrait-{hid.group(1)}-anim.png")
+
+    m_stream_fn = re.search(r"function\s+buildStreamableAssets\b.*?\n\}", reg_src, re.S)
+    if m_stream_fn:
+        for rel in re.findall(r"'(assets/[^']+\.png)'", m_stream_fn.group(0)):
+            stream_pngs.add(rel)
+    for k in _extract_const_str_array(reg_src, "STREAMABLE_KEY_ART_KEYS"):
+        stream_pngs.add(f"assets/art/{k}.png")
+    for k in _extract_const_str_array(reg_src, "STREAMABLE_PARALLAX_KEYS"):
+        stream_pngs.add(f"assets/art/{k}.png")
+    for pid in _extract_const_str_array(reg_src, "STREAMABLE_PORTRAIT_IDS"):
+        stream_pngs.add(f"assets/art/portrait-{pid}.png")
+        stream_pngs.add(f"assets/art/hud-{pid}.png")
+    for k in _extract_const_str_array(reg_src, "BOSS_ELDER_ANIM_PORTRAITS"):
+        stream_pngs.add(f"assets/art/{k}.png")
+    m_bk = re.search(r"for\s*\(\s*const\s+bk\s+of\s*\[(.*?)\]\s*\)", reg_src, re.S)
+    if m_bk:
+        for bk in re.findall(r"'([^']+)'", m_bk.group(1)):
+            stream_pngs.add(f"assets/sprites/{bk}.png")
+    for tk in re.findall(r"textureKey:\s*'([^']+)'", enemies_src):
+        stream_pngs.add(f"assets/sprites/{tk}.png")
+
+    return core_pngs, stream_pngs
+
+
+def _compute_peak_streaming_vram(
+    vram_by_rel: Dict[str, int], core_pngs: Set[str]
+) -> Tuple[int, int, str]:
+    """Return `(core_vram_bytes, peak_total_vram_bytes, peak_scene_label)`."""
+    core_vram = sum(vram_by_rel.get(rel, 0) for rel in core_pngs)
+    worlds_src = (SRC_DIR / "data" / "worlds.ts").read_text(encoding="utf-8")
+    templates_src = (SRC_DIR / "data" / "stageTemplates.ts").read_text(encoding="utf-8")
+    enemies_src = (SRC_DIR / "data" / "enemies.ts").read_text(encoding="utf-8")
+    cutscenes_src = (SRC_DIR / "data" / "cutscenes.ts").read_text(encoding="utf-8")
+
+    # Map enemy type -> texture + portrait/hud/anim pngs
+    enemy_bundles: Dict[str, Set[str]] = {}
+    for m in re.finditer(r"^\s{2}([a-z0-9_]+)\s*:\s*\{(.*?)\n\s{2}\}", enemies_src, re.S | re.M):
+        etype, body = m.group(1), m.group(2)
+        s: Set[str] = set()
+        tk = re.search(r"textureKey:\s*'([^']+)'", body)
+        if tk:
+            s.add(f"assets/sprites/{tk.group(1)}.png")
+        for pk_m in re.finditer(r"(?:portraitKey|hudKey):\s*'([^']+)'", body):
+            k = pk_m.group(1)
+            s.add(f"assets/art/{k}.png")
+            if k.startswith("portrait-"):
+                s.add(f"assets/art/hud-{k[9:]}.png")
+        enemy_bundles[etype] = s
+
+    # Map ambientPresetId -> texture pngs from stageTemplates.ts
+    preset_pngs: Dict[str, Set[str]] = {}
+    m_presets = re.search(r"STAGE_VISUAL_PRESETS[^=]*=\s*\{(.*?)\n\};", templates_src, re.S)
+    if m_presets:
+        for m in re.finditer(r"^\s{2}([a-z0-9_]+)\s*:\s*\{(.*?)\n\s{2}\}", m_presets.group(1), re.S | re.M):
+            pid, body = m.group(1), m.group(2)
+            s: Set[str] = set()
+            for key in re.findall(r"'((?:sky|far|mid|road|fg|wall)-[^']+)'", body):
+                s.add(f"assets/art/{key}.png")
+            if pid == "berlin_ubahn_express":
+                s.add("assets/art/far-berlin-ubahn-train.png")
+            preset_pngs[pid] = s
+
+    def pool_size(rels: Set[str]) -> int:
+        return sum(vram_by_rel.get(r, 0) for r in (rels - core_pngs))
+
+    best_label = "Core"
+    best_extra = 0
+
+    # Per-stage pools (split conservatively by stage id blocks)
+    for m in re.finditer(r"id:\s*'(w\d+-\w+)'(.*?)(?=\n\s{2}\{\s*\n\s*id:\s*'w\d+-|\n\];)", worlds_src, re.S):
+        sid, body = m.group(1), m.group(2)
+        if sid in ("w2-r", "w3-r"):
+            continue
+        rels: Set[str] = set()
+        ap = re.search(r"ambientPreset:\s*'([^']+)'", body)
+        if ap and ap.group(1) in preset_pngs:
+            rels |= preset_pngs[ap.group(1)]
+        for et in re.findall(r"type:\s*'([a-z0-9_]+)'", body):
+            rels |= enemy_bundles.get(et, set())
+        for bk in re.findall(r"kind:\s*'(glasgow|berlin|fantasy)'", body):
+            rels.add(f"assets/sprites/biker-{bk}.png")
+        for dt in re.findall(r"dismountType:\s*'([a-z0-9_]+)'", body):
+            rels |= enemy_bundles.get(dt, set())
+        if sid in ("w2-2", "w2-3"):
+            rels |= enemy_bundles.get("yujiro", set())
+        # Include boss anim portraits for any boss present
+        for r in list(rels):
+            if r.endswith("portrait-boss_cone.png"):
+                rels.add("assets/art/portrait-boss-conehead-anim.png")
+            elif r.endswith("portrait-boss_sven.png"):
+                rels.add("assets/art/portrait-boss-sven-anim.png")
+            elif r.endswith("portrait-boss_baki.png"):
+                rels.add("assets/art/portrait-boss-baki-anim.png")
+            elif r.endswith("portrait-boss_yujiro.png"):
+                rels.add("assets/art/portrait-boss-yujiro-anim.png")
+            elif r.endswith("portrait-jk.png"):
+                rels.add("assets/art/portrait-boss-jk-anim.png")
+        extra = pool_size(rels)
+        if extra > best_extra:
+            best_extra = extra
+            best_label = f"StageScene:{sid}"
+
+    # Race, Sanctuary, Ending, Cutscenes
+    special_pools = {
+        "HorizontalRaceScene": {
+            "assets/art/sky-rift-highway.png", "assets/art/far-berlin-skyline.png",
+            "assets/art/far-fantasy-islands.png", "assets/art/mid-berlin-street.png",
+            "assets/art/road-rift-highway.png", "assets/art/fg-berlin-urban.png",
+            "assets/sprites/race-bikes.png", "assets/sprites/race-hazards.png",
+            "assets/sprites/biker-berlin.png", "assets/art/portrait-jk.png",
+            "assets/art/hud-jk.png", "assets/art/portrait-boss-jk-anim.png",
+        },
+        "VerticalRaceScene": {
+            "assets/art/sky-fantasy-storm.png", "assets/art/road-spire-ascent.png",
+            "assets/art/wall-spire-ascent.png", "assets/sprites/vertical-bikes.png",
+            "assets/sprites/vertical-hazards.png", "assets/sprites/race-hazards.png",
+            "assets/art/portrait-corvid_elder.png", "assets/art/hud-corvid_elder.png",
+            "assets/art/portrait-corvid-elder-anim.png", "assets/art/portrait-jk.png",
+            "assets/art/hud-jk.png", "assets/art/portrait-boss-jk-anim.png",
+        },
+        "CorvidRitualScene": {
+            "assets/art/bg-corvid-sanctuary.png", "assets/sprites/corvid-sanctuary.png",
+            "assets/sprites/corvid-elder.png", "assets/art/portrait-corvid_elder.png",
+            "assets/art/hud-corvid_elder.png", "assets/art/portrait-corvid-elder-anim.png",
+            "assets/art/portrait-jk.png", "assets/art/hud-jk.png",
+            "assets/art/portrait-boss-jk-anim.png",
+        },
+        "EndingScene": {"assets/art/ending-birthday.png"},
+    }
+    for label, rels in special_pools.items():
+        extra = pool_size(rels)
+        if extra > best_extra:
+            best_extra = extra
+            best_label = label
+
+    for pk in re.findall(r"panelKey:\s*'([^']+)'", cutscenes_src):
+        extra = pool_size({f"assets/art/{pk}.png"})
+        if extra > best_extra:
+            best_extra = extra
+            best_label = f"Cutscene:{pk}"
+
+    return core_vram, core_vram + best_extra, best_label
+
+
 def check_budget(verbose: bool = False) -> GateResult:
     res = GateResult("Gate 4B: Pi Zero 2 W VRAM & Texture Budget", key="budget")
     total_vram_bytes = 0
@@ -2396,6 +2599,7 @@ def check_budget(verbose: bool = False) -> GateResult:
     max_dim_seen = 0
     max_dim_name = ""
     by_pool: Dict[str, int] = {}
+    vram_by_rel: Dict[str, int] = {}
 
     for sub in ("art", "sprites", "font"):
         folder = ASSETS_DIR / sub
@@ -2410,6 +2614,8 @@ def check_budget(verbose: bool = False) -> GateResult:
                 w, h = im.size
             vram = w * h * 4
             total_vram_bytes += vram
+            rel = path.relative_to(REPO_ROOT / "public").as_posix()
+            vram_by_rel[rel] = vram
             pool = f"{sub}/{path.name.split('-')[0]}"
             by_pool[pool] = by_pool.get(pool, 0) + vram
 
@@ -2423,18 +2629,20 @@ def check_budget(verbose: bool = False) -> GateResult:
                     f"{w}x{h} exceeds {MAX_TEXTURE_DIM}px Pi Zero 2 W WebGL ceiling!"
                 )
 
-    vram_mb = total_vram_bytes / (1024.0 * 1024.0)
+    core_pngs, _ = _collect_asset_registry_pngs()
+    core_vram_b, peak_vram_b, peak_scene = _compute_peak_streaming_vram(vram_by_rel, core_pngs)
+    core_vram_mb = core_vram_b / (1024.0 * 1024.0)
+    peak_vram_mb = peak_vram_b / (1024.0 * 1024.0)
+    total_vram_mb = total_vram_bytes / (1024.0 * 1024.0)
     disk_mb = total_disk_bytes / (1024.0 * 1024.0)
 
-    if vram_mb > VRAM_HARD_FAIL_MB:
+    if peak_vram_mb > VRAM_HARD_FAIL_MB:
         res.failures.append(
-            f"Active runtime RGBA8 VRAM {vram_mb:.2f} MB > {VRAM_HARD_FAIL_MB:.0f} MB HARD FAIL "
-            f"(activate lazy WorldLoaderScene streaming!)"
+            f"Peak concurrent streaming RGBA8 VRAM {peak_vram_mb:.2f} MB ({peak_scene}) > {VRAM_HARD_FAIL_MB:.0f} MB HARD FAIL!"
         )
-    elif vram_mb > VRAM_WARN_MB:
+    elif peak_vram_mb > VRAM_WARN_MB:
         res.warnings.append(
-            f"Active runtime RGBA8 VRAM {vram_mb:.2f} MB > {VRAM_WARN_MB:.0f} MB WARN ceiling "
-            f"(approaching {VRAM_HARD_FAIL_MB:.0f} MB lazy-streaming trigger)"
+            f"Peak concurrent streaming RGBA8 VRAM {peak_vram_mb:.2f} MB ({peak_scene}) > {VRAM_WARN_MB:.0f} MB WARN ceiling"
         )
 
     if not res.failures:
@@ -2442,7 +2650,10 @@ def check_budget(verbose: bool = False) -> GateResult:
 
     res.metrics = {
         "active_pngs": active_count,
-        "vram_mb": round(vram_mb, 2),
+        "core_vram_mb": round(core_vram_mb, 2),
+        "peak_vram_mb": round(peak_vram_mb, 2),
+        "peak_scene": peak_scene,
+        "vram_mb": round(total_vram_mb, 2),
         "vram_warn_mb": VRAM_WARN_MB,
         "vram_fail_mb": VRAM_HARD_FAIL_MB,
         "disk_mb": round(disk_mb, 2),
@@ -2450,14 +2661,14 @@ def check_budget(verbose: bool = False) -> GateResult:
         "max_dim_asset": max_dim_name,
     }
     res.infos.append(
-        f"  Active PNGs: {active_count} | Uncompressed RGBA8 VRAM: {vram_mb:.2f} MB / "
-        f"{VRAM_HARD_FAIL_MB:.0f} MB ceiling (WARN @ {VRAM_WARN_MB:.0f} MB) | "
+        f"  Active PNGs: {active_count} | Peak Streaming VRAM: {peak_vram_mb:.2f} MB ({peak_scene}, "
+        f"core={core_vram_mb:.2f} MB) / {VRAM_HARD_FAIL_MB:.0f} MB | Catalog total: {total_vram_mb:.2f} MB | "
         f"Disk PNG: {disk_mb:.2f} MB | Max texture: {max_dim_name}"
     )
     if verbose:
         top_pools = sorted(by_pool.items(), key=lambda kv: kv[1], reverse=True)[:8]
         summary = ", ".join(f"{k}={v/(1024*1024):.2f}MB" for k, v in top_pools)
-        res.infos.append(f"  Largest VRAM pools: {summary}")
+        res.infos.append(f"  Largest catalog VRAM pools: {summary}")
 
     return res
 
@@ -2712,44 +2923,10 @@ def check_integrity(verbose: bool = False) -> GateResult:
                 f"maxRows={cs_max_rows}/{CUTSCENE_MAX_WRAPPED_ROWS}{extra_note}"
             )
 
-    # 6. BootScene.ts <-> public/assets/{art,sprites,font} active PNG parity (0 missing, 0 orphaned)
+    # 6. BootScene.ts + AssetRegistry.ts <-> public/assets/{art,sprites,font} active PNG parity (0 missing, 0 orphaned)
     #    Note: public/assets/audio/*.mp3 are intentionally lazy-streamed by fmSynth.ts and ignored here.
-    boot_src = (SRC_DIR / "scenes" / "BootScene.ts").read_text(encoding="utf-8")
-    chars_src = (SRC_DIR / "data" / "characters.ts").read_text(encoding="utf-8")
-    enemies_src = (SRC_DIR / "data" / "enemies.ts").read_text(encoding="utf-8")
-
-    boot_pngs: Set[str] = set()
-    for rel in re.findall(r"resolveAsset\(\s*'([^']+\.png)'\s*\)", boot_src):
-        boot_pngs.add(rel)
-    for k in _extract_const_str_array(boot_src, "KEY_ART_KEYS"):
-        boot_pngs.add(f"assets/art/{k}.png")
-    for pid in _extract_const_str_array(boot_src, "PORTRAIT_IDS"):
-        boot_pngs.add(f"assets/art/portrait-{pid}.png")
-        boot_pngs.add(f"assets/art/hud-{pid}.png")
-    for k in _extract_const_str_array(boot_src, "BOSS_ELDER_ANIM_PORTRAIT_KEYS"):
-        boot_pngs.add(f"assets/art/{k}.png")
-    for k in _extract_const_str_array(boot_src, "STAGE_PARALLAX_KEYS"):
-        boot_pngs.add(f"assets/art/{k}.png")
-
-    m_bk = re.search(r"for\s*\(\s*const\s+bk\s+of\s*\[(.*?)\]\s*\)", boot_src, re.S)
-    if m_bk:
-        for bk in re.findall(r"'([^']+)'", m_bk.group(1)):
-            boot_pngs.add(f"assets/sprites/{bk}.png")
-
-    for block in re.split(r"\n\s*\{", chars_src):
-        if re.search(r"unlocked:\s*true\b", block):
-            tk = re.search(r"textureKey:\s*'([^']+)'", block)
-            pa = re.search(r"portraitAnimKey:\s*'([^']+)'", block)
-            hid = re.search(r"id:\s*'([^']+)'", block)
-            if tk:
-                boot_pngs.add(f"assets/sprites/{tk.group(1)}.png")
-            if pa:
-                boot_pngs.add(f"assets/art/{pa.group(1)}.png")
-            elif hid:
-                boot_pngs.add(f"assets/art/portrait-{hid.group(1)}-anim.png")
-
-    for tk in re.findall(r"textureKey:\s*'([^']+)'", enemies_src):
-        boot_pngs.add(f"assets/sprites/{tk}.png")
+    core_pngs, stream_pngs = _collect_asset_registry_pngs()
+    boot_pngs: Set[str] = core_pngs | stream_pngs
 
     disk_pngs: Set[str] = set()
     for sub in ("art", "sprites", "font"):
@@ -2765,18 +2942,18 @@ def check_integrity(verbose: bool = False) -> GateResult:
     if missing_on_disk or orphaned_on_disk:
         if missing_on_disk:
             res.failures.append(
-                f"BootScene.ts loads missing PNG(s) not on disk: {missing_on_disk[:8]}"
+                f"BootScene/AssetRegistry loads missing PNG(s) not on disk: {missing_on_disk[:8]}"
             )
         if orphaned_on_disk:
             res.failures.append(
-                f"Orphaned active PNG(s) on disk not loaded by BootScene.ts: {orphaned_on_disk[:8]}"
+                f"Orphaned active PNG(s) on disk not registered in BootScene/AssetRegistry: {orphaned_on_disk[:8]}"
             )
     else:
         res.passed += 1
         if verbose:
             res.infos.append(
-                f"  [PASS] BootScene <-> public/assets/{{art,sprites,font}} parity "
-                f"({len(boot_pngs)}/{len(disk_pngs)} active PNGs, 0 missing, 0 orphaned; audio/*.mp3 lazy-streamed)"
+                f"  [PASS] BootScene+AssetRegistry <-> public/assets/{{art,sprites,font}} parity "
+                f"({len(boot_pngs)}/{len(disk_pngs)} active PNGs, core={len(core_pngs)}, stream={len(stream_pngs)}, 0 missing, 0 orphaned)"
             )
 
     # 7. Optional dist-standalone/streets-of-grump.html ceiling check (WARN > 15.0 MiB, FAIL > 16.0 MiB)

@@ -8,6 +8,7 @@ import type {
   StageMode,
   StageSceneKey
 } from '../types/game';
+import { startSceneWithAssets } from './AssetRegistry';
 import { sessionStore } from './SessionStore';
 import { transitionToScene } from './SceneTransition';
 
@@ -69,7 +70,7 @@ export function launchStage(
   const payload: StageInitData = { ...initData, stageId: stage.id };
 
   if (transitionMs <= 0) {
-    fromScene.scene.start(targetKey, payload);
+    startSceneWithAssets(fromScene, targetKey, payload);
   } else {
     transitionToScene(fromScene, targetKey, payload, transitionMs);
   }

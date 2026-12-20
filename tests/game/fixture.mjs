@@ -53,7 +53,7 @@ export async function openGame(browser, t, query = '') {
     };
   });
   await page.goto('https://cabinet.test/' + query);
-  await page.waitForFunction(() => window.game?.scene.getScenes(true).some(s => s.scene.key !== 'BootScene'));
+  await page.waitForFunction(() => window.game?.scene.getScenes(true).some(s => s.scene.key !== 'BootScene' && s.scene.key !== 'SceneLoaderScene'));
   await page.evaluate(() => {
     game.loop.sleep();
     let time = game.loop.time;
@@ -61,6 +61,24 @@ export async function openGame(browser, t, query = '') {
       for (let i = 0; i < frames; i++) game.headlessStep(time += 1000 / 60, 1000 / 60);
     };
     window.current = () => game.scene.getScenes(true)[0];
+    window.settleLoader = async () => {
+      for (let i = 0; i < 600; i++) {
+        const s = current();
+        if (s && s.scene.key !== 'SceneLoaderScene') break;
+        await new Promise(r => setTimeout(r, 5));
+        step(1);
+      }
+    };
+    window.stepAsync = async (frames = 1) => {
+      for (let i = 0; i < frames; i++) {
+        step(1);
+        const s = current();
+        if (!s || s.scene.key === 'SceneLoaderScene') {
+          await settleLoader();
+          i--;
+        }
+      }
+    };
     window.tap = (index, key, frames = 4) => {
       button(index, key, true);
       step(2);
@@ -69,8 +87,8 @@ export async function openGame(browser, t, query = '') {
     };
     step(40);
   });
-  const advance = frames => page.evaluate(n => step(n), frames);
-  const scene = () => page.evaluate(() => current()?.scene.key);
+  const advance = frames => page.evaluate(n => stepAsync(n), frames);
+  const scene = () => page.evaluate(async () => { await settleLoader(); return current()?.scene.key; });
   const press = async (key, frames = 5) => {
     await page.keyboard.down(key);
     await advance(2);

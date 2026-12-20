@@ -18,6 +18,7 @@ const bundle = await build({
       export * from './src/systems/VisualFlags';
       export * from './src/data/worlds';
       export * from './src/data/cutscenes';
+      export * from './src/systems/AssetRegistry';
     `,
     resolveDir: process.cwd()
   },
@@ -29,7 +30,8 @@ const {
   glyph, SHARED_KEYS, PlayerDevices, CameraDirector, afterClear, afterCutscene, ALL_STAGES, CUTSCENES,
   DEFAULT_SETTINGS, parseSettings, sessionStore, SuperMeterSystem, progressStore,
   DEFAULT_VISUAL_FLAGS, VISUAL_FLAG_KEYS, parseVisualFlags, parseVisualFlagQuery,
-  serializeVisualFlagQuery, visualFlags
+  serializeVisualFlagQuery, visualFlags,
+  CORE_ASSETS, STREAMABLE_ASSETS, CORE_ASSET_KEYS, getRequiredAssetsForScene
 } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 delete globalThis.localStorage;
 
@@ -187,4 +189,30 @@ test('visual flags stay empty between batches and reject unknown values cleanly'
   off();
   assert.equal(visualFlags.getActiveCount(), 0);
   assert.deepEqual(events, []);
+});
+
+test('AssetRegistry covers every stage, race, cutscene, sanctuary, and ending with disjoint pools', () => {
+  assert.ok(CORE_ASSETS.length > 0);
+  assert.ok(Object.keys(STREAMABLE_ASSETS).length > 0);
+  for (const key of CORE_ASSET_KEYS) {
+    assert.equal(key in STREAMABLE_ASSETS, false, `Key in both core and streamable: ${key}`);
+  }
+  const check = (sceneKey, data) => {
+    const specs = getRequiredAssetsForScene(sceneKey, data);
+    assert.ok(specs.length > 0, `Empty required assets for ${sceneKey} ${JSON.stringify(data)}`);
+    for (const spec of specs) {
+      assert.ok(spec && spec.key && spec.path, `Invalid spec for ${sceneKey}`);
+      assert.equal(CORE_ASSET_KEYS.has(spec.key), false, `Core asset returned as streamable: ${spec.key}`);
+    }
+  };
+  for (const stage of ALL_STAGES) {
+    if (stage.horizontalRace) check('HorizontalRaceScene', { stageId: stage.id });
+    else if (stage.verticalRace) check('VerticalRaceScene', { stageId: stage.id });
+    else check('StageScene', { stageId: stage.id });
+  }
+  for (const id of Object.keys(CUTSCENES)) {
+    check('CutsceneScene', { cutsceneId: id });
+  }
+  check('CorvidRitualScene');
+  check('EndingScene');
 });

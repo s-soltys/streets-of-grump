@@ -1,0 +1,784 @@
+import Phaser from 'phaser';
+import { ROSTER_SLOTS } from '../data/characters';
+import { CUTSCENES } from '../data/cutscenes';
+import { ENEMY_DEFS } from '../data/enemies';
+import { resolveEntitySize } from '../data/entitySizes';
+import {
+  BIKER_FRAMES,
+  BIKER_SHEET,
+  BOSS_EXTENDED_FRAMES,
+  BOSS_V4_FRAMES,
+  CORVID_ELDER_FRAMES,
+  CORVID_ELDER_SHEET,
+  CORVID_FX_SHEET,
+  CORVID_SANCTUARY_FRAMES,
+  CORVID_SANCTUARY_SHEET,
+  CORVID_SHEET,
+  ENEMY_EXTENDED_FRAMES,
+  ENEMY_FRAMES,
+  ENEMY_V4_FRAMES,
+  FX_FRAMES,
+  FX_SHEET,
+  FX_WEAPON_ANIMS,
+  FX_WEAPONS_SHEET,
+  GO_ARROW_SHEET,
+  HAND_CLASPS_SHEET,
+  HELD_WEAPONS_SHEET,
+  HERO_FRAMES,
+  HERO_PORTRAIT_ANIM_SHEET,
+  HERO_SHEET,
+  HERO_V2_FRAMES,
+  HERO_V3_FRAMES,
+  HERO_V4_FRAMES,
+  ITEMS_SHEET,
+  PROPS_SHEET,
+  RACE_BIKES_SHEET,
+  RACE_HAZARDS_SHEET,
+  SEAGULL_SHEET
+} from '../data/spriteFrames';
+import { resolveStageVisuals } from '../data/stageTemplates';
+import { getStageDef } from '../data/worlds';
+import type { EnemyType } from '../types/game';
+
+export interface AssetSpec {
+  kind: 'image' | 'spritesheet';
+  key: string;
+  path: string;
+  frameWidth?: number;
+  frameHeight?: number;
+}
+
+declare global {
+  interface Window {
+    __SOG_INLINE_ASSETS__?: Record<string, { mime: string; b64: string }>;
+  }
+}
+
+const inlineAssetMap = new Map<string, { mime: string; b64: string }>();
+const blobUrlCache = new Map<string, string>();
+const pathToKeys = new Map<string, string>();
+
+/**
+ * Moves inline base64 assets injected by the standalone exporter into module scope
+ * and removes `window.__SOG_INLINE_ASSETS__` immediately so runtime checks see it cleared.
+ */
+export function initInlineAssets(): void {
+  if (typeof window === 'undefined' || !window.__SOG_INLINE_ASSETS__) return;
+  const raw = window.__SOG_INLINE_ASSETS__;
+  for (const key of Object.keys(raw)) {
+    inlineAssetMap.set(key, raw[key]);
+  }
+  delete window.__SOG_INLINE_ASSETS__;
+}
+
+export function resolveAsset(path: string): string {
+  const inline = inlineAssetMap.get(path);
+  if (!inline) return path;
+  const cached = blobUrlCache.get(path);
+  if (cached) return cached;
+  const bin = atob(inline.b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], { type: inline.mime }));
+  blobUrlCache.set(path, url);
+  return url;
+}
+
+export function revokeAssetBlob(path: string): void {
+  const url = blobUrlCache.get(path);
+  if (url) {
+    URL.revokeObjectURL(url);
+    blobUrlCache.delete(path);
+  }
+}
+
+function imgSpec(key: string, path: string): AssetSpec {
+  return { kind: 'image', key, path };
+}
+
+function sheetSpec(key: string, path: string, frameWidth: number, frameHeight: number): AssetSpec {
+  return { kind: 'spritesheet', key, path, frameWidth, frameHeight };
+}
+
+const HERO_CORE_PORTRAIT_IDS = ['danny', 'brian', 'arin'] as const;
+
+const STREAMABLE_PORTRAIT_IDS = [
+  'jk',
+  'boss_cone',
+  'boss_sven',
+  'boss_baki',
+  'boss_yujiro',
+  'corvid_elder'
+] as const;
+
+const BOSS_ELDER_ANIM_PORTRAITS = [
+  'portrait-boss-conehead-anim',
+  'portrait-boss-sven-anim',
+  'portrait-boss-baki-anim',
+  'portrait-boss-yujiro-anim',
+  'portrait-boss-jk-anim',
+  'portrait-corvid-elder-anim'
+] as const;
+
+const STREAMABLE_KEY_ART_KEYS = [
+  'ending-birthday',
+  'bg-corvid-sanctuary',
+  'cutscene-intro',
+  'cutscene-berlin',
+  'cutscene-baki',
+  'cutscene-fantasy'
+] as const;
+
+const STREAMABLE_PARALLAX_KEYS = [
+  // Layer 0 Skies
+  'sky-glasgow-night',
+  'sky-glasgow-rift',
+  'sky-berlin-night',
+  'sky-berlin-underground',
+  'sky-rift-highway',
+  'sky-fantasy-meadow',
+  'sky-fantasy-clouds',
+  'sky-fantasy-storm',
+  // Layer 1 Far Landmarks
+  'far-glasgow-skyline',
+  'far-berlin-skyline',
+  'far-berlin-ubahn-train',
+  'far-baki-crowd',
+  'far-fantasy-castle',
+  'far-fantasy-islands',
+  'far-fantasy-spires',
+  // Layer 2 Midground Architecture
+  'mid-glasgow-street',
+  'mid-glasgow-subway',
+  'mid-glasgow-docks',
+  'mid-berlin-street',
+  'mid-berlin-ubahn',
+  'mid-baki-arena',
+  'mid-fantasy-zelda',
+  'mid-fantasy-airship',
+  'mid-fantasy-throne',
+  // Layer 3 Roads & Spire Corridor
+  'road-glasgow',
+  'road-subway',
+  'road-docks',
+  'road-berlin',
+  'road-ubahn',
+  'road-baki-arena',
+  'road-rift-highway',
+  'road-zelda',
+  'road-airship',
+  'road-spire-ascent',
+  'wall-spire-ascent',
+  'road-throne',
+  // Layer 4 Foreground Parallax
+  'fg-glasgow-street',
+  'fg-glasgow-docks',
+  'fg-berlin-urban',
+  'fg-fantasy-ruins',
+  'fg-fantasy-airship',
+  'fg-fantasy-throne'
+] as const;
+
+function buildCoreAssets(): AssetSpec[] {
+  const specs: AssetSpec[] = [
+    imgSpec('title-bg', 'assets/art/title-bg.png'),
+    imgSpec('world-map-bg', 'assets/art/world-map-bg.png')
+  ];
+
+  for (const id of HERO_CORE_PORTRAIT_IDS) {
+    specs.push(imgSpec(`portrait-${id}`, `assets/art/portrait-${id}.png`));
+    specs.push(imgSpec(`hud-${id}`, `assets/art/hud-${id}.png`));
+  }
+
+  for (const slot of ROSTER_SLOTS) {
+    if (!slot.unlocked) continue;
+    const size = resolveEntitySize(slot);
+    specs.push(
+      sheetSpec(
+        slot.textureKey,
+        `assets/sprites/${slot.textureKey}.png`,
+        size.frameWidth || HERO_SHEET.frameWidth,
+        size.frameHeight || HERO_SHEET.frameHeight
+      )
+    );
+    const animKey = slot.portraitAnimKey ?? `portrait-${slot.id}-anim`;
+    specs.push(
+      sheetSpec(
+        animKey,
+        `assets/art/${animKey}.png`,
+        HERO_PORTRAIT_ANIM_SHEET.frameWidth,
+        HERO_PORTRAIT_ANIM_SHEET.frameHeight
+      )
+    );
+  }
+
+  specs.push(
+    sheetSpec('props', 'assets/sprites/props.png', PROPS_SHEET.frameWidth, PROPS_SHEET.frameHeight),
+    sheetSpec('items', 'assets/sprites/items.png', ITEMS_SHEET.frameWidth, ITEMS_SHEET.frameHeight),
+    sheetSpec(
+      'held-weapons',
+      'assets/sprites/held-weapons.png',
+      HELD_WEAPONS_SHEET.frameWidth,
+      HELD_WEAPONS_SHEET.frameHeight
+    ),
+    sheetSpec(
+      'hand-clasps',
+      'assets/sprites/hand-clasps.png',
+      HAND_CLASPS_SHEET.frameWidth,
+      HAND_CLASPS_SHEET.frameHeight
+    ),
+    sheetSpec(
+      'fx-weapons',
+      'assets/sprites/fx-weapons.png',
+      FX_WEAPONS_SHEET.frameWidth,
+      FX_WEAPONS_SHEET.frameHeight
+    ),
+    sheetSpec('fx', 'assets/sprites/fx.png', FX_SHEET.frameWidth, FX_SHEET.frameHeight),
+    sheetSpec(
+      'corvid-fx',
+      'assets/sprites/corvid-fx.png',
+      CORVID_FX_SHEET.frameWidth,
+      CORVID_FX_SHEET.frameHeight
+    ),
+    sheetSpec('seagull', 'assets/sprites/seagull.png', SEAGULL_SHEET.frameWidth, SEAGULL_SHEET.frameHeight),
+    sheetSpec('corvid', 'assets/sprites/corvid.png', CORVID_SHEET.frameWidth, CORVID_SHEET.frameHeight),
+    sheetSpec('go-arrow', 'assets/sprites/go-arrow.png', GO_ARROW_SHEET.frameWidth, GO_ARROW_SHEET.frameHeight)
+  );
+  return specs;
+}
+
+function buildStreamableAssets(): Record<string, AssetSpec> {
+  const map: Record<string, AssetSpec> = {};
+  const add = (spec: AssetSpec) => {
+    map[spec.key] = spec;
+    pathToKeys.set(spec.path, spec.key);
+  };
+
+  for (const k of STREAMABLE_KEY_ART_KEYS) {
+    add(imgSpec(k, `assets/art/${k}.png`));
+  }
+  for (const k of STREAMABLE_PARALLAX_KEYS) {
+    add(imgSpec(k, `assets/art/${k}.png`));
+  }
+  for (const id of STREAMABLE_PORTRAIT_IDS) {
+    add(imgSpec(`portrait-${id}`, `assets/art/portrait-${id}.png`));
+    add(imgSpec(`hud-${id}`, `assets/art/hud-${id}.png`));
+  }
+  for (const k of BOSS_ELDER_ANIM_PORTRAITS) {
+    add(sheetSpec(k, `assets/art/${k}.png`, HERO_PORTRAIT_ANIM_SHEET.frameWidth, HERO_PORTRAIT_ANIM_SHEET.frameHeight));
+  }
+  for (const def of Object.values(ENEMY_DEFS)) {
+    const size = resolveEntitySize(def);
+    add(sheetSpec(def.textureKey, `assets/sprites/${def.textureKey}.png`, size.frameWidth, size.frameHeight));
+  }
+  for (const bk of ['biker-glasgow', 'biker-berlin', 'biker-fantasy']) {
+    add(sheetSpec(bk, `assets/sprites/${bk}.png`, BIKER_SHEET.frameWidth, BIKER_SHEET.frameHeight));
+  }
+  add(
+    sheetSpec(
+      'corvid-sanctuary',
+      'assets/sprites/corvid-sanctuary.png',
+      CORVID_SANCTUARY_SHEET.frameWidth,
+      CORVID_SANCTUARY_SHEET.frameHeight
+    )
+  );
+  add(
+    sheetSpec(
+      'corvid-elder',
+      'assets/sprites/corvid-elder.png',
+      CORVID_ELDER_SHEET.frameWidth,
+      CORVID_ELDER_SHEET.frameHeight
+    )
+  );
+  add(
+    sheetSpec(
+      'race-bikes',
+      'assets/sprites/race-bikes.png',
+      RACE_BIKES_SHEET.frameWidth,
+      RACE_BIKES_SHEET.frameHeight
+    )
+  );
+  add(
+    sheetSpec(
+      'race-hazards',
+      'assets/sprites/race-hazards.png',
+      RACE_HAZARDS_SHEET.frameWidth,
+      RACE_HAZARDS_SHEET.frameHeight
+    )
+  );
+  add(sheetSpec('vertical-bikes', 'assets/sprites/vertical-bikes.png', 64, 64));
+  add(sheetSpec('vertical-hazards', 'assets/sprites/vertical-hazards.png', 96, 96));
+
+  return map;
+}
+
+export const CORE_ASSETS: readonly AssetSpec[] = buildCoreAssets();
+export const STREAMABLE_ASSETS: Readonly<Record<string, AssetSpec>> = buildStreamableAssets();
+export const CORE_ASSET_KEYS: ReadonlySet<string> = new Set(CORE_ASSETS.map((a) => a.key));
+
+const PORTRAIT_ANIM_BY_STATIC: Readonly<Record<string, string>> = {
+  'portrait-boss_cone': 'portrait-boss-conehead-anim',
+  'portrait-boss_sven': 'portrait-boss-sven-anim',
+  'portrait-boss_baki': 'portrait-boss-baki-anim',
+  'portrait-boss_yujiro': 'portrait-boss-yujiro-anim',
+  'portrait-jk': 'portrait-boss-jk-anim',
+  'portrait-corvid_elder': 'portrait-corvid-elder-anim'
+};
+
+const ENEMY_KEY_TO_DEF = new Map<string, (typeof ENEMY_DEFS)[EnemyType]>(
+  Object.values(ENEMY_DEFS).map((d) => [d.textureKey, d])
+);
+
+const BIKER_KEYS = new Set<string>(['biker-glasgow', 'biker-berlin', 'biker-fantasy']);
+
+function pushStreamableKey(keys: Set<string>, key?: string | null): void {
+  if (!key || CORE_ASSET_KEYS.has(key)) return;
+  if (STREAMABLE_ASSETS[key]) {
+    keys.add(key);
+  }
+}
+
+function addPortraitBundle(keys: Set<string>, portraitKey?: string | null): void {
+  if (!portraitKey) return;
+  pushStreamableKey(keys, portraitKey);
+  if (portraitKey.startsWith('portrait-')) {
+    pushStreamableKey(keys, `hud-${portraitKey.slice('portrait-'.length)}`);
+  }
+  const animKey = PORTRAIT_ANIM_BY_STATIC[portraitKey];
+  if (animKey) pushStreamableKey(keys, animKey);
+}
+
+function addEnemyBundle(keys: Set<string>, enemyType: EnemyType): void {
+  const def = ENEMY_DEFS[enemyType];
+  if (!def) return;
+  pushStreamableKey(keys, def.textureKey);
+  if (def.portraitKey) addPortraitBundle(keys, def.portraitKey);
+  if (def.hudKey) pushStreamableKey(keys, def.hudKey);
+}
+
+export function getRequiredAssetsForScene(
+  targetKey: string,
+  data?: Record<string, unknown>
+): AssetSpec[] {
+  const keys = new Set<string>();
+
+  if (targetKey === 'StageScene') {
+    const stageId = typeof data?.stageId === 'string' ? data.stageId : 'w1-1';
+    const stageDef = getStageDef(stageId);
+    const visuals = resolveStageVisuals(stageDef);
+
+    pushStreamableKey(keys, visuals.sky.textureKey);
+    pushStreamableKey(keys, visuals.farLandmark.textureKey);
+    pushStreamableKey(keys, visuals.midground.textureKey);
+    pushStreamableKey(keys, visuals.road.textureKey);
+    pushStreamableKey(keys, visuals.foreground?.textureKey);
+    pushStreamableKey(keys, visuals.midDynamicKey);
+    if (visuals.ambientPreset === 'berlin_ubahn_express') {
+      pushStreamableKey(keys, 'far-berlin-ubahn-train');
+    }
+
+    for (const wave of stageDef.waves) {
+      for (const sp of wave.spawns) {
+        addEnemyBundle(keys, sp.type);
+      }
+      if (wave.midReinforcements) {
+        for (const sp of wave.midReinforcements) {
+          addEnemyBundle(keys, sp.type);
+        }
+      }
+      if (wave.bikers) {
+        for (const bk of wave.bikers) {
+          addEnemyBundle(keys, bk.dismountType);
+          pushStreamableKey(keys, `biker-${bk.kind}`);
+        }
+      }
+    }
+
+    // Dynamic boss entrances spawned by BossEventDirector
+    if (stageDef.id === 'w2-2' || stageDef.id === 'w2-3') {
+      addEnemyBundle(keys, 'yujiro');
+    }
+  } else if (targetKey === 'HorizontalRaceScene') {
+    pushStreamableKey(keys, 'sky-rift-highway');
+    pushStreamableKey(keys, 'far-berlin-skyline');
+    pushStreamableKey(keys, 'far-fantasy-islands');
+    pushStreamableKey(keys, 'mid-berlin-street');
+    pushStreamableKey(keys, 'road-rift-highway');
+    pushStreamableKey(keys, 'fg-berlin-urban');
+    pushStreamableKey(keys, 'race-bikes');
+    pushStreamableKey(keys, 'race-hazards');
+    pushStreamableKey(keys, 'biker-berlin');
+    addPortraitBundle(keys, 'portrait-jk');
+  } else if (targetKey === 'VerticalRaceScene') {
+    pushStreamableKey(keys, 'sky-fantasy-storm');
+    pushStreamableKey(keys, 'road-spire-ascent');
+    pushStreamableKey(keys, 'wall-spire-ascent');
+    pushStreamableKey(keys, 'vertical-bikes');
+    pushStreamableKey(keys, 'vertical-hazards');
+    pushStreamableKey(keys, 'race-hazards');
+    addPortraitBundle(keys, 'portrait-corvid_elder');
+    addPortraitBundle(keys, 'portrait-jk');
+  } else if (targetKey === 'CutsceneScene') {
+    const cutsceneId = typeof data?.cutsceneId === 'string' ? data.cutsceneId : '';
+    const def = CUTSCENES[cutsceneId];
+    if (def) {
+      pushStreamableKey(keys, def.panelKey);
+      for (const line of def.lines) {
+        addPortraitBundle(keys, line.portraitKey);
+      }
+    }
+  } else if (targetKey === 'CorvidRitualScene') {
+    pushStreamableKey(keys, 'bg-corvid-sanctuary');
+    pushStreamableKey(keys, 'corvid-sanctuary');
+    pushStreamableKey(keys, 'corvid-elder');
+    addPortraitBundle(keys, 'portrait-corvid_elder');
+    addPortraitBundle(keys, 'portrait-jk');
+  } else if (targetKey === 'EndingScene') {
+    pushStreamableKey(keys, 'ending-birthday');
+  }
+
+  const out: AssetSpec[] = [];
+  for (const key of keys) {
+    out.push(STREAMABLE_ASSETS[key]);
+  }
+  return out;
+}
+
+function makeAnim(
+  scene: Phaser.Scene,
+  texture: string,
+  name: string,
+  frames: readonly number[],
+  frameRate: number,
+  repeat: number
+): void {
+  const key = `${texture}:${name}`;
+  if (scene.anims.exists(key) || !scene.textures.exists(texture)) return;
+  const tex = scene.textures.get(texture);
+  const maxFrame = Math.max(0, tex.frameTotal - 2);
+  const safeFrames = frames.map((f) => Math.min(f, maxFrame));
+  scene.anims.create({
+    key,
+    frames: scene.anims.generateFrameNumbers(texture, { frames: safeFrames }),
+    frameRate,
+    repeat
+  });
+}
+
+function registerHeroAnims(scene: Phaser.Scene, key: string): void {
+  const tex = scene.textures.get(key);
+  const total = tex.frameTotal - 1;
+  const isV4Hero = total >= 100;
+  const isV3Hero = total >= 64;
+  const isV2Hero = total >= 56;
+
+  if (isV4Hero) {
+    makeAnim(scene, key, 'idle', HERO_V4_FRAMES.idle, 6.5, -1);
+    makeAnim(scene, key, 'walk', HERO_V4_FRAMES.walk, 18, -1);
+    makeAnim(scene, key, 'sprint', HERO_V4_FRAMES.sprint, 15, -1);
+    makeAnim(scene, key, 'dodge', HERO_V4_FRAMES.dodge, 20, 0);
+    makeAnim(scene, key, 'jump', HERO_V4_FRAMES.jump, 11, 0);
+    makeAnim(scene, key, 'jump_takeoff', HERO_V4_FRAMES.jump_takeoff, 8, 0);
+    makeAnim(scene, key, 'jump_rise', HERO_V4_FRAMES.jump_rise, 8, 0);
+    makeAnim(scene, key, 'jump_apex', HERO_V4_FRAMES.jump_apex, 8, 0);
+    makeAnim(scene, key, 'jump_fall', HERO_V4_FRAMES.jump_fall, 8, 0);
+    makeAnim(scene, key, 'jump_kick', HERO_V4_FRAMES.jump_kick, 16, 0);
+    makeAnim(scene, key, 'jab1', HERO_V4_FRAMES.jab1, 24, 0);
+    makeAnim(scene, key, 'jab2', HERO_V4_FRAMES.jab2, 22, 0);
+    makeAnim(scene, key, 'finisher', HERO_V4_FRAMES.finisher, 20, 0);
+    makeAnim(scene, key, 'back_attack', HERO_V4_FRAMES.back_attack, 20, 0);
+    makeAnim(scene, key, 'blitz', HERO_V4_FRAMES.blitz, 20, 0);
+    makeAnim(scene, key, 'special_def', HERO_V4_FRAMES.special_def, 18, 0);
+    makeAnim(scene, key, 'special_off', HERO_V4_FRAMES.special_off, 16, 0);
+    makeAnim(scene, key, 'grapple', HERO_V4_FRAMES.grapple, 8, -1);
+    makeAnim(scene, key, 'throw', HERO_V4_FRAMES.throw, 15, 0);
+    makeAnim(scene, key, 'hurt', HERO_V4_FRAMES.hurt, 14, 0);
+    makeAnim(scene, key, 'knockdown', HERO_V4_FRAMES.knockdown, 10, 0);
+    makeAnim(scene, key, 'pickup', HERO_V4_FRAMES.pickup, 12, 0);
+    makeAnim(scene, key, 'victory', HERO_V4_FRAMES.victory, 6, -1);
+    makeAnim(scene, key, 'weapon_swing_1', HERO_V4_FRAMES.weapon_swing_1, 22, 0);
+    makeAnim(scene, key, 'weapon_swing_2', HERO_V4_FRAMES.weapon_swing_2, 22, 0);
+    makeAnim(scene, key, 'weapon_swing_3', HERO_V4_FRAMES.weapon_swing_3, 20, 0);
+    makeAnim(scene, key, 'weapon_jump', HERO_V4_FRAMES.weapon_jump, 18, 0);
+    makeAnim(scene, key, 'weapon_swing', HERO_V4_FRAMES.weapon_swing, 22, 0);
+    makeAnim(scene, key, 'weapon_idle_ready', HERO_V4_FRAMES.weapon_idle_ready, 5.5, -1);
+    makeAnim(scene, key, 'weapon_heavy_rest', HERO_V4_FRAMES.weapon_heavy_rest, 5.5, -1);
+    makeAnim(scene, key, 'weapon_aim', HERO_V4_FRAMES.weapon_aim, 6, -1);
+    makeAnim(scene, key, 'weapon_fire_recoil', HERO_V4_FRAMES.weapon_fire_recoil, 14, 0);
+    makeAnim(scene, key, 'weapon_shoot', HERO_V4_FRAMES.weapon_shoot, 18, 0);
+    makeAnim(scene, key, 'weapon_throw_windup', HERO_V4_FRAMES.weapon_throw_windup, 10, 0);
+    makeAnim(scene, key, 'weapon_throw_release', HERO_V4_FRAMES.weapon_throw_release, 12, 0);
+    makeAnim(scene, key, 'weapon_throw', HERO_V4_FRAMES.weapon_throw, 16, 0);
+    makeAnim(scene, key, 'weapon_special', HERO_V4_FRAMES.weapon_special, 16, 0);
+    makeAnim(scene, key, 'weapon_blitz', HERO_V4_FRAMES.weapon_blitz, 18, 0);
+  } else if (isV2Hero) {
+    makeAnim(scene, key, 'idle', HERO_V2_FRAMES.idle, 5.5, -1);
+    makeAnim(scene, key, 'walk', HERO_V2_FRAMES.walk, 18, -1);
+    makeAnim(scene, key, 'sprint', HERO_V2_FRAMES.sprint, 12.5, -1);
+    makeAnim(scene, key, 'dodge', HERO_V2_FRAMES.dodge, 16, 0);
+    makeAnim(scene, key, 'jump', HERO_V2_FRAMES.jump, 8, 0);
+    makeAnim(scene, key, 'jump_takeoff', HERO_V2_FRAMES.jump_takeoff, 8, 0);
+    makeAnim(scene, key, 'jump_rise', HERO_V2_FRAMES.jump_rise, 8, 0);
+    makeAnim(scene, key, 'jump_apex', HERO_V2_FRAMES.jump_apex, 8, 0);
+    makeAnim(scene, key, 'jump_fall', HERO_V2_FRAMES.jump_fall, 8, 0);
+    makeAnim(scene, key, 'jump_kick', HERO_V2_FRAMES.jump_kick, 14, 0);
+    makeAnim(scene, key, 'jab1', HERO_V2_FRAMES.jab1, 22, 0);
+    makeAnim(scene, key, 'jab2', HERO_V2_FRAMES.jab2, 20, 0);
+    makeAnim(scene, key, 'finisher', HERO_V2_FRAMES.finisher, 17, 0);
+    makeAnim(scene, key, 'back_attack', HERO_V2_FRAMES.back_attack, 17, 0);
+    makeAnim(scene, key, 'blitz', HERO_V2_FRAMES.blitz, 18, 0);
+    makeAnim(scene, key, 'special_def', HERO_V2_FRAMES.special_def, 14, 0);
+    makeAnim(scene, key, 'special_off', HERO_V2_FRAMES.special_off, 12, 0);
+    makeAnim(scene, key, 'grapple', HERO_V2_FRAMES.grapple, 6, 0);
+    makeAnim(scene, key, 'throw', HERO_V2_FRAMES.throw, 11, 0);
+    makeAnim(scene, key, 'hurt', HERO_V2_FRAMES.hurt, 10, 0);
+    makeAnim(scene, key, 'knockdown', HERO_V2_FRAMES.knockdown, 5, 0);
+    makeAnim(scene, key, 'pickup', HERO_V2_FRAMES.pickup, 8, 0);
+    makeAnim(scene, key, 'victory', HERO_V2_FRAMES.victory, 4, -1);
+    makeAnim(scene, key, 'weapon_swing_1', HERO_V2_FRAMES.weapon_swing_1, 20, 0);
+    makeAnim(scene, key, 'weapon_swing_2', HERO_V2_FRAMES.weapon_swing_2, 20, 0);
+    makeAnim(scene, key, 'weapon_swing_3', HERO_V2_FRAMES.weapon_swing_3, 18, 0);
+    makeAnim(scene, key, 'weapon_jump', HERO_V2_FRAMES.weapon_jump, 16, 0);
+    makeAnim(scene, key, 'weapon_swing', HERO_V2_FRAMES.weapon_swing, 20, 0);
+
+    if (isV3Hero) {
+      makeAnim(scene, key, 'weapon_idle_ready', HERO_V3_FRAMES.weapon_idle_ready, 5.5, -1);
+      makeAnim(scene, key, 'weapon_heavy_rest', HERO_V3_FRAMES.weapon_heavy_rest, 5.5, -1);
+      makeAnim(scene, key, 'weapon_aim', HERO_V3_FRAMES.weapon_aim, 6, -1);
+      makeAnim(scene, key, 'weapon_fire_recoil', HERO_V3_FRAMES.weapon_fire_recoil, 14, 0);
+      makeAnim(scene, key, 'weapon_shoot', HERO_V3_FRAMES.weapon_shoot, 14, 0);
+      makeAnim(scene, key, 'weapon_throw_windup', HERO_V3_FRAMES.weapon_throw_windup, 10, 0);
+      makeAnim(scene, key, 'weapon_throw_release', HERO_V3_FRAMES.weapon_throw_release, 12, 0);
+      makeAnim(scene, key, 'weapon_throw', HERO_V3_FRAMES.weapon_throw, 14, 0);
+      makeAnim(scene, key, 'weapon_special', HERO_V3_FRAMES.weapon_special, 10, 0);
+      makeAnim(scene, key, 'weapon_blitz', HERO_V3_FRAMES.weapon_special, 10, 0);
+    } else {
+      makeAnim(scene, key, 'weapon_blitz', HERO_V2_FRAMES.weapon_blitz, 18, 0);
+      makeAnim(scene, key, 'weapon_throw', HERO_V2_FRAMES.weapon_throw, 18, 0);
+    }
+  } else {
+    makeAnim(scene, key, 'idle', HERO_FRAMES.idle, 5, -1);
+    makeAnim(scene, key, 'walk', HERO_FRAMES.walk, 15, -1);
+    makeAnim(scene, key, 'sprint', HERO_FRAMES.walk, 21, -1);
+    makeAnim(scene, key, 'dodge', [HERO_FRAMES.pickup[0], HERO_FRAMES.walk[2]], 8, 0);
+    makeAnim(scene, key, 'back_attack', [HERO_FRAMES.finisher[1]], 10, 0);
+    makeAnim(scene, key, 'jab1', HERO_FRAMES.jab1, 18, 0);
+    makeAnim(scene, key, 'jab2', HERO_FRAMES.jab2, 18, 0);
+    makeAnim(scene, key, 'finisher', HERO_FRAMES.finisher, 14, 0);
+    makeAnim(scene, key, 'jump', HERO_FRAMES.jump, 6, 0);
+    makeAnim(scene, key, 'jump_kick', HERO_FRAMES.jump_kick, 8, 0);
+    makeAnim(scene, key, 'blitz', HERO_FRAMES.blitz, 14, 0);
+    makeAnim(scene, key, 'special_def', HERO_FRAMES.special_def, 10, 0);
+    makeAnim(scene, key, 'special_off', HERO_FRAMES.special_off, 10, 0);
+    makeAnim(scene, key, 'grapple', HERO_FRAMES.grapple, 6, 0);
+    makeAnim(scene, key, 'throw', HERO_FRAMES.throw, 10, 0);
+    makeAnim(scene, key, 'hurt', HERO_FRAMES.hurt, 8, 0);
+    makeAnim(scene, key, 'knockdown', HERO_FRAMES.knockdown, 5, 0);
+    makeAnim(scene, key, 'pickup', HERO_FRAMES.pickup, 8, 0);
+    makeAnim(scene, key, 'victory', HERO_FRAMES.victory, 4, -1);
+    makeAnim(scene, key, 'weapon_swing_1', HERO_FRAMES.weapon_swing_1, 16, 0);
+    makeAnim(scene, key, 'weapon_swing_2', HERO_FRAMES.weapon_swing_2, 16, 0);
+    makeAnim(scene, key, 'weapon_swing_3', HERO_FRAMES.weapon_swing_3, 14, 0);
+    makeAnim(scene, key, 'weapon_blitz', HERO_FRAMES.weapon_blitz, 14, 0);
+    makeAnim(scene, key, 'weapon_jump', HERO_FRAMES.weapon_jump, 12, 0);
+    makeAnim(scene, key, 'weapon_throw', HERO_FRAMES.weapon_throw, 14, 0);
+    makeAnim(scene, key, 'weapon_swing', HERO_FRAMES.weapon_swing, 14, 0);
+  }
+}
+
+export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<string>): void {
+  const heroKeys = new Set(ROSTER_SLOTS.filter((s) => s.unlocked).map((s) => s.textureKey));
+
+  for (const key of keys) {
+    if (!scene.textures.exists(key)) continue;
+
+    if (heroKeys.has(key)) {
+      registerHeroAnims(scene, key);
+      continue;
+    }
+
+    const enemyDef = ENEMY_KEY_TO_DEF.get(key);
+    if (enemyDef) {
+      const total = scene.textures.get(key).frameTotal - 1;
+      const isBossSheet = enemyDef.isBoss && !enemyDef.isMidBoss;
+      if (isBossSheet && total >= 48) {
+        makeAnim(scene, key, 'idle', BOSS_V4_FRAMES.idle, 6.5, -1);
+        makeAnim(scene, key, 'walk', BOSS_V4_FRAMES.walk, 12, -1);
+        makeAnim(scene, key, 'attack1', BOSS_V4_FRAMES.attack1, 14, 0);
+        makeAnim(scene, key, 'attack2', BOSS_V4_FRAMES.attack2, 14, 0);
+        makeAnim(scene, key, 'guard', BOSS_V4_FRAMES.guard, 10, 0);
+        makeAnim(scene, key, 'roar', BOSS_V4_FRAMES.roar, 10, 0);
+        makeAnim(scene, key, 'hurt', BOSS_V4_FRAMES.hurt, 12, 0);
+        makeAnim(scene, key, 'knockdown', BOSS_V4_FRAMES.knockdown, 10, 0);
+        makeAnim(scene, key, 'windup', BOSS_V4_FRAMES.windup, 10, 0);
+      } else if (!isBossSheet && total >= 24) {
+        makeAnim(scene, key, 'idle', ENEMY_V4_FRAMES.idle, 5.5, -1);
+        makeAnim(scene, key, 'walk', ENEMY_V4_FRAMES.walk, 11, -1);
+        makeAnim(scene, key, 'attack1', ENEMY_V4_FRAMES.attack1, 12, 0);
+        makeAnim(scene, key, 'attack2', ENEMY_V4_FRAMES.attack2, 12, 0);
+        makeAnim(scene, key, 'guard', ENEMY_V4_FRAMES.guard, 8, 0);
+        makeAnim(scene, key, 'hurt', ENEMY_V4_FRAMES.hurt, 10, 0);
+        makeAnim(scene, key, 'knockdown', ENEMY_V4_FRAMES.knockdown, 8, 0);
+      } else if (isBossSheet && total >= 16) {
+        makeAnim(scene, key, 'idle', BOSS_EXTENDED_FRAMES.idle, 4, -1);
+        makeAnim(scene, key, 'walk', BOSS_EXTENDED_FRAMES.walk, 10, -1);
+        makeAnim(scene, key, 'attack1', BOSS_EXTENDED_FRAMES.attack1, 8, 0);
+        makeAnim(scene, key, 'attack2', BOSS_EXTENDED_FRAMES.attack2, 8, 0);
+        makeAnim(scene, key, 'guard', BOSS_EXTENDED_FRAMES.guard, 6, 0);
+        makeAnim(scene, key, 'roar', BOSS_EXTENDED_FRAMES.roar, 6, 0);
+        makeAnim(scene, key, 'hurt', BOSS_EXTENDED_FRAMES.hurt, 8, 0);
+        makeAnim(scene, key, 'knockdown', BOSS_EXTENDED_FRAMES.knockdown, 5, 0);
+      } else if (total >= 16) {
+        makeAnim(scene, key, 'idle', ENEMY_EXTENDED_FRAMES.idle, 4, -1);
+        makeAnim(scene, key, 'walk', ENEMY_EXTENDED_FRAMES.walk, 10, -1);
+        makeAnim(scene, key, 'attack1', ENEMY_EXTENDED_FRAMES.attack1, 8, 0);
+        makeAnim(scene, key, 'attack2', ENEMY_EXTENDED_FRAMES.attack2, 8, 0);
+        makeAnim(scene, key, 'guard', ENEMY_EXTENDED_FRAMES.guard, 6, 0);
+        makeAnim(scene, key, 'hurt', ENEMY_EXTENDED_FRAMES.hurt, 8, 0);
+        makeAnim(scene, key, 'knockdown', ENEMY_EXTENDED_FRAMES.knockdown, 5, 0);
+      } else {
+        makeAnim(scene, key, 'idle', ENEMY_FRAMES.idle, 4, -1);
+        makeAnim(scene, key, 'walk', ENEMY_FRAMES.walk, 8, -1);
+        makeAnim(scene, key, 'attack1', ENEMY_FRAMES.attack1, 8, 0);
+        makeAnim(scene, key, 'attack2', ENEMY_FRAMES.attack2, 8, 0);
+        makeAnim(scene, key, 'guard', ENEMY_FRAMES.guard, 6, 0);
+        makeAnim(scene, key, 'hurt', ENEMY_FRAMES.hurt, 8, 0);
+        makeAnim(scene, key, 'knockdown', ENEMY_FRAMES.knockdown, 5, 0);
+      }
+      continue;
+    }
+
+    if (BIKER_KEYS.has(key)) {
+      makeAnim(scene, key, 'ride', BIKER_FRAMES.ride, 12, -1);
+      makeAnim(scene, key, 'attack', BIKER_FRAMES.attack, 8, 0);
+      makeAnim(scene, key, 'hurt', BIKER_FRAMES.hurt, 8, 0);
+      continue;
+    }
+
+    if (key === 'fx') {
+      makeAnim(scene, 'fx', 'hit_light', FX_FRAMES.hit_light, 20, 0);
+      makeAnim(scene, 'fx', 'hit_heavy', FX_FRAMES.hit_heavy, 18, 0);
+      makeAnim(scene, 'fx', 'smoke', FX_FRAMES.smoke, 12, 0);
+      makeAnim(scene, 'fx', 'star_burst', FX_FRAMES.star_burst, 14, 0);
+      makeAnim(scene, 'fx', 'rage_ring', FX_FRAMES.rage_ring, 14, 0);
+      makeAnim(scene, 'fx', 'death_glare', FX_FRAMES.death_glare, 16, 0);
+      makeAnim(scene, 'fx', 'swap_warp', FX_FRAMES.swap_warp, 16, 0);
+      makeAnim(scene, 'fx', 'slash_arc', FX_FRAMES.slash_arc, 18, 0);
+      makeAnim(scene, 'fx', 'debris_wood', FX_FRAMES.debris_wood, 14, 0);
+      makeAnim(scene, 'fx', 'debris_glass', FX_FRAMES.debris_glass, 14, 0);
+      makeAnim(scene, 'fx', 'debris_crystal', FX_FRAMES.debris_crystal, 14, 0);
+      makeAnim(scene, 'fx', 'dust_puff', FX_FRAMES.dust_puff, 14, 0);
+      makeAnim(scene, 'fx', 'shock_ring', FX_FRAMES.shock_ring, 14, 0);
+    } else if (key === 'fx-weapons') {
+      makeAnim(scene, 'fx-weapons', 'fizz_bomb', FX_WEAPON_ANIMS.fizz_bomb, 12, -1);
+      makeAnim(scene, 'fx-weapons', 'fizz_splash', FX_WEAPON_ANIMS.fizz_splash, 12, 0);
+    } else if (key === 'go-arrow') {
+      makeAnim(scene, 'go-arrow', 'flash', [0, 1], 4, -1);
+    } else if (key === 'seagull') {
+      makeAnim(scene, 'seagull', 'flap', [0, 1, 2, 1], 9, -1);
+    } else if (key === 'corvid') {
+      makeAnim(scene, 'corvid', 'perch', [0, 0, 0, 1], 2, -1);
+      makeAnim(scene, 'corvid', 'fly', [2, 3], 10, -1);
+    } else if (key === 'corvid-sanctuary') {
+      makeAnim(scene, 'corvid-sanctuary', 'idle', CORVID_SANCTUARY_FRAMES.idle, 3, -1);
+      makeAnim(scene, 'corvid-sanctuary', 'tilt', CORVID_SANCTUARY_FRAMES.tilt, 4, 0);
+      makeAnim(scene, 'corvid-sanctuary', 'ruffle', CORVID_SANCTUARY_FRAMES.ruffle, 6, 0);
+      makeAnim(scene, 'corvid-sanctuary', 'caw', CORVID_SANCTUARY_FRAMES.caw, 7, 0);
+      makeAnim(scene, 'corvid-sanctuary', 'hop', CORVID_SANCTUARY_FRAMES.hop, 10, 0);
+      makeAnim(scene, 'corvid-sanctuary', 'liftoff', CORVID_SANCTUARY_FRAMES.liftoff, 11, 0);
+      makeAnim(scene, 'corvid-sanctuary', 'land', CORVID_SANCTUARY_FRAMES.land, 10, 0);
+      makeAnim(scene, 'corvid-sanctuary', 'fly', CORVID_SANCTUARY_FRAMES.fly, 11, -1);
+      makeAnim(scene, 'corvid-sanctuary', 'soar', CORVID_SANCTUARY_FRAMES.soar, 8, -1);
+    } else if (key === 'corvid-elder') {
+      makeAnim(scene, 'corvid-elder', 'idle', CORVID_ELDER_FRAMES.idle, 3, -1);
+      makeAnim(scene, 'corvid-elder', 'nod', CORVID_ELDER_FRAMES.nod, 5, 0);
+      makeAnim(scene, 'corvid-elder', 'speak', CORVID_ELDER_FRAMES.speak, 5, -1);
+      makeAnim(scene, 'corvid-elder', 'summon', CORVID_ELDER_FRAMES.summon, 6, -1);
+      makeAnim(scene, 'corvid-elder', 'hover', CORVID_ELDER_FRAMES.hover, 6, -1);
+    } else if (key === 'corvid-fx') {
+      makeAnim(scene, 'corvid-fx', 'burst', [2, 3], 12, 0);
+    }
+  }
+}
+
+const STREAMABLE_ANIM_SUFFIXES = [
+  'idle',
+  'walk',
+  'attack1',
+  'attack2',
+  'guard',
+  'roar',
+  'hurt',
+  'knockdown',
+  'windup',
+  'ride',
+  'attack',
+  'tilt',
+  'ruffle',
+  'caw',
+  'hop',
+  'liftoff',
+  'land',
+  'fly',
+  'soar',
+  'nod',
+  'speak',
+  'summon',
+  'hover',
+  'burst'
+] as const;
+
+export function unloadStaleStreamedAssets(scene: Phaser.Scene, keepKeys: Set<string>): void {
+  const animMgr = scene.anims;
+
+  for (const key of Object.keys(STREAMABLE_ASSETS)) {
+    if (keepKeys.has(key)) continue;
+    if (!scene.textures.exists(key)) continue;
+
+    for (const suf of STREAMABLE_ANIM_SUFFIXES) {
+      const animKey = `${key}:${suf}`;
+      if (animMgr.exists(animKey)) {
+        animMgr.remove(animKey);
+      }
+    }
+    scene.textures.remove(key);
+    const spec = STREAMABLE_ASSETS[key];
+    if (spec) revokeAssetBlob(spec.path);
+  }
+}
+
+export interface SceneLoaderPayload {
+  targetKey: string;
+  targetData?: object;
+  required: AssetSpec[];
+  missing: AssetSpec[];
+}
+
+export function startSceneWithAssets(
+  fromScene: Phaser.Scene,
+  targetKey: string,
+  data?: object
+): void {
+  if (targetKey === 'SceneLoaderScene' || targetKey === 'BootScene') {
+    fromScene.scene.start(targetKey, data);
+    return;
+  }
+
+  const required = getRequiredAssetsForScene(targetKey, data as Record<string, unknown> | undefined);
+  const keepKeys = new Set(required.map((s) => s.key));
+  const missing = required.filter((s) => !fromScene.textures.exists(s.key));
+
+  if (missing.length === 0) {
+    unloadStaleStreamedAssets(fromScene, keepKeys);
+    fromScene.scene.start(targetKey, data);
+    return;
+  }
+
+  const payload: SceneLoaderPayload = {
+    targetKey,
+    targetData: data,
+    required,
+    missing
+  };
+  fromScene.scene.start('SceneLoaderScene', payload);
+}

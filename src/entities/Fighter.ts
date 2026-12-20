@@ -9,7 +9,8 @@ import {
   FX_WEAPON_FRAMES,
   HELD_WEAPONS_SHEET,
   HERO_FRAMES,
-  HERO_SHEET
+  HERO_SHEET,
+  HERO_V4_FRAMES
 } from '../data/spriteFrames';
 import {
   resolveWeaponRigTransform,
@@ -97,6 +98,8 @@ export class FighterEntity {
   public isV2Hero = false;
   /** True when the active fighter's texture is a v3.0 64-frame weapon-mastery sheet (`frameTotal - 1 >= 64`). */
   public isV3Hero = false;
+  /** True when the active fighter's texture is a v4.0 100-frame expanded sheet (`frameTotal - 1 >= 100`). */
+  public isV4Hero = false;
 
   public readonly sprite: Phaser.GameObjects.Sprite;
   public readonly shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
@@ -281,6 +284,7 @@ export class FighterEntity {
     this.sprite.setDepth(groundY);
     this.isV2Hero = this.detectV2HeroSheet();
     this.isV3Hero = this.detectV3HeroSheet();
+    this.isV4Hero = this.detectV4HeroSheet();
     this.playAnim('idle', true);
   }
 
@@ -292,6 +296,15 @@ export class FighterEntity {
   private detectV3HeroSheet(): boolean {
     const tex = this.sprite?.texture;
     return Boolean(tex && tex.frameTotal - 1 >= 64);
+  }
+
+  private detectV4HeroSheet(): boolean {
+    const tex = this.sprite?.texture;
+    return Boolean(tex && tex.frameTotal - 1 >= 100);
+  }
+
+  private pickSeqFrame(seq: readonly number[], prog: number): number {
+    return seq[Math.min(seq.length - 1, Math.max(0, Math.floor(prog * seq.length)))];
   }
 
   public get hp(): number {
@@ -553,6 +566,7 @@ export class FighterEntity {
     this.sprite.setTexture(this.def.textureKey, HERO_FRAMES.idle[0]);
     this.isV2Hero = this.detectV2HeroSheet();
     this.isV3Hero = this.detectV3HeroSheet();
+    this.isV4Hero = this.detectV4HeroSheet();
     this.sprite.setScale(this.sizeProfile.displayScale);
     if (this.usesSoftShadow) {
       this.shadowBaseScaleX = (this.sizeProfile.shadowWidth + 6) / 64;
@@ -1329,25 +1343,63 @@ export class FighterEntity {
     // ---- DETERMINISTIC PROGRESS-DRIVEN FRAMES (Zero Telekinetic Weapon Drift!) ----
     if (this.state === 'jump' && this.isV2Hero) {
       this.sprite.stop();
-      const jumpFrame =
-        this.stateElapsedMs < 55
-          ? 32
-          : this.vz > 85
-            ? 11
-            : Math.abs(this.vz) <= 85
-              ? 33
-              : 12;
-      this.sprite.setFrame(jumpFrame);
+      if (this.isV4Hero) {
+        const jumpFrame =
+          this.stateElapsedMs < 55
+            ? 32
+            : this.vz > 165
+              ? 11
+              : this.vz > 65
+                ? 70
+                : Math.abs(this.vz) <= 65
+                  ? 33
+                  : this.vz > -165
+                    ? 71
+                    : 12;
+        this.sprite.setFrame(jumpFrame);
+      } else {
+        const jumpFrame =
+          this.stateElapsedMs < 55
+            ? 32
+            : this.vz > 85
+              ? 11
+              : Math.abs(this.vz) <= 85
+                ? 33
+                : 12;
+        this.sprite.setFrame(jumpFrame);
+      }
     } else if (this.state === 'idle' && this.isV2Hero && this.landingCushionMs > 0) {
       this.sprite.stop();
       this.sprite.setFrame(32);
     } else if (this.state === 'pickup' && this.isV3Hero && this.weaponFlourishMs > 0 && this.equippedWeapon) {
       this.sprite.stop();
-      const fFrame = p < 0.34 ? 14 : p < 0.68 ? 62 : 63;
+      const fFrame = this.isV4Hero
+        ? this.pickSeqFrame(HERO_V4_FRAMES.pickup, p)
+        : p < 0.34
+          ? 14
+          : p < 0.68
+            ? 62
+            : 63;
       this.sprite.setFrame(fFrame);
     } else if (this.isV2Hero && this.isWeaponAttackState()) {
       this.sprite.stop();
-      if (this.state === 'weapon_swing_1' || this.state === 'weapon_swing') {
+      if (this.isV4Hero) {
+        if (this.state === 'weapon_swing_1' || this.state === 'weapon_swing') {
+          this.sprite.setFrame(this.pickSeqFrame(HERO_V4_FRAMES.weapon_swing_1, p));
+        } else if (this.state === 'weapon_swing_2') {
+          this.sprite.setFrame(this.pickSeqFrame(HERO_V4_FRAMES.weapon_swing_2, p));
+        } else if (this.state === 'weapon_swing_3') {
+          this.sprite.setFrame(this.pickSeqFrame(HERO_V4_FRAMES.weapon_swing_3, p));
+        } else if (this.state === 'weapon_jump') {
+          this.sprite.setFrame(this.pickSeqFrame(HERO_V4_FRAMES.weapon_jump, p));
+        } else if (this.state === 'weapon_blitz') {
+          this.sprite.setFrame(this.pickSeqFrame(HERO_V4_FRAMES.weapon_blitz, p));
+        } else if (this.state === 'weapon_throw') {
+          this.sprite.setFrame(this.pickSeqFrame(HERO_V4_FRAMES.weapon_throw, p));
+        } else if (this.state === 'weapon_shoot') {
+          this.sprite.setFrame(this.weaponRecoilMs > 0 ? 59 : this.pickSeqFrame(HERO_V4_FRAMES.weapon_shoot, p));
+        }
+      } else if (this.state === 'weapon_swing_1' || this.state === 'weapon_swing') {
         this.sprite.setFrame(p < 0.24 ? 22 : p < 0.44 ? 46 : p < 0.72 ? 23 : 49);
       } else if (this.state === 'weapon_swing_2') {
         this.sprite.setFrame(p < 0.24 ? 23 : p < 0.5 ? 46 : p < 0.78 ? 22 : 49);

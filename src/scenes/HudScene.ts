@@ -516,7 +516,7 @@ export class HudScene extends Phaser.Scene {
       .rectangle(-164, 0, 40, 40, 0x0b0816)
       .setStrokeStyle(2, 0xffcf44)
       .setVisible(false);
-    this.bossBannerPort = this.add.image(-164, 0, 'hud-boss_cone').setDisplaySize(38, 38).setVisible(false);
+    this.bossBannerPort = this.add.image(-164, 0, 'hud-danny').setDisplaySize(38, 38).setVisible(false);
     this.bossBannerWarn = this.add
       .bitmapText(0, -15, FONT_SMALL, 'WARNING!', 8)
       .setOrigin(0.5)
@@ -563,7 +563,7 @@ export class HudScene extends Phaser.Scene {
     this.enemyContainer = this.add.container(0, 0);
     this.enemyPanel = this.add.rectangle(142, 333, 268, 44, 0x070812, 0.88).setStrokeStyle(1, 0x47527c);
     this.enemyPortraitBox = this.add.rectangle(28, 333, 40, 40, 0x101324).setStrokeStyle(1, 0xf97316);
-    this.enemyPortrait = this.add.image(28, 333, 'hud-boss_cone');
+    this.enemyPortrait = this.add.image(28, 333, 'hud-danny');
     this.enemyName = this.add.bitmapText(54, 315, FONT_MED, 'ENEMY', 12).setTint(0xffb454);
     this.enemyHpBack = this.add
       .rectangle(54, 336, 212, 10, 0x261014)

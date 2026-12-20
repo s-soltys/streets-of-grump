@@ -110,9 +110,9 @@ test('Back can leave character select before claiming a pad', async t => {
 test('holding Start through a skip or Attack through resume cannot pause or spend a continue', async t => {
   const { page, selectCoop, scene } = await openGame(browser, t);
   await selectCoop();
-  await page.evaluate(() => { connect(3); connect(1); tap(1, 2); tap(3, 2, 80); });
+  await page.evaluate(async () => { connect(3); connect(1); tap(1, 2); tap(3, 2, 80); await settleLoader(); });
   assert.equal(await scene(), 'CutsceneScene');
-  await page.evaluate(() => { button(3, 9, true); step(45); });
+  await page.evaluate(async () => { button(3, 9, true); await stepAsync(45); });
   assert.equal(await scene(), 'StageScene');
   await page.evaluate(() => {
     button(3, 9, false);
@@ -133,7 +133,7 @@ test('two sparse pads can join in reverse order, navigate and recover without st
   await selectCoop();
   await page.evaluate(() => { connect(0); connect(3); tap(3, 2); });
   assert.deepEqual(await page.evaluate(() => [current().p1Locked, current().p2Locked]), [true, false]);
-  await page.evaluate(() => { tap(0, 2, 80); tap(0, 9, 45); });
+  await page.evaluate(async () => { tap(0, 2); await stepAsync(80); tap(0, 9); await stepAsync(45); });
   assert.equal(await scene(), 'StageScene');
   await page.evaluate(() => { tap(0, 9, 16); tap(0, 13); tap(0, 2); });
   assert.equal(await page.evaluate(() => current().mode), 'controls');
@@ -169,7 +169,7 @@ test('mixed keyboard and pad keep independent controls', async t => {
   await selectCoop();
   await page.evaluate(() => connect(2));
   await press('f');
-  await page.evaluate(() => { tap(2, 2, 80); tap(2, 9, 50); });
+  await page.evaluate(async () => { tap(2, 2); await stepAsync(80); tap(2, 9); await stepAsync(50); });
   assert.deepEqual(await page.evaluate(() => {
     const s = current(), hud = game.scene.keys.HudScene;
     const before = s.fighters.map(f => f.worldX);
@@ -205,11 +205,11 @@ test('boss handoff preserves earlier points and counts a clear once', async t =>
   assert.equal(await scene(), 'CutsceneScene');
   await press('Enter', 50);
   assert.equal(await scene(), 'StageScene');
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const s = current();
     s.combat.awardScoreAndCheck1Up(0, 500, 110, 225);
     s.beginVictoryHold(50, true);
-    step(80);
+    await stepAsync(80);
   });
   assert.equal(await scene(), 'StageClearScene');
   assert.equal(await page.evaluate(() => current().stageScore), 2500);
@@ -221,12 +221,13 @@ for (const [id, key] of [['w2-r', 'HorizontalRaceScene'], ['w3-r', 'VerticalRace
   test(id + ' freezes on disconnect and pays each rider once through the fade', async t => {
     const { page, selectCoop, advance, scene } = await openGame(browser, t);
     await selectCoop();
-    await page.evaluate(id => {
+    await page.evaluate(async id => {
       current().startStageId = id;
       connect(1);
       connect(3);
       tap(3, 2);
       tap(1, 2, 100);
+      await settleLoader();
     }, id);
     assert.equal(await scene(), key);
     await page.evaluate(() => disconnect(1));
@@ -235,10 +236,10 @@ for (const [id, key] of [['w2-r', 'HorizontalRaceScene'], ['w3-r', 'VerticalRace
     assert.equal(await page.evaluate(() => current().raceTimeSec), time);
     await page.keyboard.press('j');
     await page.waitForFunction(() => !game.isPaused);
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       const s = current();
       s.escapeClearSec = s.raceTimeSec + 0.1;
-      step(225);
+      await stepAsync(225);
     });
     assert.equal(await scene(), 'StageClearScene');
     assert.deepEqual(await page.evaluate(() => {
@@ -259,12 +260,12 @@ async function playCampaign(t, usePads) {
   const { page, selectCoop, press } = await openGame(browser, t);
   await selectCoop();
   if (usePads) {
-    await page.evaluate(() => { connect(0); connect(3); tap(0, 2); tap(3, 2, 75); });
+    await page.evaluate(async () => { connect(0); connect(3); tap(0, 2); tap(3, 2, 75); await settleLoader(); });
   } else {
     await press('f');
     await press('j', 75);
   }
-  const trace = await page.evaluate(usePads => {
+  const trace = await page.evaluate(async usePads => {
     const visited = new Set();
     function chase(s, fighter, keys, bindings, frame) {
       const [left, right, up, down, attack] = bindings;
@@ -287,8 +288,15 @@ async function playCampaign(t, usePads) {
     }
     let previous;
     for (let frame = 0; frame < 60 * 1500; frame++) {
-      const s = current();
-      const name = s?.scene.key;
+      let s = current();
+      let name = s?.scene.key;
+      if (!s || name === 'SceneLoaderScene') {
+        await settleLoader();
+        s = current();
+        name = s?.scene.key;
+        frame--;
+        continue;
+      }
       const keys = s?.inputMgr?.keys;
       if (name === 'EndingScene') return [...visited, 'ending'];
       if (s?.stageDef) visited.add(s.stageDef.id);
@@ -432,4 +440,38 @@ test('missing animated portrait falls back, missing fighter sheet offers a retry
   await page.unroute('**/hero-danny.png');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.game?.scene.isActive('TitleScene'));
+});
+
+test('on-demand asset streaming loads stage textures on demand and unloads stale ones', async t => {
+  const { page, scene } = await openGame(browser, t);
+  assert.equal(await scene(), 'TitleScene');
+  assert.deepEqual(await page.evaluate(() => [
+    game.textures.exists('boss-conehead'),
+    game.textures.exists('enemy-corner'),
+    game.textures.exists('enemy-spati')
+  ]), [false, false, false]);
+
+  const w1 = await openGame(browser, t, '?stage=w1-1');
+  assert.equal(await w1.scene(), 'StageScene');
+  assert.deepEqual(await w1.page.evaluate(() => [
+    game.textures.exists('enemy-corner'),
+    game.textures.get('enemy-corner').frameTotal - 1,
+    game.textures.get('hero-danny').frameTotal - 1,
+    game.textures.exists('enemy-spati')
+  ]), [true, 24, 100, false]);
+
+  await w1.press('Escape', 20);
+  assert.equal(await w1.scene(), 'PauseScene');
+  for (let i = 0; i < 4; i++) await w1.press('ArrowDown');
+  await w1.press('Enter', 30);
+  assert.equal(await w1.scene(), 'TitleScene');
+  assert.equal(await w1.page.evaluate(() => game.textures.exists('enemy-corner')), false);
+
+  await w1.page.goto('https://cabinet.test/?stage=w2-1');
+  await w1.page.waitForFunction(() => window.game?.scene.isActive('StageScene') && game.textures.exists('enemy-spati'));
+  assert.deepEqual(await w1.page.evaluate(() => [
+    game.textures.exists('enemy-spati'),
+    game.textures.exists('enemy-corner'),
+    game.textures.exists('boss-conehead')
+  ]), [true, false, false]);
 });

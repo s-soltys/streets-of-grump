@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
+import { startSceneWithAssets } from './AssetRegistry';
 
 const transitioningScenes = new WeakSet<Phaser.Scene>();
 
@@ -33,7 +34,7 @@ export function transitionToScene(
   // start() queues work for the next scene update. Keep the final frame locked too.
   const cam = scene.cameras?.main;
   const onComplete = () => {
-    if (scene.scene.isActive(scene.scene.key)) scene.scene.start(targetKey, data);
+    if (scene.scene.isActive(scene.scene.key)) startSceneWithAssets(scene, targetKey, data);
   };
   transitioningScenes.add(scene);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -42,7 +43,7 @@ export function transitionToScene(
     if (scene.input) scene.input.enabled = true;
   });
   if (!cam || durationMs <= 0) {
-    scene.scene.start(targetKey, data);
+    startSceneWithAssets(scene, targetKey, data);
     return;
   }
 

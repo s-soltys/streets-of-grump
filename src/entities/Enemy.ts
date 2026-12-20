@@ -806,7 +806,8 @@ export class EnemyEntity {
                 this.knockdownBounces = 1;
                 this.vz = 112;
                 this.vx *= 0.42;
-                this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+                if (this.sprite.texture.frameTotal - 1 >= 24) this.playAnim('knockdown', true);
+                else this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
                 this.onGroundImpact?.(this.worldX, this.groundY, true);
               } else {
                 this.vz = 0;
@@ -857,7 +858,8 @@ export class EnemyEntity {
             this.knockdownBounces = 1;
             this.vz = 104;
             this.vx *= 0.42;
-            this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+            if (this.sprite.texture.frameTotal - 1 >= 24) this.playAnim('knockdown', true);
+            else this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
             this.triggerSquash(1.15, 0.85, 120);
             for (let s = 0; s < 2; s++) {
               const sd = this.scene.add
@@ -960,7 +962,8 @@ export class EnemyEntity {
             this.knockdownBounces = 1;
             this.vz = 104;
             this.vx *= 0.42;
-            this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+            if (this.sprite.texture.frameTotal - 1 >= 24) this.playAnim('knockdown', true);
+            else this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
             this.triggerSquash(1.15, 0.85, 120);
             for (let s = 0; s < 2; s++) {
               const sd = this.scene.add
@@ -1406,7 +1409,11 @@ export class EnemyEntity {
       if (this.sizeProfile.sizeClass === 'heavy' && !this.def.isBoss) {
         this.superArmor = this.sizeProfile.superArmorHits;
       }
-      this.playAnim('idle', true);
+      if (this.scene.anims.exists(`${this.def.textureKey}:windup`)) {
+        this.playAnim('windup', false);
+      } else {
+        this.playAnim('idle', true);
+      }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 18, lockMaxX - 18);
       return;
     }

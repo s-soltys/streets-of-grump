@@ -12,6 +12,7 @@ import {
 } from '../config/display';
 import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
+import { startSceneWithAssets } from '../systems/AssetRegistry';
 import { applyRetroCameraFilters } from '../systems/CameraEffects';
 import { settingsStore } from '../systems/SettingsStore';
 import { launchStage } from '../systems/StageRouter';
@@ -143,7 +144,7 @@ export class PauseScene extends Phaser.Scene {
     window.dispatchEvent(new CustomEvent('sog:stage-change', { detail: GAME_VERSION_LABEL }));
     if (this.hasHudScene) this.scene.stop('HudScene');
     this.scene.stop(this.parentSceneKey);
-    this.scene.start('TitleScene');
+    startSceneWithAssets(this, 'TitleScene');
   }
 
   private refreshPanelHighlight(): void {

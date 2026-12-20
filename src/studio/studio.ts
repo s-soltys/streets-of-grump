@@ -16,6 +16,7 @@ import {
   BIKER_FRAMES,
   BIKER_SHEET,
   BOSS_EXTENDED_FRAMES,
+  BOSS_V4_FRAMES,
   CORVID_ELDER_FRAMES,
   CORVID_ELDER_SHEET,
   CORVID_FX_SHEET,
@@ -24,6 +25,7 @@ import {
   CORVID_SHEET,
   ENEMY_EXTENDED_FRAMES,
   ENEMY_FRAMES,
+  ENEMY_V4_FRAMES,
   FX_FRAMES,
   FX_SHEET,
   FX_WEAPON_ANIMS,
@@ -40,6 +42,8 @@ import {
   HERO_V2_FRAMES,
   HERO_V3_FRAMES,
   HERO_V3_SHEET,
+  HERO_V4_FRAMES,
+  HERO_V4_SHEET,
   ITEM_FRAMES,
   ITEMS_SHEET,
   PROP_FRAMES,
@@ -711,6 +715,125 @@ const HERO_V3_STUDIO_LABELS: Record<string, string> = {
   weapon_throw_release: 'w_throw1 #61',
   weapon_throw: 'w_throw 2f',
   weapon_special: 'w_special 2f'
+};
+
+// 100-frame 10x10 V4 Hero layout (1200x1200)
+const HERO_V4_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  walk: HERO_V4_FRAMES.walk,
+  sprint: HERO_V4_FRAMES.sprint,
+  dodge: HERO_V4_FRAMES.dodge,
+  idle: HERO_V4_FRAMES.idle,
+  jump: HERO_V4_FRAMES.jump,
+  jab1: HERO_V4_FRAMES.jab1,
+  jab2: HERO_V4_FRAMES.jab2,
+  finisher: HERO_V4_FRAMES.finisher,
+  back_attack: HERO_V4_FRAMES.back_attack,
+  weapon_swing_1: HERO_V4_FRAMES.weapon_swing_1,
+  weapon_swing_2: HERO_V4_FRAMES.weapon_swing_2,
+  weapon_swing_3: HERO_V4_FRAMES.weapon_swing_3,
+  blitz: HERO_V4_FRAMES.blitz,
+  weapon_blitz: HERO_V4_FRAMES.weapon_blitz,
+  weapon_jump: HERO_V4_FRAMES.weapon_jump,
+  weapon_throw: HERO_V4_FRAMES.weapon_throw,
+  jump_kick: HERO_V4_FRAMES.jump_kick,
+  pickup: HERO_V4_FRAMES.pickup,
+  special_def: HERO_V4_FRAMES.special_def,
+  special_off: HERO_V4_FRAMES.special_off,
+  grapple: HERO_V4_FRAMES.grapple,
+  throw: HERO_V4_FRAMES.throw,
+  hurt: HERO_V4_FRAMES.hurt,
+  knockdown: HERO_V4_FRAMES.knockdown,
+  victory: HERO_V4_FRAMES.victory,
+  weapon_idle_ready: HERO_V4_FRAMES.weapon_idle_ready,
+  weapon_heavy_rest: HERO_V4_FRAMES.weapon_heavy_rest,
+  weapon_aim: HERO_V4_FRAMES.weapon_aim,
+  weapon_fire_recoil: HERO_V4_FRAMES.weapon_fire_recoil,
+  weapon_shoot: HERO_V4_FRAMES.weapon_shoot,
+  weapon_throw_windup: HERO_V4_FRAMES.weapon_throw_windup,
+  weapon_throw_release: HERO_V4_FRAMES.weapon_throw_release,
+  weapon_special: HERO_V4_FRAMES.weapon_special
+};
+
+const HERO_V4_STUDIO_LABELS: Record<string, string> = {
+  walk: 'walk 10f',
+  sprint: 'sprint 8f',
+  dodge: 'dodge 6f',
+  idle: 'idle 6f',
+  jump: 'jump 6f',
+  jab1: 'jab1 6f',
+  jab2: 'jab2 6f',
+  finisher: 'finisher 7f',
+  back_attack: 'back_attack 6f',
+  weapon_swing_1: 'weapon_swing_1 6f',
+  weapon_swing_2: 'weapon_swing_2 6f',
+  weapon_swing_3: 'weapon_swing_3 7f',
+  blitz: 'blitz 6f',
+  weapon_blitz: 'weapon_blitz 5f',
+  weapon_jump: 'weapon_jump 5f',
+  weapon_throw: 'w_throw 4f',
+  jump_kick: 'jump_kick 4f',
+  pickup: 'pickup 4f',
+  special_def: 'special_def 6f',
+  special_off: 'special_off 6f',
+  grapple: 'grapple 4f',
+  throw: 'throw 5f',
+  hurt: 'hurt 4f',
+  knockdown: 'knockdown 3f',
+  victory: 'victory 4f',
+  weapon_idle_ready: 'w_ready #56',
+  weapon_heavy_rest: 'w_heavy #57',
+  weapon_aim: 'w_aim #58',
+  weapon_fire_recoil: 'w_recoil #59',
+  weapon_shoot: 'w_shoot 4f',
+  weapon_throw_windup: 'w_throw0 #60',
+  weapon_throw_release: 'w_throw1 #61',
+  weapon_special: 'w_special 5f'
+};
+
+// 48-frame 8x6 V4 Boss layout
+const BOSS_V4_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  walk: BOSS_V4_FRAMES.walk,
+  idle: BOSS_V4_FRAMES.idle,
+  attack1: BOSS_V4_FRAMES.attack1,
+  attack2: BOSS_V4_FRAMES.attack2,
+  windup: BOSS_V4_FRAMES.windup,
+  guard: BOSS_V4_FRAMES.guard,
+  roar: BOSS_V4_FRAMES.roar,
+  hurt: BOSS_V4_FRAMES.hurt,
+  knockdown: BOSS_V4_FRAMES.knockdown
+};
+
+const BOSS_V4_STUDIO_LABELS: Record<string, string> = {
+  walk: 'walk 10f',
+  idle: 'idle 6f',
+  attack1: 'attack1 6f',
+  attack2: 'attack2 6f',
+  windup: 'windup 3f',
+  guard: 'guard 4f',
+  roar: 'roar 5f',
+  hurt: 'hurt 4f',
+  knockdown: 'knockdown 4f'
+};
+
+// 24-frame 6x4 V4 Regular Enemy layout
+const ENEMY_V4_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  walk: ENEMY_V4_FRAMES.walk,
+  idle: ENEMY_V4_FRAMES.idle,
+  attack1: ENEMY_V4_FRAMES.attack1,
+  attack2: ENEMY_V4_FRAMES.attack2,
+  guard: ENEMY_V4_FRAMES.guard,
+  hurt: ENEMY_V4_FRAMES.hurt,
+  knockdown: ENEMY_V4_FRAMES.knockdown
+};
+
+const ENEMY_V4_STUDIO_LABELS: Record<string, string> = {
+  walk: 'walk 8f',
+  idle: 'idle 4f',
+  attack1: 'attack1 4f',
+  attack2: 'attack2 4f',
+  guard: 'guard 2f',
+  hurt: 'hurt 2f',
+  knockdown: 'knockdown 2f'
 };
 
 // Extended 16-frame 4x4 Boss layout (8f 3/4 walk [8..13, 1, 2], idle 2f [0, 3], 14 guard, 15 roar)
@@ -1561,7 +1684,7 @@ interface AnimatedCard {
   animStep: number;
   flipX: boolean;
   userPickedAnim: boolean;
-  heroTier: '32f' | '56f' | '64f';
+  heroTier: '32f' | '56f' | '64f' | '100f';
   extendedSheetVerified: boolean;
   frameReadout: HTMLElement;
   metaEl: HTMLElement;
@@ -1918,7 +2041,7 @@ function initCharactersTab(): void {
     }
   };
 
-  const syncHeroBadge = (card: AnimatedCard, tier: '32f' | '56f' | '64f') => {
+  const syncHeroBadge = (card: AnimatedCard, tier: '32f' | '56f' | '64f' | '100f') => {
     const tagsWrap = card.el.querySelector('.char-head-tags');
     if (!tagsWrap) return;
     card.el.querySelector('.hero-tier-tag')?.remove();
@@ -1928,8 +2051,8 @@ function initCharactersTab(): void {
     }
     card.el.dataset.hd = 'true';
     const tag = document.createElement('span');
-    tag.className = tier === '64f' ? 'tag tag--v3 hero-tier-tag' : 'tag tag--hd hero-tier-tag';
-    tag.textContent = tier === '64f' ? '64F V3' : '56F HD';
+    tag.className = tier === '100f' || tier === '64f' ? 'tag tag--v3 hero-tier-tag' : 'tag tag--hd hero-tier-tag';
+    tag.textContent = tier === '100f' ? '100F V4' : tier === '64f' ? '64F V3' : '56F HD';
     tagsWrap.insertBefore(tag, tagsWrap.firstChild);
   };
 
@@ -1937,12 +2060,14 @@ function initCharactersTab(): void {
     const el = document.createElement('article');
     el.className = 'char-card';
     el.dataset.category = spec.category;
-    const initHeroTier: '32f' | '56f' | '64f' =
+    const initHeroTier: '32f' | '56f' | '64f' | '100f' =
       spec.category !== 'hero'
         ? '32f'
-        : spec.rows >= HERO_V3_SHEET.rows
-          ? '64f'
-          : spec.rows >= HERO_HD_SHEET.rows
+        : spec.rows >= HERO_V4_SHEET.rows
+          ? '100f'
+          : spec.rows >= HERO_V3_SHEET.rows
+            ? '64f'
+            : spec.rows >= HERO_HD_SHEET.rows
             ? '56f'
             : '32f';
     if (initHeroTier !== '32f') {
@@ -2055,31 +2180,42 @@ function initCharactersTab(): void {
     syncCanvasSize(card);
     rebuildAnimPills(card);
 
-    // Verify 64f V3 (960x960) / 56f HD (960x840) / 32f Hero sheet on load
+    // Verify 100f V4 (1200x1200) / 64f V3 (960x960) / 56f HD (960x840) / 32f Hero sheet on load
     const detectHeroSheetTier = () => {
       if (spec.category !== 'hero' || !img.complete || img.naturalHeight <= 0) {
         return;
       }
-      const nextTier: '32f' | '56f' | '64f' =
-        img.naturalHeight >= HERO_V3_SHEET.frameHeight * HERO_V3_SHEET.rows
-          ? '64f'
-          : img.naturalHeight >= HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows
-            ? '56f'
-            : '32f';
+      const nextTier: '32f' | '56f' | '64f' | '100f' =
+        img.naturalHeight >= HERO_V4_SHEET.frameHeight * HERO_V4_SHEET.rows
+          ? '100f'
+          : img.naturalHeight >= HERO_V3_SHEET.frameHeight * HERO_V3_SHEET.rows
+            ? '64f'
+            : img.naturalHeight >= HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows
+              ? '56f'
+              : '32f';
       if (nextTier === card.heroTier) return;
       card.heroTier = nextTier;
-      const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*(V3\s*|HD\s*)?Sheet$/i, '');
-      if (nextTier === '64f') {
+      const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*(V4\s*|V3\s*|HD\s*)?Sheet$/i, '');
+      if (nextTier === '100f') {
+        spec.cols = HERO_V4_SHEET.cols;
+        spec.rows = HERO_V4_SHEET.rows;
+        spec.animations = HERO_V4_STUDIO_ANIMS;
+        spec.animLabels = HERO_V4_STUDIO_LABELS;
+        spec.worldTag = `${baseWorldTag} · 100f V4 Sheet`;
+      } else if (nextTier === '64f') {
+        spec.cols = HERO_V3_SHEET.cols;
         spec.rows = HERO_V3_SHEET.rows;
         spec.animations = HERO_V3_STUDIO_ANIMS;
         spec.animLabels = HERO_V3_STUDIO_LABELS;
         spec.worldTag = `${baseWorldTag} · 64f V3 Sheet`;
       } else if (nextTier === '56f') {
+        spec.cols = HERO_HD_SHEET.cols;
         spec.rows = HERO_HD_SHEET.rows;
         spec.animations = HERO_V2_STUDIO_ANIMS;
         spec.animLabels = HERO_V2_STUDIO_LABELS;
         spec.worldTag = `${baseWorldTag} · 56f HD Sheet`;
       } else {
+        spec.cols = HERO_SHEET.cols;
         spec.rows = HERO_SHEET.rows;
         spec.animations = HERO_STUDIO_ANIMS;
         spec.animLabels = HERO_STUDIO_LABELS;
@@ -2095,7 +2231,7 @@ function initCharactersTab(): void {
       rebuildAnimPills(card);
     };
 
-    // Verify 16f 4x4 vs legacy 8f 4x2 sheets on Enemies, Miniboss & Bosses
+    // Verify 48f 8x6 / 24f 6x4 / 16f 4x4 / legacy 8f 4x2 sheets on Enemies, Miniboss & Bosses
     const detectExtendedCombatSheet = () => {
       if (
         card.extendedSheetVerified ||
@@ -2106,15 +2242,31 @@ function initCharactersTab(): void {
         return;
       }
       card.extendedSheetVerified = true;
-      const is16f = img.naturalHeight >= spec.frameHeight * 4;
       const isTrueBoss = spec.category === 'boss' && spec.textureKey.startsWith('boss-');
-      const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*Sheet$/i, '');
-      if (is16f) {
+      const isBossV4 = isTrueBoss && img.naturalWidth >= spec.frameWidth * 8 && img.naturalHeight >= spec.frameHeight * 6;
+      const isEnemyV4 = !isTrueBoss && img.naturalWidth >= spec.frameWidth * 6 && img.naturalHeight >= spec.frameHeight * 4;
+      const is16f = img.naturalHeight >= spec.frameHeight * 4;
+      const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*(V4\s*)?Sheet$/i, '');
+      if (isBossV4) {
+        spec.cols = 8;
+        spec.rows = 6;
+        spec.animations = BOSS_V4_STUDIO_ANIMS;
+        spec.animLabels = BOSS_V4_STUDIO_LABELS;
+        spec.worldTag = `${baseWorldTag} · 48f V4 Sheet`;
+      } else if (isEnemyV4) {
+        spec.cols = 6;
+        spec.rows = 4;
+        spec.animations = ENEMY_V4_STUDIO_ANIMS;
+        spec.animLabels = ENEMY_V4_STUDIO_LABELS;
+        spec.worldTag = `${baseWorldTag} · 24f V4 Sheet`;
+      } else if (is16f) {
+        spec.cols = 4;
         spec.rows = 4;
         spec.animations = isTrueBoss ? BOSS_EXTENDED_STUDIO_ANIMS : ENEMY_EXTENDED_STUDIO_ANIMS;
         spec.animLabels = isTrueBoss ? BOSS_EXTENDED_STUDIO_LABELS : ENEMY_EXTENDED_STUDIO_LABELS;
         spec.worldTag = `${baseWorldTag} · 16f Sheet`;
       } else {
+        spec.cols = 4;
         spec.rows = 2;
         spec.animations = ENEMY_FRAMES;
         spec.animLabels = undefined;
