@@ -47,27 +47,29 @@ export const WEAPON_SOCKETS: Record<FighterId, HeroWeaponSockets> = {
     weaponCleave: { x: 38, y: 44 }
   },
   brian: {
-    idle: { x: 26, y: 60 },
+    idle: { x: 25, y: 60 },
     walk: { x: 27, y: 48 },
     jab: { x: 38, y: 62 },
     cross: { x: 28, y: 62 },
     blitz: { x: 36, y: 49 },
     jump: { x: 27, y: 62 },
-    walkFrames: [{ x: 27, y: 48 }, { x: 30, y: 51 }, { x: 25, y: 50 }, { x: 14, y: 44 }, { x: 14, y: 49 }, { x: 14, y: 48 }, { x: 16, y: 50 }, { x: 15, y: 44 }, { x: 26, y: 49 }, { x: 27, y: 49 }],
+    walkFrames: [{ x: 27, y: 48 }, { x: 30, y: 51 }, { x: 26, y: 50 }, { x: 15, y: 44 }, { x: 14, y: 49 }, { x: 14, y: 48 }, { x: 17, y: 50 }, { x: 16, y: 44 }, { x: 26, y: 49 }, { x: 28, y: 49 }],
     sprintFrames: [{ x: 38, y: 57 }, { x: 22, y: 57 }, { x: 26, y: 59 }, { x: 27, y: 54 }, { x: 38, y: 57 }, { x: 38, y: 62 }],
     weaponWindup: { x: -14, y: 84 },
     weaponMid: { x: 25, y: 62 },
     weaponCleave: { x: 38, y: 44 }
   },
   arin: {
-    idle: { x: 21, y: 62 },
-    walk: { x: 16, y: 58 },
-    jab: { x: 36, y: 62 },
-    cross: { x: 36, y: 61 },
-    blitz: { x: 33, y: 46 },
-    jump: { x: 25, y: 62 },
-    walkFrames: [{ x: 16, y: 58 }, { x: 15, y: 53 }, { x: 14, y: 51 }, { x: 16, y: 59 }, { x: 17, y: 58 }, { x: 15, y: 52 }, { x: 13, y: 51 }, { x: 15, y: 60 }],
-    weaponWindup: { x: -11, y: 84 },
-    weaponCleave: { x: 33, y: 44 }
+    idle: { x: 26, y: 60 },
+    walk: { x: 27, y: 48 },
+    jab: { x: 38, y: 62 },
+    cross: { x: 34, y: 62 },
+    blitz: { x: 37, y: 46 },
+    jump: { x: 28, y: 62 },
+    walkFrames: [{ x: 27, y: 48 }, { x: 30, y: 51 }, { x: 26, y: 49 }, { x: 21, y: 56 }, { x: 22, y: 58 }, { x: 22, y: 58 }, { x: 24, y: 59 }, { x: 20, y: 53 }, { x: 25, y: 48 }, { x: 28, y: 50 }],
+    sprintFrames: [{ x: 38, y: 60 }, { x: 22, y: 58 }, { x: 31, y: 61 }, { x: 29, y: 56 }, { x: 38, y: 58 }, { x: 38, y: 62 }],
+    weaponWindup: { x: -18, y: 84 },
+    weaponMid: { x: 25, y: 62 },
+    weaponCleave: { x: 38, y: 44 }
   },
 };

@@ -5,6 +5,7 @@ import {
   type CombatIntensityLevel
 } from '../audio/fmSynth';
 import { GAME_HEIGHT, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
+import { IN_STAGE_BANTER, type BanterEntry, type BanterTrigger } from '../data/banter';
 import { FIGHTER_MAP } from '../data/characters';
 import { ENEMY_DEFS } from '../data/enemies';
 import { ENTITY_SIZE_PROFILES, resolveEntitySize } from '../data/entitySizes';
@@ -68,6 +69,57 @@ function escapeHtml(text: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+// ---------------------------------------------------------------------------
+// Live Asset / Pi Zero 2 W VRAM Telemetry Collector (Shared across Tabs 1, 2, 5)
+// ---------------------------------------------------------------------------
+
+interface MeasuredTextureEntry {
+  relPath: string;
+  width: number;
+  height: number;
+  vramBytes: number;
+}
+
+const STUDIO_ONLY_VRAM_EXCLUDES = new Set<string>([
+  'assets/sprites/_qa_preview.png',
+  'assets/art/cutscene-corvid.png'
+]);
+const measuredTextures = new Map<string, MeasuredTextureEntry>();
+const heroSheetDims = new Map<FighterId, { width: number; height: number }>();
+const vramTelemetryListeners = new Set<() => void>();
+
+function normalizeAssetRelPath(rawPath: string): string {
+  return rawPath.replace(/^\.\.\//, '').replace(/^\.\//, '').replace(/^\//, '');
+}
+
+function recordRuntimeTextureDims(rawPath: string, width: number, height: number): void {
+  if (width <= 0 || height <= 0) return;
+  const relPath = normalizeAssetRelPath(rawPath);
+  if (!relPath.endsWith('.png')) return;
+
+  if (relPath === 'assets/sprites/hero-danny.png') heroSheetDims.set('danny', { width, height });
+  else if (relPath === 'assets/sprites/hero-brian.png') heroSheetDims.set('brian', { width, height });
+  else if (relPath === 'assets/sprites/hero-arin.png') heroSheetDims.set('arin', { width, height });
+
+  const fileName = relPath.split('/').pop() ?? '';
+  if (STUDIO_ONLY_VRAM_EXCLUDES.has(relPath) || fileName.startsWith('_')) return;
+  if (relPath.startsWith('assets/art/bg-') && fileName !== 'bg-corvid-sanctuary.png') return;
+
+  const prev = measuredTextures.get(relPath);
+  if (prev && prev.width === width && prev.height === height) return;
+  measuredTextures.set(relPath, {
+    relPath,
+    width,
+    height,
+    vramBytes: width * height * 4
+  });
+  for (const fn of vramTelemetryListeners) fn();
+}
+
+function subscribeVramTelemetry(listener: () => void): void {
+  vramTelemetryListeners.add(listener);
 }
 
 // ---------------------------------------------------------------------------
@@ -193,7 +245,7 @@ function syncVisualStylePreview(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Art & Screens Catalog (Organized by V2.0 Category)
+// Art & Screens Catalog (Organized by V2.1 Category)
 // ---------------------------------------------------------------------------
 
 type ArtGroupId = 'portraits' | 'key' | 'parallax' | 'roads' | 'sheets';
@@ -217,7 +269,7 @@ const ART_GROUPS: readonly ArtGroupMeta[] = [
   {
     id: 'portraits',
     title: 'PORTRAITS, 9 ANIMATED STRIPS & HUD ICONS',
-    subtitle: '96×96 portraits · 9× 288×96 head-locked 3-frame strips (calm 1.6s hold) · 36×36 HUD icons'
+    subtitle: '96×96 portraits · 9× 288×96 head-locked 3-frame strips (outROI_MAD=0.00) · BanterOverlay 190ms Inspector · 36×36 HUD icons'
   },
   {
     id: 'key',
@@ -226,18 +278,18 @@ const ART_GROUPS: readonly ArtGroupMeta[] = [
   },
   {
     id: 'parallax',
-    title: 'STAGE PARALLAX LAYERS (SKY · FAR · MID · FG)',
-    subtitle: 'Checkered dark-grid backdrop verifies real alpha cutouts on far-*, mid-*, and fg-* layers'
+    title: 'STAGE PARALLAX LAYERS (SKY · FAR · MID · WALL · FG)',
+    subtitle: 'Checkered dark-grid backdrop verifies real alpha cutouts on far-*, mid-*, wall-*, and fg-* layers'
   },
   {
     id: 'roads',
-    title: 'COHESIVE AI ROADS (256×150–158 SEAMLESS)',
-    subtitle: '10 painted modern-retro road tiles including Underground Fight Dome pit & W2-R Rift Highway deck'
+    title: 'COHESIVE AI ROADS (HORIZONTAL & VERTICAL SEAMLESS)',
+    subtitle: '11 painted modern-retro road tiles including W2-R Rift Highway & W3-R Vertical Spire Ascent sky-bridge'
   },
   {
     id: 'sheets',
     title: 'COHESIVE WORLD, CORVID & RACE SPRITESHEETS + BMFONTS',
-    subtitle: 'AI-painted props, items, held weapons, combat FX, living Corvid Sanctuary, Rift Highway sheets & BMFonts'
+    subtitle: 'AI-painted props, items, held weapons, combat FX, living Corvid Sanctuary, W2-R/W3-R race sheets & BMFonts'
   }
 ];
 
@@ -383,8 +435,9 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'FG: Fantasy Ivy Ruins', path: '../assets/art/fg-fantasy-ruins.png', group: 'parallax', note: '960×360 RGBA · 1.22x oak boughs & ferns', alphaBackdrop: true, badge: 'L4 FG' },
   { title: 'FG: Airship Rigging', path: '../assets/art/fg-fantasy-airship.png', group: 'parallax', note: '960×360 RGBA · 1.22x ropes & gunwale', alphaBackdrop: true, badge: 'L4 FG' },
   { title: 'FG: Retcon Cathedral Spires', path: '../assets/art/fg-fantasy-throne.png', group: 'parallax', note: '960×360 RGBA · 1.22x gothic columns', alphaBackdrop: true, badge: 'L4 FG' },
+  { title: 'Wall: Spire Ascent Buttresses (W3-R)', path: '../assets/art/wall-spire-ascent.png', group: 'parallax', note: '96×256 RGBA · W3-R vertical side-wall parallax (mirrored right)', alphaBackdrop: true, badge: 'VERT WALL · V2.1' },
 
-  // ---- COHESIVE AI ROADS (256x150-158) ----
+  // ---- COHESIVE AI ROADS (HORIZONTAL 256x150-158 & VERTICAL 320x256) ----
   { title: 'Road: Glasgow Cobbles', path: '../assets/art/road-glasgow.png', group: 'roads', note: '256×150 · Wet granite & sandstone curb' },
   { title: 'Road: Clockwork Subway', path: '../assets/art/road-subway.png', group: 'roads', note: '256×150 · Flagstones & orange safety strip' },
   { title: 'Road: Clyde Docks', path: '../assets/art/road-docks.png', group: 'roads', note: '256×150 · Wharf concrete, timber & rift glint' },
@@ -394,6 +447,7 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'Road: Rift Highway Deck', path: '../assets/art/road-rift-highway.png', group: 'roads', note: '256×158 · W2-R 5-lane high-speed neon astral highway', badge: 'V2.0' },
   { title: 'Road: Emerald Ruins', path: '../assets/art/road-zelda.png', group: 'roads', note: '256×150 · Mossy flagstones & wildflower edge' },
   { title: 'Road: Airship Timber Deck', path: '../assets/art/road-airship.png', group: 'roads', note: '256×150 · Sunlit planks & brass rail trim' },
+  { title: 'Road: Spire Ascent Skyway (W3-R)', path: '../assets/art/road-spire-ascent.png', group: 'roads', note: '320×256 RGB · W3-R vertical Gothic runic sky-bridge (5 lanes)', badge: 'VERT · V2.1' },
   { title: 'Road: Retcon Spire Marble', path: '../assets/art/road-throne.png', group: 'roads', note: '256×150 · Obsidian slabs & royal runner' },
 
   // ---- COHESIVE WORLD, CORVID & RACE SPRITESHEETS & FONTS ----
@@ -401,6 +455,8 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'Elder Corvid Full-Body (8f)', path: '../assets/sprites/corvid-elder.png', group: 'sheets', note: '8 frames · 96×80 · 4×2 Raven Oracle sage', alphaBackdrop: true, badge: 'V2.0' },
   { title: 'Rift Highway Turbo Bikes (12f)', path: '../assets/sprites/race-bikes.png', group: 'sheets', note: '12 frames · 96×96 · 4×3 Danny / Brian / Arin hover-bikes', alphaBackdrop: true, badge: 'V2.0' },
   { title: 'Rift Highway Hazards & Boss (12f)', path: '../assets/sprites/race-hazards.png', group: 'sheets', note: '12 frames · 96×96 · 6×2 roadblock, barrier, ramp, rings, turret', alphaBackdrop: true, badge: 'V2.0' },
+  { title: 'Spire Ascent Sky-Bikes (12f)', path: '../assets/sprites/vertical-bikes.png', group: 'sheets', note: '12 frames · 64×64 · 4×3 top-down Danny / Brian / Arin skiffs', alphaBackdrop: true, badge: 'V2.1' },
+  { title: 'Spire Ascent Hazards & Golem (10f)', path: '../assets/sprites/vertical-hazards.png', group: 'sheets', note: '10 frames · 96×96 · 5×2 pillar, lightning, wind pad, orbs, gargoyle, Golem', alphaBackdrop: true, badge: 'V2.1' },
   { title: 'World Props Sheet', path: '../assets/sprites/props.png', group: 'sheets', note: '17 frames · 72×96 · footAnchorY 88', alphaBackdrop: true },
   { title: 'Pickups & Items Sheet', path: '../assets/sprites/items.png', group: 'sheets', note: '13 frames · 36×36 · food, score, weapons', alphaBackdrop: true },
   { title: 'Held Weapons (Fist Grip)', path: '../assets/sprites/held-weapons.png', group: 'sheets', note: '7 frames · 60×60 · grip (12, 48)', alphaBackdrop: true },
@@ -651,18 +707,19 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
     const fighterDef = FIGHTER_MAP[brief.id as FighterId];
     const prof = resolveEntitySize(fighterDef ?? brief);
     const targetHeightPx = brief.targetHeightPx || prof.targetHeightPx;
+    // All 3 playable heroes (Danny, Brian, Arin) now ship 56-frame 960x840 HD sheets!
     return {
       id: brief.id,
       name: brief.name,
       category: 'hero',
       roleLabel: brief.roleLabel,
-      worldTag: `${brief.worldTag} · 32f Sheet`,
+      worldTag: `${brief.worldTag} · 56f HD Sheet`,
       textureKey: fighterDef?.textureKey ?? brief.textureKey,
-      frameWidth: HERO_SHEET.frameWidth,
-      frameHeight: HERO_SHEET.frameHeight,
-      footAnchorY: HERO_SHEET.footAnchorY,
-      cols: HERO_SHEET.cols,
-      rows: HERO_SHEET.rows,
+      frameWidth: HERO_HD_SHEET.frameWidth,
+      frameHeight: HERO_HD_SHEET.frameHeight,
+      footAnchorY: HERO_HD_SHEET.footAnchorY,
+      cols: HERO_HD_SHEET.cols,
+      rows: HERO_HD_SHEET.rows,
       targetHeightPx,
       sizeBadgeKind: prof.sizeClass,
       sizeBadgeLabel: formatSizeClassLabel(prof.sizeClass, targetHeightPx),
@@ -675,8 +732,8 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
       promptAnchor: brief.promptAnchor,
       artStyleNote: brief.artStyleNote,
       defaultAnim: 'walk',
-      animations: HERO_STUDIO_ANIMS,
-      animLabels: HERO_STUDIO_LABELS
+      animations: HERO_V2_STUDIO_ANIMS,
+      animLabels: HERO_V2_STUDIO_LABELS
     };
   }
 
@@ -940,6 +997,90 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
       rift_drone: 'rift drone 2f',
       rift_mine: 'rift mine',
       pursuit_turret: 'pursuit turret 2f'
+    }
+  },
+  {
+    id: 'vertical-bikes',
+    name: 'SPIRE ASCENT SKY-BIKES (12F)',
+    category: 'biker',
+    roleLabel: '12-Frame Top-Down Arcane Skiffs',
+    worldTag: 'W3-R Spire Ascent · 4×3 Sheet',
+    textureKey: 'vertical-bikes',
+    frameWidth: 64,
+    frameHeight: 64,
+    footAnchorY: 58,
+    cols: 4,
+    rows: 3,
+    targetHeightPx: 54,
+    sizeBadgeKind: 'biker',
+    sizeBadgeLabel: 'SHMUP · 64×64 · 12F',
+    shadowWidth: 42,
+    shadowHeight: 14,
+    paletteHex: ['#3fa9f5', '#e63946', '#f59e0b', '#22d3ee', '#c084fc'],
+    appearanceBrief:
+      'Top-down vertical shooter crystal skiffs for Danny (cobalt/gold + red cape), Ninja Brian (obsidian stealth + cyan rim-lift & twin scarves), and Arin (fiery-red/bronze + maroon hoodie & blonde fringe) across straight, bank_L, bank_R, and turbo flames — nose-locked at minY=6px across all 3 rows.',
+    promptAnchor:
+      'Top-down 32-bit arcade shmup sky-skiffs flying north with crisp directional rim-light and nose-locked cross-row swap alignment',
+    defaultAnim: 'danny',
+    animations: {
+      danny: [0, 1, 2, 3],
+      brian: [4, 5, 6, 7],
+      arin: [8, 9, 10, 11],
+      straight: [0, 4, 8],
+      bank_l: [1, 5, 9],
+      bank_r: [2, 6, 10],
+      turbo_all: [3, 7, 11]
+    },
+    animLabels: {
+      danny: 'danny 4f',
+      brian: 'brian 4f',
+      arin: 'arin 4f',
+      straight: 'straight',
+      bank_l: 'bank L',
+      bank_r: 'bank R',
+      turbo_all: 'turbo'
+    }
+  },
+  {
+    id: 'vertical-hazards',
+    name: 'SPIRE ASCENT HAZARDS & GOLEM (10F)',
+    category: 'world',
+    roleLabel: '10-Frame Vertical Shmup Hazards & Boss',
+    worldTag: 'W3-R Spire Ascent · 5×2 Sheet',
+    textureKey: 'vertical-hazards',
+    frameWidth: 96,
+    frameHeight: 96,
+    footAnchorY: 88,
+    cols: 5,
+    rows: 2,
+    targetHeightPx: 82,
+    sizeBadgeKind: 'world',
+    sizeBadgeLabel: 'SHMUP · 96×96 · 10F',
+    paletteHex: ['#a855f7', '#22d3ee', '#10b981', '#facc15', '#ef4444'],
+    appearanceBrief:
+      'Complete W3-R Retcon Spire Ascent top-down cast: Obsidian Pillar, Lightning Wall Emitter, Wind Boost Pad (^^^), Spread-Shot Orb, Arcane Aegis Shield Orb, 2-frame Swooping Gargoyle, Spire Spell-Turret, and 2-frame Spire Gatekeeper Golem mini-boss (idle & overdrive).',
+    promptAnchor:
+      'Top-down Gothic fantasy arcade shmup obstacles, glowing power orbs, swooping gargoyles, and armored obsidian Gatekeeper Golem',
+    defaultAnim: 'gatekeeper_golem',
+    animations: {
+      all_10: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      pillar: [0],
+      lightning: [1],
+      wind_pad: [2],
+      orbs: [3, 4],
+      gargoyle: [5, 6],
+      turret: [7],
+      gatekeeper_golem: [8, 9]
+    },
+    animLabels: {
+      all_10: 'all 10f',
+      pillar: 'obsidian pillar',
+      lightning: 'lightning wall',
+      wind_pad: 'wind pad',
+      orbs: 'spread/shield orbs',
+      gargoyle: 'gargoyle 2f',
+      turret: 'spell-turret',
+      gatekeeper_golem: 'gatekeeper golem 2f'
     }
   },
   {
@@ -1531,11 +1672,17 @@ function initCharactersTab(): void {
   };
 
   const corvidFxImg = new Image();
-  corvidFxImg.addEventListener('load', markCharDirty);
+  corvidFxImg.addEventListener('load', () => {
+    recordRuntimeTextureDims('../assets/sprites/corvid-fx.png', corvidFxImg.naturalWidth, corvidFxImg.naturalHeight);
+    markCharDirty();
+  });
   corvidFxImg.src = '../assets/sprites/corvid-fx.png';
 
   const heldWeaponsImg = new Image();
-  heldWeaponsImg.addEventListener('load', markCharDirty);
+  heldWeaponsImg.addEventListener('load', () => {
+    recordRuntimeTextureDims('../assets/sprites/held-weapons.png', heldWeaponsImg.naturalWidth, heldWeaponsImg.naturalHeight);
+    markCharDirty();
+  });
   heldWeaponsImg.src = '../assets/sprites/held-weapons.png';
 
   const syncScaleCanvasSize = () => {
@@ -1585,6 +1732,10 @@ function initCharactersTab(): void {
     const el = document.createElement('article');
     el.className = 'char-card';
     el.dataset.category = spec.category;
+    const initHdHero = spec.category === 'hero' && spec.rows >= HERO_HD_SHEET.rows;
+    if (initHdHero) {
+      el.dataset.hd = 'true';
+    }
 
     const tagClass = `tag--${spec.category}`;
     const sizeBadgeClass = `size-badge--${spec.sizeBadgeKind}`;
@@ -1602,6 +1753,7 @@ function initCharactersTab(): void {
           <p class="char-meta">${spec.roleLabel} · ${spec.worldTag}</p>
         </div>
         <div class="char-head-tags">
+          ${initHdHero ? '<span class="tag tag--hd">56F HD</span>' : ''}
           <span class="tag ${tagClass}">${spec.category}</span>
           <span class="size-badge ${sizeBadgeClass}">${spec.sizeBadgeLabel}</span>
         </div>
@@ -1664,7 +1816,7 @@ function initCharactersTab(): void {
       animStep: 0,
       flipX: false,
       userPickedAnim: false,
-      hdHeroDetected: false,
+      hdHeroDetected: initHdHero,
       extendedBossDetected: false,
       frameReadout,
       metaEl,
@@ -1674,14 +1826,30 @@ function initCharactersTab(): void {
     syncCanvasSize(card);
     rebuildAnimPills(card);
 
-    // Auto-detect 56-frame 8x7 HD Hero sheets (960x840, naturalHeight >= 840) -> walk 10f + sprint/dodge/HD combos
+    // Verify 56-frame 8x7 HD Hero sheet (960x840) on load (with graceful 32f fallback for future WIP heroes)
     const detectHdHeroSheet = () => {
-      if (
-        card.hdHeroDetected ||
-        spec.category !== 'hero' ||
-        !img.complete ||
-        img.naturalHeight < HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows
-      ) {
+      if (spec.category !== 'hero' || !img.complete || img.naturalHeight <= 0) {
+        return;
+      }
+      const isActualHd = img.naturalHeight >= HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows;
+      if (!isActualHd && card.hdHeroDetected) {
+        card.hdHeroDetected = false;
+        delete card.el.dataset.hd;
+        spec.rows = HERO_SHEET.rows;
+        spec.animations = HERO_STUDIO_ANIMS;
+        spec.animLabels = HERO_STUDIO_LABELS;
+        const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*(HD\s*)?Sheet$/i, '');
+        spec.worldTag = `${baseWorldTag} · 32f Sheet`;
+        card.metaEl.textContent = `${spec.roleLabel} · ${spec.worldTag}`;
+        card.el.querySelector('.tag--hd')?.remove();
+        if (!(card.activeAnim in spec.animations)) {
+          card.activeAnim = 'walk';
+          card.animStep = 0;
+        }
+        rebuildAnimPills(card);
+        return;
+      }
+      if (!isActualHd || card.hdHeroDetected) {
         return;
       }
       card.hdHeroDetected = true;
@@ -1734,13 +1902,16 @@ function initCharactersTab(): void {
       rebuildAnimPills(card);
     };
 
+    const spriteRelSrc = `../assets/sprites/${spec.textureKey}.png`;
     img.addEventListener('load', () => {
+      recordRuntimeTextureDims(spriteRelSrc, img.naturalWidth, img.naturalHeight);
       detectHdHeroSheet();
       detectExtendedBossSheet();
       markCharDirty();
     });
-    img.src = `../assets/sprites/${spec.textureKey}.png`;
+    img.src = spriteRelSrc;
     if (img.complete && img.naturalWidth > 0) {
+      recordRuntimeTextureDims(spriteRelSrc, img.naturalWidth, img.naturalHeight);
       detectHdHeroSheet();
       detectExtendedBossSheet();
     }
@@ -1780,11 +1951,15 @@ function initCharactersTab(): void {
     const f = btn.dataset.filter ?? 'all';
     setChipGroupActive(filterWrap, btn);
     for (const c of cards) {
+      const isRaceSheet =
+        c.spec.id.startsWith('race-') ||
+        c.spec.id.startsWith('vertical-') ||
+        c.spec.id.startsWith('vrace-');
       const show =
         f === 'all' ||
         c.spec.category === f ||
         (f === 'biker' && (c.spec.category === 'biker' || c.spec.category === 'npc')) ||
-        (f === 'race' && (c.spec.id === 'race-bikes' || c.spec.id === 'race-hazards'));
+        (f === 'race' && isRaceSheet);
       c.el.style.display = show ? '' : 'none';
     }
     markCharDirty();
@@ -1980,20 +2155,43 @@ function initCharactersTab(): void {
     const colCx = 598;
     const colW = 68;
     const colH = colProf.targetHeightPx;
-    scaleCtx.save();
-    scaleCtx.strokeStyle = 'rgba(192, 132, 252, 0.8)';
-    scaleCtx.fillStyle = 'rgba(168, 85, 247, 0.12)';
-    scaleCtx.setLineDash([4, 3]);
-    scaleCtx.fillRect(colCx - colW / 2, baselineY - colH, colW, colH);
-    scaleCtx.strokeRect(colCx - colW / 2 + 0.5, baselineY - colH + 0.5, colW, colH);
-    scaleCtx.setLineDash([]);
-    scaleCtx.fillStyle = '#d8b4fe';
-    scaleCtx.textAlign = 'center';
-    scaleCtx.fillText('COLOSSUS', colCx, baselineY - colH / 2 - 4);
-    scaleCtx.fillText('208×208', colCx, baselineY - colH / 2 + 8);
-    scaleCtx.fillText('172px SLOT', colCx, ch - 6);
-    scaleCtx.restore();
-    scaleCtx.textAlign = 'left';
+    const liveColossus = cardById.get('colossus') ?? cardById.get('boss-colossus');
+    if (liveColossus && liveColossus.img.complete && liveColossus.img.naturalWidth > 0) {
+      const { spec, img } = liveColossus;
+      const frames = spec.animations[liveColossus.activeAnim] ?? [0];
+      const frameIdx = frames[((liveColossus.animStep % frames.length) + frames.length) % frames.length];
+      drawSheetFrameSafe(
+        scaleCtx,
+        img,
+        spec.cols,
+        spec.frameWidth,
+        spec.frameHeight,
+        frameIdx,
+        Math.round(colCx - spec.frameWidth / 2),
+        Math.round(baselineY - spec.footAnchorY),
+        spec.frameWidth,
+        spec.frameHeight
+      );
+      scaleCtx.fillStyle = '#d8b4fe';
+      scaleCtx.textAlign = 'center';
+      scaleCtx.fillText(`COLOSSUS ${colH}px`, colCx, ch - 6);
+      scaleCtx.textAlign = 'left';
+    } else {
+      scaleCtx.save();
+      scaleCtx.strokeStyle = 'rgba(192, 132, 252, 0.8)';
+      scaleCtx.fillStyle = 'rgba(168, 85, 247, 0.12)';
+      scaleCtx.setLineDash([4, 3]);
+      scaleCtx.fillRect(colCx - colW / 2, baselineY - colH, colW, colH);
+      scaleCtx.strokeRect(colCx - colW / 2 + 0.5, baselineY - colH + 0.5, colW, colH);
+      scaleCtx.setLineDash([]);
+      scaleCtx.fillStyle = '#d8b4fe';
+      scaleCtx.textAlign = 'center';
+      scaleCtx.fillText('COLOSSUS', colCx, baselineY - colH / 2 - 4);
+      scaleCtx.fillText('208×208', colCx, baselineY - colH / 2 + 8);
+      scaleCtx.fillText('172px SLOT', colCx, ch - 6);
+      scaleCtx.restore();
+      scaleCtx.textAlign = 'left';
+    }
   };
 
   let auraPhase = 0;
@@ -2182,6 +2380,7 @@ function initParallaxPreviewer(): void {
   const heroSel = document.getElementById('parallax-hero-select') as HTMLSelectElement;
   const launchLink = document.getElementById('parallax-launch-stage') as HTMLAnchorElement;
   const scrollSlider = document.getElementById('parallax-scroll-x') as HTMLInputElement;
+  const scrollAxisLabel = document.getElementById('parallax-scroll-axis-label');
   const scrollReadout = document.getElementById('parallax-scroll-readout')!;
   const telemetryEl = document.getElementById('parallax-telemetry')!;
 
@@ -2232,6 +2431,8 @@ function initParallaxPreviewer(): void {
   const artCache = new Map<string, HTMLImageElement>();
   const tintCache = new Map<string, HTMLCanvasElement>();
   const heroSpriteCache = new Map<FighterId, HTMLImageElement>();
+  const verticalBikesImg = new Image();
+  let verticalBikesLoadedStarted = false;
 
   const shouldTickContinuous = (): boolean => {
     if (activeTabId !== 'tab-screens' || !isDocumentVisible()) return false;
@@ -2261,12 +2462,32 @@ function initParallaxPreviewer(): void {
     scheduleDraw();
   };
 
+  const ensureVerticalBikesImg = (): HTMLImageElement => {
+    if (!verticalBikesLoadedStarted) {
+      verticalBikesLoadedStarted = true;
+      verticalBikesImg.addEventListener('load', () => {
+        recordRuntimeTextureDims(
+          '../assets/sprites/vertical-bikes.png',
+          verticalBikesImg.naturalWidth,
+          verticalBikesImg.naturalHeight
+        );
+        markDirty();
+      });
+      verticalBikesImg.src = '../assets/sprites/vertical-bikes.png';
+    }
+    return verticalBikesImg;
+  };
+
   const getArtImage = (textureKey: string): HTMLImageElement => {
     let img = artCache.get(textureKey);
     if (!img) {
+      const srcPath = `../assets/art/${textureKey}.png`;
       img = new Image();
-      img.addEventListener('load', markDirty);
-      img.src = `../assets/art/${textureKey}.png`;
+      img.addEventListener('load', () => {
+        recordRuntimeTextureDims(srcPath, img!.naturalWidth, img!.naturalHeight);
+        markDirty();
+      });
+      img.src = srcPath;
       artCache.set(textureKey, img);
     }
     return img;
@@ -2275,9 +2496,13 @@ function initParallaxPreviewer(): void {
   const getHeroSprite = (heroId: FighterId): HTMLImageElement => {
     let img = heroSpriteCache.get(heroId);
     if (!img) {
+      const srcPath = `../assets/sprites/${FIGHTER_MAP[heroId].textureKey}.png`;
       img = new Image();
-      img.addEventListener('load', markDirty);
-      img.src = `../assets/sprites/${FIGHTER_MAP[heroId].textureKey}.png`;
+      img.addEventListener('load', () => {
+        recordRuntimeTextureDims(srcPath, img!.naturalWidth, img!.naturalHeight);
+        markDirty();
+      });
+      img.src = srcPath;
       heroSpriteCache.set(heroId, img);
     }
     return img;
@@ -2331,7 +2556,47 @@ function initParallaxPreviewer(): void {
     ctx.restore();
   };
 
-  const maxScrollX = () => Math.max(0, currentStage.length - GAME_WIDTH);
+  const drawVerticalTiledStrip = (
+    textureKey: string,
+    dx: number,
+    drawW: number,
+    scrollOffsetY: number,
+    flipX = false
+  ): void => {
+    const img = getArtImage(textureKey);
+    if (!img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) return;
+    const tileH = img.naturalHeight;
+    // Scroll downward (visual upward flight): positive scrollOffsetY moves image down
+    const wrappedY = ((Math.round(scrollOffsetY) % tileH) + tileH) % tileH;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx, 0, drawW, GAME_HEIGHT);
+    ctx.clip();
+    if (flipX) {
+      ctx.translate(dx + drawW, 0);
+      ctx.scale(-1, 1);
+      for (let y = wrappedY - tileH; y < GAME_HEIGHT; y += tileH) {
+        ctx.drawImage(img, 0, y, drawW, tileH);
+      }
+    } else {
+      for (let y = wrappedY - tileH; y < GAME_HEIGHT; y += tileH) {
+        ctx.drawImage(img, dx, y, drawW, tileH);
+      }
+    }
+    ctx.restore();
+  };
+
+  const maxScrollSpan = () => {
+    if (currentStage.mode === 'vertical_race') {
+      const cfg = currentStage.verticalRace ?? currentStage.verticalRaceConfig;
+      return Math.max(256, cfg?.trackLength ?? currentStage.length);
+    }
+    if (currentStage.mode === 'roaming_boss' && currentStage.roamingBoss) {
+      return Math.max(0, currentStage.roamingBoss.arenaWidth - GAME_WIDTH);
+    }
+    return Math.max(0, currentStage.length - GAME_WIDTH);
+  };
 
   const syncPlayUi = () => {
     playBtn.setAttribute('aria-pressed', String(playing));
@@ -2354,11 +2619,16 @@ function initParallaxPreviewer(): void {
 
   const syncStageMetadata = () => {
     currentVisuals = resolveStageVisuals(currentStage);
-    const maxX = maxScrollX();
-    scrollX = Math.min(scrollX, maxX);
-    scrollSlider.max = String(maxX);
+    const isVertical = currentStage.mode === 'vertical_race';
+    const isRoaming = currentStage.mode === 'roaming_boss';
+    const maxSpan = maxScrollSpan();
+    scrollX = Math.min(scrollX, maxSpan);
+    scrollSlider.max = String(maxSpan);
     scrollSlider.value = String(Math.round(scrollX));
-    scrollReadout.textContent = `${Math.round(scrollX)} / ${maxX}px`;
+    scrollReadout.textContent = `${Math.round(scrollX)} / ${maxSpan}px`;
+    if (scrollAxisLabel) {
+      scrollAxisLabel.textContent = isVertical ? 'SCROLL Y' : isRoaming ? 'ARENA X' : 'SCROLL X';
+    }
 
     if (modeBadgeEl) {
       if (currentStage.modeBadge) {
@@ -2373,7 +2643,7 @@ function initParallaxPreviewer(): void {
       ? (currentVisuals.foreground?.lockDimAlpha ?? PARALLAX_BANDS.FOREGROUND.lockDimAlpha)
       : (currentVisuals.foreground?.alpha ?? PARALLAX_BANDS.FOREGROUND.alpha);
 
-    const hasMidDyn = Boolean(currentVisuals.midDynamicKey);
+    const hasMidDyn = !isVertical && !isRoaming && Boolean(currentVisuals.midDynamicKey);
     if (midDynPill) {
       midDynPill.classList.toggle('is-unavailable', !hasMidDyn);
       midDynPill.title = hasMidDyn
@@ -2381,30 +2651,58 @@ function initParallaxPreviewer(): void {
         : 'This stage has no L1.5 dynamic layer (select W2-2 U8 Express Tunnel to preview the yellow U8 Train)';
     }
 
-    // Eager-warm the selected stage's layer textures
-    getArtImage(currentVisuals.sky.textureKey);
-    getArtImage(currentVisuals.farLandmark.textureKey);
-    getArtImage(currentVisuals.midground.textureKey);
-    getArtImage(currentVisuals.road.textureKey);
-    if (currentVisuals.foreground) getArtImage(currentVisuals.foreground.textureKey);
-    if (currentVisuals.midDynamicKey) getArtImage(currentVisuals.midDynamicKey);
+    if (isVertical) {
+      const cfg = currentStage.verticalRace ?? currentStage.verticalRaceConfig;
+      const roadKey = cfg?.roadTextureKey ?? cfg?.roadKey ?? currentStage.roadKey;
+      const wallKey = cfg?.sideWallTextureKey ?? cfg?.wallKey ?? currentStage.midBgKey;
+      const skyKey = cfg?.farBackdropKey ?? cfg?.skyKey ?? currentStage.skylineKey;
+      getArtImage(skyKey);
+      getArtImage(roadKey);
+      getArtImage(wallKey);
+      ensureVerticalBikesImg();
+
+      const lanes = cfg?.laneXs ?? [96, 168, 240, 312, 384];
+      const rMin = cfg?.roadMinX ?? 80;
+      const rMax = cfg?.roadMaxX ?? 400;
+      const pMinY = cfg?.playerMinY ?? currentStage.walkMinY;
+      const pMaxY = cfg?.playerMaxY ?? currentStage.walkMaxY;
+      telemetryEl.textContent =
+        `${currentStage.stageNumber} [VERTICAL SHMUP] (${maxSpan}px · ${lanes.length} vertical lanes [${lanes.join(',')}])` +
+        ` · roadX: ${rMin}..${rMax} · L0: ${skyKey} (0.18x Y) · L2 Walls: ${wallKey} (0.55x Y mirrored)` +
+        ` · L3 Bridge: ${roadKey} (1.0x Y) · steerY: ${pMinY}..${pMaxY}`;
+    } else if (isRoaming && currentStage.roamingBoss) {
+      const cfg = currentStage.roamingBoss;
+      getArtImage(cfg.floorTextureKey);
+      telemetryEl.textContent =
+        `${currentStage.stageNumber} [ROAMING BOSS 2D] (${cfg.arenaWidth}×${cfg.arenaHeight})` +
+        ` · walk: x=${cfg.walkBounds.minX}..${cfg.walkBounds.maxX}, y=${cfg.walkBounds.minY}..${cfg.walkBounds.maxY}` +
+        ` · ${cfg.zones.length} zones · ${cfg.cover.length} cover props · boss=${cfg.bossType}`;
+    } else {
+      // Eager-warm the selected stage's layer textures
+      getArtImage(currentVisuals.sky.textureKey);
+      getArtImage(currentVisuals.farLandmark.textureKey);
+      getArtImage(currentVisuals.midground.textureKey);
+      getArtImage(currentVisuals.road.textureKey);
+      if (currentVisuals.foreground) getArtImage(currentVisuals.foreground.textureKey);
+      if (currentVisuals.midDynamicKey) getArtImage(currentVisuals.midDynamicKey);
+
+      const modePart = currentStage.modeBadge ? ` [${currentStage.modeBadge}]` : '';
+      const lanesPart = currentStage.horizontalRace
+        ? ` · ${currentStage.horizontalRace.laneYs.length} race lanes`
+        : '';
+      const fgPart = currentVisuals.foreground
+        ? `L4: ${currentVisuals.foreground.textureKey} (${currentVisuals.foreground.scrollFactorX}x, α=${currentVisuals.foreground.alpha ?? 0.46} / lock=${currentVisuals.foreground.lockDimAlpha ?? 0.14})`
+        : 'L4: none';
+      const dynPart = currentVisuals.midDynamicKey ? ` · L1.5: ${currentVisuals.midDynamicKey}` : '';
+      telemetryEl.textContent =
+        `${currentStage.stageNumber}${modePart} (${currentStage.length}px${lanesPart}) · L0: ${currentVisuals.sky.textureKey} (${currentVisuals.sky.scrollFactorX}x)` +
+        ` · L1: ${currentVisuals.farLandmark.textureKey} (${currentVisuals.farLandmark.scrollFactorX}x)${dynPart}` +
+        ` · L2: ${currentVisuals.midground.textureKey} (${currentVisuals.midground.scrollFactorX}x)` +
+        ` · L3: ${currentVisuals.road.textureKey} (1.0x) · ${fgPart} · walkY: ${currentStage.walkMinY}..${currentStage.walkMaxY}`;
+    }
 
     launchLink.dataset.gameLink = `?stage=${currentStage.id}`;
     launchLink.href = buildGameHref(`?stage=${currentStage.id}`, false);
-
-    const modePart = currentStage.modeBadge ? ` [${currentStage.modeBadge}]` : '';
-    const lanesPart = currentStage.horizontalRace
-      ? ` · ${currentStage.horizontalRace.laneYs.length} race lanes`
-      : '';
-    const fgPart = currentVisuals.foreground
-      ? `L4: ${currentVisuals.foreground.textureKey} (${currentVisuals.foreground.scrollFactorX}x, α=${currentVisuals.foreground.alpha ?? 0.46} / lock=${currentVisuals.foreground.lockDimAlpha ?? 0.14})`
-      : 'L4: none';
-    const dynPart = currentVisuals.midDynamicKey ? ` · L1.5: ${currentVisuals.midDynamicKey}` : '';
-    telemetryEl.textContent =
-      `${currentStage.stageNumber}${modePart} (${currentStage.length}px${lanesPart}) · L0: ${currentVisuals.sky.textureKey} (${currentVisuals.sky.scrollFactorX}x)` +
-      ` · L1: ${currentVisuals.farLandmark.textureKey} (${currentVisuals.farLandmark.scrollFactorX}x)${dynPart}` +
-      ` · L2: ${currentVisuals.midground.textureKey} (${currentVisuals.midground.scrollFactorX}x)` +
-      ` · L3: ${currentVisuals.road.textureKey} (1.0x) · ${fgPart} · walkY: ${currentStage.walkMinY}..${currentStage.walkMaxY}`;
 
     trainActive = false;
     trainCooldown = 0.45;
@@ -2451,7 +2749,10 @@ function initParallaxPreviewer(): void {
   heroToggleBtn.addEventListener('click', () => {
     heroStrideActive = !heroStrideActive;
     syncHeroUi();
-    if (heroStrideActive) getHeroSprite(activeHeroId);
+    if (heroStrideActive) {
+      getHeroSprite(activeHeroId);
+      if (currentStage.mode === 'vertical_race') ensureVerticalBikesImg();
+    }
     markDirty();
   });
 
@@ -2460,18 +2761,190 @@ function initParallaxPreviewer(): void {
     heroStrideActive = true;
     syncHeroUi();
     getHeroSprite(activeHeroId);
+    if (currentStage.mode === 'vertical_race') ensureVerticalBikesImg();
     markDirty();
   });
 
   scrollSlider.addEventListener('input', () => {
     scrollX = Number(scrollSlider.value) || 0;
-    scrollReadout.textContent = `${Math.round(scrollX)} / ${maxScrollX()}px`;
+    scrollReadout.textContent = `${Math.round(scrollX)} / ${maxScrollSpan()}px`;
     markDirty();
   });
 
   [chkSky, chkFar, chkMidDyn, chkMid, chkRoad, chkFg, chkLockDim, chkLaneGuides].forEach((el) => {
     el.addEventListener('change', markDirty);
   });
+
+  const renderVerticalRacePreview = () => {
+    const cfg = currentStage.verticalRace ?? currentStage.verticalRaceConfig;
+    const roadKey = cfg?.roadTextureKey ?? cfg?.roadKey ?? currentStage.roadKey;
+    const wallKey = cfg?.sideWallTextureKey ?? cfg?.wallKey ?? currentStage.midBgKey;
+    const skyKey = cfg?.farBackdropKey ?? cfg?.skyKey ?? currentStage.skylineKey;
+    const roadMinX = cfg?.roadMinX ?? 80;
+    const roadMaxX = cfg?.roadMaxX ?? 400;
+    const roadW = roadMaxX - roadMinX;
+    const laneXs = cfg?.laneXs ?? [96, 168, 240, 312, 384];
+    const pMinY = cfg?.playerMinY ?? currentStage.walkMinY;
+    const pMaxY = cfg?.playerMaxY ?? currentStage.walkMaxY;
+
+    // L0 Sky backdrop scrolling vertically at 0.18x
+    if (chkSky.checked) {
+      drawVerticalTiledStrip(skyKey, 0, GAME_WIDTH, scrollX * 0.18);
+      ctx.fillStyle = 'rgba(11, 10, 28, 0.36)';
+      ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    }
+
+    // L3 Orthographic vertical Gothic stone skyway (320x256 centered at roadMinX..roadMaxX)
+    if (chkRoad.checked) {
+      drawVerticalTiledStrip(roadKey, roadMinX, roadW, scrollX);
+    }
+
+    // L2 Mirrored side spire buttress walls (96x256 RGBA scrolling at 0.55x)
+    if (chkMid.checked) {
+      drawVerticalTiledStrip(wallKey, 0, 96, scrollX * 0.55, false);
+      drawVerticalTiledStrip(wallKey, GAME_WIDTH - 96, 96, scrollX * 0.55, true);
+    }
+
+    // Optional Vertical Lane Guides & HUD Safe-Zone Ruler
+    if (chkLaneGuides.checked) {
+      ctx.save();
+      // HUD safe-zone band (0..56px)
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
+      ctx.fillRect(0, 0, GAME_WIDTH, HUD_HEIGHT);
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.85)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(0, HUD_HEIGHT - 0.5);
+      ctx.lineTo(GAME_WIDTH, HUD_HEIGHT - 0.5);
+      ctx.stroke();
+
+      // Steering envelope (roadMinX..roadMaxX, playerMinY..playerMaxY)
+      ctx.fillStyle = 'rgba(72, 201, 214, 0.08)';
+      ctx.fillRect(roadMinX, pMinY, roadW, pMaxY - pMinY);
+      ctx.strokeStyle = '#48c9d6';
+      ctx.strokeRect(roadMinX + 0.5, pMinY + 0.5, roadW - 1, pMaxY - pMinY - 1);
+
+      // 5 Vertical Lane Centerlines
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.7)';
+      ctx.font = 'bold 8px monospace';
+      laneXs.forEach((lx, idx) => {
+        ctx.beginPath();
+        ctx.moveTo(lx + 0.5, HUD_HEIGHT);
+        ctx.lineTo(lx + 0.5, GAME_HEIGHT);
+        ctx.stroke();
+        ctx.fillStyle = '#e9d5ff';
+        ctx.textAlign = 'center';
+        ctx.fillText(`L${idx + 1} (${lx})`, lx, HUD_HEIGHT + 12);
+      });
+      ctx.textAlign = 'left';
+      ctx.setLineDash([]);
+
+      ctx.font = 'bold 9px monospace';
+      ctx.fillStyle = '#d8b4fe';
+      ctx.fillText(`HUD SAFE ZONE (y=0..${HUD_HEIGHT})`, 8, 16);
+      ctx.fillStyle = '#48c9d6';
+      ctx.fillText(`roadMinX=${roadMinX}  roadMaxX=${roadMaxX}`, 8, GAME_HEIGHT - 8);
+      ctx.fillStyle = '#f5b942';
+      ctx.fillText(`steerY=${pMinY}..${pMaxY}`, GAME_WIDTH - 118, GAME_HEIGHT - 8);
+      ctx.restore();
+    }
+
+    // Optional Hero Top-Down Sky-Bike Preview
+    if (heroStrideActive) {
+      const vb = ensureVerticalBikesImg();
+      const row = activeHeroId === 'brian' ? 1 : activeHeroId === 'arin' ? 2 : 0;
+      const bankCycle = Math.floor(elapsedSec * 2.2) % 4;
+      const col = bankCycle === 1 ? 1 : bankCycle === 2 ? 2 : bankCycle === 3 ? 3 : 0;
+      const frameIdx = row * 4 + col;
+      const sx = Math.round(GAME_WIDTH / 2 + (col === 1 ? -14 : col === 2 ? 14 : 0));
+      const sy = 264;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 20, 18, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawSheetFrameSafe(ctx, vb, 4, 64, 64, frameIdx, sx - 32, sy - 32, 64, 64);
+      const colLabel = col === 1 ? 'BANK L' : col === 2 ? 'BANK R' : col === 3 ? 'TURBO' : 'STRAIGHT';
+      const label = `${FIGHTER_MAP[activeHeroId].shortName} SKIFF · ${colLabel} (minY=6px lock)`;
+      ctx.font = 'bold 9px monospace';
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = 'rgba(11, 12, 18, 0.8)';
+      ctx.fillRect(GAME_WIDTH - tw - 16, 8, tw + 10, 16);
+      ctx.strokeStyle = '#48c9d6';
+      ctx.strokeRect(GAME_WIDTH - tw - 15.5, 8.5, tw + 9, 15);
+      ctx.fillStyle = '#f4f1e6';
+      ctx.fillText(label, GAME_WIDTH - tw - 11, 19);
+      ctx.restore();
+    }
+  };
+
+  const renderRoamingBossMinimap = () => {
+    const cfg = currentStage.roamingBoss;
+    if (!cfg) return;
+    const pad = 24;
+    const availW = GAME_WIDTH - pad * 2;
+    const availH = GAME_HEIGHT - pad * 2;
+    const sc = Math.min(availW / Math.max(1, cfg.arenaWidth), availH / Math.max(1, cfg.arenaHeight));
+    const mapW = Math.round(cfg.arenaWidth * sc);
+    const mapH = Math.round(cfg.arenaHeight * sc);
+    const ox = Math.round((GAME_WIDTH - mapW) / 2);
+    const oy = Math.round((GAME_HEIGHT - mapH) / 2);
+
+    ctx.save();
+    ctx.fillStyle = '#0f1426';
+    ctx.fillRect(ox, oy, mapW, mapH);
+    ctx.strokeStyle = '#48c9d6';
+    ctx.strokeRect(ox + 0.5, oy + 0.5, mapW - 1, mapH - 1);
+
+    // Walkable bounds
+    const wb = cfg.walkBounds;
+    ctx.fillStyle = 'rgba(72, 201, 214, 0.12)';
+    ctx.fillRect(
+      ox + wb.minX * sc,
+      oy + wb.minY * sc,
+      (wb.maxX - wb.minX) * sc,
+      (wb.maxY - wb.minY) * sc
+    );
+
+    // Arena zones
+    ctx.font = 'bold 8px monospace';
+    for (const z of cfg.zones) {
+      const zx = ox + z.minX * sc;
+      const zy = oy + z.minY * sc;
+      const zw = (z.maxX - z.minX) * sc;
+      const zh = (z.maxY - z.minY) * sc;
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.72)';
+      ctx.strokeRect(zx + 0.5, zy + 0.5, zw - 1, zh - 1);
+      ctx.fillStyle = '#e9d5ff';
+      ctx.fillText(z.label, zx + 4, zy + 11);
+    }
+
+    // Cover props
+    for (const c of cfg.cover) {
+      ctx.fillStyle = '#f5b942';
+      ctx.fillRect(ox + c.x * sc - 3, oy + c.groundY * sc - 3, 6, 6);
+    }
+
+    // Boss spawn marker
+    const bx = ox + cfg.bossSpawnX * sc;
+    const by = oy + cfg.bossSpawnY * sc;
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(bx, by, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fecaca';
+    ctx.fillText(`BOSS (${cfg.bossType.toUpperCase()})`, bx + 8, by + 3);
+
+    // 480x360 live camera viewport frame
+    const camX = ox + Math.min(scrollX, Math.max(0, cfg.arenaWidth - GAME_WIDTH)) * sc;
+    const camY = oy + Math.max(0, (cfg.arenaHeight - GAME_HEIGHT) / 2) * sc;
+    ctx.strokeStyle = '#3be07e';
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(camX + 0.5, camY + 0.5, GAME_WIDTH * sc, GAME_HEIGHT * sc);
+    ctx.setLineDash([]);
+    ctx.restore();
+  };
 
   const render = (now: number) => {
     rafId = null;
@@ -2482,28 +2955,32 @@ function initParallaxPreviewer(): void {
     lastTs = now;
 
     const heroDef = FIGHTER_MAP[activeHeroId];
-    const maxX = maxScrollX();
+    const isVertical = currentStage.mode === 'vertical_race';
+    const isRoaming = currentStage.mode === 'roaming_boss';
+    const maxSpan = maxScrollSpan();
 
     if (playing) {
       elapsedSec += dtSec;
-      const baseScrollSpeed = heroStrideActive
-        ? heroDef.walkSpeedX
-        : currentStage.mode === 'horizontal_race'
-          ? 280
-          : 120;
+      const baseScrollSpeed = isVertical
+        ? 300
+        : heroStrideActive
+          ? heroDef.walkSpeedX
+          : currentStage.mode === 'horizontal_race'
+            ? 280
+            : 120;
       scrollX += baseScrollSpeed * speedMult * dtSec;
-      if (maxX > 0 && scrollX > maxX) {
-        scrollX = scrollX % maxX;
+      if (maxSpan > 0 && scrollX > maxSpan) {
+        scrollX = scrollX % maxSpan;
       }
       scrollSlider.value = String(Math.round(scrollX));
-      scrollReadout.textContent = `${Math.round(scrollX)} / ${maxX}px`;
+      scrollReadout.textContent = `${Math.round(scrollX)} / ${maxSpan}px`;
 
       const skyDrift = currentVisuals.sky.driftSpeedX ?? 0;
       if (skyDrift !== 0) skyDriftAccum += skyDrift * speedMult * dtSec;
       const farDrift = currentVisuals.farLandmark.driftSpeedX ?? 0;
       if (farDrift !== 0) farDriftAccum += farDrift * speedMult * dtSec;
 
-      if (currentVisuals.midDynamicKey) {
+      if (!isVertical && !isRoaming && currentVisuals.midDynamicKey) {
         if (!trainActive) {
           trainCooldown -= dtSec * speedMult;
           if (trainCooldown <= 0) {
@@ -2520,6 +2997,24 @@ function initParallaxPreviewer(): void {
       }
     }
 
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#07080f';
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    if (isVertical) {
+      renderVerticalRacePreview();
+      dirty = false;
+      if (shouldTickContinuous()) rafId = requestAnimationFrame(render);
+      return;
+    }
+
+    if (isRoaming && currentStage.roamingBoss) {
+      renderRoamingBossMinimap();
+      dirty = false;
+      if (shouldTickContinuous()) rafId = requestAnimationFrame(render);
+      return;
+    }
+
     // Smoothly ease L4 Foreground alpha between base alpha and Lock Dim alpha (0.14)
     const fgBaseAlpha = currentVisuals.foreground?.alpha ?? PARALLAX_BANDS.FOREGROUND.alpha;
     const fgLockAlpha = currentVisuals.foreground?.lockDimAlpha ?? PARALLAX_BANDS.FOREGROUND.lockDimAlpha;
@@ -2531,10 +3026,6 @@ function initParallaxPreviewer(): void {
     } else {
       fgCurrentAlpha = targetFgAlpha;
     }
-
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#07080f';
-    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
     // Layer 0: Sky
     if (chkSky.checked) {
@@ -3144,6 +3635,280 @@ function initArtTab(): void {
         portraitPreviews.push(previewEntry);
       }
       section.appendChild(animBar);
+
+      // Compact Calm Portrait Talking Cadence (190ms) & BanterOverlay (192x50) Inspector
+      interface BanterInspectorSample {
+        label: string;
+        trigger: string;
+        speaker: string;
+        portraitId: string;
+        accentHex: string;
+        text: string;
+        mood: 0 | 1 | 2;
+        priority?: boolean;
+      }
+
+      const PORTRAIT_KEY_TO_SHOWCASE_ID: Readonly<Record<string, string>> = {
+        'portrait-danny': 'danny',
+        'portrait-brian': 'brian',
+        'portrait-arin': 'arin',
+        'portrait-boss_cone': 'boss-conehead',
+        'portrait-boss_sven': 'boss-sven',
+        'portrait-boss_baki': 'boss-baki',
+        'portrait-boss_yujiro': 'boss-yujiro',
+        'portrait-jk': 'boss-jk',
+        'portrait-corvid_elder': 'corvid-elder'
+      };
+
+      const PORTRAIT_SAMPLES: readonly BanterInspectorSample[] = [
+        { label: 'Danny Sexbang', trigger: 'portrait', speaker: 'DANNY', portraitId: 'danny', accentHex: '#3fa9f5', text: 'STRAIGHT UP THE SPIRE! BLAST THOSE GARGOYLES!', mood: 2 },
+        { label: 'Ninja Brian (Silent)', trigger: 'portrait', speaker: 'BRIAN', portraitId: 'brian', accentHex: '#e63946', text: '... (DODGES EVERY LASER WITHOUT BLINKING.)', mood: 0 },
+        { label: 'Arin Hanson', trigger: 'portrait', speaker: 'ARIN', portraitId: 'arin', accentHex: '#f59e0b', text: 'WHO IS THE VIDEO GAME BOY?! I AM!', mood: 2 },
+        { label: 'Lord Conehead', trigger: 'portrait', speaker: 'LORD CONEHEAD', portraitId: 'boss-conehead', accentHex: '#f97316', text: 'NAE ROCKSTAR PASSES THIS PIER! DUKE STREET!', mood: 2 },
+        { label: 'Sven Gatekeeper', trigger: 'portrait', speaker: 'SVEN', portraitId: 'boss-sven', accentHex: '#38bdf8', text: 'HEUTE LEIDER NICHT. NO CAPES ON THE FLOOR.', mood: 0 },
+        { label: 'Baki Hanma', trigger: 'portrait', speaker: 'BAKI HANMA', portraitId: 'boss-baki', accentHex: '#ef4444', text: 'SHOW ME IF YOU CAN EVEN TOUCH MY SHADOW!', mood: 2 },
+        { label: 'Yujiro Hanma', trigger: 'portrait', speaker: 'YUJIRO HANMA', portraitId: 'boss-yujiro', accentHex: '#dc2626', text: 'KUKUKU... MY DEMON BACK WAS STILL ASLEEP!', mood: 2 },
+        { label: 'J.K. Scowling', trigger: 'portrait', speaker: 'J.K. SCOWLING', portraitId: 'boss-jk', accentHex: '#c084fc', text: 'NOW MEET MY FINAL DRAFT! RETCON METEORS!', mood: 2 },
+        { label: 'Elder Corvid', trigger: 'portrait', speaker: 'ELDER CORVID', portraitId: 'corvid-elder', accentHex: '#a855f7', text: 'WE NEVER FORGET A LOYAL FRIEND OR GIFT!', mood: 1 }
+      ];
+
+      const banterToSample = (b: BanterEntry): BanterInspectorSample => ({
+        label: `${b.trigger} · ${b.id}`,
+        trigger: b.trigger,
+        speaker: b.speaker,
+        portraitId: PORTRAIT_KEY_TO_SHOWCASE_ID[b.portraitKey] ?? 'danny',
+        accentHex: `#${b.accentColor.toString(16).padStart(6, '0')}`,
+        text: b.text,
+        mood: b.mood ?? 1,
+        priority: b.priority
+      });
+
+      const triggers: readonly ('all' | 'portraits9' | BanterTrigger)[] = [
+        'all',
+        'portraits9',
+        'stage_start',
+        'wave_clear',
+        'hero_swap',
+        'assist_call',
+        'weapon_pickup',
+        'boss_phase',
+        'high_combo'
+      ];
+
+      const inspector = document.createElement('div');
+      inspector.className = 'banter-inspector-card';
+      inspector.innerHTML = `
+        <div class="banter-inspector-head">
+          <div>
+            <h3 style="margin:0;font-size:0.8rem;color:#f5b942;">
+              BANTER OVERLAY (192×50) &amp; CALM 190ms PORTRAIT CADENCE INSPECTOR
+            </h3>
+            <p class="studio-subtitle">
+              Inspect all 52 IN_STAGE_BANTER triggers or all 9 stabilized portraits with exact 190ms syllable dwell (0 strobe)
+            </p>
+          </div>
+          <div class="controls-row">
+            <label class="ctrl-label" for="banter-filter-select">
+              POOL
+              <select id="banter-filter-select"></select>
+            </label>
+            <button type="button" class="studio-btn" id="banter-prev-btn">PREV</button>
+            <button type="button" class="studio-btn" id="banter-next-btn">NEXT</button>
+            <button type="button" class="studio-btn studio-btn--primary" id="banter-replay-btn">REPLAY 190ms</button>
+          </div>
+        </div>
+        <div class="banter-inspector-body">
+          <div class="banter-canvas-wrap">
+            <canvas id="banter-overlay-canvas" width="192" height="50" aria-label="192 by 50 BanterOverlay live preview"></canvas>
+          </div>
+          <div class="banter-meta-col">
+            <div class="controls-row">
+              <span class="tag tag--new" id="banter-roi-badge">outROI_MAD=0.00</span>
+              <span class="tag tag--steps" id="banter-cadence-badge">CADENCE: 190ms · F0</span>
+              <span class="tag tag--new" id="banter-len-badge">0/46 CHARS</span>
+              <span class="tag tag--v21" id="banter-ascii-badge">ASCII 32..126 OK</span>
+              <span class="tag tag--bars" id="banter-idx-badge">1 / ${IN_STAGE_BANTER.length}</span>
+            </div>
+            <p class="banter-line-readout" id="banter-line-readout"></p>
+          </div>
+        </div>
+      `;
+
+      const poolSel = inspector.querySelector<HTMLSelectElement>('#banter-filter-select')!;
+      for (const trig of triggers) {
+        const opt = document.createElement('option');
+        opt.value = trig;
+        if (trig === 'all') opt.textContent = `All Banter (${IN_STAGE_BANTER.length})`;
+        else if (trig === 'portraits9') opt.textContent = 'All 9 Stabilized Portraits';
+        else {
+          const cnt = IN_STAGE_BANTER.filter((b) => b.trigger === trig).length;
+          opt.textContent = `${trig} (${cnt})`;
+        }
+        poolSel.appendChild(opt);
+      }
+
+      const bCanvas = inspector.querySelector<HTMLCanvasElement>('#banter-overlay-canvas')!;
+      const bCtx = bCanvas.getContext('2d')!;
+      const bPrev = inspector.querySelector<HTMLButtonElement>('#banter-prev-btn')!;
+      const bNext = inspector.querySelector<HTMLButtonElement>('#banter-next-btn')!;
+      const bReplay = inspector.querySelector<HTMLButtonElement>('#banter-replay-btn')!;
+      const bCadenceBadge = inspector.querySelector<HTMLElement>('#banter-cadence-badge')!;
+      const bLenBadge = inspector.querySelector<HTMLElement>('#banter-len-badge')!;
+      const bAsciiBadge = inspector.querySelector<HTMLElement>('#banter-ascii-badge')!;
+      const bIdxBadge = inspector.querySelector<HTMLElement>('#banter-idx-badge')!;
+      const bLineReadout = inspector.querySelector<HTMLElement>('#banter-line-readout')!;
+
+      const previewById = new Map<string, PortraitPreviewCard>();
+      for (const p of portraitPreviews) previewById.set(p.def.id, p);
+
+      let bPool: BanterInspectorSample[] = IN_STAGE_BANTER.map(banterToSample);
+      let bIdx = 0;
+      let bFrame: PortraitMoodFrame = 0;
+      let bBurstTimer: number | null = null;
+
+      const wrapCanvasText = (text: string, maxWidthPx: number): string[] => {
+        const words = text.split(' ');
+        const lines: string[] = [];
+        let cur = '';
+        for (const w of words) {
+          const next = cur ? `${cur} ${w}` : w;
+          if (bCtx.measureText(next).width <= maxWidthPx || !cur) {
+            cur = next;
+          } else {
+            lines.push(cur);
+            cur = w;
+          }
+        }
+        if (cur) lines.push(cur);
+        return lines.slice(0, 3);
+      };
+
+      const drawBanterOverlay = () => {
+        const sample = bPool[bIdx];
+        if (!sample) return;
+        const pCard = previewById.get(sample.portraitId);
+
+        bCtx.clearRect(0, 0, 192, 50);
+        bCtx.imageSmoothingEnabled = false;
+
+        // Matches BanterOverlay.ts: bg #070914 @ 0.92 + 1px accent border
+        bCtx.fillStyle = 'rgba(7, 9, 20, 0.96)';
+        bCtx.fillRect(0, 0, 192, 50);
+        bCtx.strokeStyle = sample.accentHex;
+        bCtx.lineWidth = 1;
+        bCtx.strokeRect(0.5, 0.5, 191, 49);
+
+        // Portrait bezel at (3, 8) 34x34
+        bCtx.fillStyle = '#0d1020';
+        bCtx.fillRect(3, 8, 34, 34);
+        bCtx.strokeStyle = sample.accentHex;
+        bCtx.strokeRect(3.5, 8.5, 33, 33);
+
+        if (pCard && pCard.animImg.complete && pCard.animImg.naturalWidth > 0) {
+          const cellW = pCard.animImg.naturalWidth / HERO_PORTRAIT_ANIM_SHEET.cols;
+          const cellH = pCard.animImg.naturalHeight;
+          bCtx.drawImage(pCard.animImg, bFrame * cellW, 0, cellW, cellH, 4, 9, 32, 32);
+        } else if (pCard && pCard.fallbackImg.complete && pCard.fallbackImg.naturalWidth > 0) {
+          bCtx.drawImage(pCard.fallbackImg, 4, 9, 32, 32);
+        }
+
+        // Speaker name at (41, 4) & wrapped body at (41, 15) inside maxWidth=146
+        bCtx.font = 'bold 8px monospace';
+        bCtx.fillStyle = sample.accentHex;
+        bCtx.fillText(sample.speaker.slice(0, 16), 41, 12);
+
+        bCtx.font = '7px monospace';
+        bCtx.fillStyle = '#f2f4fa';
+        const wrapped = wrapCanvasText(sample.text.slice(0, 48), 146);
+        wrapped.forEach((ln, li) => {
+          bCtx.fillText(ln, 41, 22 + li * 10);
+        });
+
+        const len = sample.text.length;
+        const asciiOk = !/[^\x20-\x7e]/.test(sample.text);
+        const isSilent = sample.text.trimStart().startsWith('...');
+        bCadenceBadge.textContent = isSilent
+          ? `SILENT (...) · F${bFrame} LOCK`
+          : `CADENCE: 190ms · F${bFrame}`;
+        bLenBadge.textContent = `${len}/46 CHARS`;
+        bLenBadge.className = `tag ${len <= 46 ? 'tag--new' : 'tag--boss'}`;
+        bAsciiBadge.textContent = asciiOk ? 'ASCII 32..126 OK' : 'NON-ASCII FAIL';
+        bAsciiBadge.className = `tag ${asciiOk ? 'tag--v21' : 'tag--boss'}`;
+        bIdxBadge.textContent = `${bIdx + 1} / ${bPool.length}`;
+        const prioNote = sample.priority ? ' · PRIORITY' : '';
+        bLineReadout.textContent = `[${sample.label}${prioNote}] ${sample.speaker}: "${sample.text}"`;
+      };
+
+      const stopBanterBurst = () => {
+        if (bBurstTimer !== null) {
+          window.clearInterval(bBurstTimer);
+          bBurstTimer = null;
+        }
+      };
+
+      const startBanterBurst = () => {
+        stopBanterBurst();
+        const sample = bPool[bIdx];
+        if (!sample) return;
+        const isSilent = sample.text.trimStart().startsWith('...');
+        const restFrame: PortraitMoodFrame = sample.mood === 2 && !isSilent ? 2 : 0;
+        if (isSilent || isReducedMotion()) {
+          bFrame = restFrame;
+          drawBanterOverlay();
+          return;
+        }
+        // Mirrors BanterOverlay.ts: start on f1, step [0, 1, restFrame] every 190ms
+        bFrame = 1;
+        drawBanterOverlay();
+        const seq: PortraitMoodFrame[] = [0, 1, restFrame];
+        let step = 0;
+        bBurstTimer = window.setInterval(() => {
+          if (activeTabId !== 'tab-screens' || !isDocumentVisible()) {
+            stopBanterBurst();
+            return;
+          }
+          bFrame = seq[Math.min(step++, seq.length - 1)];
+          drawBanterOverlay();
+          if (step >= seq.length) {
+            stopBanterBurst();
+          }
+        }, 190);
+      };
+
+      const refreshPool = () => {
+        const val = poolSel.value;
+        if (val === 'all') bPool = IN_STAGE_BANTER.map(banterToSample);
+        else if (val === 'portraits9') bPool = [...PORTRAIT_SAMPLES];
+        else bPool = IN_STAGE_BANTER.filter((b) => b.trigger === val).map(banterToSample);
+        bIdx = 0;
+        startBanterBurst();
+      };
+
+      poolSel.addEventListener('change', refreshPool);
+      bPrev.addEventListener('click', () => {
+        bIdx = (bIdx - 1 + bPool.length) % bPool.length;
+        startBanterBurst();
+      });
+      bNext.addEventListener('click', () => {
+        bIdx = (bIdx + 1) % bPool.length;
+        startBanterBurst();
+      });
+      bReplay.addEventListener('click', startBanterBurst);
+
+      // Redraw BanterOverlay whenever any portrait strip finishes loading
+      for (const p of portraitPreviews) {
+        p.animImg.addEventListener('load', drawBanterOverlay);
+      }
+      subscribeTabChange((tabId) => {
+        if (tabId !== 'tab-screens') stopBanterBurst();
+        else drawBanterOverlay();
+      });
+      subscribeVisibility(() => {
+        if (!isDocumentVisible()) stopBanterBurst();
+      });
+
+      section.appendChild(inspector);
+      drawBanterOverlay();
     }
 
     const grid = document.createElement('div');
@@ -3182,10 +3947,14 @@ function initArtTab(): void {
 
       img.addEventListener('load', () => {
         loadedCount += 1;
+        recordRuntimeTextureDims(item.path, img.naturalWidth, img.naturalHeight);
         const dims = `${img.naturalWidth}×${img.naturalHeight}`;
         dimPill.textContent = item.badge ? `${item.badge} · ${dims}` : dims;
         updateSummary();
       });
+      if (img.complete && img.naturalWidth > 0) {
+        recordRuntimeTextureDims(item.path, img.naturalWidth, img.naturalHeight);
+      }
       img.addEventListener('error', () => {
         pendingCount += 1;
         dimPill.textContent = item.badge ? `${item.badge} · PENDING` : 'PENDING';
@@ -3242,10 +4011,18 @@ function initArtTab(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 3: Music & SFX Jukebox (Metal Slug Band Engine v2.0 · 19 Tracks · 56 SFX)
+// Tab 3: Music & SFX Jukebox (Metal Slug Band Engine v2.1 · 21 Tracks · 60 SFX)
 // ---------------------------------------------------------------------------
 
+const V21_TRACKS = new Set<string>(['spire_ascent', 'colossus_arena']);
 const V2_TRACKS = new Set<string>(['rift_highway', 'banter_groove']);
+
+const WAVE5_V21_SFX = new Set<string>([
+  'wind_boost',
+  'golem_roar',
+  'shield_pickup',
+  'colossus_stomp'
+]);
 
 const WAVE4_V2_SFX = new Set<string>([
   'dodge_roll',
@@ -3350,7 +4127,7 @@ function initAudioTab(): void {
   const syncMixUi = (modern: boolean) => {
     currentMixModern = modern;
     deck.dataset.mix = modern ? 'modern' : 'classic';
-    kickerEl.textContent = modern ? 'METAL SLUG BAND ENGINE v2.0' : 'CLASSIC 16-BIT YM2612 FM';
+    kickerEl.textContent = modern ? 'METAL SLUG BAND ENGINE v2.1' : 'CLASSIC 16-BIT YM2612 FM';
     mixPillEl.textContent = pauseMuffled
       ? '650Hz PAUSE MUFFLE · LIVE A/B'
       : modern
@@ -3541,7 +4318,13 @@ function initAudioTab(): void {
   for (const t of MUSIC_TRACK_CATALOG) {
     const bars = t.bars ?? 4;
     const steps = bars * 16;
+    const isV21Track = V21_TRACKS.has(t.id);
     const isV2Track = V2_TRACKS.has(t.id);
+    const trackVerBadge = isV21Track
+      ? '<span class="tag tag--v21">V2.1</span>'
+      : isV2Track
+        ? '<span class="tag tag--v2">V2.0</span>'
+        : '';
     const inspiration = (t as { inspiration?: string }).inspiration;
     const barsClass = bars >= 16 ? 'tag--bars-16' : 'tag--bars';
     const btn = document.createElement('button');
@@ -3552,7 +4335,7 @@ function initAudioTab(): void {
       <span class="track-info">
         <span class="track-title-row">
           <strong>${escapeHtml(t.title)}</strong>
-          ${isV2Track ? '<span class="tag tag--v2">V2.0</span>' : ''}
+          ${trackVerBadge}
         </span>
         <small>${escapeHtml(t.world)} · ${escapeHtml(t.mood)}</small>
         ${
@@ -3593,7 +4376,7 @@ function initAudioTab(): void {
     rows.set(t.id, btn);
   }
 
-  // SFX category filter chips + all 56 SFX buttons automatically derived from SFX_CATALOG (incl. Racing)
+  // SFX category filter chips + all 60 SFX buttons automatically derived from SFX_CATALOG (incl. Racing)
   const sfxCategorySet = new Set(SFX_CATALOG.map((s) => s.category));
   if (!sfxCategorySet.has('Racing')) sfxCategorySet.add('Racing');
   const sfxCategories = Array.from(sfxCategorySet);
@@ -3618,22 +4401,25 @@ function initAudioTab(): void {
   }
 
   for (const sfx of SFX_CATALOG) {
+    const isV21 = WAVE5_V21_SFX.has(sfx.id);
     const isV2 = WAVE4_V2_SFX.has(sfx.id);
     const isWave3 = WAVE3_SFX.has(sfx.id);
     const isWave2B = WAVE2B_SFX.has(sfx.id);
     const isNew = NEW_V12_SFX.has(sfx.id);
-    const badgeHtml = isV2
-      ? ' <span class="tag tag--v2">V2.0</span>'
-      : isWave3
-        ? ' <span class="tag tag--w3">W3 NEW</span>'
-        : isWave2B
-          ? ' <span class="tag tag--new">NEW</span>'
-          : isNew
-            ? ' <span class="tag tag--new">V1.2</span>'
-            : '';
+    const badgeHtml = isV21
+      ? ' <span class="tag tag--v21">V2.1</span>'
+      : isV2
+        ? ' <span class="tag tag--v2">V2.0</span>'
+        : isWave3
+          ? ' <span class="tag tag--w3">W3 NEW</span>'
+          : isWave2B
+            ? ' <span class="tag tag--new">NEW</span>'
+            : isNew
+              ? ' <span class="tag tag--new">V1.2</span>'
+              : '';
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `sfx-btn${isV2 ? ' sfx-btn--v2' : isNew ? ' sfx-btn--new' : ''}`;
+    btn.className = `sfx-btn${isV21 || isV2 ? ' sfx-btn--v2' : isNew ? ' sfx-btn--new' : ''}`;
     btn.innerHTML = `
       <strong>${escapeHtml(sfx.label)}${badgeHtml}</strong>
       <small>${escapeHtml(sfx.category)} · ${escapeHtml(sfx.id)}</small>
@@ -3786,8 +4572,10 @@ function initStoryTab(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 5: Feature Flags Control Panel (17 Flags · Pi Zero 2 W Preset · ?ff= Share)
+// Tab 5: Feature Flags Control Panel (18 Flags · Pi Zero 2 W Preset · ?ff= Share)
 // ---------------------------------------------------------------------------
+
+const WAVE5_V21_FLAGS = new Set<FeatureFlagKey>(['bonusVerticalStage']);
 
 const WAVE4_V2_FLAGS = new Set<FeatureFlagKey>([
   'bonusRaceStage',
@@ -3829,7 +4617,13 @@ function initFlagsTab(): void {
 
     const switchId = `flag-switch-${meta.key}`;
     const enabled = featureFlags.isEnabled(meta.key);
+    const isV21Flag = WAVE5_V21_FLAGS.has(meta.key);
     const isV2Flag = WAVE4_V2_FLAGS.has(meta.key);
+    const verBadgeHtml = isV21Flag
+      ? '<span class="tag tag--v21">V2.1</span>'
+      : isV2Flag
+        ? '<span class="tag tag--v2">V2.0</span>'
+        : '';
 
     card.innerHTML = `
       <div class="flag-card-top">
@@ -3851,7 +4645,7 @@ function initFlagsTab(): void {
       <p class="flag-desc">${escapeHtml(meta.description)}</p>
       <div class="flag-badges">
         <span class="tag tag--${meta.category}">${meta.category}</span>
-        ${isV2Flag ? '<span class="tag tag--v2">V2.0</span>' : ''}
+        ${verBadgeHtml}
         <span class="tag tag--enemy">DEFAULT: ${meta.defaultValue ? 'ON' : 'OFF'}</span>
         ${meta.experimental ? '<span class="tag tag--exp">EXPERIMENTAL</span>' : ''}
         <span class="tag tag--bars flag-mod-badge" hidden>MODIFIED</span>
@@ -3953,6 +4747,79 @@ function initFlagsTab(): void {
       statusEl.textContent = shareUrl;
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// Tab 5A: Live Asset & Pi Zero 2 W VRAM Telemetry Strip
+// ---------------------------------------------------------------------------
+
+function initVramTelemetryStrip(): void {
+  const progressBar = document.getElementById('vram-progress-bar') as HTMLProgressElement | null;
+  const readoutEl = document.getElementById('vram-readout');
+  const subEl = document.getElementById('vram-telemetry-sub');
+  const audioPill = document.getElementById('vram-pill-audio');
+  const heroPills: Record<FighterId, HTMLElement | null> = {
+    danny: document.getElementById('vram-pill-danny'),
+    brian: document.getElementById('vram-pill-brian'),
+    arin: document.getElementById('vram-pill-arin')
+  };
+  if (!progressBar || !readoutEl || !subEl) return;
+
+  if (audioPill) {
+    audioPill.textContent = `${MUSIC_TRACK_CATALOG.length} TRACKS · ${SFX_CATALOG.length} SFX`;
+  }
+
+  const VRAM_WARN_MB = 64.0;
+  const VRAM_FAIL_MB = 72.0;
+
+  const renderTelemetry = () => {
+    let totalBytes = 0;
+    let maxEdge = 0;
+    let maxEdgeName = 'n/a';
+    for (const entry of measuredTextures.values()) {
+      totalBytes += entry.vramBytes;
+      const edge = Math.max(entry.width, entry.height);
+      if (edge > maxEdge) {
+        maxEdge = edge;
+        maxEdgeName = `${entry.relPath.split('/').pop()} (${entry.width}×${entry.height})`;
+      }
+    }
+    const vramMb = totalBytes / (1024 * 1024);
+    const level = vramMb > VRAM_FAIL_MB ? 'fail' : vramMb > VRAM_WARN_MB ? 'warn' : 'ok';
+    progressBar.max = VRAM_WARN_MB;
+    progressBar.value = Math.min(VRAM_WARN_MB, Number(vramMb.toFixed(2)));
+    progressBar.dataset.level = level;
+
+    const headroomMb = VRAM_WARN_MB - vramMb;
+    const headroomLabel =
+      headroomMb >= 0 ? `+${headroomMb.toFixed(2)} MB to WARN` : `${Math.abs(headroomMb).toFixed(2)} MB OVER WARN`;
+    readoutEl.textContent = `${vramMb.toFixed(2)} / ${VRAM_WARN_MB.toFixed(1)} MB RGBA8`;
+    subEl.textContent =
+      `Measured ${measuredTextures.size} active runtime PNGs · ${headroomLabel} (HARD FAIL @ ${VRAM_FAIL_MB} MB)` +
+      ` · Max edge: ${maxEdgeName} (<= 1280px cap)`;
+
+    const heroNames: Record<FighterId, string> = { danny: 'DANNY', brian: 'BRIAN', arin: 'ARIN' };
+    (['danny', 'brian', 'arin'] as FighterId[]).forEach((hid) => {
+      const pill = heroPills[hid];
+      if (!pill) return;
+      const dims = heroSheetDims.get(hid);
+      if (!dims) {
+        pill.textContent = `${heroNames[hid]} LOADING...`;
+        return;
+      }
+      const isHd = dims.height >= HERO_HD_SHEET.frameHeight * HERO_HD_SHEET.rows;
+      pill.textContent = isHd
+        ? `${heroNames[hid]} 56F HD (${dims.width}×${dims.height})`
+        : `${heroNames[hid]} 32F (${dims.width}×${dims.height})`;
+      pill.className = `tag ${isHd ? 'tag--hd' : 'tag--boss'}`;
+    });
+  };
+
+  subscribeVramTelemetry(renderTelemetry);
+  subscribeTabChange((tabId) => {
+    if (tabId === 'tab-flags') renderTelemetry();
+  });
+  renderTelemetry();
 }
 
 // ---------------------------------------------------------------------------
@@ -4079,5 +4946,6 @@ initArtTab();
 initAudioTab();
 initStoryTab();
 initFlagsTab();
+initVramTelemetryStrip();
 initArcadeRecordsCard();
 syncAllGameLinks();

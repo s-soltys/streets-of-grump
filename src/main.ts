@@ -12,6 +12,7 @@ import { PauseScene } from './scenes/PauseScene';
 import { StageClearScene } from './scenes/StageClearScene';
 import { StageScene } from './scenes/StageScene';
 import { TitleScene } from './scenes/TitleScene';
+import { VerticalRaceScene } from './scenes/VerticalRaceScene';
 import { WorldMapScene } from './scenes/WorldMapScene';
 import { featureFlags } from './systems/FeatureFlags';
 import { settingsStore } from './systems/SettingsStore';
@@ -63,6 +64,7 @@ const config: Phaser.Types.Core.GameConfig = {
     CorvidRitualScene,
     StageScene,
     HorizontalRaceScene,
+    VerticalRaceScene,
     HudScene,
     PauseScene,
     StageClearScene,

@@ -78,12 +78,18 @@ export class StageClearScene extends Phaser.Scene {
     }
 
     const stage = getStageDef(this.stageId);
+    const mode = data?.mode ?? stage.mode ?? 'brawler';
     const hpRatio = totalHp / totalMaxHp;
-    if (stage.mode === 'horizontal_race') {
+    if (mode === 'horizontal_race' || mode === 'vertical_race') {
       const totalStagePts = this.stageScore + this.clearBonus + this.timeBonus + this.hpBonus;
       if (hpRatio >= 0.72 && totalStagePts >= 11000) this.gradeLetter = 'S';
       else if (hpRatio >= 0.5 && totalStagePts >= 7500) this.gradeLetter = 'A';
       else if (hpRatio >= 0.3) this.gradeLetter = 'B';
+      else this.gradeLetter = 'C';
+    } else if (mode === 'roaming_boss') {
+      if (hpRatio >= 0.75 && this.timeLeft >= 35) this.gradeLetter = 'S';
+      else if (hpRatio >= 0.55 && this.timeLeft >= 18) this.gradeLetter = 'A';
+      else if (hpRatio >= 0.32) this.gradeLetter = 'B';
       else this.gradeLetter = 'C';
     } else if (hpRatio >= 0.82 && this.timeLeft >= 38) {
       this.gradeLetter = 'S';

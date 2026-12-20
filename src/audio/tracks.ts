@@ -1,19 +1,20 @@
 import type { MusicTrack } from '../types/game';
 
 /**
- * Streets of Grump — v2.0 "Metal Slug / Modern Arcade Band" Soundtrack (19 Tracks)
+ * Streets of Grump - v2.1 "Metal Slug / Modern Arcade Band + '80s/Alt Homage" Soundtrack (21 Tracks)
  *
- * Upgraded from 8-bar synthwave loops to full 16-bar (256-step, 24-38s) live-band
- * multi-section journeys (A Groove -> A2 Lift -> B Big Chorus -> C Solo/Bridge -> Turnaround):
+ * Upgraded to full 16-bar (256-step, 24-38s) live-band multi-section journeys
+ * (A Groove -> A2 Lift -> B Big Chorus -> C Solo/Bridge -> Turnaround):
  * - Composable note articulation syntax:
  *   `!` accent, `?` ghost/soft, `~` legato pitch slide/hammer-on,
  *   `^` blues bend / horn scoop up, `v` big-band brass fall / guitar dive,
  *   `'` staccato / palm-muted chug.
- * - Extended jazz-funk & fusion harmony (m9, m11, 13, 7#9, 7b9, maj9, m7b5, sus4).
- * - Live arcade band timbres: big-band horn sections, tube-amp lead/rhythm electric guitars,
- *   finger/slap electric bass, Fender Rhodes EP, Hammond B3 rotary organ, soulful solo sax,
- *   Clavinet funk comping, plus live-drummer rimshots (`x`), flams (`f`), timbales (`m`),
- *   congas (`g`), cowbell (`b`), and ride bell (`w`).
+ * - Extended jazz-funk, '80s synth-pop, arena pop-rock, alt-rock, and rave harmony.
+ * - Live arcade band & '80s/rave timbres: big-band horn sections, tube-amp lead/rhythm guitars,
+ *   stereo-chorus clean guitar & arps, 4-vowel parallel-bandpass talkbox, diode-driven 303 acid,
+ *   finger/slap electric bass, Rhodes EP, Hammond B3 rotary organ, solo sax, Clavinet,
+ *   3 snare characters (`live`, `gated80s`, `breakbeat`), plus rimshots (`x`), flams (`f`),
+ *   timbales (`m`), congas (`g`), cowbell (`b`), and ride bell (`w`).
  * - 100% compatible with live Classic 16-Bit YM2612 FM A/B switching.
  */
 
@@ -30,7 +31,9 @@ export type MusicTrackExt =
   | 'final_boss'
   | 'victory_ending'
   | 'rift_highway'
-  | 'banter_groove';
+  | 'banter_groove'
+  | 'spire_ascent'
+  | 'colossus_arena';
 
 export type SongSection = 'A' | 'A2' | 'B' | 'C';
 
@@ -86,6 +89,7 @@ export type ArpStyle =
   | 'clean_guitar_arp';
 
 export type KickStyle = 'punch' | 'techno' | 'rock' | 'soft' | 'acoustic_band';
+export type SnareStyle = 'live' | 'gated80s' | 'breakbeat';
 
 export type NoteToken = string | null;
 export type ChordToken = string[] | '-' | null;
@@ -96,6 +100,7 @@ export interface SectionTimbre {
   chordStyle?: ChordStyle;
   arpStyle?: ArpStyle;
   counterStyle?: LeadStyle;
+  snareStyle?: SnareStyle;
 }
 
 export interface ResolvedSectionTimbre {
@@ -104,6 +109,7 @@ export interface ResolvedSectionTimbre {
   chordStyle: ChordStyle;
   arpStyle: ArpStyle;
   counterStyle: LeadStyle;
+  snareStyle: SnareStyle;
 }
 
 export interface CompiledNote {
@@ -137,6 +143,7 @@ export interface TrackSpec {
   counterStyle?: LeadStyle;
   sections?: Partial<Record<SongSection, SectionTimbre>>;
   kickStyle?: KickStyle;
+  snareStyle?: SnareStyle;
   swing?: number;
   humanize?: boolean;
   sidechainDepth?: number;
@@ -178,6 +185,7 @@ export interface TrackData {
   counterStyle: LeadStyle;
   sections: Record<SongSection, ResolvedSectionTimbre>;
   kickStyle: KickStyle;
+  snareStyle: SnareStyle;
   swing: number;
   humanize: boolean;
   sidechainDepth: number;
@@ -319,7 +327,7 @@ const compileChords = (tokens: ChordToken[], targetLen: number): (CompiledChord 
   return out;
 };
 
-const restBar = (bars = 1): NoteToken[] => new Array(bars * 16).fill(null);
+const restBar = (bars = 1): null[] => new Array<null>(bars * 16).fill(null);
 
 const stabBar = (chord: string[], steps: number[], tieLen = 0): ChordToken[] => {
   const bar: ChordToken[] = new Array(16).fill(null);
@@ -383,19 +391,22 @@ const quarterChordBar = (
 };
 
 const resolveSections = (spec: TrackSpec): Record<SongSection, ResolvedSectionTimbre> => {
+  const defaultSnare: SnareStyle = spec.snareStyle ?? 'live';
   const baseA: ResolvedSectionTimbre = {
     bassStyle: spec.bassStyle,
     leadStyle: spec.leadStyle,
     chordStyle: spec.chordStyle,
     arpStyle: spec.arpStyle ?? 'pluck',
-    counterStyle: spec.counterStyle ?? 'synth'
+    counterStyle: spec.counterStyle ?? 'synth',
+    snareStyle: defaultSnare
   };
   const baseB: ResolvedSectionTimbre = {
     bassStyle: spec.bassStyleB ?? spec.bassStyle,
     leadStyle: spec.leadStyleB ?? spec.leadStyle,
     chordStyle: spec.chordStyleB ?? spec.chordStyle,
     arpStyle: spec.arpStyle ?? 'pluck',
-    counterStyle: spec.counterStyle ?? 'synth'
+    counterStyle: spec.counterStyle ?? 'synth',
+    snareStyle: defaultSnare
   };
   const sec = spec.sections ?? {};
   return {
@@ -434,6 +445,7 @@ const compileTrack = (spec: TrackSpec): TrackData => {
     counterStyle: sections.A.counterStyle,
     sections,
     kickStyle: spec.kickStyle ?? 'punch',
+    snareStyle: spec.snareStyle ?? 'live',
     swing: spec.swing ?? 0,
     humanize: spec.humanize ?? true,
     sidechainDepth: spec.sidechainDepth ?? 0.22,
@@ -514,7 +526,7 @@ const CH = {
   Gsus4: ['G2', 'C3', 'D3', 'G3'],
   Gm: ['G3', 'A#3', 'D4'],
   Gm7: ['G3', 'A#3', 'D4', 'F4'],
-  Gm9: ['G2', 'F3', 'A3', 'D4'],
+  Gm9: ['G2', 'A#2', 'F3', 'A3'],
   Gsdim: ['G#3', 'B3', 'D4'],
   Ab: ['G#3', 'C4', 'D#4'],
   A: ['A2', 'C#3', 'E3'],
@@ -548,278 +560,290 @@ const CH = {
   Dm5: ['D3', 'A3', 'D4'],
   Bb5: ['A#2', 'F3', 'A#3'],
   Eb5: ['D#3', 'A#3', 'D#4'],
-  Fsm5: ['F#3', 'C#4', 'F#4']
+  Fsm5: ['F#3', 'C#4', 'F#4'],
+  Cs7: ['C#3', 'F3', 'G#3', 'B3'],
+  Cs5: ['C#3', 'G#3', 'C#4']
 };
 
 const _ = null;
 
 // ---------------------------------------------------------------------------
-// 19 v2.0 "Metal Slug / Modern Arcade Band" Compositions
+// 21 v2.1 "Metal Slug / Modern Arcade Band + '80s/Alt Homage" Compositions
 // ---------------------------------------------------------------------------
 
 const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   // =========================================================================
-  // 1. TITLE — "Neon Rain Anthem" (256 steps / 16 bars, 122 BPM, E Dorian Funk)
-  // A (1-4): Rain-slick Rhodes & finger-bass intro with rimshots & slides
-  // A2 (5-8): Explosive slap-bass + big-band horn section drop & Clavinet funk!
-  // B (9-12): Anthemic horn section + rhythm guitar chorus with cowbell drive!
-  // C (13-16): Blistering blues-bent electric guitar solo over ii-V-I fusion bridge!
+  // 1. TITLE - "Neon Rain Anthem" (256 steps / 16 bars, 124 BPM, E Minor)
+  // The Blue Nile x Pet Shop Boys x NSP
+  // A (1-4): Rain-slick Blue Nile Rhodes + stereo-chorus guitar arp + midnight bell
+  // A2 (5-8): Pet Shop Boys gated80s snare + 16th minor-9th synth-pop bass + spaced orch_hit ([0]/[14])
+  // B (9-12): Soaring NSP glam-rock chorus - big horns + supersaw + rhythm guitar!
+  // C (13-16): Anthemic glam lead guitar solo over lush chorus strings & horn punches!
   // =========================================================================
   title: {
-    bpm: 122,
+    bpm: 124,
     loop: true,
-    bassStyle: 'funk_bass',
+    bassStyle: 'sub_reese',
     leadStyle: 'bell',
     chordStyle: 'rhodes_ep',
-    arpStyle: 'piano_comp',
-    counterStyle: 'horn_section',
+    arpStyle: 'clean_guitar_arp',
+    counterStyle: 'clean_guitar',
     sections: {
-      A:  { bassStyle: 'funk_bass', leadStyle: 'bell',         chordStyle: 'rhodes_ep',     arpStyle: 'piano_comp', counterStyle: 'sax_solo' },
-      A2: { bassStyle: 'funk_bass', leadStyle: 'horn_section', chordStyle: 'orch_hit',      arpStyle: 'pluck',      counterStyle: 'sax_solo' },
-      B:  { bassStyle: 'funk_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'funk_clav',  counterStyle: 'supersaw' },
-      C:  { bassStyle: 'funk_bass', leadStyle: 'lead_guitar',  chordStyle: 'orch_hit',      arpStyle: 'piano_comp', counterStyle: 'horn_section' }
+      A:  { bassStyle: 'sub_reese',        leadStyle: 'bell',         chordStyle: 'rhodes_ep',     arpStyle: 'clean_guitar_arp', counterStyle: 'clean_guitar', snareStyle: 'live' },
+      A2: { bassStyle: 'electro_funk',     leadStyle: 'brass',        chordStyle: 'orch_hit',      arpStyle: 'pluck',            counterStyle: 'supersaw',     snareStyle: 'gated80s' },
+      B:  { bassStyle: 'synth',            leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff',       counterStyle: 'supersaw',     snareStyle: 'gated80s' },
+      C:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'strings',       arpStyle: 'piano_comp',       counterStyle: 'horn_section', snareStyle: 'gated80s' }
     },
-    kickStyle: 'acoustic_band',
-    swing: 0.05,
-    sidechainDepth: 0.24,
-    reverbMix: 0.36,
-    delayMix: 0.24,
+    kickStyle: 'punch',
+    snareStyle: 'gated80s',
+    swing: 0,
+    sidechainDepth: 0.28,
+    reverbMix: 0.40,
+    delayMix: 0.28,
     sectionFilter: [
-      0.78, 0.86, 0.96, 1.08,
-      1.10, 1.16, 1.22, 1.28,
-      1.18, 1.24, 1.30, 1.36,
-      1.22, 1.28, 1.34, 1.38
+      0.78, 0.86, 0.94, 1.06,
+      1.12, 1.18, 1.24, 1.30,
+      1.20, 1.26, 1.32, 1.38,
+      1.24, 1.30, 1.36, 1.40
     ],
     bassVol: 0.30,
     leadVol: 0.155,
-    chordVol: 0.078,
+    chordVol: 0.076,
     arpVol: 0.052,
-    counterVol: 0.092,
+    counterVol: 0.090,
     bass: [
-      // Section A: Velvety nocturnal finger bass + glides -> Bar 4 pre-drop pocket!
-      'E2', '-', _, 'E2?',     'B2~', '-', 'G2', _,         'C2', '-', _, 'C2?',     'G2~', '-', 'E2', _,
-      'D2', '-', _, 'A2?',     'D3~', '-', 'A2', 'F#2',     'B1', '-', _, 'B1?',     'D#2', 'F#2', 'A2', 'B2~',
-      'E2!', 'E2?', _, 'E3!',  _, 'B2~', 'A2', 'G2',        'C2!', 'C2?', _, 'C3!',  _, 'G2', 'E2', 'G2',
-      'D2!', 'D2?', _, 'D3!',  _, 'A2', 'G2', 'F#2',        'B1!', _, 'B2!', 'A2',   'F#2', 'D#2v', _, _,
-      // Section A2: Big slap-funk drop!
-      'E2!', 'E2?', 'E3!', 'E2\'', _, 'G2', 'A2~', 'B2',    'C2!', 'C2?', 'C3!', 'C2\'', _, 'G2', 'A2', 'B2',
-      'D2!', 'D2?', 'D3!', 'D2\'', _, 'A2', 'G2~', 'F#2',   'B1!', _, 'B2!', 'B1\'', 'F#2', 'G2', 'A2', 'B2',
-      'E2!', 'E2?', 'E3!', 'E2\'', _, 'B2', 'A2~', 'G2',    'C2!', 'C2?', 'C3!', 'C2\'', _, 'E2', 'G2', 'A2',
-      'A2!', 'A2?', 'A3!', 'G2',   'D2!', _, 'F#2', 'A2',   'B1!', _, 'B2!', 'A2',   'F#2', 'D#2', 'B1', _,
-      // Section B: Full big-band rock-funk chorus (Em11 -> G13 -> Cmaj9 -> B7#9)
-      'E2!', 'E2?', 'E3!', 'D3~',  'B2', 'A2', 'G2', 'E2',  'G2!', 'G2?', 'G3!', 'F3~',  'D3', 'B2', 'A2', 'G2',
-      'C2!', 'C2?', 'C3!', 'B2~',  'G2', 'E2', 'G2', 'A2',  'B1!', 'B1?', 'B2!', 'A2',   'F#2', 'D#2', 'F#2', 'A2',
-      'E2!', 'E2?', 'E3!', 'D3~',  'B2', 'G2', 'A2', 'B2',  'C2!', 'C2?', 'C3!', 'B2~',  'A2', 'G2', 'E2', 'G2',
-      'A2!', 'A2?', 'A3!', 'G2',   'D2!', 'D2?', 'A2', 'D3','B1!', _, 'B2!', 'A2',   'F#2', 'D#2', 'B1', _,
-      // Section C: Jazz-fusion guitar solo bridge (Am11 -> D13 -> Gmaj9 -> Cmaj9 -> F#m7b5 -> B7#9!)
-      'A1!', 'A1?', _, 'A2!',  _, 'E2', 'G2~', 'A2',        'D2!', 'D2?', _, 'D3!',  _, 'A2', 'C3', 'A2',
-      'G1!', 'G1?', _, 'G2!',  _, 'D2', 'E2~', 'G2',        'C2!', 'C2?', _, 'C3!',  _, 'G2', 'E2', 'G2',
-      'F#1!', 'F#1?', _, 'F#2!', _, 'C2', 'E2', 'F#2',      'B1!', 'B1?', _, 'B2!',  _, 'F#2', 'A2', 'D#2',
-      'E2!', 'G2', 'A2~', 'B2', 'D3!', 'B2', 'A2', 'G2',    'B1!', _, 'B2!', _,      'F#2', 'D#2v', _, _
+      // Section A: Nocturnal Blue Nile rain drone & gentle glides (Em9 -> Cmaj9 -> Am9 -> Bm7)
+      'E2', '-', '-', '-',     'E2?', '-', 'B2~', '-',       'C2', '-', '-', '-',     'C2?', '-', 'G2~', '-',
+      'A1', '-', '-', '-',     'A1?', '-', 'E2~', '-',       'B1', '-', '-', '-',     'B1?', '-', 'F#2', '-',
+      'E2', '-', '-', 'B2?',   'G2', '-', 'F#2', '-',        'C2', '-', '-', 'G2?',   'E2', '-', 'G2', '-',
+      'D2', '-', '-', 'A2?',   'F#2', '-', 'D2', '-',        'B1!', '-', 'F#2', '-',  'B2', '-', 'A2', 'F#2',
+      // Section A2: Driving 16th-note Pet Shop Boys Hi-NRG minor-9th octave bass!
+      'E2!', 'E2\'', 'E3!', 'E2\'', 'G2', 'E2\'', 'B2', 'E2\'',  'C2!', 'C2\'', 'C3!', 'C2\'', 'G2', 'C2\'', 'B2', 'C2\'',
+      'A1!', 'A1\'', 'A2!', 'A1\'', 'E2', 'A1\'', 'G2', 'A1\'',  'B1!', 'B1\'', 'B2!', 'B1\'', 'F#2', 'B1\'', 'A2', 'B1\'',
+      'E2!', 'E2\'', 'E3!', 'E2\'', 'F#2', 'E2\'', 'G2', 'B2',   'C2!', 'C2\'', 'C3!', 'C2\'', 'G2', 'E2\'', 'G2', 'B2',
+      'D2!', 'D2\'', 'D3!', 'D2\'', 'A2', 'D2\'', 'F#2', 'A2',   'B1!', 'B1\'', 'B2!', 'A2',   'F#2', 'D#2', 'B1', _,
+      // Section B: Soaring NSP synth-rock anthem bass (Em9 -> Cmaj9 -> Gmaj9 -> D13 -> Em9 -> Cmaj9 -> Am9 -> B7)
+      'E2!', 'E2\'', 'E3!', 'E2\'', 'B2', 'E2\'', 'E3', 'B2',    'C2!', 'C2\'', 'C3!', 'C2\'', 'G2', 'C2\'', 'C3', 'G2',
+      'G1!', 'G1\'', 'G2!', 'G1\'', 'D2', 'G1\'', 'G2', 'D2',    'D2!', 'D2\'', 'D3!', 'D2\'', 'A2', 'D2\'', 'F#2', 'A2',
+      'E2!', 'E2\'', 'E3!', 'E2\'', 'B2', 'G2',   'A2', 'B2',    'C2!', 'C2\'', 'C3!', 'C2\'', 'G2', 'E2',   'G2', 'B2',
+      'A1!', 'A1\'', 'A2!', 'A1\'', 'E2', 'A1\'', 'G2', 'E2',    'B1!', 'B1\'', 'B2!', 'A2',   'F#2', 'D#2', 'B1', _,
+      // Section C: Anthemic glam-rock guitar solo bass (Cmaj9 -> D -> Em9 -> G -> Am9 -> Cmaj9 -> D -> B7)
+      'C2!', 'C2\'', 'G2', 'C3',    'C2', 'G2',   'C3', 'G2',    'D2!', 'D2\'', 'A2', 'D3',    'D2', 'A2',   'F#2', 'D2',
+      'E2!', 'E2\'', 'B2', 'E3',    'E2', 'B2',   'G2', 'E2',    'G1!', 'G1\'', 'D2', 'G2',    'G1', 'D2',   'B1', 'G1',
+      'A1!', 'A1\'', 'E2', 'A2',    'A1', 'E2',   'G2', 'E2',    'C2!', 'C2\'', 'G2', 'C3',    'C2', 'G2',   'E2', 'C2',
+      'D2!', 'D2\'', 'A2', 'D3',    'F#2', 'A2',  'D3', 'A2',    'B1!', _, 'B2!', _,           'F#2', 'D#2v', _, _
     ],
     lead: [
-      // Section A: Soulful midnight sax theme with bends & wide breathing spaces
-      'B4^', '-', '-', 'E5~',  'G5', '-', 'F#5', 'E5',      'G5', '-', '-', 'E5',    'D5', 'B4', _, _,
-      'A4^', '-', '-', 'C5',   'B4', '-', 'A4', 'F#4',      'B4', '-', '-', '-',     _, _, _, _,
-      'B4^', '-', 'E5', '-',   'G5!', '-', 'F#5', 'E5',     'G5', '-', 'E5~', 'D5',  'C5', '-', _, _,
-      'F#5!', '-', 'D5', '-',  'A4', 'B4', 'D5', 'F#5',     'B5!v', '-', '-', '-',   _, _, _, _,
-      // Section A2: Punchy Metal Slug big-band horn section drop!
-      'E5!', '-', '-', 'E5\'', 'G5!^', '-', 'F#5', 'E5',    'G5!', '-', '-', 'E5',   'D5', 'B4v', _, _,
-      'F#5!', '-', '-', 'D5',  'A4', '-', 'D5', 'F#5',      'B5!v', '-', '-', 'A5',  'F#5', 'D#5', _, _,
-      'E5!', '-', 'G5', 'A5~', 'B5!', '-', '-', 'G5',       'G5!', '-', 'E5', 'D5',  'C5v', '-', _, _,
-      'A5!', '-', 'G5', 'F#5', 'D5!', '-', 'F#5', 'A5',     'B5!v', '-', '-', 'A5',  'F#5', 'D#5', _, _,
-      // Section B: Soaring anthemic horn-section chorus with falls!
-      'B5!^', '-', '-', 'A5',  'G5', 'E5', 'G5', 'A5~',     'B5!', '-', '-', 'D6',   'B5', 'A5v', _, _,
-      'G5!', '-', 'E5', 'G5',  'B5!', '-', 'A5', 'G5',      'F#5!', '-', 'D#5', 'F#5','B5!v', '-', _, _,
-      'E6!', '-', '-', 'D6',   'B5', '-', 'A5', 'G5',       'G5!', '-', 'E5', 'D5',  'C5', 'E5', 'G5', _,
-      'A5!', '-', 'G5', 'F#5', 'D5!', '-', 'F#5', 'A5',     'B5!v', '-', '-', 'A5',  'F#5', 'D#5', _, _,
-      // Section C: Screaming blues-rock electric guitar solo!
-      'E5^', '-', 'G5', 'A5~', 'C6!', '-', 'B5', 'A5',      'F#5^', '-', 'A5', 'B5~','D6!', '-', 'C6', 'A5',
-      'B5^', '-', 'A5', 'G5',  'D5', 'E5', 'G5~', 'B5',     'E5^', '-', 'G5', 'B5',  'D6!', 'C6', 'B5', 'G5',
-      'A5!^', '-', 'G5', 'F#5','E5', 'C5', 'E5', 'A5',      'B5!^', '-', 'A5', 'F#5','D#5', 'F#5', 'A5', 'B5~',
-      'E6!', '-', 'D6', 'B5',  'A5^', 'G5', 'E5', 'G5',     'B5!v', '-', '-', '-',   _, _, _, _
+      // Section A: Rain-slick Blue Nile crystalline bell vocal melody (spacious & evocative)
+      'B4', '-', '-', 'E5',    'F#5', '-', 'G5', '-',        'E5', '-', '-', 'D5',    'B4', '-', _, _,
+      'C5', '-', '-', 'E5',    'G5', '-', 'F#5', 'E5',       'F#5', '-', '-', '-',    _, _, _, _,
+      'B4', '-', 'E5', '-',    'G5!', '-', 'F#5', 'E5',      'G5', '-', 'E5', 'D5',   'B4', '-', _, _,
+      'F#5', '-', 'A5', '-',   'F#5', '-', 'E5', 'D5',       'F#5!', '-', '-', 'D#5', 'B4', '-', _, _,
+      // Section A2: Pet Shop Boys deadpan-cool minor-9th synth-brass melody!
+      'B5!', '-', '-', 'G5',   'F#5', '-', 'E5', '-',        'G5!', '-', '-', 'E5',   'D5', '-', 'B4', _,
+      'C5!', '-', 'E5', 'G5',  'B5', '-', 'A5', 'G5',        'F#5!', '-', '-', 'D#5', 'B4', '-', _, _,
+      'B5!', '-', '-', 'G5',   'F#5', '-', 'E5', 'G5',       'B5!', '-', '-', 'G5',   'E5', '-', _, _,
+      'A5!', '-', 'F#5', 'D5', 'A5', '-', 'F#5', 'D5',       'B5!v', '-', '-', 'A5',  'F#5', 'D#5', _, _,
+      // Section B: Soaring NSP octave-leaping glam-rock chorus!
+      'E5!', '-', '-', 'G5',   'B5!', '-', '-', 'E6!',       'D6', '-', 'B5', 'G5',   'E5', '-', _, _,
+      'G5!', '-', '-', 'A5',   'B5!', '-', '-', 'D6!',       'A5!', '-', '-', 'F#5',  'D5v', '-', _, _,
+      'E5!', '-', '-', 'G5',   'B5!', '-', '-', 'E6!',       'D6', '-', 'B5', 'G5',   'G5', 'A5', 'B5', _,
+      'C6!', '-', '-', 'B5',   'A5', '-', 'G5', 'E5',        'F#5!', '-', '-', 'B5',  'D#6!v', '-', _, _,
+      // Section C: Anthemic NSP x Metal Slug bent glam guitar solo!
+      'E5^', '-', 'G5', 'B5~', 'D6!', '-', 'C6', 'B5',       'A5^', '-', 'F#5', 'A5', 'D6!', '-', 'C6', 'A5',
+      'B5^', '-', 'E6', 'D6',  'B5', 'A5', 'G5', 'E5',       'G5^', '-', 'B5', 'D6',  'B5', 'A5', 'G5', _,
+      'C6!^', '-', 'B5', 'A5', 'E5', 'G5', 'A5', 'C6',       'E6!', '-', 'D6', 'B5',  'G5', 'B5', 'E6', _,
+      'F#6!^', '-', 'E6', 'D6','A5^', 'B5', 'D6', 'F#6',     'B5!v', '-', '-', '-',   _, _, _, _
     ],
     chord: [
-      // Section A: Warm Rhodes EP jazz-funk pads
+      // Section A: Rain-slick Blue Nile Rhodes EP pads
       ...splitPadBar(CH.Em9, CH.Cmaj9),
-      ...splitPadBar(CH.D13, CH.B7s9),
-      ...splitChordBar(CH.Em11, [0, 6], CH.Cmaj9, [8, 14], 2),
-      ...splitChordBar(CH.D13, [0, 6], CH.B7s9, [8, 12], 1),
-      // Section A2: Syncopated Rhodes comping
-      ...splitChordBar(CH.Em11, [0, 3, 6], CH.Cmaj9, [8, 11, 14], 1),
-      ...splitChordBar(CH.D13, [0, 3, 6], CH.B7s9, [8, 11, 14], 1),
+      ...splitPadBar(CH.Am9, CH.Bm7),
+      ...splitPadBar(CH.Em9, CH.Cmaj9),
+      ...splitPadBar(CH.D13, CH.B7),
+      // Section A2: Spaced Pet Shop Boys Fairlight orch_hit ONLY on bar-start ([0]) & turnaround ([14])!
+      ...splitChordBar(CH.Em9, [0], CH.Cmaj9, [14], 1),
+      ...splitChordBar(CH.Am9, [0], CH.B7, [14], 1),
+      ...splitChordBar(CH.Em9, [0], CH.Cmaj9, [14], 1),
+      ...splitChordBar(CH.D, [0], CH.B7, [14], 1),
+      // Section B: Driving NSP glam rhythm guitar chorus!
       ...splitChordBar(CH.Em9, [0, 3, 6], CH.Cmaj9, [8, 11, 14], 1),
-      ...quarterChordBar(CH.Am11, CH.D13, CH.B7s9, CH.B7s9, 2),
-      // Section B: Crunchy rhythm guitar funk-rock skanks!
-      ...splitChordBar(CH.Em11, [0, 3, 6], CH.G13, [8, 11, 14], 1),
-      ...splitChordBar(CH.Cmaj9, [0, 3, 6], CH.B7s9, [8, 11, 14], 1),
+      ...splitChordBar(CH.Gmaj9, [0, 3, 6], CH.D13, [8, 11, 14], 1),
       ...splitChordBar(CH.Em9, [0, 3, 6], CH.Cmaj9, [8, 11, 14], 1),
-      ...quarterChordBar(CH.Am11, CH.D13, CH.B7s9, CH.B7s9, 2),
-      // Section C: Punchy big-band horn stabs backing the guitar solo!
-      ...splitChordBar(CH.Am11, [0, 6], CH.D13, [8, 14], 1),
-      ...splitChordBar(CH.Gmaj9, [0, 6], CH.Cmaj9, [8, 14], 1),
-      ...splitChordBar(CH.Fsm7b5, [0, 6], CH.B7s9, [8, 11, 14], 1),
-      ...splitChordBar(CH.Em9, [0, 3, 6], CH.B7s9, [8, 10], 1)
+      ...splitChordBar(CH.Am9, [0, 3, 6], CH.B7, [8, 10, 12, 14], 1),
+      // Section C: Lush stereo-chorus sustained strings pads behind glam guitar solo!
+      ...splitPadBar(CH.Cmaj9, CH.D),
+      ...splitPadBar(CH.Em9, CH.G),
+      ...splitPadBar(CH.Am9, CH.Cmaj9),
+      ...splitPadBar(CH.D, CH.B7)
     ],
     arp: [
-      // Section A: Sparse Rhodes bell comp sparkles
-      _, _, _, 'B4?',  _, _, 'F#5?', _,    _, _, _, 'G4?',  _, _, 'D5?', _,
-      _, _, _, 'A4?',  _, _, 'B4?', _,     _, _, _, 'D#4?', _, _, 'A4?', _,
-      'E4?', _, _, 'B4', _, _, 'G4?', _,   'C4?', _, _, 'G4', _, _, 'D5?', _,
-      'D4?', _, 'A4', _, 'B4?', _, _, _,   'B3', _, 'D#4', 'A4', 'D5!', _, _, _,
-      // Section A2: Funky Clavinet D6 syncopated pocket!
-      'E4\'', _, 'G4?', 'B4\'', _, 'E4\'', _, 'D5?', 'C4\'', _, 'E4?', 'G4\'', _, 'C4\'', _, 'B4?',
-      'D4\'', _, 'F#4?', 'A4\'', _, 'C5\'', _, _,    'B3\'', _, 'D#4?', 'A4\'', _, 'D5\'', _, _,
-      'E4\'', _, 'G4?', 'B4\'', _, 'D5\'', _, _,     'C4\'', _, 'E4?', 'G4\'', _, 'B4\'', _, _,
-      'A4\'', _, 'C5?', _, 'D4\'', _, 'F#4?', _,     'B3\'', _, 'D#4', 'A4', 'D5!', _, _, _,
-      // Section B: Tight funk-clav chorus comp
-      'E4\'', _, 'B4?', 'E5\'', _, 'G4\'', _, _,     'G4\'', _, 'B4?', 'E5\'', _, 'F4\'', _, _,
-      'C4\'', _, 'G4?', 'D5\'', _, 'E4\'', _, _,     'B3\'', _, 'D#4?', 'A4\'', _, 'D5\'', _, _,
-      'E4\'', _, 'G4?', 'B4\'', _, 'F#4\'', _, _,    'C4\'', _, 'E4?', 'G4\'', _, 'D5\'', _, _,
-      'A4\'', _, 'E5?', _, 'D4\'', _, 'B4?', _,      'B3\'', _, 'D#4', 'A4', 'D5!', _, _, _,
-      // Section C: Rhodes sparkles under solo
-      _, 'C5?', _, 'G5',  _, _, 'D5?', _,  _, 'F#4?', _, 'C5', _, _, 'B4?', _,
-      _, 'B4?', _, 'F#5', _, _, 'A4?', _,  _, 'E4?', _, 'B4',  _, _, 'D5?', _,
-      _, 'A4?', _, 'E5',  _, _, 'C5?', _,  _, 'D#4?', _, 'A4', _, 'D5', _, _,
-      'E4', _, 'B4', _,   'G5?', _, _, _,  'B3', _, 'D#4', 'A4', _, _, _, _
+      // Section A: Shimmering Blue Nile stereo-chorus guitar raindrops
+      'B4?', _, _, 'F#5', _, _, 'E5?', _,       'G4?', _, _, 'D5', _, _, 'B4?', _,
+      'E4?', _, _, 'B4', _, _, 'C5?', _,        'F#4?', _, _, 'D5', _, _, 'A4?', _,
+      'B4?', _, _, 'F#5', _, _, 'G5?', _,       'E4?', _, _, 'B4', _, _, 'D5?', _,
+      'A4?', _, _, 'E5', _, _, 'F#4?', _,       'F#4?', _, 'A4', _, 'B4', _, 'D#5', _,
+      // Section A2: Continuous 16th-note Pet Shop Boys synth-pop minor-9th pulse!
+      'E4', 'B4?', 'F#5', 'G4?', 'B4', 'E5?', 'F#5', 'B4?',  'C4', 'G4?', 'D5', 'E4?', 'G4', 'B4?', 'D5', 'G4?',
+      'A3', 'E4?', 'B4', 'C4?', 'E4', 'A4?', 'B4', 'E4?',    'B3', 'F#4?', 'A4', 'D#4?', 'F#4', 'B4?', 'A4', 'F#4?',
+      'E4', 'B4?', 'F#5', 'G4?', 'B4', 'E5?', 'F#5', 'B4?',  'C4', 'G4?', 'D5', 'E4?', 'G4', 'B4?', 'D5', 'G4?',
+      'D4', 'A4?', 'E5', 'F#4?', 'A4', 'D5?', 'E5', 'A4?',   'B3', 'F#4?', 'D#4', 'A4?', 'B4', 'D#5!', _, _,
+      // Section B: Punchy NSP brass_riff chorus accents
+      'E5\'', _, _, 'B5\'', _, _, 'G5\'', _,    'C5\'', _, _, 'G5\'', _, _, 'E5\'', _,
+      'G4\'', _, _, 'D5\'', _, _, 'B4\'', _,    'D5\'', _, _, 'A5\'', _, _, 'F#5\'', _,
+      'E5\'', _, _, 'B5\'', _, _, 'G5\'', _,    'C5\'', _, _, 'G5\'', _, _, 'E5\'', _,
+      'A4\'', _, _, 'E5\'', _, _, 'C5\'', _,    'B4\'', _, 'D#5', 'F#5', 'B5!', _, _, _,
+      // Section C: Sparkling piano_comp under solo
+      'C5?', _, 'G5', _, 'E5?', _, 'B5', _,     'D5?', _, 'A5', _, 'F#5?', _, 'D6', _,
+      'E5?', _, 'B5', _, 'G5?', _, 'E6', _,     'G4?', _, 'D5', _, 'B4?', _, 'G5', _,
+      'A4?', _, 'E5', _, 'C5?', _, 'B5', _,     'C5?', _, 'G5', _, 'E5?', _, 'B5', _,
+      'D5?', _, 'A5', _, 'F#5?', _, 'A5', _,    'B4', _, 'D#5', 'F#5', _, _, _, _
     ],
     counter: [
       ...restBar(4),
-      // A2: Saxophone fills inside horn rests
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'B4^', 'D5',
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'A4', 'B4',
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'E4^', 'G4',
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'F#4', 'A4',
-      // B: Crunchy electric guitar counter-riffs!
-      'E5^', '-', 'G5', _, _, _, _, _,      'D5', '-', 'G5', _, _, _, 'E5', 'D5',
-      'E5', '-', 'C5', _, _, _, _, _,       'D#5', '-', 'F#5', _, _, _, 'A5', 'F#5',
-      'G5', '-', 'E5', _, _, _, _, _,       'E5', '-', 'C5', _, _, _, 'G4', 'A4',
-      'C5', '-', 'E5', _, 'A4', '-', 'D5', _, 'F#5', '-', 'D#5', _, _, _, _, _,
-      // C: Big-band horn accents answering the guitar solo
-      _, _, _, _, _, _, 'G4\'', 'A4!',      _, _, _, _, _, _, 'F#4\'', 'A4!',
-      _, _, _, _, _, _, 'D4\'', 'G4!',      _, _, _, _, _, _, 'G4\'', 'B4!',
-      _, _, _, _, _, _, 'C5\'', 'E5!',      _, _, _, _, _, _, 'D#5\'', 'F#5!',
-      'G5!', '-', 'E5', _, _, _, _, _,      'B5!v', '-', _, _, _, _, _, _
+      // Section A2: Aching Pet Shop Boys high synth-string Andalusian counter-hook!
+      _, _, _, _, 'F#5', '-', 'G5', '-',        _, _, _, _, 'E5', '-', 'D5', '-',
+      _, _, _, _, 'E5', '-', 'C5', '-',         _, _, _, _, 'D#5', '-', 'F#5', '-',
+      _, _, _, _, 'F#5', '-', 'G5', '-',        _, _, _, _, 'D5', '-', 'B4', '-',
+      _, _, _, _, 'F#5', '-', 'A5', '-',        _, _, _, _, 'D#5', '-', 'F#5', '-',
+      // Section B: Soaring NSP supersaw synth-brass harmony!
+      'B4', '-', '-', '-', 'G5', '-', _, _,     'G4', '-', '-', '-', 'E5', '-', _, _,
+      'B4', '-', '-', '-', 'D5', '-', _, _,     'A4', '-', '-', '-', 'F#5', '-', _, _,
+      'B4', '-', '-', '-', 'G5', '-', _, _,     'G4', '-', '-', '-', 'E5', '-', _, _,
+      'C5', '-', '-', '-', 'E5', '-', _, _,     'D#5', '-', 'F#5', '-', 'B5', '-', _, _,
+      // Section C: Heroic horn stabs answering glam guitar solo
+      _, _, _, _, _, _, 'E5\'', 'G5!',          _, _, _, _, _, _, 'F#5\'', 'A5!',
+      _, _, _, _, _, _, 'G5\'', 'B5!',          _, _, _, _, _, _, 'D5\'', 'G5!',
+      _, _, _, _, _, _, 'C5\'', 'E5!',          _, _, _, _, _, _, 'E5\'', 'G5!',
+      'A5!', '-', 'F#5', _, _, _, _, _,         'B5!v', '-', _, _, _, _, _, _
     ],
     drums:
-      // A: Tight rimshots -> building live snare
+      // A: Rain-slick Blue Nile rimshot pulse (zero Latin percussion!)
       'K...x...k...x...' +
       'K...x...k...x.t.' +
-      'K...S..sk..KS..s' +
-      'K...S..sk.K.fT..' +
-      // A2: Funky live pocket
-      'K..hS.shK.K.S.sh' +
-      'K..hS.shK.K.STtS' +
-      'K..hS.shK.K.S.sh' +
-      'K..hS.shK.K.fTSt' +
-      // B: Driving chorus
-      'K..hS.shK.K.S.sh' +
-      'K..hS.shK.K.x.Tt' +
-      'K..hS.shK.K.S.sh' +
-      'K..hS.shK.KKfTSS' +
-      // C: Fusion solo groove + big Bar 16 break!
-      'K..hS.shK..KS.sh' +
-      'K..hS.shK..KSTtS' +
-      'K..hS.shK..KS.sh' +
-      'K..KS.s.f.TTt...' ,
+      'K...x...k..Kx...' +
+      'K...S...k.K.fT..' +
+      // A2: Crisp Pet Shop Boys gated80s LinnDrum disco-pop!
+      'K..hS..hK..hS..h' +
+      'K..hS..hK..hS.Tt' +
+      'K..hS..hK..hS..h' +
+      'K..hS..hK.K.fTSS' +
+      // B: Anthemic NSP stadium gated80s drive!
+      'K..KS...K.K.S...' +
+      'K..KS...K.K.S.Tt' +
+      'K..KS...K.K.S...' +
+      'K..KS...K.KKfTSS' +
+      // C: Glam guitar solo + massive Bar 16 stadium tom turnaround!
+      'K..hS..hK..KS..h' +
+      'K..hS..hK..KSTtS' +
+      'K..hS..hK..KS..h' +
+      'K..KS.s.f.TTt...',
     perc:
       '..R...R...R...R.' +
-      '..R...R...R.g.g.' +
-      'C.H...H.g.H...H.' +
-      '..H...H.g.H.m...' +
-      'C.H.P.H.g.H.P.H.' +
-      '..H.P.H.g.H.P.g.' +
-      'C.H.P.H.g.H.P.H.' +
-      '..H.P.H.g.H.m...' +
-      'C.w.P.w.b.w.P.w.' +
-      '..w.P.w.b.w.P...' +
-      'C.w.P.w.b.w.P.w.' +
-      '..w.P.w.b.w.m...' +
-      'C.R.g.R.b.R.g.R.' +
-      '..R.g.R.b.R.m...' +
-      'C.R.g.R.b.R.g.R.' +
-      'C.b.m.b.C.......'
+      '..R...R...R...R.' +
+      'C.H...H...H...H.' +
+      '..H...H...H.P...' +
+      'C.H.P.H...H.P.H.' +
+      '..H.P.H...H.P...' +
+      'C.H.P.H...H.P.H.' +
+      '..H.P.H...H.P...' +
+      'C.w.P.w.R.w.P.w.' +
+      '..w.P.w.R.w.P...' +
+      'C.w.P.w.R.w.P.w.' +
+      '..w.P.w.R.w.P...' +
+      'C.R.P.R.H.R.P.R.' +
+      '..R.P.R.H.R.P...' +
+      'C.R.P.R.H.R.P.R.' +
+      'C...P...C.......'
   },
 
   // =========================================================================
-  // 2. SELECT — "Player Select Funk" (128 steps / 8 bars, 126 BPM, A Dorian)
-  // Slick Metal Slug / SoR4 briefing & select lounge-funk with horns & Rhodes!
+  // 2. SELECT - "Player Select Funk" (128 steps / 8 bars, 126 BPM, A Dorian)
+  // TWRP x NSP: Catchy 2-bar slap-bass & 4-vowel talkbox motif -> NSP Brass Lift!
   // =========================================================================
   select: {
     bpm: 126,
     loop: true,
     bassStyle: 'funk_bass',
     leadStyle: 'talkbox_lead',
-    leadStyleB: 'talkbox_lead',
+    leadStyleB: 'horn_section',
     chordStyle: 'rhodes_ep',
-    chordStyleB: 'rhodes_ep',
+    chordStyleB: 'rhythm_guitar',
     arpStyle: 'funk_clav',
-    counterStyle: 'horn_section',
+    counterStyle: 'talkbox_lead',
+    sections: {
+      A: { bassStyle: 'funk_bass', leadStyle: 'talkbox_lead', chordStyle: 'rhodes_ep',     arpStyle: 'funk_clav',  counterStyle: 'bell',         snareStyle: 'gated80s' },
+      B: { bassStyle: 'funk_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff', counterStyle: 'talkbox_lead', snareStyle: 'gated80s' }
+    },
     kickStyle: 'acoustic_band',
-    swing: 0.06,
+    snareStyle: 'gated80s',
+    swing: 0.05,
     sidechainDepth: 0.22,
-    reverbMix: 0.24,
-    delayMix: 0.20,
-    sectionFilter: [0.94, 1.00, 1.06, 1.12, 1.12, 1.18, 1.24, 1.28],
+    reverbMix: 0.26,
+    delayMix: 0.22,
+    sectionFilter: [0.96, 1.02, 1.08, 1.14, 1.16, 1.22, 1.28, 1.32],
     bassVol: 0.30,
     leadVol: 0.148,
     chordVol: 0.074,
     arpVol: 0.048,
-    counterVol: 0.088,
+    counterVol: 0.090,
     bass: [
+      // Section A: Infectious 2-bar TWRP slap-funk motif (repeated bars 1-2 & 3-4 -> >50% motif rep!)
       'A2!', 'A2?', _, 'A3!',  _, 'G2', 'A2~', 'C3',     'D2!', 'D2?', _, 'D3!',  _, 'C3', 'A2', 'G2',
-      'F2!', 'F2?', _, 'F3!',  _, 'E2', 'F2~', 'G2',     'G2!', _, 'B2', 'G2',    'E2!', 'G#2', 'B2', 'E3',
-      'A2!', 'A2?', _, 'A3!',  _, 'G2', 'A2~', 'C3',     'D2!', 'D2?', _, 'D3!',  _, 'A2', 'C3', 'D3',
-      'F2!', _, 'F3!', 'E2',   'D2!', _, 'G2!', 'B2',    'E2!', 'E2?', 'B2', 'D3','E3!', 'D3', 'B2', 'G#2',
-      // Section B: Uplifting horn-groove chorus
-      'A2!', 'A2?', 'A3!', 'G2', 'E2', 'G2', 'A2~', 'C3','D2!', 'D2?', 'D3!', 'C3', 'A2', 'F#2', 'A2', 'C3',
-      'F2!', 'F2?', 'F3!', 'E2', 'C2', 'E2', 'F2', 'A2', 'G2!', 'G2?', 'G3!', 'F2', 'E2!', 'G#2', 'B2', 'D3',
-      'C2!', 'C2?', 'C3!', 'B2', 'A2', 'G2', 'E2', 'G2', 'D2!', 'D2?', 'D3!', 'C3', 'A2', 'F#2', 'D2', 'A2',
+      'F2!', 'F2?', _, 'F3!',  _, 'E2', 'F2~', 'G2',     'E2!', _, 'E3!', 'D3',   'B2', 'G#2', 'E2', 'G2',
+      'A2!', 'A2?', _, 'A3!',  _, 'G2', 'A2~', 'C3',     'D2!', 'D2?', _, 'D3!',  _, 'C3', 'A2', 'G2',
+      'F2!', 'F2?', _, 'F3!',  _, 'E2', 'F2~', 'G2',     'E2!', 'E2?', 'B2', 'D3','E3!', 'D3', 'B2', 'G#2',
+      // Section B: NSP stadium funk-rock lift carrying the same signature slap motif!
+      'A2!', 'A2?', _, 'A3!',  _, 'G2', 'A2~', 'C3',     'D2!', 'D2?', _, 'D3!',  _, 'C3', 'A2', 'G2',
+      'F2!', 'F2?', _, 'F3!',  _, 'E2', 'F2~', 'G2',     'E2!', _, 'E3!', 'D3',   'B2', 'G#2', 'E2', 'G2',
+      'C2!', 'C2?', _, 'C3!',  _, 'G2', 'A2~', 'C3',     'D2!', 'D2?', _, 'D3!',  _, 'C3', 'A2', 'F#2',
       'F2!', _, 'F3!', 'E2',   'D2!', _, 'B1', 'D2',     'E2!', _, 'E3!', 'D3',   'B2', 'G#2v', _, _
     ],
     lead: [
-      // A: Smooth cheeky sax select theme
-      'E5^', _, 'G5', 'E5',    'C5', '-', 'D5~', 'E5',   'F#5!', '-', '-', 'A5',  'F#5', 'D5', _, _,
-      'A4^', _, 'C5', 'D5',    'E5', '-', 'D5', 'C5',    'D5!', '-', 'G5', 'D5',  'E5v', 'B4', _, _,
-      'A5^', '-', '-', 'G5',   'E5', _, 'D5~', 'E5',     'A5!', '-', '-', 'G5',   'F#5', 'D5', _, _,
-      'E5!', _, 'G5', 'A5',    'G5', '-', 'D5', 'B4',    'E5!', '-', '-', 'G#5',  'B5v', 'G#5', _, _,
-      // B: Big-band horn section struts in!
-      'A5!', '-', 'G5', 'E5',  'C5', 'D5', 'E5~', 'G5',  'A5!', '-', 'F#5', 'D5', 'A4', 'D5', 'F#5', _,
-      'A5!', '-', 'G5', 'E5',  'C5', '-', 'A4', 'C5',    'D5!', '-', 'G5', 'B5',  'E5!v', '-', _, _,
-      'G5!', '-', 'E5', 'C5',  'E5', 'G5', 'B5', 'A5',   'A5!', '-', 'F#5', 'D5', 'C6', 'B5', 'A5', _,
-      'A5!', '-', 'G5', 'E5',  'F#5!', '-', 'D5', 'B4',  'E5!', '-', 'G#5', 'B5', 'E6!v', '-', _, _
+      // Section A: Catchy 2-bar TWRP 4-vowel wah-talkbox hook with scoops (^) & slides (~)!
+      'E5^', '-', 'G5', 'A5~', 'G5!', '-', 'E5', 'C5',   'D5^', '-', 'F#5', 'A5~','F#5', 'D5', _, _,
+      'A4^', '-', 'C5', 'E5~', 'G5!', '-', 'E5', 'C5',   'E5^', '-', 'G#5', 'B5~','G#5v', '-', _, _,
+      'E5^', '-', 'G5', 'A5~', 'G5!', '-', 'E5', 'C5',   'D5^', '-', 'F#5', 'A5~','F#5', 'D5', _, _,
+      'A4^', '-', 'C5', 'E5~', 'G5!', '-', 'E5', 'C5',   'E5!', '-', 'G#5', 'B5', 'E6!v', '-', _, _,
+      // Section B: Anthemic NSP horn-section lift expanding the 2-bar hook!
+      'E5!', '-', 'G5', 'A5~', 'C6!', '-', 'A5', 'G5',   'A5!', '-', 'F#5', 'D5', 'F#5', 'A5', _, _,
+      'A5!', '-', 'G5', 'E5',  'C5!', '-', 'E5', 'G5',   'E5!', '-', 'G#5', 'B5', 'E6!v', '-', _, _,
+      'G5!', '-', 'E5', 'C5',  'E5!', '-', 'G5', 'C6',   'A5!', '-', 'F#5', 'D5', 'A5', 'C6', _, _,
+      'A5!', '-', 'G5', 'E5',  'F5!', '-', 'D5', 'B4',   'E5!', '-', 'G#5', 'B5', 'E6!v', '-', _, _
     ],
     chord: [
-      ...splitChordBar(CH.Am11, [2, 6], CH.D13, [10, 14], 1),
-      ...splitChordBar(CH.Fmaj9, [2, 6], CH.E7s9, [12, 14], 1),
       ...splitChordBar(CH.Am11, [0, 3, 6], CH.D13, [8, 11, 14], 1),
-      ...splitChordBar(CH.Fmaj9, [2, 6], CH.E7s9, [10, 12, 14], 1),
-      // Section B: Full Rhodes comping
+      ...splitChordBar(CH.Fmaj9, [0, 3, 6], CH.E7s9, [8, 11, 14], 1),
       ...splitChordBar(CH.Am11, [0, 3, 6], CH.D13, [8, 11, 14], 1),
-      ...splitChordBar(CH.Fmaj9, [0, 3, 6], CH.G13, [8, 11], 1),
+      ...splitChordBar(CH.Fmaj9, [0, 3, 6], CH.E7s9, [8, 10, 12, 14], 1),
+      // Section B: Crunchy NSP rhythm guitar funk-rock chords!
+      ...splitChordBar(CH.Am11, [0, 3, 6], CH.D13, [8, 11, 14], 1),
+      ...splitChordBar(CH.Fmaj9, [0, 3, 6], CH.E7s9, [8, 11, 14], 1),
       ...splitChordBar(CH.Cmaj9, [0, 3, 6], CH.D13, [8, 11, 14], 1),
       ...quarterChordBar(CH.Fmaj9, CH.Bm7b5, CH.E7s9, CH.E7s9, 2)
     ],
     arp: [
-      _, 'A4\'', _, 'E5?', _, 'G5\'', _, _,   _, 'D4\'', _, 'A4?', _, 'C5\'', _, _,
-      _, 'F4\'', _, 'C5?', _, 'E5\'', _, _,   _, 'G4\'', _, 'D5?', 'E4\'', _, 'B4?', _,
-      'A4\'', _, 'E5?', _, 'G5\'', _, 'C5?', _, 'D4\'', _, 'A4?', _, 'F#5\'', _, 'C5?', _,
-      'F4\'', _, 'C5?', _, 'G4\'', _, 'D5?', _, 'E4\'', _, 'G#4', 'B4', 'E5!', _, _, _,
-      'A4\'', _, 'G5?', _, 'E5\'', _, 'D5?', _, 'D4\'', _, 'C5?', _, 'F#4\'', _, 'B4?', _,
-      'F4\'', _, 'E5?', _, 'A4\'', _, 'G4?', _, 'G4\'', _, 'F5?', _, 'E4\'', _, 'G#4?', _,
-      'C5\'', _, 'B5?', _, 'G5\'', _, 'D5?', _, 'D4\'', _, 'C5?', _, 'A4\'', _, 'F#5?', _,
-      'F4\'', _, 'E5?', _, 'B3\'', _, 'F4?', _, 'E4\'', _, 'G#4', 'D5', 'G5!', _, _, _
+      'A4\'', _, 'E5?', _, 'G5\'', _, 'C5?', _,   'D4\'', _, 'A4?', _, 'C5\'', _, 'F#4?', _,
+      'F4\'', _, 'C5?', _, 'E5\'', _, 'A4?', _,   'E4\'', _, 'B4?', _, 'G#4\'', _, 'D5?', _,
+      'A4\'', _, 'E5?', _, 'G5\'', _, 'C5?', _,   'D4\'', _, 'A4?', _, 'F#5\'', _, 'C5?', _,
+      'F4\'', _, 'C5?', _, 'E5\'', _, 'A4?', _,   'E4\'', _, 'G#4', 'B4', 'E5!', _, _, _,
+      // Section B: Punchy NSP brass_riff answers!
+      'A4\'', _, _, 'E5\'', _, _, 'C5\'', _,      'D4\'', _, _, 'A4\'', _, _, 'F#4\'', _,
+      'F4\'', _, _, 'C5\'', _, _, 'A4\'', _,      'E4\'', _, _, 'G#4\'', _, _, 'B4\'', _,
+      'C5\'', _, _, 'G5\'', _, _, 'E5\'', _,      'D4\'', _, _, 'A4\'', _, _, 'F#4\'', _,
+      'F4\'', _, 'C5\'', _, 'B3\'', _, 'D4\'', _, 'E4\'', _, 'G#4', 'D5', 'G5!', _, _, _
     ],
     counter: [
       ...restBar(4),
-      _, _, _, _, _, _, 'C5\'', 'E5!',  _, _, _, _, _, _, 'C5\'', 'D5!',
-      _, _, _, _, _, _, 'A4\'', 'C5!',  _, _, _, _, _, _, 'G#4\'', 'B4!',
-      _, _, _, _, _, _, 'G4\'', 'C5!',  _, _, _, _, _, _, 'A4\'', 'F#4!',
-      'C5!', '-', 'E5', _, 'D5!', '-', 'F5', _, 'G#5!', '-', 'B5', _, _, _, _, _
+      // Section B: Cheeky TWRP wah-talkbox fills answering NSP brass!
+      _, _, _, _, _, _, 'C5^', 'E5!',             _, _, _, _, _, _, 'C5^', 'D5!',
+      _, _, _, _, _, _, 'A4^', 'C5!',             _, _, _, _, _, _, 'G#4^', 'B4!',
+      _, _, _, _, _, _, 'G4^', 'C5!',             _, _, _, _, _, _, 'A4^', 'F#5!',
+      'C5^', '-', 'E5', _, 'D5^', '-', 'F5', _,   'G#5!', '-', 'B5~', 'E6', _, _, _, _
     ],
     drums:
-      'K...x.s.K.K.x...' +
-      'K...x.s.K.K.xTtS' +
+      'K...S.s.K.K.S...' +
+      'K...S.s.K.K.STtS' +
       'K...S.s.K.K.S.s.' +
       'K...S.s.K.K.fTTS' +
       'K..hS.s.K.K.S.s.' +
@@ -827,8 +851,8 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'K..hS.s.K.K.S.s.' +
       'K..hS.s.K.KKfTSS',
     perc:
-      'C.H.g.H.g.H.g.H.' +
-      '..H.g.H.g.H.P..H' +
+      'C.H.P.H.g.H.P.H.' +
+      '..H.P.H.g.H.P...' +
       'C.H.P.H.g.H.P.H.' +
       '..H.P.H.g.H.m...' +
       'C.w.P.w.g.w.P.w.' +
@@ -838,349 +862,352 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 3. GLASGOW STREET — "Sauchiehall Brass & Grit" (256 steps / 16 bars, 130 BPM, A Dorian)
-  // Metal Slug "Steel Beast" meets Scottish street-punk funk-rock!
-  // A (1-4): Swaggering slap/finger funk-bass + palm-muted rhythm guitar + blues lead guitar
-  // A2 (5-8): Big-band horn stabs punch offbeats while sax answers in gaps!
-  // B (9-12): Massive Metal Slug brass anthem + ride bell & Latin cowbell/conga drive!
-  // C (13-16): Bass+timbale groove breakdown -> blazing blues-rock electric guitar solo!
+  // 3. GLASGOW STREET - "Sauchiehall Brass & Grit" (256 steps / 16 bars, 132 BPM, Am -> C Maj)
+  // Simple Minds x Roxette x Deacon Blue x Metal Slug
+  // A (1-4): Roxette "The Look" palm-muted 8th guitar + Simple Minds dotted-8th chorus arp + stadium toms
+  // A2 (5-8): Deacon Blue bright piano-stride & soulful Glasgow blue-eyed brass lift!
+  // B (9-12): Explosive Roxette C-Major sing-along 2-bar earworm chorus + Metal Slug twin horns!
+  // C (13-16): Stadium arena lead guitar solo over sustained chorus strings & horn blasts!
   // =========================================================================
   glasgow_street: {
-    bpm: 130,
+    bpm: 132,
     loop: true,
-    bassStyle: 'funk_bass',
+    bassStyle: 'picked_rock_bass',
     leadStyle: 'lead_guitar',
     chordStyle: 'rhythm_guitar',
     arpStyle: 'clean_guitar_arp',
-    counterStyle: 'sax_solo',
+    counterStyle: 'clean_guitar',
     sections: {
-      A:  { bassStyle: 'funk_bass', leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'clean_guitar_arp', counterStyle: 'sax_solo' },
-      A2: { bassStyle: 'funk_bass', leadStyle: 'lead_guitar',  chordStyle: 'horn_stabs',    arpStyle: 'clean_guitar_arp', counterStyle: 'sax_solo' },
-      B:  { bassStyle: 'funk_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff',       counterStyle: 'lead_guitar' },
-      C:  { bassStyle: 'funk_bass', leadStyle: 'lead_guitar',  chordStyle: 'strings',       arpStyle: 'clean_guitar_arp', counterStyle: 'horn_section' }
+      A:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'clean_guitar_arp', counterStyle: 'clean_guitar', snareStyle: 'gated80s' },
+      A2: { bassStyle: 'funk_bass',        leadStyle: 'horn_section', chordStyle: 'rhodes_ep',     arpStyle: 'piano_comp',       counterStyle: 'sax_solo',     snareStyle: 'gated80s' },
+      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff',       counterStyle: 'lead_guitar',  snareStyle: 'gated80s' },
+      C:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'strings',       arpStyle: 'clean_guitar_arp', counterStyle: 'horn_section', snareStyle: 'gated80s' }
     },
-    kickStyle: 'acoustic_band',
-    swing: 0.04,
+    kickStyle: 'rock',
+    snareStyle: 'gated80s',
+    swing: 0,
     sidechainDepth: 0.22,
-    reverbMix: 0.28,
-    delayMix: 0.20,
+    reverbMix: 0.34,
+    delayMix: 0.26,
     sectionFilter: [
-      0.92, 0.98, 1.04, 1.12,
-      1.08, 1.14, 1.20, 1.26,
-      1.18, 1.24, 1.30, 1.36,
-      1.10, 1.22, 1.30, 1.38
+      0.92, 1.00, 1.08, 1.16,
+      1.12, 1.18, 1.24, 1.30,
+      1.22, 1.28, 1.34, 1.40,
+      1.20, 1.28, 1.34, 1.40
     ],
     bassVol: 0.30,
     leadVol: 0.155,
     chordVol: 0.076,
-    arpVol: 0.048,
+    arpVol: 0.050,
     counterVol: 0.092,
     bass: [
-      // Section A: Gritty Glasgow street-funk strut (Am11 -> G13 -> Fmaj9 -> E7#9)
-      'A2!', 'A2?', _, 'A3!',  _, 'E2', 'G2~', 'A2',        'G2!', 'G2?', _, 'G3!',  _, 'D2', 'E2~', 'G2',
-      'F2!', 'F2?', _, 'F3!',  _, 'C2', 'F2', 'G2',         'G2!', _, 'G3', 'G2\'',  'D2', 'E2', 'G2', 'B2',
-      'A2!', 'A2?', _, 'A3!',  _, 'E2', 'G2~', 'A2',        'C2!', 'C2?', _, 'C3!',  _, 'G2', 'A2', 'C3',
-      'F2!', 'F2?', _, 'F3!',  _, 'C2', 'F2', 'A2',         'E2!', _, 'E3!', 'E2\'', 'G#2', 'A2', 'B2', _,
-      // Section A2: Syncopated slap-pop variation with chromatic walkups!
-      'A2!', 'A2?', 'A3!', 'G2', 'E2', 'G2', 'A2~', 'C3',   'G2!', 'G2?', 'G3!', 'F2', 'D2', 'E2', 'G2', 'B2',
-      'F2!', 'F2?', 'F3!', 'E2', 'C2', 'F2', 'G2', 'A2',    'E2!', 'E2?', 'E3!', 'D3', 'B2', 'G#2', 'E2', 'G2',
-      'A2!', 'A2?', 'A3!', 'G2', 'E2', 'G2', 'A2', 'B2',    'C2!', 'C2?', 'C3!', 'B2', 'G2', 'E2', 'G2', 'A2',
-      'D2!', 'D2?', 'D3!', 'C3', 'F2!', _, 'A2', 'C3',      'E2!', _, 'E3!', 'D3',   'B2', 'G#2v', _, _,
-      // Section B: Big-band brass chorus (Am11 -> Cmaj9 -> Fmaj9 -> G13 -> Dm11 -> Cmaj9 -> G13 -> E7#9)
-      'A2!', 'A2?', _, 'A3!',  _, 'E2', 'G2~', 'A2',        'C2!', 'C2?', _, 'C3!',  _, 'G2', 'E2', 'G2',
-      'F2!', 'F2?', _, 'F3!',  _, 'C2', 'F2', 'A2',         'G2!', 'G2?', _, 'G3!',  _, 'D2', 'B1', 'D2',
-      'D2!', 'D2?', _, 'D3!',  _, 'A2', 'F2', 'D2',         'C2!', 'C2?', _, 'C3!',  _, 'G2', 'E2', 'C2',
-      'G2!', 'G2?', _, 'G3!',  _, 'D2', 'F2', 'G2',         'E2!', _, 'E3!', 'D3',   'B2', 'G#2', 'E2', _,
-      // Section C: Bar 13 funky bass+timbale break -> Bars 14-16 jazz-rock guitar solo bridge!
-      'D2!', 'D2?', 'D3!', _,  'A2', 'C3~', 'D3', _,        'G2!', 'G2?', 'G3!', _,  'D2', 'F2', 'G2', 'B2',
-      'C2!', 'C2?', 'C3!', 'B2', 'G2', 'E2', 'G2', 'C3',    'F2!', 'F2?', 'F3!', 'E2', 'C2', 'A1', 'C2', 'F2',
-      'B1!', 'B1?', 'B2!', 'A2', 'F2', 'D2', 'B1', 'F2',    'E2!', 'E2?', 'E3!', 'D3', 'B2', 'G#2', 'E2', 'G#2',
-      'A2!', 'G2', 'E2', 'D2', 'C2!', 'D2', 'E2~', 'G2',    'E2!', _, 'E3!', _,      'B2', 'G#2v', _, _
+      // Section A: Driving palm-muted 8th-note verse chug (Am -> G -> F -> G -> Am -> C -> F -> E7)
+      'A2!', _, 'A2\'', _, 'A2', _, 'A2\'', _,    'G2!', _, 'G2\'', _, 'G2', _, 'G2\'', _,
+      'F2!', _, 'F2\'', _, 'F2', _, 'F2\'', _,    'G2!', _, 'G2\'', _, 'G2', _, 'B2', _,
+      'A2!', _, 'A2\'', _, 'A2', _, 'E2\'', _,    'C2!', _, 'C2\'', _, 'C2', _, 'G2', _,
+      'F2!', _, 'F2\'', _, 'F2', _, 'A2', _,      'E2!', _, 'E2\'', _, 'G#2!', _, 'B2', _,
+      // Section A2: Deacon Blue soulful blue-eyed Glasgow lift (Fmaj9 -> G6 -> Am7 -> Cmaj9 -> Dm7 -> C -> F -> G)
+      'F2!', _, 'C3', _,   'F2', 'G2', 'A2', _,   'G2!', _, 'D3', _,   'G2', 'A2', 'B2', _,
+      'A2!', _, 'E3', _,   'A2', 'G2', 'E2', _,   'C2!', _, 'G2', _,   'C3', 'B2', 'A2', 'G2',
+      'D2!', _, 'A2', _,   'D2', 'E2', 'F2', _,   'C2!', _, 'G2', _,   'C2', 'D2', 'E2', _,
+      'F2!', _, 'C3', _,   'F2', 'A2', 'C3', _,   'G2!', _, 'D3', _,   'G3!', 'F3', 'D3', 'B2',
+      // Section B: Explosive Roxette C-MAJOR Arena Chorus! (C -> G -> Am -> F | C -> G -> F -> G)
+      'C2!', 'C2\'', 'C2', 'C2\'', 'C3!', 'C2\'', 'G2', 'C2\'',  'G1!', 'G1\'', 'G1', 'G1\'', 'G2!', 'G1\'', 'D2', 'B1\'',
+      'A1!', 'A1\'', 'A1', 'A1\'', 'A2!', 'A1\'', 'E2', 'A1\'',  'F2!', 'F2\'', 'F2', 'F2\'', 'C3!', 'A2\'', 'F2', 'A2\'',
+      'C2!', 'C2\'', 'C2', 'C2\'', 'C3!', 'G2\'', 'E2', 'G2\'',  'G1!', 'G1\'', 'G1', 'G1\'', 'G2!', 'D2\'', 'B1', 'D2\'',
+      'F2!', 'F2\'', 'F2', 'A2',   'C3!', 'A2',   'F2', 'A2',    'G2!', 'G2\'', 'D3', 'G3',   'D3!', 'B2',   'G2', _,
+      // Section C: Simple Minds x Metal Slug arena solo bridge (Dm7 -> G -> Cmaj9 -> Fmaj9 -> Dm7 -> E7 -> Am7 -> G)
+      'D2!', _, 'A2', 'D3', 'D2', _, 'A2', 'C3',  'G1!', _, 'D2', 'G2', 'G1', _, 'B1', 'D2',
+      'C2!', _, 'G2', 'C3', 'C2', _, 'E2', 'G2',  'F2!', _, 'C3', 'F2', 'F2', _, 'A2', 'C3',
+      'D2!', _, 'A2', 'D3', 'F2', _, 'A2', 'D2',  'E2!', _, 'B2', 'E3', 'G#2!', _, 'B2', 'E2',
+      'A2!', 'A2\'', 'E2', 'A2', 'C3!', 'B2', 'A2', 'G2', 'G2!', _, 'D3!', _, 'B2', 'G2v', _, _
     ],
     lead: [
-      // Section A: Crunchy blues-bent street-rock guitar riff
-      'A4^', '-', 'C5', 'D5~',  'E5!', '-', '-', 'G5',      'E5', 'D5', 'C5', 'D5',   'E5', '-', _, _,
-      'C5!', '-', 'A4', 'C5',   'D5^', '-', '-', 'E5',      'G5!', '-', 'E5', 'D5',   'C5', '-', _, _,
-      'E5^', '-', 'G5', 'A5~',  '-', '-', 'G5', 'E5',       'G5!', '-', 'E5', 'D5',   'C5', '-', _, _,
-      'C5!', '-', 'D5', 'E5',   'G5^', '-', 'E5', 'D5',     'B4!', '-', '-', 'E5',    'D5', 'B4v', _, _,
-      // Section A2: Higher attitude variation + palm-muted chugs
-      'A5^', '-', 'G5', 'E5',   'D5\'', 'C5\'', 'D5~', 'E5','G5!', '-', 'E5', 'D5',   'B4', 'D5', _, _,
-      'A4', 'C5', 'E5!', '-',   'G5', 'E5', 'C5', 'A4',     'B4!', '-', 'E5', 'G5^',  'E5v', '-', _, _,
-      'A5!', '-', 'G5', 'E5',   'A5^', '-', 'G5', 'E5',     'G5!', '-', 'E5', 'C5',   'D5', 'E5', _, _,
-      'F5!', '-', 'E5', 'D5',   'C5!', '-', 'A4', 'C5',     'E5!', '-', 'G#5', 'B5',  'E5v', '-', _, _,
-      // Section B: Iconic Metal Slug soaring big-band brass chorus!
-      'A5!', '-', '-', 'G5',    'E5', '-', 'C5', 'D5~',     'E5!', '-', '-', 'G5',    'E5', 'C5v', _, _,
-      'A5!', '-', '-', 'C6',    'A5', '-', 'G5', 'F5',      'G5!', '-', '-', 'A5',    'B5v', '-', _, _,
-      'F5!', '-', '-', 'A5',    'G5', 'F5', 'D5', _,        'E5!', '-', '-', 'G5',    'A5', 'G5v', _, _,
-      'D5!', '-', 'G5', 'B5',   'A5', '-', 'G5', 'D5',      'E5!', '-', '-', 'G#5',   'B5!v', '-', _, _,
-      // Section C: Bar 13 rest for bass/timbale -> Bars 14-16 wailing lead guitar solo!
-      _, _, _, _,               'A5^', '-', 'G5', 'F5',     'E5', 'D5', 'B4', 'D5',   'G5!', '-', 'F5', 'D5',
-      'E5^', '-', 'G5', 'C6~',  'B5', 'A5', 'G5', 'E5',     'A5^', '-', 'G5', 'F5',   'E5', 'C5', 'E5', 'A5',
-      'B5!^', '-', 'A5', 'F5',  'D5', 'F5', 'A5', 'B5~',    'G#5!', '-', 'B5', 'D6',  'E6!^', '-', 'D6', 'B5',
-      'C6!', 'B5', 'A5', 'G5',  'E5^', 'D5', 'C5', 'A4',    'E5!v', '-', '-', '-',    _, _, _, _
+      // Section A: Roxette "The Look" crisp palm-muted driving 8th-note verse hook!
+      'A4\'', _, 'A4\'', _, 'C5!', _, 'D5', _,    'E5!', '-', 'D5', _, 'B4', '-', _, _,
+      'A4\'', _, 'A4\'', _, 'C5!', _, 'A4', _,    'G4!', '-', 'B4', _, 'D5', '-', _, _,
+      'A4\'', _, 'C5\'', _, 'E5!', _, 'G5', _,    'E5!', '-', 'C5', _, 'G4', '-', _, _,
+      'A4\'', _, 'C5!', _,  'F5!', '-', 'E5', _,  'E5!', '-', 'G#5', 'B5', 'E5v', '-', _, _,
+      // Section A2: Deacon Blue uplifting soulful Glasgow brass pre-chorus!
+      'A5!', '-', '-', 'G5', 'F5', '-', 'C5', _,  'B5!', '-', '-', 'A5', 'G5', '-', 'D5', _,
+      'C6!', '-', '-', 'B5', 'A5', '-', 'E5', _,  'G5!', '-', 'E5', 'C5', 'G5', '-', _, _,
+      'A5!', '-', '-', 'F5', 'D5', '-', 'F5', _,  'G5!', '-', '-', 'E5', 'C5', '-', 'E5', _,
+      'A5!', '-', 'C6', 'A5','F5', '-', 'A5', _,  'B5!', '-', 'D6', 'B5', 'G5!v', '-', _, _,
+      // Section B: Unmistakable Roxette Major-Key Sing-Along 2-Bar Earworm Chorus (7-8 punchy notes/bar + octave leap!)
+      'E5!', '-', 'G5', 'C6!', '-', '-', 'B5', 'G5',   'D5!', '-', 'G5', 'B5!', '-', 'A5', 'G5', _,
+      'E5!', '-', 'A5', 'C6!', '-', 'B5', 'A5', _,     'A5!', '-', 'G5', 'F5',  'C5', '-', _, _,
+      'E5!', '-', 'G5', 'C6!', '-', 'D6', 'E6!', 'C6', 'D6!', '-', 'B5', 'G5',  'B5!', '-', _, _,
+      'C6!', '-', 'A5', 'F5',  'A5!', '-', 'C6', _,    'D6!', '-', 'B5', 'G5',  'G5!v', '-', _, _,
+      // Section C: Soaring Simple Minds x Metal Slug stadium guitar solo!
+      'F5^', '-', 'A5', 'C6~', 'A5', '-', 'F5', 'D5',  'G5^', '-', 'B5', 'D6~', 'B5', '-', 'G5', _,
+      'E5^', '-', 'G5', 'C6~', 'E6!', '-', 'D6', 'C6', 'A5^', '-', 'C6', 'F6~', 'E6', 'C6', 'A5', _,
+      'F5^', '-', 'A5', 'D6~', 'C6', 'A5', 'F5', 'D5', 'E5^', '-', 'G#5', 'B5', 'E6!^', '-', 'D6', 'B5',
+      'C6!', 'B5', 'A5', 'G5', 'E5^', 'G5', 'A5', 'C6','B5!v', '-', '-', '-',   _, _, _, _
     ],
     chord: [
-      // Section A: Crunchy rhythm guitar funk-rock chords
-      ...splitChordBar(CH.A5, [0, 3, 6], CH.G5, [8, 11, 14], 1),
-      ...splitChordBar(CH.F5, [0, 3, 6], CH.G5, [8, 11, 14], 1),
-      ...splitChordBar(CH.A5, [0, 3, 6], CH.C5, [8, 11, 14], 1),
-      ...splitChordBar(CH.F5, [0, 3, 6], CH.E7s9, [8, 11, 14], 1),
-      // Section A2: Punchy big-band horn stabs!
-      ...splitChordBar(CH.Am11, [0, 6], CH.G13, [8, 14], 1),
-      ...splitChordBar(CH.Fmaj9, [0, 6], CH.E7s9, [8, 11, 14], 1),
-      ...splitChordBar(CH.Am11, [0, 6], CH.Cmaj9, [8, 14], 1),
-      ...quarterChordBar(CH.Dm11, CH.Fmaj9, CH.E7s9, CH.E7s9, 2),
-      // Section B: Full rock-funk rhythm guitar chorus
-      ...splitChordBar(CH.Am11, [0, 3, 6], CH.Cmaj9, [8, 11, 14], 1),
-      ...splitChordBar(CH.Fmaj9, [0, 3, 6], CH.G13, [8, 11, 14], 1),
-      ...splitChordBar(CH.Dm11, [0, 3, 6], CH.Cmaj9, [8, 11, 14], 1),
-      ...splitChordBar(CH.G13, [0, 3, 6], CH.E7s9, [8, 10, 12, 14], 1),
-      // Section C: Lush Rhodes jazz-fusion comping behind solo!
-      ...splitChordBar(CH.Dm11, [0, 6], CH.G13, [8, 14], 2),
-      ...splitChordBar(CH.Cmaj9, [0, 6], CH.Fmaj9, [8, 14], 2),
-      ...splitChordBar(CH.Bm7b5, [0, 6], CH.E7s9, [8, 11, 14], 1),
-      ...splitChordBar(CH.Am11, [0, 3, 6], CH.E7s9, [8, 10], 1)
+      // Section A: Tight palm-muted Roxette power chords
+      ...splitChordBar(CH.A5, [0, 2, 4, 6], CH.G5, [8, 10, 12, 14], 0),
+      ...splitChordBar(CH.F5, [0, 2, 4, 6], CH.G5, [8, 10, 12, 14], 0),
+      ...splitChordBar(CH.A5, [0, 2, 4, 6], CH.C5, [8, 10, 12, 14], 0),
+      ...splitChordBar(CH.F5, [0, 2, 4, 6], CH.E7, [8, 10, 12, 14], 0),
+      // Section A2: Warm Deacon Blue soul Rhodes chords
+      ...splitChordBar(CH.Fmaj9, [0, 4], CH.G6, [8, 12], 3),
+      ...splitChordBar(CH.Am7, [0, 4], CH.Cmaj9, [8, 12], 3),
+      ...splitChordBar(CH.Dm7, [0, 4], CH.Cmaj9, [8, 12], 3),
+      ...splitChordBar(CH.Fmaj9, [0, 4], CH.G, [8, 12], 3),
+      // Section B: Huge Roxette C-Major arena power-chord strums!
+      ...splitChordBar(CH.C, [0, 3, 6], CH.G, [8, 11, 14], 1),
+      ...splitChordBar(CH.Am, [0, 3, 6], CH.F, [8, 11, 14], 1),
+      ...splitChordBar(CH.C, [0, 3, 6], CH.G, [8, 11, 14], 1),
+      ...splitChordBar(CH.F, [0, 3, 6], CH.G, [8, 10, 12, 14], 1),
+      // Section C: Sustained lush stereo-chorus strings pads (FIXED: zero short 2.2-step stabs!)
+      ...splitPadBar(CH.Dm7, CH.G),
+      ...splitPadBar(CH.Cmaj9, CH.Fmaj9),
+      ...splitPadBar(CH.Dm7, CH.E7),
+      ...splitPadBar(CH.Am7, CH.G)
     ],
     arp: [
-      ...restBar(2),
-      // A: Funky Clavinet enters Bar 3
-      'A4\'', _, 'E5?', _, 'C5\'', _, 'G5?', _,   'C5\'', _, 'G5?', _, 'E5\'', _, 'B5?', _,
-      'F4\'', _, 'C5?', _, 'A4\'', _, 'E5?', _,   'E4\'', _, 'B4?', _, 'G#4', _, 'E5!', _,
-      // A2: Syncopated Clavinet groove
-      'A4\'', _, 'G5?', _, 'D5\'', _, 'E5?', _,   'G4\'', _, 'F5?', _, 'B4\'', _, 'E5?', _,
-      'F4\'', _, 'E5?', _, 'A4\'', _, 'C5?', _,   'E4\'', _, 'D5?', _, 'G#4', _, 'G5?', _,
-      'A4\'', _, 'E5?', _, 'G5\'', _, 'C5?', _,   'C5\'', _, 'B5?', _, 'G5\'', _, 'D5?', _,
-      'D4\'', _, 'C5?', _, 'F4\'', _, 'A4?', _,   'E4\'', _, 'G#4', 'D5', 'G5!', _, _, _,
-      // B: Staccato secondary brass_riff chorus punches
-      'A4\'', _, _, 'E5\'', _, _, 'C5\'', _,      'C5\'', _, _, 'G5\'', _, _, 'E5\'', _,
-      'F4\'', _, _, 'C5\'', _, _, 'A4\'', _,      'G4\'', _, _, 'D5\'', _, _, 'B4\'', _,
-      'D4\'', _, _, 'A4\'', _, _, 'F4\'', _,      'C4\'', _, _, 'G4\'', _, _, 'E4\'', _,
-      'G4\'', _, _, 'D5\'', _, _, 'B4\'', _,      'E4\'', _, 'G#4', 'B4', 'E5!', _, _, _,
-      // C: Sparse Clavinet under guitar solo
-      ...restBar(1),
-      'C5\'', _, _, 'G5?', _, _, 'D5\'', _,       'F4\'', _, _, 'C5?', _, _, 'E5\'', _,
-      'B4\'', _, _, 'F5?', _, _, 'D5\'', _,       'E4\'', _, _, 'G#4?', _, 'D5\'', _, _,
-      'A4\'', _, 'E5?', _, 'G5\'', _, _, _,       'E4\'', _, 'G#4', 'B4', _, _, _, _
+      // Section A: Iconic Simple Minds "Waterfront" stereo-chorus dotted-8th guitar arp ([0, 3, 6, 9, 12])!
+      'E5', _, _, 'A5', _, _, 'E5', _, _, 'G5', _, _, 'D5', _, _, _,
+      'C5', _, _, 'F5', _, _, 'C5', _, _, 'G5', _, _, 'D5', _, _, _,
+      'E5', _, _, 'A5', _, _, 'E5', _, _, 'G5', _, _, 'E5', _, _, _,
+      'C5', _, _, 'F5', _, _, 'C5', _, _, 'B4', _, _, 'G#4', _, _, _,
+      // Section A2: Bright Deacon Blue piano-stride comping!
+      'F4', _, 'A4', _, 'C5', _, 'E5', _,    'G4', _, 'B4', _, 'D5', _, 'E5', _,
+      'A4', _, 'C5', _, 'E5', _, 'G5', _,    'C5', _, 'E5', _, 'G5', _, 'D5', _,
+      'D4', _, 'F4', _, 'A4', _, 'C5', _,    'C4', _, 'E4', _, 'G4', _, 'B4', _,
+      'F4', _, 'A4', _, 'C5', _, 'E5', _,    'G4', _, 'B4', 'D5', 'G5!', _, _, _,
+      // Section B: Metal Slug twin brass_riff chorus punches!
+      'C5\'', _, _, 'G5\'', _, _, 'E5\'', _,  'G4\'', _, _, 'D5\'', _, _, 'B4\'', _,
+      'A4\'', _, _, 'E5\'', _, _, 'C5\'', _,  'F4\'', _, _, 'C5\'', _, _, 'A4\'', _,
+      'C5\'', _, _, 'G5\'', _, _, 'E5\'', _,  'G4\'', _, _, 'D5\'', _, _, 'B4\'', _,
+      'F4\'', _, _, 'C5\'', _, _, 'A4\'', _,  'G4\'', _, 'B4', 'D5', 'G5!', _, _, _,
+      // Section C: Simple Minds dotted-8th chorus guitar arp returns under stadium solo!
+      'D5', _, _, 'A5', _, _, 'F5', _, _, 'B4', _, _, 'D5', _, _, _,
+      'E5', _, _, 'G5', _, _, 'C5', _, _, 'F5', _, _, 'A5', _, _, _,
+      'D5', _, _, 'A5', _, _, 'F5', _, _, 'E5', _, _, 'G#5', _, _, _,
+      'E5', _, _, 'A5', _, _, 'C5', _, _, 'G5', _, _, 'D5', _, _, _
     ],
     counter: [
       ...restBar(4),
-      // A2: Cheeky sax answers inside lead rests
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'E5^', 'G5',
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'D5', 'E5',
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'C5^', 'D5',
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'B4', 'D5',
-      // B: Crunchy electric guitar harmony beneath big-band horns!
-      'C5', '-', '-', '-', _, _, _, _,      'C5', '-', '-', '-', _, _, 'G4^', 'A4',
-      'C5', '-', '-', '-', _, _, _, _,      'B4', '-', '-', '-', 'D5', '-', _, _,
-      'A4', '-', '-', '-', _, _, _, _,      'C5', '-', '-', '-', _, _, 'C5^', 'D5',
-      'B4', '-', '-', '-', 'D5', '-', _, _, 'G#4', '-', '-', '-', 'E5', '-', _, _,
-      // C: Horn stabs answering the solo
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'F4\'', 'G4!',
-      _, _, _, _, _, _, 'E4\'', 'G4!',      _, _, _, _, _, _, 'E4\'', 'A4!',
-      _, _, _, _, _, _, 'A4\'', 'B4!',      _, _, _, _, _, _, 'D5\'', 'E5!',
-      'A5!', '-', 'G5', _, _, _, _, _,      'G#5!v', '-', _, _, _, _, _, _
+      // Section A2: Soulful Deacon Blue sax echoes!
+      _, _, _, _, _, _, _, _,                 _, _, _, _, _, _, 'B4^', 'D5',
+      _, _, _, _, _, _, _, _,                 _, _, _, _, _, _, 'E5^', 'G5',
+      _, _, _, _, _, _, _, _,                 _, _, _, _, _, _, 'E5^', 'G5',
+      _, _, _, _, _, _, _, _,                 _, _, _, _, _, _, 'D5', 'G5',
+      // Section B: Twin Metal Slug lead_guitar harmony doubling the Roxette chorus hook!
+      'C5', '-', 'E5', 'G5!', '-', '-', 'G5', 'D5',   'B4', '-', 'D5', 'G5!', '-', 'D5', 'B4', _,
+      'C5', '-', 'E5', 'A5!', '-', 'G5', 'E5', _,     'F5', '-', 'E5', 'C5',  'C5', '-', _, _,
+      'C5', '-', 'E5', 'G5!', '-', 'B5', 'C6!', 'G5', 'B5', '-', 'G5', 'D5',  'G5!', '-', _, _,
+      'A5', '-', 'F5', 'C5',  'F5!', '-', 'A5', _,    'B5', '-', 'G5', 'D5',  'D5!', '-', _, _,
+      // Section C: Stadium horn blasts answering the guitar solo!
+      _, _, _, _, _, _, 'A4\'', 'D5!',        _, _, _, _, _, _, 'B4\'', 'G5!',
+      _, _, _, _, _, _, 'E5\'', 'G5!',        _, _, _, _, _, _, 'F5\'', 'A5!',
+      _, _, _, _, _, _, 'F5\'', 'A5!',        _, _, _, _, _, _, 'G#5\'', 'B5!',
+      'A5!', '-', 'E5', _, _, _, _, _,        'G5!v', '-', _, _, _, _, _, _
     ],
     drums:
-      // A: Tight funk-punk rimshot -> live snare
-      'K...x.s.K.K.x...' +
-      'K...x.s.K.K.S.Tt' +
-      'K...S.s.K.K.S.s.' +
-      'K...S.s.K.K.fTtS' +
-      // A2: Funky syncopated pocket
-      'K..hS.s.K.K.S.s.' +
-      'K..hS.s.K.K.S.Tt' +
-      'K..hS.s.K.K.S.s.' +
-      'K..hS.s.K.KKfTSS' +
-      // B: Driving Metal Slug chorus
-      'K..KS...K.K.S.s.' +
+      // A: Simple Minds stadium toms + driving gated80s backbeat!
+      'K...S...K.t.S...' +
+      'K...S...K.t.S.Tt' +
+      'K..KS...K.t.S...' +
+      'K..KS...K.K.fTtS' +
+      // A2: Deacon Blue bright Glasgow pop-soul drive
+      'K..hS..hK.K.S..h' +
+      'K..hS..hK.K.S.Tt' +
+      'K..hS..hK.K.S..h' +
+      'K..hS..hK.KKfTSS' +
+      // B: Massive Roxette x Metal Slug arena chorus!
+      'K..KS...K.K.S...' +
       'K..KS...K.K.S.Tt' +
-      'K..KS...K.K.S.s.' +
+      'K..KS...K.K.S...' +
       'K..KS...K.KKfTSS' +
-      // C: Bar 13 breakdown -> solo groove -> big turnaround!
-      'K...x...K...x.Tt' +
-      'K..hS.s.K.K.S.s.' +
-      'K..hS.s.K.K.STtS' +
+      // C: Stadium guitar solo + Bar 16 tom avalanche!
+      'K..hS..hK.K.S..h' +
+      'K..hS..hK.K.STtS' +
+      'K..hS..hK.K.S..h' +
       'K..KS.s.f.TTtS..',
     perc:
-      'C.H.P.H.g.H.P.H.' +
-      '..H.P.H.g.H.P...' +
-      'C.H.P.H.g.H.P.H.' +
-      '..H.P.H.g.H.m...' +
-      'C.H.P.H.b.H.P.H.' +
-      '..H.P.H.b.H.P...' +
-      'C.H.P.H.b.H.P.H.' +
-      '..H.P.H.b.H.m...' +
-      'C.w.P.w.b.w.P.w.' +
-      '..w.P.w.b.w.P...' +
-      'C.w.P.w.b.w.P.w.' +
-      '..w.P.w.b.w.m...' +
-      'C.g.m.g.b.g.m...' +
-      'C.R.g.R.b.R.g.R.' +
-      '..R.g.R.b.R.m...' +
-      'C.b.m.b.C.......'
+      'C.H.P.H.R.H.P.H.' +
+      '..H.P.H.R.H.P...' +
+      'C.H.P.H.R.H.P.H.' +
+      '..H.P.H.R.H.P...' +
+      'C.H.P.H.R.H.P.H.' +
+      '..H.P.H.R.H.P...' +
+      'C.H.P.H.R.H.P.H.' +
+      '..H.P.H.R.H.P...' +
+      'C.w.P.w.R.w.P.w.' +
+      '..w.P.w.R.w.P...' +
+      'C.w.P.w.R.w.P.w.' +
+      '..w.P.w.R.w.P...' +
+      'C.R.P.R.H.R.P.R.' +
+      '..R.P.R.H.R.P...' +
+      'C.R.P.R.H.R.P.R.' +
+      'C...P...C.......'
   },
 
   // =========================================================================
-  // 4. GLASGOW SUBWAY — "Clockwork Subcrawl Express" (256 steps / 16 bars, 138 BPM, D Dorian)
-  // Metal Slug "Inner Station" high-energy jazz-rock breakbeat fusion!
-  // A (1-4): Tight slap funk-bass + Rhodes stabs + Clavinet + breakbeat snare ghosts
-  // A2 (5-8): Staccato big-band horn section riff over rolling congas & timbales
-  // B (9-12): Crunchy overdriven lead guitar + horn stabs tunnel surge chorus!
-  // C (13-16): Screaming Hammond B3 organ & lead guitar trading 2-bar solos!
+  // 4. GLASGOW SUBWAY - "Clockwork Subcrawl Express" (256 steps / 16 bars, 136 BPM, D Minor)
+  // Orange Juice x Dogstar x The Jesus and Mary Chain x Metal Slug
+  // A (1-4): Orange Juice jangly clean-Strat Postcard Records Glasgow indie-funk!
+  // A2 (5-8): Dogstar prominent melodic picked P-bass alt-rock showcase!
+  // B (9-12): The Jesus and Mary Chain fuzz-wall twin guitars over iconic "Just Like Honey" beat!
+  // C (13-16): Explodes into Metal Slug tunnel rock-fusion solo + Hammond B3 + brass blasts!
   // =========================================================================
   glasgow_subway: {
-    bpm: 138,
+    bpm: 136,
     loop: true,
     bassStyle: 'funk_bass',
     leadStyle: 'clean_guitar',
     chordStyle: 'rhodes_ep',
     arpStyle: 'clean_guitar_arp',
-    counterStyle: 'horn_section',
+    counterStyle: 'clean_guitar',
     sections: {
-      A:  { bassStyle: 'funk_bass',        leadStyle: 'clean_guitar', chordStyle: 'rhodes_ep',     arpStyle: 'clean_guitar_arp', counterStyle: 'horn_section' },
-      A2: { bassStyle: 'funk_bass',        leadStyle: 'horn_section', chordStyle: 'rhodes_ep',     arpStyle: 'clean_guitar_arp', counterStyle: 'clean_guitar' },
-      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'horn_stabs',    arpStyle: 'brass_riff',       counterStyle: 'horn_section' },
-      C:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'hammond_organ', arpStyle: 'funk_clav',        counterStyle: 'horn_section' }
+      A:  { bassStyle: 'funk_bass',        leadStyle: 'clean_guitar', chordStyle: 'rhodes_ep',     arpStyle: 'clean_guitar_arp', counterStyle: 'clean_guitar', snareStyle: 'live' },
+      A2: { bassStyle: 'picked_rock_bass', leadStyle: 'clean_guitar', chordStyle: 'rhythm_guitar', arpStyle: 'clean_guitar_arp', counterStyle: 'horn_section', snareStyle: 'live' },
+      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff',       counterStyle: 'lead_guitar',  snareStyle: 'gated80s' },
+      C:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'hammond_organ', arpStyle: 'funk_clav',        counterStyle: 'horn_section', snareStyle: 'live' }
     },
     kickStyle: 'acoustic_band',
-    swing: 0.03,
-    sidechainDepth: 0.24,
-    reverbMix: 0.26,
-    delayMix: 0.22,
+    snareStyle: 'live',
+    swing: 0.02,
+    sidechainDepth: 0.22,
+    reverbMix: 0.34,
+    delayMix: 0.24,
     sectionFilter: [
-      0.88, 0.96, 1.04, 1.12,
-      1.08, 1.16, 1.22, 1.28,
-      1.16, 1.22, 1.30, 1.36,
-      1.20, 1.26, 1.32, 1.38
+      0.92, 0.98, 1.06, 1.14,
+      1.12, 1.18, 1.24, 1.30,
+      1.20, 1.26, 1.32, 1.38,
+      1.22, 1.28, 1.34, 1.40
     ],
-    bassVol: 0.30,
+    bassVol: 0.31,
     leadVol: 0.152,
     chordVol: 0.072,
     arpVol: 0.050,
-    counterVol: 0.092,
+    counterVol: 0.094,
     bass: [
-      // Section A: Tight underground breakbeat funk-bass
-      'D2!', 'D2?', _, 'D3!',  _, 'F2', 'G2~', _,           'D2!', _, 'D3', 'C3',     'A2', 'G2', 'F2', 'E2',
-      'Bb1!', 'Bb1?', _, 'Bb2!', _, 'D2', 'F2~', _,         'C2!', 'C2?', _, 'C3!',   _, 'G2', 'A2', 'C3',
-      'D2!', _, 'D3', 'D2\'',  'F2', 'G2', 'A2', _,         'F2!', 'F2?', _, 'F3!',   _, 'E2', 'F2', 'G2',
-      'G2!', 'G2?', _, 'G3!',  _, 'F2', 'E2', 'D2',         'A1!', _, 'A2!', 'C#2',   'E2', 'G2', 'A2', 'C#3',
-      // Section A2: Driving horn-funk tunnel groove
-      'D2!', 'D2?', 'D3!', 'C3', 'A2', 'G2', 'F2', 'D2',    'D2!', 'D2?', 'D3!', 'C3','A2', 'F2', 'G2', 'A2',
-      'Bb1!', 'Bb1?', 'Bb2!', 'A2', 'F2', 'D2', 'F2', 'Bb2','C2!', 'C2?', 'C3!', 'B2','G2', 'E2', 'G2', 'C3',
-      'D2!', 'D2?', 'D3!', 'C3', 'A2', 'G2', 'F2', 'A2',    'G2!', 'G2?', 'G3!', 'F3','D3', 'A#2', 'G2', 'F2',
-      'E2!', 'E2?', 'E3!', 'D3', 'A#2', 'G2', 'E2', 'G2',   'A1!', _, 'A2!', 'C#3',   'E3!', 'C#3', 'A2', 'G2',
-      // Section B: High-speed tunnel rock surge!
-      'G2!', 'G2\'', 'G3!', 'G2\'', 'A#2', 'G2', 'D3', 'G2','D2!', 'D2\'', 'D3!', 'D2\'', 'A2', 'F2', 'D2', 'A2',
-      'Bb1!', 'Bb1\'', 'Bb2!', 'Bb1\'', 'F2', 'D2', 'Bb1', 'F2', 'A1!', 'A1\'', 'A2!', 'A1\'', 'E2', 'G2', 'A2', 'C#3',
-      'D2!', 'D2\'', 'D3!', 'C3', 'A2', 'G2', 'F2', 'D2',   'F2!', 'F2\'', 'F3!', 'E3', 'C3', 'A2', 'F2', 'A2',
-      'G2!', 'G2\'', 'G3!', 'F3', 'D3', 'A#2', 'G2', 'F2',  'A1!', 'A1\'', 'A2!', 'C#3','E3!', 'C#3', 'A2', 'G2',
-      // Section C: Hammond B3 + Guitar solo bridge (Gm9 -> C13 -> Fmaj9 -> Bbmaj9 -> Em7b5 -> A7#9!)
+      // Section A: Buoyant Orange Juice "Rip It Up" Glasgow indie-funk bass!
+      'D2!', _, 'D3!', 'C3',   'A2', 'G2', 'F2', 'A2',      'G2!', _, 'G3!', 'F3',   'D3', 'A#2', 'G2', 'A2',
+      'C2!', _, 'C3!', 'A#2',  'G2', 'E2', 'G2', 'A2',      'F2!', _, 'F3!', 'E3',   'C3', 'A2', 'F2', 'G2',
+      'D2!', _, 'D3!', 'C3',   'A2', 'F2', 'G2', 'A2',      'Bb1!', _, 'Bb2!', 'A2', 'F2', 'D2', 'F2', 'A2',
+      'G2!', _, 'G3!', 'F3',   'D3', 'A#2', 'G2', 'F2',     'A1!', _, 'A2!', 'C#3',  'E3!', 'C#3', 'A2', _,
+      // Section A2: DOGSTAR prominent melodic picked P-bass alt-rock showcase (rides up high to D3/F3/G3/A3!)
+      'D3!', 'D3\'', 'F3!', 'D3~', 'C3!', 'A2', 'G2~', 'A2', 'D3!', 'C3', 'A2!', 'G2', 'F2~', 'G2', 'A2!', 'C3',
+      'Bb2!', 'Bb2\'', 'D3!', 'C3~', 'A2', 'F2', 'G2', 'A2', 'C3!', 'C3\'', 'E3!', 'D3~', 'C3', 'G2', 'A2', 'C3',
+      'D3!', 'D3\'', 'G3!', 'F3~', 'D3!', 'C3', 'A2~', 'F2', 'G2!', 'A#2', 'D3!', 'F3~', 'D3', 'A#2', 'G2', 'F2',
+      'Bb2!', 'A2', 'G2', 'F2', 'G2!', 'A#2', 'D3', 'C3',    'A2!', 'C#3', 'E3!', 'G3', 'E3!', 'C#3', 'A2', _,
+      // Section B: The Jesus and Mary Chain driving fuzz-wall chorus bass (Dm5 -> Bb5 -> F5 -> C5 | Dm5 -> Bb5 -> G5 -> A5)
+      'D2!', 'D2\'', 'D2', 'D2\'', 'D2', 'D2\'', 'D3', 'C3', 'Bb1!', 'Bb1\'', 'Bb1', 'Bb1\'', 'Bb1', 'Bb1\'', 'F2', 'D2',
+      'F2!', 'F2\'', 'F2', 'F2\'', 'F2', 'F2\'', 'C3', 'A2', 'C2!', 'C2\'', 'C2', 'C2\'', 'C2', 'C2\'', 'G2', 'E2',
+      'D2!', 'D2\'', 'D2', 'D2\'', 'D2', 'D2\'', 'F2', 'A2', 'Bb1!', 'Bb1\'', 'Bb1', 'Bb1\'', 'Bb1', 'Bb1\'', 'D2', 'F2',
+      'G1!', 'G1\'', 'G1', 'G1\'', 'G2!', 'F2', 'D2', 'A#1', 'A1!', 'A1\'', 'A2!', 'G2', 'E2', 'C#2', 'A1', _,
+      // Section C: Metal Slug tunnel rock-fusion explosion! (Gm9 -> C13 -> Fmaj9 -> Bbmaj9 -> Em7b5 -> A7s9 -> Dm11 -> A7s9)
       'G2!', 'G2?', _, 'G3!',  _, 'D2', 'F2~', 'G2',        'C2!', 'C2?', _, 'C3!',   _, 'G2', 'A#2', 'C3',
       'F2!', 'F2?', _, 'F3!',  _, 'C2', 'E2~', 'F2',        'Bb1!', 'Bb1?', _, 'Bb2!',_, 'F2', 'A2', 'Bb2',
       'E2!', 'E2?', _, 'E3!',  _, 'A#2', 'G2', 'E2',        'A1!', 'A1?', _, 'A2!',   _, 'E2', 'G2', 'C#2',
       'D2!', 'F2', 'G2~', 'A2','C3!', 'A2', 'G2', 'F2',     'A1!', _, 'A2!', _,       'E2', 'C#2v', _, _
     ],
     lead: [
-      // Section A: Slick breakbeat sax riff
-      'D5^', _, 'F5', 'D5',    'G5!', '-', '-', 'F5',       'A5!', _, 'F5', 'D5',     'C5', 'D5', _, _,
-      'A#4^', _, 'D5', 'F5',   'D5', '-', 'F5', 'G5',       'E5!', '-', '-', 'G5',    'C6', 'A5', 'G5', _,
-      'D5!', 'F5', 'A5!', '-', '-', 'G5', 'F5', 'D5',       'F5!', 'A5', 'C6!', '-',  'A5', 'F5', _, _,
-      'G5^', _, 'A#5', 'G5',   'F5', 'E5', 'D5', _,         'E5!', 'C#5', 'A4', 'C#5','E5', 'G5', 'A5!v', '-',
-      // Section A2: Punchy Metal Slug staccato horn-section theme!
-      'D5!', 'F5\'', 'A5!', _, 'G5', 'F5', 'D5', 'C5',      'D5!', 'F5\'', 'A5!', '-', 'C6v', '-', _, _,
-      'A#5!', '-', 'A5', 'F5', 'D5', 'F5', 'A#5', _,        'G5!', '-', 'E5', 'C5',   'G5', 'A5', 'C6v', _,
-      'D6!', '-', 'C6', 'A5',  'F5', 'G5', 'A5', 'C6',      'A#5!', '-', 'A5', 'G5',  'F5', 'D5', _, _,
-      'G5!', '-', 'E5', 'C#5', 'A#4', 'D5', 'G5', _,        'A5!', '-', 'G5', 'E5',   'C#5', 'A4', 'A5v', _,
-      // Section B: Blistering electric guitar tunnel surge!
-      'A#5^', '-', '-', 'G5',  'D5', '-', 'G5~', 'A#5',     'A5!', '-', '-', 'F5',    'D5', 'F5', _, _,
-      'A#5^', '-', 'G5', 'F5', 'D5', 'F5', 'A#5', _,        'E5!', '-', '-', 'G5',    'C#6!^', '-', 'A5', _,
-      'D6!', '-', '-', 'C6',   'A5', '-', 'F5', 'A5',       'C6!', '-', '-', 'A5',    'F5', 'A5', _, _,
-      'A#5!', '-', 'A5', 'G5', 'F5', 'E5', 'D5', _,         'E5!', 'A5', 'C#6', 'E6!','-', 'C#6', 'A5v', _,
-      // Section C: Bars 13-14 Hammond organ spotlight (lead breathes) -> Bars 15-16 blazing guitar solo!
-      'G5^', '-', 'A5', 'A#5', 'D6', '-', 'C6', 'A#5',      'A5', 'G5', 'E5', 'G5',   'A#5!', '-', 'A5', 'G5',
+      // Section A: Crisp jangly Orange Juice clean-Strat Postcard funk melody!
+      'F5\'', _, 'A5!', 'G5',  'F5\'', _, 'D5', _,          'G5\'', _, 'A#5!', 'A5',  'G5', 'F5', 'D5', _,
+      'E5\'', _, 'G5!', 'F5',  'E5\'', _, 'C5', _,          'F5!', '-', 'A5', 'G5',   'F5', 'C5', _, _,
+      'A5\'', _, 'F5!', 'D5',  'C5', 'D5', 'F5!', _,        'F5\'', _, 'D5!', 'A#4',  'D5', 'F5', 'A5', _,
+      'G5!', '-', 'A#5', 'A5', 'G5', 'F5', 'D5', _,         'E5!', 'C#5', 'A4', 'C#5','E5', 'G5', 'A5v', _,
+      // Section A2: Spacious clean-guitar punctuations letting the melodic Dogstar P-bass shine front & center!
+      _, _, _, _,              'A5\'', _, 'F5', _,          _, _, _, _,               'C6', '-', 'A5', _,
+      _, _, _, _,              'F5\'', _, 'D5', _,          _, _, _, _,               'G5', '-', 'E5', _,
+      _, _, _, _,              'A5\'', _, 'F5', _,          _, _, _, _,               'A#5', '-', 'G5', _,
+      'F5!', '-', 'D5', _,     'G5!', '-', 'A#5', _,        'A5!', '-', 'G5', 'E5',   'C#5', 'A4', _, _,
+      // Section B: The Jesus and Mary Chain hypnotic reverb-soaked fuzz-wall chorus melody!
+      'F5!', '-', '-', '-',    'D5', '-', 'F5', 'G5',       'F5!', '-', '-', '-',     'D5', '-', _, _,
+      'A5!', '-', '-', '-',    'F5', '-', 'A5', 'C6',       'G5!', '-', '-', '-',     'E5', '-', _, _,
+      'F5!', '-', '-', '-',    'A5!', '-', 'G5', 'F5',      'D5!', '-', '-', '-',     'F5', '-', 'A5', _,
+      'A#5!', '-', '-', 'A5',  'G5', '-', 'F5', 'D5',       'E5!', '-', 'A5', 'C#6',  'A5!v', '-', _, _,
+      // Section C: Metal Slug tunnel rock-fusion blazing guitar solo!
+      'G5^', '-', 'A5', 'A#5', 'D6!', '-', 'C6', 'A#5',     'A5', 'G5', 'E5', 'G5',   'A#5!', '-', 'A5', 'G5',
       'A5^', '-', 'G5', 'F5',  'C5', 'E5', 'G5', 'A5',      'F5!', '-', 'A5', 'C6',   'D6!', '-', 'C6', 'A5',
       'A#5!^', '-', 'A5', 'G5','E5', 'G5', 'A#5', 'D6~',    'C#6!', '-', 'A5', 'G5',  'E5', 'G5', 'A5', 'C#6~',
       'D6!', '-', 'C6', 'A5',  'G5^', 'F5', 'D5', 'F5',     'A5!v', '-', '-', '-',    _, _, _, _
     ],
     chord: [
-      // Section A: Syncopated Rhodes EP jazz-funk chords
-      ...stabBar(CH.Dm11, [0, 3, 6, 10, 14], 1),
-      ...splitChordBar(CH.Bbmaj9, [0, 3, 6], CH.C13, [8, 11, 14], 1),
-      ...splitChordBar(CH.Dm11, [0, 3, 6], CH.Fmaj9, [8, 11, 14], 1),
-      ...splitChordBar(CH.Gm9, [0, 3, 6], CH.A7s9, [8, 10, 12, 14], 0),
-      // Section A2: Tight Rhodes stabs
-      ...stabBar(CH.Dm11, [0, 6, 10, 14], 1),
-      ...splitChordBar(CH.Bbmaj9, [0, 6], CH.C13, [8, 14], 1),
-      ...splitChordBar(CH.Dm11, [0, 6], CH.Gm9, [8, 14], 1),
-      ...splitChordBar(CH.Em7b5, [0, 6], CH.A7s9, [8, 11, 14], 1),
-      // Section B: Big-band horn stabs!
-      ...splitChordBar(CH.Gm9, [0, 3, 6], CH.Dm11, [8, 11, 14], 1),
-      ...splitChordBar(CH.Bbmaj9, [0, 3, 6], CH.A7s9, [8, 11, 14], 1),
-      ...splitChordBar(CH.Dm11, [0, 3, 6], CH.Fmaj9, [8, 11, 14], 1),
-      ...splitChordBar(CH.Gm9, [0, 3, 6], CH.A7s9, [8, 10, 12, 14], 0),
-      // Section C: Crunchy swirling Hammond B3 rotary organ!
+      // Section A: Bright Orange Juice Rhodes/indie-funk comp
+      ...splitChordBar(CH.Dm7, [2, 6], CH.Gm7, [10, 14], 1),
+      ...splitChordBar(CH.C, [2, 6], CH.Fmaj7, [10, 14], 1),
+      ...splitChordBar(CH.Dm7, [2, 6], CH.Bbmaj7, [10, 14], 1),
+      ...splitChordBar(CH.Gm7, [2, 6], CH.A7, [8, 11, 14], 1),
+      // Section A2: Tight Dogstar alt-rock muted guitar backing (stays out of P-bass's way!)
+      ...stabBar(CH.Dm5, [0, 6, 12], 1),
+      ...splitChordBar(CH.Bb5, [0, 6], CH.C5, [8, 14], 1),
+      ...splitChordBar(CH.Dm5, [0, 6], CH.G5, [8, 14], 1),
+      ...splitChordBar(CH.Bb5, [0, 6], CH.A7, [8, 11, 14], 1),
+      // Section B: Massive Jesus & Mary Chain fuzz-wall power chords!
+      ...splitChordBar(CH.Dm5, [0, 3, 6], CH.Bb5, [8, 11, 14], 1),
+      ...splitChordBar(CH.F5, [0, 3, 6], CH.C5, [8, 11, 14], 1),
+      ...splitChordBar(CH.Dm5, [0, 3, 6], CH.Bb5, [8, 11, 14], 1),
+      ...splitChordBar(CH.G5, [0, 3, 6], CH.A5, [8, 10, 12, 14], 1),
+      // Section C: Swirling Metal Slug Hammond B3 tunnel overdrive!
       ...splitPadBar(CH.Gm9, CH.C13),
       ...splitPadBar(CH.Fmaj9, CH.Bbmaj9),
       ...splitPadBar(CH.Em7b5, CH.A7s9),
       ...splitChordBar(CH.Dm11, [0, 3, 6], CH.A7s9, [8, 10], 1)
     ],
     arp: [
-      // Section A: Tight Clavinet breakbeat comp
-      'D4\'', _, _, 'A4?', _, 'F4\'', _, _,      'D4\'', _, _, 'C5?', _, 'A4\'', _, _,
-      'A#3\'', _, _, 'F4?', _, 'D4\'', _, _,     'C4\'', _, _, 'G4?', _, 'E4\'', _, _,
-      'D4\'', _, 'A4?', _, 'F4\'', _, 'C5?', _,  'F4\'', _, 'C5?', _, 'A4\'', _, 'E5?', _,
-      'G4\'', _, 'D5?', _, 'A#4\'', _, _, _,     'A4\'', _, 'C#5', 'G5', 'C6!', _, _, _,
-      // Section A2: Clavinet syncopation
-      'D4\'', _, 'C5?', _, 'G4\'', _, 'A4?', _,  'D4\'', _, 'F4?', _, 'C5\'', _, _, _,
-      'A#3\'', _, 'A4?', _, 'F4\'', _, 'C5?', _, 'C4\'', _, 'A#4?', _, 'E4\'', _, 'A4?', _,
-      'D4\'', _, 'C5?', _, 'G4\'', _, _, _,      'G4\'', _, 'F5?', _, 'A#4\'', _, 'A5?', _,
-      'E4\'', _, 'A#4?', _, 'D5\'', _, _, _,     'A4\'', _, 'C#5', 'G5', 'A5!', _, _, _,
-      // Section B: Staccato brass_riff chorus punches
-      'G4\'', _, _, 'A#4\'', _, _, 'D5\'', _,    'D4\'', _, _, 'F4\'', _, _, 'A4\'', _,
-      'A#3\'', _, _, 'D4\'', _, _, 'F4\'', _,    'A3\'', _, _, 'C#4\'', _, _, 'G4\'', _,
-      'D4\'', _, _, 'A4\'', _, _, 'F4\'', _,     'F4\'', _, _, 'C5\'', _, _, 'A4\'', _,
-      'G4\'', _, _, 'D5\'', _, _, 'A#4\'', _,    'A4\'', _, 'C#5', 'E5', 'A5!', _, _, _,
-      // Section C: Sparse Clavinet clicks under organ/guitar solo
-      'G4\'', _, _, 'F5?', _, _, 'A4\'', _,      'C4\'', _, _, 'A#4?', _, _, 'E4\'', _,
-      'F4\'', _, _, 'E5?', _, _, 'G4\'', _,      'A#3\'', _, _, 'A4?', _, _, 'C5\'', _,
-      'E4\'', _, _, 'D5?', _, _, 'G4\'', _,      'A3\'', _, _, 'G4?', _, 'C#4\'', _, _,
-      'D4\'', _, 'A4?', _, 'C5\'', _, _, _,      'A3\'', _, 'C#4', 'G4', _, _, _, _
+      // Section A: Jangly Orange Juice Postcard chorus-guitar offbeats!
+      _, 'D5\'', _, 'F5', _, 'A5\'', _, _,        _, 'G4\'', _, 'A#4', _, 'D5\'', _, _,
+      _, 'C5\'', _, 'E5', _, 'G5\'', _, _,        _, 'F4\'', _, 'A4', _, 'C5\'', _, _,
+      _, 'D5\'', _, 'F5', _, 'A5\'', _, _,        _, 'A#4\'', _, 'D5', _, 'F5\'', _, _,
+      _, 'G4\'', _, 'A#4', _, 'D5\'', _, _,       'A4\'', _, 'C#5', 'E5', 'A5!', _, _, _,
+      // Section A2: Sparkling Dogstar chorus clean-guitar counter-arps
+      'A4?', _, _, 'F5', _, _, 'D5?', _,          'A4?', _, _, 'E5', _, _, 'C5?', _,
+      'F4?', _, _, 'D5', _, _, 'A#4?', _,         'G4?', _, _, 'E5', _, _, 'C5?', _,
+      'A4?', _, _, 'F5', _, _, 'D5?', _,          'G4?', _, _, 'D5', _, _, 'A#4?', _,
+      'F4?', _, _, 'D5', _, _, 'G4?', _,          'A4?', _, 'C#5', _, 'E5', _, _, _,
+      // Section B: Punchy Metal Slug brass_riff punches beneath JAMC fuzz wall!
+      'D5\'', _, _, _, 'A5\'', _, _, _,           'A#4\'', _, _, _, 'F5\'', _, _, _,
+      'F5\'', _, _, _, 'C6\'', _, _, _,           'C5\'', _, _, _, 'G5\'', _, _, _,
+      'D5\'', _, _, _, 'F5\'', _, _, _,           'A#4\'', _, _, _, 'D5\'', _, _, _,
+      'G4\'', _, _, 'D5\'', _, _, 'A#4\'', _,     'A4\'', _, 'C#5', 'E5', 'A5!', _, _, _,
+      // Section C: Funky Clavinet clicks under Hammond/guitar solo
+      'G4\'', _, _, 'F5?', _, _, 'A4\'', _,       'C4\'', _, _, 'A#4?', _, _, 'E4\'', _,
+      'F4\'', _, _, 'E5?', _, _, 'G4\'', _,       'A#3\'', _, _, 'A4?', _, _, 'C5\'', _,
+      'E4\'', _, _, 'D5?', _, _, 'G4\'', _,       'A3\'', _, _, 'G4?', _, 'C#4\'', _, _,
+      'D4\'', _, 'A4?', _, 'C5\'', _, _, _,       'A3\'', _, 'C#4', 'G4', _, _, _, _
     ],
     counter: [
       ...restBar(4),
-      // A2: Saxophone answers
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'F5', 'G5',
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'E5', 'G5',
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'A#4', 'D5',
-      _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'C#5', 'E5',
-      // B: Big-band horn harmony!
-      'D5', '-', '-', '-', 'G5', '-', _, _, 'F5', '-', '-', '-', 'D5', '-', _, _,
-      'F5', '-', '-', '-', 'D5', '-', _, _, 'C#5', '-', 'E5', '-', 'A5', '-', _, _,
-      'A5', '-', '-', '-', 'F5', '-', _, _, 'A5', '-', '-', '-', 'F5', '-', _, _,
-      'G5', '-', 'A#5', '-', 'G5', '-', _, _, 'A5', '-', 'G5', '-', 'E5', '-', _, _,
-      // C: Horn stabs punctuating the organ/guitar bridge
-      _, _, _, _, _, _, 'F4\'', 'G4!',      _, _, _, _, _, _, 'A#4\'', 'C5!',
-      _, _, _, _, _, _, 'E4\'', 'F4!',      _, _, _, _, _, _, 'A4\'', 'A#4!',
-      _, _, _, _, _, _, 'G4\'', 'A#4!',     _, _, _, _, _, _, 'G4\'', 'A4!',
-      'F5!', '-', 'D5', _, _, _, _, _,      'A5!v', '-', _, _, _, _, _, _
+      // Section A2: Subtle warm horn stabs framing the Dogstar P-bass bars
+      _, _, _, _, _, _, _, _,                     _, _, _, _, _, _, 'F5\'', 'A5!',
+      _, _, _, _, _, _, _, _,                     _, _, _, _, _, _, 'E5\'', 'G5!',
+      _, _, _, _, _, _, _, _,                     _, _, _, _, _, _, 'A#4\'', 'D5!',
+      _, _, _, _, _, _, _, _,                     _, _, _, _, _, _, 'C#5\'', 'E5!',
+      // Section B: Twin stereo JAMC fuzz-wall counter-guitar drones & feedback harmonies!
+      'A5', '-', '-', '-', 'F5', '-', _, _,       'A#5', '-', '-', '-', 'F5', '-', _, _,
+      'C6', '-', '-', '-', 'A5', '-', _, _,       'C6', '-', '-', '-', 'G5', '-', _, _,
+      'A5', '-', '-', '-', 'D6', '-', _, _,       'F5', '-', '-', '-', 'A#5', '-', _, _,
+      'D6', '-', 'A#5', '-', 'G5', '-', _, _,     'C#6', '-', 'A5', '-', 'E5', '-', _, _,
+      // Section C: Metal Slug big-band horn stabs!
+      _, _, _, _, _, _, 'F4\'', 'G4!',            _, _, _, _, _, _, 'A#4\'', 'C5!',
+      _, _, _, _, _, _, 'E4\'', 'F4!',            _, _, _, _, _, _, 'A4\'', 'A#4!',
+      _, _, _, _, _, _, 'G4\'', 'A#4!',           _, _, _, _, _, _, 'G4\'', 'A4!',
+      'F5!', '-', 'D5', _, _, _, _, _,            'A5!v', '-', _, _, _, _, _, _
     ],
     drums:
-      // A: Breakbeat snare ghost chains
-      'K.h.S.s..hK.S...' +
+      // A: Crisp Orange Juice Postcard Records indie-funk groove
+      'K.h.S.s..hK.x...' +
       'K.h.S.s..KK.S...' +
       'K.h.S.s..hK.S.s.' +
       'K.K.S.s..hK.fTtS' +
-      // A2: Funkier breakbeat + rimshots
-      'K...S.s..hK.x.s.' +
-      'K...S.s..KK.S.Tt' +
-      'K...S.s..hK.x.s.' +
-      'K.K.S.s..KK.fTSS' +
-      // B: Full driving tunnel rock
-      'K..KS....hK.S.s.' +
-      'K..KS....KK.S.Tt' +
-      'K..KS....hK.S.s.' +
-      'K.K.S.s..KK.fTSS' +
-      // C: Organ/guitar solo breakbeat -> big snare-roll launch!
+      // A2: Tight Dogstar alt-rock driving pocket
+      'K..KS...K.K.S.s.' +
+      'K..KS...K.K.S.Tt' +
+      'K..KS...K.K.S.s.' +
+      'K.K.S.s.K.KKfTSS' +
+      // B: Iconic The Jesus and Mary Chain "Just Like Honey" Ronettes beat (K..K..S...K.S...)!
+      'K..K..S...K.S...' +
+      'K..K..S...K.STtS' +
+      'K..K..S...K.S...' +
+      'K..K..S...K.fTSS' +
+      // C: Metal Slug tunnel rock-fusion explosion!
       'K.h.S.s..hK.S.s.' +
       'K.h.S.s..KK.S.Tt' +
       'K.h.S.s..hK.S.s.' +
@@ -1190,14 +1217,14 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       '...h..h.H.g.h.H.' +
       'C..h..h.H.g.h.H.' +
       '...h..h.H..m....' +
-      'C.H.P.H.g.H.m.H.' +
-      '..H.P.H.g.H.P...' +
-      'C.H.P.H.g.H.m.H.' +
+      'C.H.P.H.R.H.P.H.' +
+      '..H.P.H.R.H.P...' +
+      'C.H.P.H.R.H.P.H.' +
       '..H.P.H.b.H.m...' +
-      'C.w.P.w.b.w.P.w.' +
-      '..w.P.w.b.w.P...' +
-      'C.w.P.w.b.w.P.w.' +
-      '..w.P.w.b.w.m...' +
+      'C...R.P...R.P.R.' +
+      '....R.P...R.P...' +
+      'C...R.P...R.P.R.' +
+      '....R.P...R.P...' +
       'C.R.g.R.m.R.g.R.' +
       '..R.g.R.m.R.P...' +
       'C.R.g.R.b.R.g.R.' +
@@ -1205,37 +1232,38 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 5. BERLIN STREET — "Kotti Midnight Funk" (256 steps / 16 bars, 132 BPM, E Minor)
-  // Streets of Rage 4 "The Streets" meets Kreuzberg midnight live jazz-house!
-  // A (1-4): Velvety Rhodes EP + rubbery funk-bass + Clavinet + house/band drums
-  // A2 (5-8): Soulful nocturnal sax solo with bends & glides over warm Rhodes
-  // B (9-12): Euphoric SoR4 big-band horn + supersaw rooftop chorus!
-  // C (13-16): Groovy wah-tinged electric guitar solo bridge over Kreuzberg progression!
+  // 5. BERLIN STREET - "Kotti Midnight Funk" (256 steps / 16 bars, 130 BPM, E Minor)
+  // Pet Shop Boys x TWRP
+  // A (1-4): Pulsing Pet Shop Boys minor-9th synth-pop bass + gated80s snare + Rhodes & midnight bells
+  // A2 (5-8): TWRP 4-vowel parallel-bandpass wah-talkbox funk showcase over crisp Rhodes & Clavinet!
+  // B (9-12): Euphoric chorus - lush chorus strings hold full harmony while horns/brass punctuate bar hits!
+  // C (13-16): TWRP funk-rock guitar solo trading riffs with talkbox over Kreuzberg midnight groove!
   // =========================================================================
   berlin_street: {
-    bpm: 132,
+    bpm: 130,
     loop: true,
-    bassStyle: 'funk_bass',
+    bassStyle: 'electro_funk',
     leadStyle: 'bell',
     chordStyle: 'rhodes_ep',
     arpStyle: 'pluck',
     counterStyle: 'talkbox_lead',
     sections: {
-      A:  { bassStyle: 'funk_bass',    leadStyle: 'bell',         chordStyle: 'rhodes_ep',     arpStyle: 'pluck',      counterStyle: 'bell' },
-      A2: { bassStyle: 'funk_bass',    leadStyle: 'talkbox_lead', chordStyle: 'strings',       arpStyle: 'funk_clav',  counterStyle: 'bell' },
-      B:  { bassStyle: 'electro_funk', leadStyle: 'horn_section', chordStyle: 'orch_hit',      arpStyle: 'piano_comp', counterStyle: 'supersaw' },
-      C:  { bassStyle: 'funk_bass',    leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'funk_clav',  counterStyle: 'talkbox_lead' }
+      A:  { bassStyle: 'electro_funk', leadStyle: 'bell',         chordStyle: 'rhodes_ep',     arpStyle: 'pluck',      counterStyle: 'bell',         snareStyle: 'gated80s' },
+      A2: { bassStyle: 'funk_bass',    leadStyle: 'talkbox_lead', chordStyle: 'rhodes_ep',     arpStyle: 'funk_clav',  counterStyle: 'bell',         snareStyle: 'gated80s' },
+      B:  { bassStyle: 'electro_funk', leadStyle: 'horn_section', chordStyle: 'strings',       arpStyle: 'brass_riff', counterStyle: 'supersaw',     snareStyle: 'gated80s' },
+      C:  { bassStyle: 'funk_bass',    leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'funk_clav',  counterStyle: 'talkbox_lead', snareStyle: 'gated80s' }
     },
     kickStyle: 'techno',
-    swing: 0.04,
+    snareStyle: 'gated80s',
+    swing: 0.02,
     sidechainDepth: 0.34,
-    reverbMix: 0.34,
+    reverbMix: 0.36,
     delayMix: 0.28,
     sectionFilter: [
-      0.84, 0.92, 1.02, 1.12,
-      1.06, 1.14, 1.20, 1.28,
-      1.16, 1.24, 1.30, 1.36,
-      1.18, 1.26, 1.32, 1.38
+      0.86, 0.94, 1.04, 1.14,
+      1.10, 1.18, 1.24, 1.30,
+      1.18, 1.26, 1.32, 1.38,
+      1.20, 1.28, 1.34, 1.40
     ],
     bassVol: 0.30,
     leadVol: 0.152,
@@ -1243,44 +1271,44 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     arpVol: 0.048,
     counterVol: 0.090,
     bass: [
-      // Section A: Hypnotic Berlin midnight funk-house pulse
-      'E2!', _, 'E3!', _,      'E2', _, 'G2~', 'B2',        'E2!', _, 'E3!', _,      'E2', _, 'D3', 'B2',
-      'C2!', _, 'C3!', _,      'C2', _, 'E2~', 'G2',        'C2!', _, 'C3!', _,      'C2', _, 'G2', 'B2',
-      'D2!', _, 'D3!', _,      'D2', _, 'F#2~', 'A2',       'D2!', _, 'D3!', _,      'D2', _, 'A2', 'F#2',
-      'B1!', _, 'B2!', _,      'B1', _, 'D2', 'F#2',        'D2!', _, 'A2', 'D3',    'B2', 'A2', 'G2', _,
-      // Section A2: Slap-finger funk walk under sax
-      'E2!', 'E2?', 'E3!', _,  'B2', 'A2', 'G2~', 'E2',     'C2!', 'C2?', 'C3!', _,  'G2', 'E2', 'G2', 'B2',
-      'D2!', 'D2?', 'D3!', _,  'A2', 'F#2', 'A2', 'D3',     'B1!', 'B1?', 'B2!', _,  'F#2', 'D#2', 'F#2', 'A2',
-      'E2!', 'E2?', 'E3!', _,  'D3', 'B2', 'G2', 'E2',      'C2!', 'C2?', 'C3!', _,  'G2', 'A2', 'B2', 'C3',
-      'A1!', 'A1?', 'A2!', _,  'D2!', _, 'A2', 'D3',        'B1!', _, 'B2!', 'A2',   'F#2', 'D#2v', _, _,
-      // Section B: Euphoric Kreuzberg rooftop chorus!
-      'C2!', _, 'C3!', _,      'C2', _, 'G2', 'C3',         'D2!', _, 'D3!', _,      'D2', _, 'A2', 'D3',
-      'E2!', _, 'E3!', _,      'E2', _, 'B2', 'E3',         'G2!', _, 'G3!', _,      'G2', _, 'D3', 'B2',
-      'A1!', _, 'A2!', _,      'A1', _, 'E2', 'A2',         'B1!', _, 'B2!', _,      'B1', _, 'F#2', 'B2',
-      'C2!', _, 'C3!', _,      'C2', _, 'G2', 'C3',         'D2!', _, 'D3!', 'A2',   'F#2', 'G2', 'A2', _,
-      // Section C: Funk-rock guitar solo bridge (Am11 -> Bm9 -> Cmaj9 -> B7#9)
-      'A1!', 'A1?', 'A2!', _,  'E2', 'G2~', 'A2', 'G2',     'B1!', 'B1?', 'B2!', _,  'F#2', 'A2~', 'B2', 'A2',
-      'C2!', 'C2?', 'C3!', _,  'G2', 'B2', 'C3', 'B2',      'D2!', 'D2?', 'D3!', _,  'A2', 'F#2', 'D2', 'F#2',
-      'G1!', 'G1?', 'G2!', _,  'D2', 'E2', 'G2', 'B2',      'C2!', 'C2?', 'C3!', _,  'G2', 'E2', 'G2', 'A2',
-      'F#1!', 'F#1?', 'F#2!', 'E2', 'C2', 'A1', 'F#1', 'A1','B1!', _, 'B2!', 'A2',   'F#2', 'D#2v', _, _
+      // Section A: Pulsing Pet Shop Boys 16th-note minor-9th synth-pop octave bass!
+      'E2!', 'E2\'', 'E3!', 'E2\'',  'G2', 'E2\'', 'B2~', 'E2\'',  'E2!', 'E2\'', 'E3!', 'E2\'',  'D3', 'B2', 'G2', 'E2\'',
+      'C2!', 'C2\'', 'C3!', 'C2\'',  'G2', 'C2\'', 'B2~', 'C2\'',  'C2!', 'C2\'', 'C3!', 'C2\'',  'G2', 'E2', 'G2', 'B2',
+      'D2!', 'D2\'', 'D3!', 'D2\'',  'A2', 'D2\'', 'F#2~', 'D2\'', 'D2!', 'D2\'', 'D3!', 'D2\'',  'A2', 'F#2', 'D2', 'F#2',
+      'B1!', 'B1\'', 'B2!', 'B1\'',  'F#2', 'B1\'', 'A2', 'F#2',   'D2!', 'D2\'', 'A2', 'D3',     'B2', 'A2', 'F#2', _,
+      // Section A2: Rubbery TWRP slap-funk pocket under 4-vowel talkbox!
+      'E2!', 'E2?', 'E3!', _,        'B2', 'A2', 'G2~', 'E2',      'C2!', 'C2?', 'C3!', _,        'G2', 'E2', 'G2', 'B2',
+      'D2!', 'D2?', 'D3!', _,        'A2', 'F#2', 'A2', 'D3',      'B1!', 'B1?', 'B2!', _,        'F#2', 'D#2', 'F#2', 'A2',
+      'E2!', 'E2?', 'E3!', _,        'D3', 'B2', 'G2', 'E2',       'C2!', 'C2?', 'C3!', _,        'G2', 'A2', 'B2', 'C3',
+      'A1!', 'A1?', 'A2!', _,        'D2!', _, 'A2', 'D3',         'B1!', _, 'B2!', 'A2',         'F#2', 'D#2v', _, _,
+      // Section B: Euphoric Pet Shop Boys synth-pop octave chorus!
+      'C2!', 'C2\'', 'C3!', 'C2\'',  'G2', 'C2\'', 'C3', 'G2',     'D2!', 'D2\'', 'D3!', 'D2\'',  'A2', 'D2\'', 'D3', 'A2',
+      'E2!', 'E2\'', 'E3!', 'E2\'',  'B2', 'E2\'', 'E3', 'B2',     'G2!', 'G2\'', 'G3!', 'G2\'',  'D3', 'B2', 'G2', 'B2',
+      'A1!', 'A1\'', 'A2!', 'A1\'',  'E2', 'A1\'', 'A2', 'E2',     'B1!', 'B1\'', 'B2!', 'B1\'',  'F#2', 'B1\'', 'B2', 'F#2',
+      'C2!', 'C2\'', 'C3!', 'C2\'',  'G2', 'C2\'', 'C3', 'G2',     'D2!', 'D2\'', 'D3!', 'A2',    'F#2', 'G2', 'A2', _,
+      // Section C: TWRP funk-rock guitar solo bridge (Am11 -> Bm9 -> Cmaj9 -> D13 -> Gmaj9 -> Cmaj9 -> F#m7b5 -> B7s9)
+      'A1!', 'A1?', 'A2!', _,        'E2', 'G2~', 'A2', 'G2',      'B1!', 'B1?', 'B2!', _,        'F#2', 'A2~', 'B2', 'A2',
+      'C2!', 'C2?', 'C3!', _,        'G2', 'B2', 'C3', 'B2',       'D2!', 'D2?', 'D3!', _,        'A2', 'F#2', 'D2', 'F#2',
+      'G1!', 'G1?', 'G2!', _,        'D2', 'E2', 'G2', 'B2',       'C2!', 'C2?', 'C3!', _,        'G2', 'E2', 'G2', 'A2',
+      'F#1!', 'F#1?', 'F#2!', 'E2',  'C2', 'A1', 'F#1', 'A1',      'B1!', _, 'B2!', 'A2',         'F#2', 'D#2v', _, _
     ],
     lead: [
-      // Section A: Shimmering nocturnal motif
+      // Section A: Shimmering Berlin midnight Pet Shop Boys motif
       'B4', '-', 'E5!', '-',   'G5', '-', 'F#5', 'E5',      'D5', _, 'E5', '-',      'B4', '-', _, _,
       'C5', '-', 'E5!', '-',   'G5', '-', 'A5', 'G5',       'E5', '-', 'C5', '-',    'E5', 'G5', _, _,
       'F#5!', '-', 'A5', '-',  'B5!', '-', 'A5', 'F#5',     'D5', '-', 'F#5', 'A5',  'G5', 'F#5', _, _,
       'D5', '-', 'B4', '-',    'F#5', '-', 'E5', 'D5',      'B4', '-', 'D5', 'E5',   'F#5!', '-', _, _,
-      // Section A2: Soulful late-night saxophone melody!
-      'B4^', '-', 'E5~', 'G5', 'A5!', '-', 'G5', 'E5',      'G5^', '-', 'E5', 'D5',  'C5', 'E5', _, _,
-      'F#5^', '-', 'A5', 'B5', 'A5', '-', 'F#5', 'D5',      'F#5!', '-', 'D#5', 'B4','F#5v', '-', _, _,
-      'E5^', '-', 'G5', 'B5',  'D6!', '-', 'B5', 'G5',      'E5!', '-', 'G5', 'A5',  'G5', 'E5', _, _,
-      'C5^', '-', 'E5', 'G5',  'F#5!', '-', 'A5', 'D5',     'B5!v', '-', '-', 'A5',  'F#5', 'D#5', _, _,
-      // Section B: Soaring big-band horn + supersaw rooftop chorus!
+      // Section A2: Funky TWRP 4-vowel wah-talkbox lead with juicy scoops (^) & glides (~)!
+      'B4^', '-', 'E5~', 'G5', 'A5!^', '-', 'G5', 'E5',     'G5^', '-', 'E5~', 'D5', 'C5', 'E5', _, _,
+      'F#5^', '-', 'A5~', 'B5','A5!', '-', 'F#5', 'D5',     'F#5^', '-', 'D#5', 'B4','F#5v', '-', _, _,
+      'E5^', '-', 'G5~', 'B5', 'D6!^', '-', 'B5', 'G5',     'E5^', '-', 'G5~', 'A5', 'G5', 'E5', _, _,
+      'C5^', '-', 'E5~', 'G5', 'F#5!', '-', 'A5', 'D5',     'B5!v', '-', '-', 'A5',  'F#5', 'D#5', _, _,
+      // Section B: Soaring Pet Shop Boys x TWRP rooftop brass chorus!
       'G5!', '-', '-', 'E5',   'C5', '-', 'E5', 'G5',       'A5!', '-', '-', 'F#5',  'D5', '-', _, _,
       'B5!', '-', '-', 'A5',   'G5', '-', 'E5', 'G5',       'D6!', '-', '-', 'B5',   'A5', 'G5v', _, _,
       'C6!', '-', '-', 'B5',   'A5', '-', 'E5', _,          'B5!', '-', '-', 'A5',   'F#5', 'D5v', _, _,
       'C6!', '-', 'B5', 'G5',  'E5', '-', _, _,             'A5!', '-', '-', 'F#5',  'D5', 'E5', 'F#5v', _,
-      // Section C: Funk-rock electric guitar solo over Kreuzberg night!
+      // Section C: TWRP funk-rock electric guitar solo!
       'E5^', '-', 'G5', 'A5~', 'C6!', '-', 'A5', 'G5',      'F#5^', '-', 'A5', 'B5~','D6!', '-', 'B5', 'A5',
       'G5^', '-', 'B5', 'C6',  'E6!', '-', 'D6', 'B5',      'A5!', '-', 'F#5', 'D5', 'F#5', 'A5', 'D6', _,
       'B5^', '-', 'A5', 'G5',  'D5', 'E5', 'G5', 'B5',      'C6!', '-', 'B5', 'G5',  'E5', 'G5', 'C6', _,
@@ -1292,12 +1320,12 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       ...stabBar(CH.Cmaj9, [2, 6, 10, 14], 1),
       ...stabBar(CH.D13, [2, 6, 10, 14], 1),
       ...splitChordBar(CH.Bm9, [2, 6], CH.D13, [10, 12, 14], 1),
-      // Section A2: Warm Rhodes jazz-house comping
+      // Section A2: Crisp Rhodes EP funk comping (FIXED: no slow-attack strings on short stabs!)
       ...splitChordBar(CH.Em11, [0, 3, 6], CH.Cmaj9, [8, 11, 14], 1),
       ...splitChordBar(CH.D13, [0, 3, 6], CH.B7s9, [8, 11, 14], 1),
       ...splitChordBar(CH.Em9, [0, 3, 6], CH.Cmaj9, [8, 11, 14], 1),
       ...quarterChordBar(CH.Am11, CH.D13, CH.B7s9, CH.B7s9, 2),
-      // Section B: Wide pumping rooftop strings!
+      // Section B: Wide pumping stereo-chorus STRINGS holding full harmony (FIXED: ZERO 5-step silent voids!)
       ...splitPadBar(CH.Cmaj9, CH.D13),
       ...splitPadBar(CH.Em11, CH.G13),
       ...splitPadBar(CH.Am11, CH.Bm9),
@@ -1309,21 +1337,21 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       ...splitChordBar(CH.Fsm7b5, [0, 3, 6], CH.B7s9, [8, 10, 12], 1)
     ],
     arp: [
-      // Section A: Sparse Clavinet comp
-      'E4\'', _, _, 'B4?', _, _, 'G4\'', _,      'E4\'', _, _, 'B4?', _, _, 'D5\'', _,
-      'C4\'', _, _, 'G4?', _, _, 'E4\'', _,      'C4\'', _, _, 'G4?', _, _, 'D5\'', _,
-      'D4\'', _, _, 'A4?', _, _, 'F#4\'', _,     'D4\'', _, _, 'A4?', _, _, 'B4\'', _,
-      'B3\'', _, _, 'F#4?', _, _, 'D4\'', _,     'D4\'', _, 'A4?', _, 'F#4\'', _, 'B4?', _,
-      // Section A2: Funky Clavinet groove
+      // Section A: Pulsing Pet Shop Boys minor-9th synth-pop arps
+      'E4', _, 'B4?', _, 'F#5', _, 'G4?', _,     'E4', _, 'B4?', _, 'D5', _, 'F#5?', _,
+      'C4', _, 'G4?', _, 'D5', _, 'E4?', _,      'C4', _, 'G4?', _, 'B4', _, 'D5?', _,
+      'D4', _, 'A4?', _, 'F#4', _, 'B4?', _,     'D4', _, 'A4?', _, 'C5', _, 'F#4?', _,
+      'B3', _, 'F#4?', _, 'D4', _, 'C#5?', _,    'D4', _, 'A4?', _, 'F#4', _, 'B4?', _,
+      // Section A2: Funky TWRP Clavinet groove
       'E4\'', _, 'G4?', _, 'D5\'', _, 'A4?', _,  'C4\'', _, 'E4?', _, 'B4\'', _, 'D5?', _,
       'D4\'', _, 'F#4?', _, 'C5\'', _, 'B4?', _, 'B3\'', _, 'D#4?', _, 'A4\'', _, 'D5?', _,
       'E4\'', _, 'B4?', _, 'F#5\'', _, _, _,     'C4\'', _, 'G4?', _, 'D5\'', _, _, _,
       'A4\'', _, 'D5?', _, 'D4\'', _, 'C5?', _,  'B3\'', _, 'D#4', 'A4', 'D5!', _, _, _,
-      // Section B: Glossy Rhodes piano_comp sparkles
-      'C5', _, 'G5?', _, 'E5', _, 'D6?', _,      'D5', _, 'A5?', _, 'F#5', _, 'B5?', _,
-      'E5', _, 'B5?', _, 'G5', _, 'D6?', _,      'G4', _, 'D5?', _, 'B4', _, 'E5?', _,
-      'A4', _, 'E5?', _, 'C5', _, 'G5?', _,      'B4', _, 'F#5?', _, 'D5', _, 'C#6?', _,
-      'C5', _, 'G5?', _, 'E5', _, 'B5?', _,      'D5', _, 'A5', _, 'F#5', _, 'D5', _,
+      // Section B: Dramatic bar-hit brass_riff punches while strings sustain harmony!
+      'C5!', _, _, _, _, _, _, _,                'D5!', _, _, _, _, _, 'F#5\'', _,
+      'E5!', _, _, _, _, _, _, _,                'G5!', _, _, _, _, _, 'B5\'', _,
+      'A4!', _, _, _, _, _, _, _,                'B4!', _, _, _, _, _, 'F#5\'', _,
+      'C5!', _, _, _, _, _, 'E5\'', _,           'D5!', _, _, _, 'F#5\'', _, 'A5!', _,
       // Section C: Tight funk-clav behind guitar solo
       'A4\'', _, _, 'G5?', _, _, 'D5\'', _,      'B4\'', _, _, 'A5?', _, _, 'C#5\'', _,
       'C5\'', _, _, 'B5?', _, _, 'D5\'', _,      'D5\'', _, _, 'C6?', _, _, 'B5\'', _,
@@ -1332,48 +1360,48 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     ],
     counter: [
       ...restBar(4),
-      // A2: Shimmering bell chimes answering sax
+      // A2: Shimmering bell chimes answering talkbox
       _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'E5', 'G5',
       _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'F#5', 'A5',
       _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'B5', 'G5',
       _, _, _, _, _, _, _, _,               _, _, _, _, _, _, 'F#5', 'D#5',
-      // B: Lush supersaw chorus harmony!
+      // B: Lush Pet Shop Boys supersaw chorus harmony!
       _, _, _, _, 'G4', '-', _, _,          _, _, _, _, _, _, 'A4', 'D5',
       _, _, _, _, 'E5', '-', _, _,          _, _, _, _, _, _, 'B4', 'D5',
       _, _, _, _, 'E5', '-', _, 'A4',       _, _, _, _, _, _, 'F#4', 'B4',
       _, _, _, _, _, _, 'G4', 'C5',         _, _, _, _, 'F#4', '-', _, _,
-      // C: Punchy horn answers during guitar solo
-      _, _, _, _, _, _, 'G4\'', 'A4!',      _, _, _, _, _, _, 'A4\'', 'B4!',
-      _, _, _, _, _, _, 'B4\'', 'C5!',      _, _, _, _, _, _, 'C5\'', 'D5!',
-      _, _, _, _, _, _, 'F#4\'', 'G4!',     _, _, _, _, _, _, 'B4\'', 'C5!',
-      'C5!', '-', 'A4', _, _, _, _, _,      'B5!v', '-', _, _, _, _, _, _
+      // C: Cheeky TWRP talkbox answers trading with guitar solo!
+      _, _, _, _, _, _, 'G4^', 'A4!',       _, _, _, _, _, _, 'A4^', 'B4!',
+      _, _, _, _, _, _, 'B4^', 'C5!',       _, _, _, _, _, _, 'C5^', 'D5!',
+      _, _, _, _, _, _, 'F#4^', 'G4!',      _, _, _, _, _, _, 'B4^', 'C5!',
+      'C5^', '-', 'A4', _, _, _, _, _,      'B5!v', '-', _, _, _, _, _, _
     ],
     drums:
-      // A: Sleek Berlin house-band 4-on-the-floor with rimshots
-      'K..hK..hK..hK..h' +
-      'K..hK..hK..hK.sh' +
-      'K..hK..hK..hK..h' +
-      'K..hK..hK.K.sSSS' +
-      // A2: Groove opens with rimshot & congas
-      'K..hK.xhK..hK.sh' +
-      'K..hK.xhK..hK.Tt' +
-      'K..hK.xhK..hK.sh' +
-      'K..hK.xhK.K.fTSS' +
-      // B: Euphoric chorus
-      'K..hK..hK..hK..h' +
-      'K..hK..hK..hK.Tt' +
-      'K..hK..hK..hK..h' +
-      'K..hK..hK.K.fTSS' +
-      // C: Funk-rock guitar solo groove!
+      // A: Sleek Berlin synth-pop 4-on-the-floor with gated80s snare!
+      'K..hS..hK..hS..h' +
+      'K..hS..hK..hS.sh' +
+      'K..hS..hK..hS..h' +
+      'K..hS..hK.K.sSSS' +
+      // A2: TWRP funk pocket with gated80s crack!
+      'K..hS.shK..KS.sh' +
+      'K..hS.shK..KS.Tt' +
+      'K..hS.shK..KS.sh' +
+      'K..hS.shK.K.fTSS' +
+      // B: Euphoric synth-pop chorus
+      'K..hS..hK..hS..h' +
+      'K..hS..hK..hS.Tt' +
+      'K..hS..hK..hS..h' +
+      'K..hS..hK.K.fTSS' +
+      // C: TWRP funk-rock guitar solo groove!
       'K..hS.shK..KS.sh' +
       'K..hS.shK..KSTtS' +
       'K..hS.shK..KS.sh' +
       'K..hS.s.f.TTSS..',
     perc:
-      'C.H.P.H.g.H.P.H.' +
-      '..H.P.H.g.H.P.H.' +
-      'C.H.P.H.g.H.P.H.' +
-      '..H.P.H.g.H.P...' +
+      'C.H.P.H...H.P.H.' +
+      '..H.P.H...H.P.H.' +
+      'C.H.P.H...H.P.H.' +
+      '..H.P.H...H.P...' +
       'C.H.P.H.g.H.P.H.' +
       '..H.P.H.g.H.P...' +
       'C.H.P.H.g.H.P.H.' +
@@ -1389,145 +1417,151 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 6. BERLIN CLUB — "Concrete Acid 140" (256 steps / 16 bars, 140 BPM, F# Minor)
-  // Berghain 909/303 meets modern industrial-funk rock!
-  // A (1-4): Deep rolling TB-303 acid slides + minimal concrete rimshots + dark Rhodes
-  // A2 (5-8): Razor-edged overdriven electric guitar enters over opening 303 sweep!
-  // B (9-12): Full strobe peak — massive supersaw + brass horn stabs + 909 ride!
-  // C (13-16): True Berlin club 2-bar kick-drop tension breakdown (Hammond drone + build) -> explosion!
+  // 6. BERLIN CLUB - "Concrete Acid 140" (256 steps / 16 bars, 142 BPM, F# Minor)
+  // The Prodigy ("Breathe / Voodoo People / Firestarter")
+  // A (1-4): Diode-clipped screaming 303 bass with syncopated rests & slides + punk guitar stabs + Amen breakbeat!
+  // A2 (5-8): Snarling chromatic Phrygian punk guitar + active rave counter stabs!
+  // B (9-12): Full strobe Voodoo People peak - supersaw + snarling punk counter + diode 303!
+  // C (13-16): 2-bar kick-out 303 filter tension build + snare roll -> nuclear drop!
   // =========================================================================
   berlin_club: {
-    bpm: 140,
+    bpm: 142,
     loop: true,
     bassStyle: 'acid',
-    leadStyle: 'trance',
-    chordStyle: 'rave',
+    leadStyle: 'lead_guitar',
+    chordStyle: 'rhythm_guitar',
     arpStyle: 'acid_seq',
-    counterStyle: 'lead_guitar',
+    counterStyle: 'trance',
     sections: {
-      A:  { bassStyle: 'acid', leadStyle: 'trance',      chordStyle: 'rave',          arpStyle: 'acid_seq', counterStyle: 'lead_guitar' },
-      A2: { bassStyle: 'acid', leadStyle: 'lead_guitar', chordStyle: 'rhythm_guitar', arpStyle: 'acid_seq', counterStyle: 'trance' },
-      B:  { bassStyle: 'acid', leadStyle: 'supersaw',    chordStyle: 'rhythm_guitar', arpStyle: 'acid_seq', counterStyle: 'lead_guitar' },
-      C:  { bassStyle: 'acid', leadStyle: 'lead_guitar', chordStyle: 'hammond_organ', arpStyle: 'acid_seq', counterStyle: 'horn_section' }
+      A:  { bassStyle: 'acid', leadStyle: 'lead_guitar', chordStyle: 'rhythm_guitar', arpStyle: 'acid_seq', counterStyle: 'trance',       snareStyle: 'breakbeat' },
+      A2: { bassStyle: 'acid', leadStyle: 'lead_guitar', chordStyle: 'rhythm_guitar', arpStyle: 'acid_seq', counterStyle: 'trance',       snareStyle: 'breakbeat' },
+      B:  { bassStyle: 'acid', leadStyle: 'supersaw',    chordStyle: 'rhythm_guitar', arpStyle: 'acid_seq', counterStyle: 'lead_guitar',  snareStyle: 'breakbeat' },
+      C:  { bassStyle: 'acid', leadStyle: 'lead_guitar', chordStyle: 'hammond_organ', arpStyle: 'acid_seq', counterStyle: 'horn_section', snareStyle: 'breakbeat' }
     },
     kickStyle: 'rock',
+    snareStyle: 'breakbeat',
     swing: 0,
     humanize: true,
-    sidechainDepth: 0.46,
-    reverbMix: 0.34,
-    delayMix: 0.30,
+    sidechainDepth: 0.42,
+    reverbMix: 0.32,
+    delayMix: 0.28,
     sectionFilter: [
-      0.58, 0.70, 0.84, 1.04,
-      1.06, 1.16, 1.24, 1.32,
-      1.22, 1.30, 1.38, 1.44,
-      0.74, 0.92, 1.24, 1.46
+      0.74, 0.86, 0.98, 1.12,
+      1.12, 1.20, 1.26, 1.34,
+      1.24, 1.32, 1.38, 1.44,
+      0.72, 0.94, 1.28, 1.46
     ],
     bassVol: 0.30,
     leadVol: 0.152,
     chordVol: 0.072,
-    arpVol: 0.052,
+    arpVol: 0.050,
     counterVol: 0.090,
     bass: [
-      // Section A: Hypnotic Berghain TB-303 with authentic acid slides (~) & accents (!)
-      'F#2!', 'F#2?', 'F#3!~', 'F#2?', 'A2', 'F#2?', 'F#3!~', 'F#2?', 'F#2', 'F#2?', 'E3!~', 'F#2?', 'C#3', 'A2', 'F#2', 'E2',
-      'D2!',  'D2?',  'D3!~',  'D2?',  'F#2', 'D2?', 'D3!~',  'D2?',  'D2',  'D2?',  'A2!',  'D2?',  'D3',  'A2', 'F#2', 'D2',
-      'E2!',  'E2?',  'E3!~',  'E2?',  'G#2', 'E2?', 'E3!~',  'E2?',  'E2',  'E2?',  'B2!',  'E2?',  'E3',  'B2', 'G#2', 'E2',
-      'C#2!', 'C#2?', 'C#3!~', 'C#2?', 'E2',  'C#2?', 'G#2!', 'C#2?', 'E2!', 'E2?',  'E3!',  'E2',   'B2!', 'G#2', 'E2', _,
-      // Section A2: Gritty acid-rock drive under lead guitar
-      'F#2!', 'F#2?', 'F#3!', 'A2',   'C#3~', 'F#2?', 'F#3!', 'E3',   'F#2!', 'F#2?', 'F#3!', 'A2',  'E3', 'C#3', 'A2', 'F#2',
-      'D2!',  'D2?',  'D3!',  'F#2',  'A2~',  'D2?',  'D3!',  'A2',   'D2!',  'D2?',  'D3!',  'F#2', 'B2', 'A2', 'F#2', 'D2',
-      'E2!',  'E2?',  'E3!',  'G#2',  'B2~',  'E2?',  'E3!',  'B2',   'E2!',  'E2?',  'E3!',  'G#2', 'C#3', 'B2', 'G#2', 'E2',
-      'C#2!', 'C#2?', 'C#3!', 'F2',   'G#2!', 'B2',   'E3!',  'C#3',  'C#2!', 'F2',   'G#2',  'B2',  'C#3!', 'B2', 'G#2', _,
-      // Section B: Full warehouse strobe peak!
-      'F#2!', 'F#2?', 'F#3!', 'A2',   'C#3!', 'F#2?', 'F#3!', 'E3',   'A2!', 'A2?', 'A3!', 'A2',     'E3', 'C#3', 'A2', 'G#2',
-      'D2!',  'D2?',  'D3!',  'F#2',  'A2!',  'D2?',  'D3!',  'A2',   'C#2!', 'C#2?', 'C#3!', 'E2',  'G#2', 'C#3', 'B2', 'G#2',
-      'B1!',  'B1?',  'B2!',  'D2',   'F#2!', 'B1?',  'B2!',  'A2',   'D2!', 'D2?', 'D3!', 'F#2',    'A2!', 'D3', 'C#3', 'A2',
-      'E2!',  'E2?',  'E3!',  'G#2',  'B2!',  'E2?',  'E3!',  'B2',   'C#2!', 'C#3!', 'G#2', 'C#3!', 'E3!', 'C#3', 'B2', _,
-      // Section C: Bars 13-14 filtered tension breakdown -> Bars 15-16 nuclear drop!
-      'F#2', '-', '-', '-',   'F#2?', '-', 'A2~', '-',      'D2', '-', '-', '-',    'D2?', '-', 'F#2~', '-',
-      'B1', '-', '-', '-',    'B1?', '-', 'D2~', '-',       'C#2!', _, 'C#3!', _,   'F2!', 'G#2', 'B2', 'C#3',
-      'F#2!', 'F#2?', 'F#3!~', 'A2',  'C#3!', 'F#2?', 'E3!', 'C#3',   'D2!', 'D2?', 'D3!~', 'F#2',   'A2!', 'D3', 'C#3', 'A2',
-      'E2!', 'E2?', 'E3!~', 'G#2',    'B2!', 'E3', 'D3', 'B2',        'C#2!', 'F2', 'G#2', 'C#3!',   'E3!', 'C#3', 'B2', _
+      // Section A: Diode-driven TB-303 with authentic syncopated rests, slides (~) & accents (!)!
+      'F#2!', _, 'F#3!~', 'F#2?',  _, 'G2!~', 'F#2', _,      'F#2!', _, 'E3!~', 'F#2?',  'C#3', _, 'A2~', 'F#2',
+      'D2!', _, 'D3!~', 'D2?',     _, 'E2!~', 'D2', _,       'D2!', _, 'A2!', 'D2?',     'D3~', _, 'A2', 'F#2',
+      'E2!', _, 'E3!~', 'E2?',     _, 'G#2!~', 'E2', _,      'E2!', _, 'B2!', 'E2?',     'E3~', _, 'B2', 'G#2',
+      'C#2!', _, 'C#3!~', 'C#2?',  'F2!', _, 'G#2!~', _,     'E2!', _, 'E3!~', _,        'B2!', 'G#2', 'E2', _,
+      // Section A2: Snarling Prodigy acid-punk groove with slides!
+      'F#2!', 'F#2?', 'F#3!~', _,  'G2!~', 'F#2?', 'F#3!', _, 'F#2!', _, 'E3!~', 'C#3',  'A2', _, 'G2~', 'F#2',
+      'D2!', 'D2?', 'D3!~', _,     'F#2~', 'D2?', 'D3!', _,   'D2!', _, 'A2!~', 'F#2',   'B2', _, 'A2', 'F#2',
+      'E2!', 'E2?', 'E3!~', _,     'G#2~', 'E2?', 'E3!', _,   'E2!', _, 'B2!~', 'G#2',   'C#3', _, 'B2', 'G#2',
+      'C#2!', 'C#2?', 'C#3!~', 'F2','G#2!', _, 'E3!~', 'C#3', 'C#2!', _, 'G#2!', 'B2',   'C#3!', 'B2', 'G#2', _,
+      // Section B: Full warehouse Voodoo People strobe peak!
+      'F#2!', 'F#2?', 'F#3!~', 'A2','C#3!', _, 'F#3!~', 'E3', 'A2!', 'A2?', 'A3!~', 'A2','E3', _, 'C#3', 'G#2',
+      'D2!', 'D2?', 'D3!~', 'F#2', 'A2!', _, 'D3!~', 'A2',   'C#2!', 'C#2?', 'C#3!~', 'E2','G#2', _, 'B2', 'G#2',
+      'B1!', 'B1?', 'B2!~', 'D2',  'F#2!', _, 'B2!~', 'A2',  'D2!', 'D2?', 'D3!~', 'F#2','A2!', _, 'C#3', 'A2',
+      'E2!', 'E2?', 'E3!~', 'G#2', 'B2!', _, 'E3!~', 'B2',   'C#2!', 'C#3!~', 'G#2', 'C#3!','E3!', 'C#3', 'B2', _,
+      // Section C: Bars 13-14 kick-out 303 filter rise -> Bars 15-16 nuclear drop!
+      'F#2!', '-', 'F#3~', '-',    'F#2?', _, 'G2!~', '-',    'D2!', '-', 'D3~', '-',    'D2?', _, 'F#2!~', '-',
+      'B1!', '-', 'B2~', '-',      'B1?', _, 'D2!~', '-',     'C#2!', _, 'C#3!~', _,     'F2!', 'G#2', 'B2', 'C#3',
+      'F#2!', _, 'F#3!~', 'A2',    'C#3!', 'F#2?', 'E3!~', 'C#3','D2!', _, 'D3!~', 'F#2','A2!', 'D3', 'C#3', 'A2',
+      'E2!', _, 'E3!~', 'G#2',     'B2!', 'E3~', 'D3', 'B2',  'C#2!', 'F2', 'G#2', 'C#3!','E3!', 'C#3', 'B2', _
     ],
     lead: [
-      // Section A: Minimal industrial motif over 303
-      _, _, _, _,               'C#5', '-', 'F#5', '-',       'A5!', '-', '-', 'G#5', 'F#5', 'E5', _, _,
-      _, _, _, _,               'D5', '-', 'F#5', '-',        'A5!', '-', '-', 'B5',  'A5', 'F#5', _, _,
-      'E5!', '-', 'G#5', '-',   'B5!', '-', '-', 'C#6',       'B5', 'G#5', 'E5', '-', 'G#5', '-', _, _,
-      'G#5!', '-', 'C#6', '-',  'B5', 'A5', 'G#5', 'F#5',     'E5!', 'G#5', 'B5!', '-', 'G#5', '-', _, _,
-      // Section A2: Razor electric guitar enters!
-      'F#5^', '-', 'A5', 'C#6~','B5', 'A5', 'F#5', 'E5',      'F#5!', '-', 'C#5', 'E5','F#5', '-', _, _,
-      'F#5^', '-', 'A5', 'D6~', 'C#6', 'B5', 'A5', 'F#5',     'A5!', '-', 'F#5', 'D5','F#5', '-', _, _,
-      'G#5^', '-', 'B5', 'E6~', 'D6', 'B5', 'G#5', 'E5',      'B5!', '-', 'G#5', 'E5','G#5', '-', _, _,
-      'C#6!', '-', 'B5', 'G#5', 'F5', 'G#5', 'B5', 'C#6',     'E6!v', '-', 'C#6', 'B5','G#5', '-', _, _,
-      // Section B: Massive strobe supersaw warehouse anthem!
+      // Section A: Snarling Prodigy "Breathe / Voodoo People" chromatic/Phrygian punk-guitar stabs!
+      'F#5\'', 'F#5\'', 'G5!', 'F#5', 'E5\'', 'F#5!~', _, _,  'A5!', 'G5\'', 'F#5\'', _, 'E5', 'F#5\'', _, _,
+      'D5\'', 'D5\'', 'F#5!', 'E5',   'D5\'', 'A5!~', _, _,   'F#5!', 'E5\'', 'D5\'', _, 'A4', 'D5\'', _, _,
+      'E5\'', 'E5\'', 'G#5!', 'F#5',  'E5\'', 'B5!~', _, _,   'B5!', 'G#5\'', 'E5\'', _, 'G#5', 'B5\'', _, _,
+      'G#5!', 'G#5\'', 'C#6!', 'B5',  'G#5\'', 'E5', _, _,    'E5!', 'G#5\'', 'B5!', _,  'G#5', 'E5\'', _, _,
+      // Section A2: Razor punk-rave guitar riff climbing higher!
+      'F#5^', '-', 'G5', 'F#5~', 'A5!', '-', 'G5', 'F#5',     'F#5!', 'E5\'', 'C#5', 'E5','F#5!', '-', _, _,
+      'F#5^', '-', 'A5', 'D6~',  'C#6', 'B5', 'A5', 'F#5',    'A5!', 'F#5\'', 'D5', 'F#5','A5!', '-', _, _,
+      'G#5^', '-', 'B5', 'E6~',  'D6', 'B5', 'G#5', 'E5',     'B5!', 'G#5\'', 'E5', 'G#5','B5!', '-', _, _,
+      'C#6!', '-', 'B5', 'G#5',  'F5', 'G#5', 'B5', 'C#6',    'E6!v', '-', 'C#6', 'B5',  'G#5', '-', _, _,
+      // Section B: Massive strobe supersaw warehouse anthem! (FIXED bar 12 step 12: E5 over Cs7s9, zero F#5 clash!)
       'F#5!', '-', '-', 'A5',   'C#6!', '-', 'B5', 'A5',      'A5!', '-', '-', 'C#6', 'B5', 'A5', _, _,
       'F#5!', '-', '-', 'A5',   'D6!', '-', 'C#6', 'A5',      'G#5!', '-', '-', 'C#6','B5', 'G#5', _, _,
       'D5!', '-', '-', 'F#5',   'B5!', '-', 'A5', 'F#5',      'A5!', '-', '-', 'D6',  'C#6', 'A5', _, _,
-      'G#5!', '-', '-', 'B5',   'E6!', '-', 'C#6', 'B5',      'C#6!', '-', 'B5', 'G#5','F#5', '-', _, _,
-      // Section C: Bars 13-14 haunted breakdown -> Bars 15-16 industrial guitar shred climax!
-      'C#5', '-', '-', '-',     'F#5', '-', 'E5', '-',        'D5', '-', '-', '-',    'A5', '-', 'F#5', '-',
+      'G#5!', '-', '-', 'B5',   'E6!', '-', 'C#6', 'B5',      'C#6!', '-', 'B5', 'G#5','E5', '-', _, _,
+      // Section C: Bars 13-14 haunted tension -> Bars 15-16 nuclear punk-guitar drop! (FIXED bar 16 step 12: E5!)
+      'C#5', '-', '-', '-',     'A5', '-', 'F#5', '-',        'D5', '-', '-', '-',    'A5', '-', 'F#5', '-',
       'B4', '-', 'D5', '-',     'F#5', '-', 'A5', '-',        'G#5!', '-', 'B5', 'C#6','E6!^', '-', _, _,
       'F#6!', '-', 'E6', 'C#6', 'A5^', 'C#6', 'E6', 'F#6',    'D6!', '-', 'C#6', 'A5','F#5', 'A5', 'D6', _,
-      'E6!', '-', 'D6', 'B5',   'G#5', 'B5', 'E6', _,         'C#6!v', '-', 'B5', 'G#5','F#5', '-', _, _
+      'E6!', '-', 'D6', 'B5',   'G#5', 'B5', 'E6', _,         'C#6!v', '-', 'B5', 'G#5','E5', '-', _, _
     ],
     chord: [
-      // Section A: Dark midnight Rhodes chords
-      ...stabBar(CH.Fsm9, [0, 6, 10], 1),
-      ...stabBar(CH.Dmaj9, [0, 6, 10], 1),
-      ...stabBar(CH.E, [0, 3, 6, 10, 14], 0),
-      ...splitChordBar(CH.Csm7, [0, 3, 6], CH.E, [8, 11, 14], 0),
-      // Section A2: Sharp rave stabs
-      ...stabBar(CH.Fsm9, [0, 3, 6, 10, 14], 0),
-      ...stabBar(CH.Dmaj9, [0, 3, 6, 10, 14], 0),
+      // Section A: Snarling punk power-chug guitar stabs (NOT smooth trance!)
+      ...stabBar(CH.Fsm5, [0, 3, 6, 10], 0),
+      ...stabBar(CH.D5, [0, 3, 6, 10], 0),
+      ...stabBar(CH.Em5, [0, 3, 6, 10, 14], 0),
+      ...splitChordBar(CH.Cs5, [0, 3, 6], CH.Em5, [8, 11, 14], 0),
+      // Section A2: Heavy industrial rhythm guitar chugs
+      ...stabBar(CH.Fsm5, [0, 3, 6, 10, 14], 0),
+      ...stabBar(CH.D5, [0, 3, 6, 10, 14], 0),
       ...stabBar(CH.E, [0, 3, 6, 10, 14], 0),
       ...stabBar(CH.Cs7s9, [0, 3, 6, 8, 10, 12, 14], 0),
-      // Section B: Punchy horn stabs over techno bass!
-      ...splitChordBar(CH.Fsm9, [0, 3, 6], CH.A, [8, 11, 14], 0),
-      ...splitChordBar(CH.Dmaj9, [0, 3, 6], CH.Csm7, [8, 11, 14], 0),
-      ...splitChordBar(CH.Bm9, [0, 3, 6], CH.Dmaj9, [8, 11, 14], 0),
+      // Section B: Full rave-punk rhythm guitar chorus!
+      ...splitChordBar(CH.Fsm5, [0, 3, 6], CH.A5, [8, 11, 14], 0),
+      ...splitChordBar(CH.D5, [0, 3, 6], CH.Cs5, [8, 11, 14], 0),
+      ...splitChordBar(CH.B5, [0, 3, 6], CH.D5, [8, 11, 14], 0),
       ...splitChordBar(CH.E, [0, 3, 6], CH.Cs7s9, [8, 10, 12, 14], 0),
-      // Section C: Dark swirling Hammond B3 warehouse drone!
+      // Section C: Dark swirling Hammond B3 warehouse tension -> drop!
       ...splitPadBar(CH.Fsm9, CH.Dmaj9),
       ...splitPadBar(CH.Bm9, CH.Cs7s9),
-      ...splitChordBar(CH.Fsm9, [0, 3, 6], CH.Dmaj9, [8, 11, 14], 1),
+      ...splitChordBar(CH.Fsm5, [0, 3, 6], CH.D5, [8, 11, 14], 1),
       ...splitChordBar(CH.E, [0, 3, 6], CH.Cs7s9, [8, 10, 12], 1)
     ],
     arp: [
-      'F#4?', _, 'C#5', _, 'A4?', _, 'F#5', _,   'F#4?', _, 'C#5', _, 'E5', _, _, _,
-      'D4?',  _, 'A4',  _, 'F#4?', _, 'D5', _,   'D4?',  _, 'A4',  _, 'F#5', _, _, _,
-      'E4?',  _, 'B4',  _, 'G#4?', _, 'E5', _,   'E4?',  _, 'B4',  _, 'G#5', _, _, _,
-      'C#4?', _, 'G#4', _, 'E4?',  _, 'C#5', _,  'E4',  _, 'B4',  _, 'G#4', _, 'E5!', _,
+      'F#4?', _, 'C#5', _, 'A4?', _, 'F#5!', _,  'F#4?', _, 'C#5', _, 'E5!', _, _, _,
+      'D4?',  _, 'A4',  _, 'F#4?', _, 'D5!', _,  'D4?',  _, 'A4',  _, 'F#5!', _, _, _,
+      'E4?',  _, 'B4',  _, 'G#4?', _, 'E5!', _,  'E4?',  _, 'B4',  _, 'G#5!', _, _, _,
+      'C#4?', _, 'G#4', _, 'E4?',  _, 'C#5!', _, 'E4',  _, 'B4',  _, 'G#4', _, 'E5!', _,
       // A2
-      'F#4', _, 'A4?', _, 'C#5', _, 'E5?', _,    'F#4', _, 'C#5?', _, 'F#5', _, _, _,
-      'D4',  _, 'F#4?', _, 'A4', _, 'C#5?', _,   'D4',  _, 'A4?', _, 'D5', _, _, _,
-      'E4',  _, 'G#4?', _, 'B4', _, 'E5?', _,    'E4',  _, 'B4?', _, 'G#5', _, _, _,
-      'C#4', _, 'F4?', _, 'G#4', _, 'B4?', _,    'C#5', _, 'E5', 'G#5', 'C#6!', _, _, _,
+      'F#4', _, 'A4?', _, 'C#5', _, 'E5!', _,    'F#4', _, 'C#5?', _, 'F#5!', _, _, _,
+      'D4',  _, 'F#4?', _, 'A4', _, 'C#5!', _,   'D4',  _, 'A4?', _, 'D5!', _, _, _,
+      'E4',  _, 'G#4?', _, 'B4', _, 'E5!', _,    'E4',  _, 'B4?', _, 'G#5!', _, _, _,
+      'C#4', _, 'F4?', _, 'G#4', _, 'B4!', _,    'C#5', _, 'E5', 'G#5', 'C#6!', _, _, _,
       // B
       'F#4', _, 'A4!', _, 'C#5', _, 'F#5', _,    'A4', _, 'C#5!', _, 'E5', _, 'A5', _,
       'D4',  _, 'F#4!', _, 'A4', _, 'D5', _,     'C#4', _, 'E4!', _, 'G#4', _, 'C#5', _,
       'B3',  _, 'D4!', _, 'F#4', _, 'B4', _,     'D4', _, 'F#4!', _, 'A4', _, 'D5', _,
       'E4',  _, 'G#4!', _, 'B4', _, 'E5', _,     'C#5', _, 'E5', 'G#5!', 'C#6!', _, _, _,
-      // C: Sparse hypnotic pulses -> explosive climax!
-      'F#4?', _, _, 'C#5', _, _, 'A4?', _,       'D4?', _, _, 'A4', _, _, 'F#4?', _,
-      'B3?', _, _, 'F#4', _, _, 'D4?', _,        'C#4', _, 'F4', 'G#4', 'B4', 'C#5', 'E5', _,
+      // C: Rising tension 303 acid seq -> drop!
+      'F#4?', _, 'C#5', _, 'A4!', _, 'F#5', _,   'D4?', _, 'A4', _, 'F#4!', _, 'D5', _,
+      'B3?', _, 'F#4', _, 'D4!', _, 'B4', _,     'C#4', _, 'F4', 'G#4', 'B4', 'C#5', 'E5!', _,
       'F#4', _, 'C#5!', _, 'A4', _, 'F#5', _,    'D4', _, 'A4!', _, 'F#4', _, 'D5', _,
       'E4', _, 'B4!', _, 'G#4', _, 'E5', _,      'C#5', _, 'E5', 'G#5!', _, _, _, _
     ],
     counter: [
-      ...restBar(8),
-      // B: Gritty guitar harmony beneath supersaw
+      ...restBar(4),
+      // A2: Active rave-synth counter stabs answering the punk guitar (FIXED: no longer 8-bar silent!)
+      _, _, _, _, _, _, 'C#5\'', 'F#5!',         _, _, _, _, _, _, 'E5\'', 'F#5!',
+      _, _, _, _, _, _, 'A4\'', 'D5!',           _, _, _, _, _, _, 'F#5\'', 'A5!',
+      _, _, _, _, _, _, 'B4\'', 'E5!',           _, _, _, _, _, _, 'G#5\'', 'B5!',
+      _, _, _, _, _, _, 'G#5\'', 'C#6!',         _, _, _, _, _, _, 'B5\'', 'G#5!',
+      // B: Gritty punk guitar counter beneath supersaw
       'C#5', '-', '-', '-', 'F#5', '-', _, _,    'C#5', '-', '-', '-', 'E5', '-', _, _,
       'D5', '-', '-', '-',  'A5', '-', _, _,     'E5', '-', '-', '-',  'G#5', '-', _, _,
       'B4', '-', '-', '-',  'D5', '-', _, _,     'F#5', '-', '-', '-', 'A5', '-', _, _,
       'E5', '-', '-', '-',  'G#5', '-', _, _,    'G#5', '-', 'E5', '-', 'C#5', '-', _, _,
-      // C: Horn stabs hit on drop!
+      // C: Horn blasts hit on bar 15 nuclear drop!
       ...restBar(2),
       'A5!', '-', 'F#5', _, _, _, _, _,          'A5!', '-', 'F#5', _, _, _, _, _,
       'B5!', '-', 'G#5', _, _, _, _, _,          'G#5!v', '-', _, _, _, _, _, _
     ],
     drums:
-      // A: Ferocious Prodigy UK big-beat breakbeat!
+      // A: Ferocious Prodigy UK big-beat breakbeat (snareStyle: 'breakbeat')!
       'K.s.S.K.k.K.S.s.' +
       'K.s.S.K.k.K.STtS' +
       'K.s.S.K.k.K.S.s.' +
@@ -1542,7 +1576,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'K..KS.K.k.K.STtS' +
       'K..KS.K.k.K.S.s.' +
       'K.K.S.K.K.KKfTSS' +
-      // C: 2-bar Prodigy tension breakdown + snare roll -> nuclear drop!
+      // C: 2-bar Prodigy kick-out tension build + snare roll -> nuclear drop!
       '....x.......x...' +
       's...s...s.s.SSSS' +
       'K.s.S.K.k.K.S.s.' +
@@ -1567,84 +1601,86 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 7. CORVID SANCTUARY — "Parliament of Ravens" (256 steps / 16 bars, 102 BPM, A Dorian)
-  // Breathtaking 37.6s moonlit atmospheric journey for the Living Corvid Sanctuary!
-  // A (1-4): Intimate Rhodes EP + harp + soft congas & rimshots under moonlit sub drone
-  // A2 (5-8): Crystalline DX7 bells + soulful nocturnal sax lament with breathing space
-  // B (9-12): Radiant twilight awakening — soaring choir-lead + symphonic strings!
-  // C (13-16): Prophetic warm horn section bloom + ethereal choir ascent resolving gently!
+  // 7. CORVID SANCTUARY - "Parliament of Ravens" (256 steps / 16 bars, 104 BPM, A Minor)
+  // Poets of the Fall ("Carnival of Rust" / "Late Goodbye")
+  // A (1-4): Delayed stereo-chorus clean guitar arp + velvety Rhodes + weeping clean guitar!
+  // A2 (5-8): Lyrical Marko Saaresto vocal-contour clean guitar + chorus strings + bell echoes!
+  // B (9-12): TRUE Poets cathartic alt-rock crescendo - driving 8th rock bass, crunchy rhythm guitar,
+  //           live rock snare+crash (K..KS...K.K.S...), soaring bent lead guitar!
+  // C (13-16): Hushed prophetic twilight choral resolve gliding gently back to Bar 1!
   // =========================================================================
   corvid_sanctuary: {
-    bpm: 102,
+    bpm: 104,
     loop: true,
     bassStyle: 'sub_reese',
     leadStyle: 'clean_guitar',
     chordStyle: 'rhodes_ep',
     arpStyle: 'clean_guitar_arp',
-    counterStyle: 'choir_lead',
+    counterStyle: 'bell',
     sections: {
-      A:  { bassStyle: 'sub_reese', leadStyle: 'clean_guitar', chordStyle: 'rhodes_ep', arpStyle: 'clean_guitar_arp', counterStyle: 'bell' },
-      A2: { bassStyle: 'funk_bass', leadStyle: 'clean_guitar', chordStyle: 'strings',   arpStyle: 'clean_guitar_arp', counterStyle: 'sax_solo' },
-      B:  { bassStyle: 'rock',      leadStyle: 'lead_guitar',  chordStyle: 'strings',   arpStyle: 'clean_guitar_arp', counterStyle: 'choir_lead' },
-      C:  { bassStyle: 'sub_reese', leadStyle: 'horn_section', chordStyle: 'choir_pad', arpStyle: 'clean_guitar_arp', counterStyle: 'choir_lead' }
+      A:  { bassStyle: 'sub_reese', leadStyle: 'clean_guitar', chordStyle: 'rhodes_ep',     arpStyle: 'clean_guitar_arp', counterStyle: 'bell',         snareStyle: 'live' },
+      A2: { bassStyle: 'funk_bass', leadStyle: 'clean_guitar', chordStyle: 'strings',       arpStyle: 'clean_guitar_arp', counterStyle: 'bell',         snareStyle: 'live' },
+      B:  { bassStyle: 'rock',      leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'clean_guitar_arp', counterStyle: 'horn_section', snareStyle: 'live' },
+      C:  { bassStyle: 'sub_reese', leadStyle: 'clean_guitar', chordStyle: 'choir_pad',     arpStyle: 'clean_guitar_arp', counterStyle: 'bell',         snareStyle: 'live' }
     },
-    kickStyle: 'soft',
-    swing: 0.02,
-    sidechainDepth: 0.12,
-    reverbMix: 0.56,
-    delayMix: 0.38,
+    kickStyle: 'acoustic_band',
+    snareStyle: 'live',
+    swing: 0,
+    sidechainDepth: 0.16,
+    reverbMix: 0.48,
+    delayMix: 0.34,
     sectionFilter: [
-      0.74, 0.80, 0.88, 0.96,
-      0.94, 1.02, 1.08, 1.14,
-      1.12, 1.18, 1.24, 1.20,
-      1.16, 1.22, 1.14, 0.96
+      0.76, 0.82, 0.90, 0.98,
+      0.98, 1.06, 1.12, 1.18,
+      1.22, 1.28, 1.34, 1.38,
+      1.12, 1.06, 0.98, 0.88
     ],
-    bassVol: 0.23,
-    leadVol: 0.148,
-    chordVol: 0.084,
+    bassVol: 0.27,
+    leadVol: 0.152,
+    chordVol: 0.082,
     arpVol: 0.054,
-    counterVol: 0.088,
+    counterVol: 0.086,
     bass: [
       // Section A: Deep moonlit courtyard drone
       'A2', '-', '-', '-',  'A2?', '-', 'E2', '-',         'F2', '-', '-', '-',  'F2?', '-', 'C2', '-',
       'G2', '-', '-', '-',  'G2?', '-', 'D2', '-',         'E2', '-', '-', '-',  'E2?', '-', 'G#2', '-',
       'A2', '-', '-', '-',  'E3?', '-', 'C3', '-',         'F2', '-', '-', '-',  'C3?', '-', 'A2', '-',
       'D2', '-', '-', '-',  'D2?', '-', 'F2', '-',         'E2', '-', 'G#2', '-', 'B2', '-', 'E2', '-',
-      // Section A2: Warm gentle finger-bass pulse
+      // Section A2: Warm gentle bass pulse building emotional tension
       'A2', '-', _, 'E2?',  'A2', '-', 'G2~', 'E2',        'F2', '-', _, 'C2?',  'F2', '-', 'E2', 'C2',
       'G2', '-', _, 'D2?',  'G2', '-', 'F#2', 'D2',        'E2', '-', _, 'B1?',  'E2', '-', 'G#2', 'B2',
       'A2', '-', _, 'E2?',  'C3~', '-', 'B2', 'A2',        'F2', '-', _, 'C2?',  'A2~', '-', 'G2', 'F2',
-      'D2', '-', _, 'A2?',  'F2', '-', 'D2', 'F2',         'E2', '-', 'G#2', '-', 'B2', '-', 'E2', _,
-      // Section B: Radiant twilight awakening!
-      'F2', '-', '-', '-',  'C3?', '-', 'F2', '-',         'G2', '-', '-', '-',  'D3?', '-', 'G2', '-',
-      'A2', '-', '-', '-',  'E3?', '-', 'A2', '-',         'C3', '-', '-', '-',  'G2?', '-', 'C3', '-',
-      'D2', '-', '-', '-',  'A2?', '-', 'D2', '-',         'E2', '-', '-', '-',  'B2?', '-', 'E2', '-',
-      'F2', '-', '-', '-',  'A2?', '-', 'F2', '-',         'E2', '-', 'G#2', '-', 'B2', '-', 'E2', '-',
-      // Section C: Prophetic warm ascent settling into stillness
+      'D2', '-', _, 'A2?',  'F2', '-', 'D2', 'F2',         'E2!', '-', 'G#2!', '-', 'B2!', 'E3!', _, _,
+      // Section B: TRUE Poets of the Fall cathartic alt-rock crescendo (driving 8th-note rock bass!)
+      'F2!', _, 'F2\'', _,  'F2!', _, 'C3', _,             'G2!', _, 'G2\'', _,  'G2!', _, 'D3', _,
+      'A2!', _, 'A2\'', _,  'A2!', _, 'E3', _,             'C3!', _, 'C3\'', _,  'G2!', _, 'C3', _,
+      'D2!', _, 'D2\'', _,  'D2!', _, 'A2', _,             'E2!', _, 'E2\'', _,  'E2!', _, 'B2', _,
+      'F2!', _, 'F2\'', _,  'A2!', _, 'F2', _,             'E2!', _, 'G#2!', _,  'B2!', _, 'E2', _,
+      // Section C: Hushed prophetic twilight resolve settling into stillness
       'F2', '-', '-', '-',  'A2?', '-', 'C3', '-',         'G2', '-', '-', '-',  'B2?', '-', 'D3', '-',
       'E2', '-', '-', '-',  'G2?', '-', 'B2', '-',         'A2', '-', '-', '-',  'E2?', '-', 'A2', '-',
       'D2', '-', '-', '-',  'F2?', '-', 'A2', '-',         'F2', '-', '-', '-',  'C2?', '-', 'F2', '-',
       'E2', '-', '-', '-',  'B1?', '-', 'G#2', '-',        'A2', '-', '-', '-',  'E2?', '-', _, _
     ],
     lead: [
-      // Section A: Moonlit crystalline DX7 bell prayer
+      // Section A: Moonlit weeping clean guitar motif
       'E5', '-', 'A5', '-',  'C6', '-', 'B5', 'A5',        'A5', '-', 'F5', '-',  _, _, _, _,
       'G5', '-', 'D5', '-',  'B4', '-', _, _,              'E5', '-', 'G#5', '-', 'B5', '-', _, _,
       'C6', '-', '-', 'B5',  'A5', '-', 'E5', _,           'D6', '-', '-', 'C6',  'A5', '-', _, _,
       'F5', '-', 'A5', 'D6', 'C6', '-', _, _,              'E5', '-', '-', 'G#5', 'B5', '-', _, _,
-      // Section A2: Haunting warm saxophone lament in the courtyard
-      'E5^', '-', '-', 'A5', 'C6', '-', 'B5~', 'A5',       'G5', '-', 'F5', '-',  _, _, _, _,
-      'G5^', '-', '-', 'B5', 'A5', '-', 'G5', 'D5',        'E5', '-', '-', 'G#5', 'B5', '-', _, _,
-      'A5^', '-', '-', 'C6', 'E6', '-', 'D6', 'C6',        'A5', '-', 'F5', '-',  _, _, _, _,
-      'A5', '-', 'F5', 'D5', 'F5', '-', 'A5', _,           'G#5', '-', '-', 'B5', 'E5', '-', _, _,
-      // Section B: Soaring ethereal choir-lead awakening!
-      'A5!', '-', '-', '-',  'C6', '-', 'B5', 'A5',        'B5!', '-', '-', '-',  'D6', '-', _, _,
-      'C6!', '-', '-', '-',  'E6', '-', 'D6', 'C6',        'G5!', '-', '-', 'C6', 'E6', '-', _, _,
-      'A5!', '-', '-', '-',  'F5', '-', 'A5', _,           'B5!', '-', '-', '-',  'G5', '-', _, _,
-      'C6!', '-', 'A5', 'F5','A5', '-', _, _,              'B5!', '-', '-', '-',  'G#5', '-', _, _,
-      // Section C: Noble prophetic horn bloom resolving softly
-      'A5!', '-', '-', '-',  'C6', '-', 'A5', 'F5',        'B5!', '-', '-', '-',  'D6', '-', 'B5', 'G5',
-      'B5!', '-', '-', '-',  'E6', '-', 'D6', 'B5',        'C6!', '-', '-', '-',  'A5', '-', _, _,
+      // Section A2: Expressive Poets vocal-contour clean guitar melody
+      'E5^', '-', '-', 'A5', 'C6!', '-', 'B5~', 'A5',      'G5', '-', 'F5', '-',  'E5', '-', _, _,
+      'G5^', '-', '-', 'B5', 'A5', '-', 'G5~', 'D5',       'E5', '-', '-', 'G#5', 'B5!', '-', _, _,
+      'A5^', '-', '-', 'C6', 'E6!', '-', 'D6~', 'C6',      'A5', '-', 'F5', '-',  'C6', '-', _, _,
+      'A5^', '-', 'F5', 'D5','F5', '-', 'A5', _,           'G#5!', '-', 'B5', 'E6','E6!v', '-', _, _,
+      // Section B: Soaring cathartic bent lead_guitar alt-rock chorus! ("Carnival of Rust" climax!)
+      'A5!^', '-', 'C6', 'E6~','F6!', '-', 'E6', 'C6',     'B5!^', '-', 'D6', 'G6~','D6!', '-', 'B5', _,
+      'C6!^', '-', 'E6', 'A6~','E6!', '-', 'D6', 'C6',     'G5!', '-', 'C6', 'E6!', '-', 'D6', 'C6', _,
+      'A5!^', '-', 'F5', 'A5~','D6!', '-', 'C6', 'A5',     'B5!^', '-', 'G5', 'B5~','E6!', '-', 'B5', _,
+      'C6!^', '-', 'A5', 'C6~','F6!', '-', 'E6', 'C6',     'B5!^', '-', 'G#5', 'B5','E6!v', '-', _, _,
+      // Section C: Hushed clean guitar twilight exhale resolving softly
+      'A5', '-', '-', 'F5',  'C6', '-', 'A5', _,           'B5', '-', '-', 'G5',  'D6', '-', 'B5', _,
+      'B5', '-', '-', 'G5',  'E6', '-', 'D6', 'B5',        'C6', '-', '-', 'A5',  'E5', '-', _, _,
       'F5', '-', 'A5', '-',  'D6', '-', 'C6', 'A5',        'A5', '-', 'F5', '-',  'C6', '-', _, _,
       'B5', '-', '-', 'G#5', 'E5', '-', 'G#5', 'B5',       'A5', '-', '-', '-',   _, _, _, _
     ],
@@ -1654,39 +1690,39 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       ...splitPadBar(CH.G13, CH.E7b9),
       ...splitPadBar(CH.Am11, CH.Fmaj9),
       ...splitPadBar(CH.Dm11, CH.E7),
-      // Section A2: Ethereal choir pads under sax
+      // Section A2: Lush chorus strings pads swelling toward chorus
       ...splitPadBar(CH.Am9, CH.Fmaj9),
       ...splitPadBar(CH.G6, CH.E7),
       ...splitPadBar(CH.Am9, CH.Fmaj9),
       ...splitPadBar(CH.Dm9, CH.E7),
-      // Section B: Full radiant twilight strings
-      ...splitPadBar(CH.Fmaj9, CH.G6),
-      ...splitPadBar(CH.Am11, CH.Cmaj9),
-      ...splitPadBar(CH.Dm11, CH.Em7),
-      ...splitPadBar(CH.Fmaj9, CH.E7),
-      // Section C: Prophetic choral ascent
+      // Section B: Crunchy alt-rock rhythm guitar power strums!
+      ...splitChordBar(CH.F5, [0, 3, 6], CH.G5, [8, 11, 14], 1),
+      ...splitChordBar(CH.A5, [0, 3, 6], CH.C5, [8, 11, 14], 1),
+      ...splitChordBar(CH.Dm5, [0, 3, 6], CH.Em5, [8, 11, 14], 1),
+      ...splitChordBar(CH.F5, [0, 3, 6], CH.E7, [8, 10, 12, 14], 1),
+      // Section C: Hushed prophetic choir pads resolving to stillness
       ...splitPadBar(CH.Fmaj9, CH.Gmaj9),
       ...splitPadBar(CH.Em9, CH.Am9),
       ...splitPadBar(CH.Dm9, CH.Fmaj9),
       ...splitPadBar(CH.E7, CH.Am9)
     ],
     arp: [
-      // Section A: Delicate Celtic harp arpeggios
+      // Section A: Delayed stereo-chorus Poets clean guitar arpeggio
       'A4?', _, 'C5', _, 'E5', _, 'A5?', _,     'F4?', _, 'A4', _, 'C5', _, 'F5?', _,
       'G4?', _, 'B4', _, 'D5', _, 'G5?', _,     'E4?', _, 'G#4', _, 'B4', _, 'E5?', _,
       'A4?', _, 'E5', _, 'C5', _, 'B5?', _,     'F4?', _, 'C5', _, 'A4', _, 'E5?', _,
       'D4?', _, 'A4', _, 'F4', _, 'D5?', _,     'E4?', _, 'B4', _, 'G#4', _, 'E5?', _,
-      // Section A2: Flowing harp waves
+      // Section A2: Flowing chorus arpeggio waves
       'A4?', _, 'E5', _, 'B5?', _, 'E5', _,     'F4?', _, 'C5', _, 'G5?', _, 'C5', _,
       'G4?', _, 'D5', _, 'B5?', _, 'D5', _,     'E4?', _, 'B4', _, 'G#5?', _, 'B4', _,
       'A4?', _, 'E5', _, 'C6?', _, 'A5', _,     'F4?', _, 'C5', _, 'A5?', _, 'F5', _,
       'D4?', _, 'A4', _, 'E5?', _, 'A4', _,     'E4?', _, 'B4', _, 'G#4', _, 'E5?', _,
-      // Section B: Radiant awakening harp flourishes
-      'F4', _, 'A4?', 'C5', 'E5', _, 'C5?', _,  'G4', _, 'B4?', 'D5', 'G5', _, 'D5?', _,
-      'A4', _, 'C5?', 'E5', 'A5', _, 'E5?', _,  'C5', _, 'E5?', 'G5', 'C6', _, 'G5?', _,
-      'D4', _, 'F4?', 'A4', 'D5', _, 'A4?', _,  'E4', _, 'G4?', 'B4', 'E5', _, 'B4?', _,
-      'F4', _, 'A4?', 'C5', 'F5', _, 'C5?', _,  'E4', _, 'G#4?', 'B4', 'E5', _, _, _,
-      // Section C: Gentle descending twilight harp
+      // Section B: Shimmering delayed guitar arps weaving through alt-rock guitars!
+      'F4', _, 'A4', 'C5', 'F5', _, 'C5', _,    'G4', _, 'B4', 'D5', 'G5', _, 'D5', _,
+      'A4', _, 'C5', 'E5', 'A5', _, 'E5', _,    'C5', _, 'E5', 'G5', 'C6', _, 'G5', _,
+      'D4', _, 'F4', 'A4', 'D5', _, 'A4', _,    'E4', _, 'G4', 'B4', 'E5', _, 'B4', _,
+      'F4', _, 'A4', 'C5', 'F5', _, 'C5', _,    'E4', _, 'G#4', 'B4', 'E5', _, _, _,
+      // Section C: Gentle twilight clean-guitar arpeggio exhale
       'F4?', _, 'C5', _, 'G5?', _, 'E5', _,     'G4?', _, 'D5', _, 'A5?', _, 'F#5', _,
       'E4?', _, 'B4', _, 'F#5?', _, 'D5', _,    'A4?', _, 'E5', _, 'B5?', _, 'E5', _,
       'D4?', _, 'A4', _, 'E5?', _, 'A4', _,     'F4?', _, 'C5', _, 'G5?', _, 'C5', _,
@@ -1694,39 +1730,39 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     ],
     counter: [
       ...restBar(4),
-      // A2: Delicate bell sparkles answering sax
+      // A2: Delicate bell echoes answering lyrical vocal lead (FIXED: bell, NOT sax_solo!)
       _, _, _, _, _, _, _, _,                   _, _, _, _, 'C6?', '-', 'A5?', '-',
       _, _, _, _, _, _, _, _,                   _, _, _, _, 'E6?', '-', 'B5?', '-',
       _, _, _, _, _, _, _, _,                   _, _, _, _, 'C6?', '-', 'A5?', '-',
       _, _, _, _, _, _, _, _,                   _, _, _, _, 'B5?', '-', 'G#5?', '-',
-      // B: Shimmering bell harmony under choir
+      // B: Symphonic horn/brass swell underpinning the cathartic rock chorus!
       'C5', '-', '-', '-',  'F5', '-', _, _,    'D5', '-', '-', '-',  'G5', '-', _, _,
       'E5', '-', '-', '-',  'A5', '-', _, _,    'E5', '-', '-', '-',  'G5', '-', _, _,
       'D5', '-', '-', '-',  'F5', '-', _, _,    'E5', '-', '-', '-',  'G5', '-', _, _,
       'A5', '-', '-', '-',  'F5', '-', _, _,    'G#5', '-', '-', '-', 'E5', '-', _, _,
-      // C: Soft choir answering prophetic horn
-      'F5', '-', '-', '-',  _, _, _, _,         'G5', '-', '-', '-',  _, _, _, _,
-      'G5', '-', '-', '-',  _, _, _, _,         'E5', '-', '-', '-',  _, _, _, _,
-      'D5', '-', '-', '-',  _, _, _, _,         'C5', '-', '-', '-',  _, _, _, _,
-      'E5', '-', '-', '-',  _, _, _, _,         'E5', '-', '-', '-',  _, _, _, _
+      // C: Soft twilight bell droplets
+      'F5?', '-', _, _,     _, _, _, _,         'G5?', '-', _, _,     _, _, _, _,
+      'G5?', '-', _, _,     _, _, _, _,         'E5?', '-', _, _,     _, _, _, _,
+      'D5?', '-', _, _,     _, _, _, _,         'C5?', '-', _, _,     _, _, _, _,
+      'E5?', '-', _, _,     _, _, _, _,         'E5?', '-', _, _,     _, _, _, _
     ],
     drums:
-      // A: Soft brushed rimshots & light pulse
+      // A: Soft brushed rimshots & intimate pulse
       'K.......x.......' +
       'K.......x.......' +
       'K...h...x...h...' +
       'K...h.k.x...T.t.' +
-      // A2: Warm sanctuary heartbeat
+      // A2: Warm sanctuary heartbeat building into chorus
       'K.......S..s....' +
       'K...k...S..s....' +
       'K.......S..s....' +
-      'K...k...S...T.t.' +
-      // B: Awakening swell
-      'K..k....S..s....' +
-      'K..k....S..s..h.' +
-      'K..k....S..s....' +
-      'K..k..K.S...T.t.' +
-      // C: Gentle prophetic cadence -> stillness
+      'K...k...S..TTtSS' +
+      // B: TRUE Poets cathartic live rock snare + crash (K..KS...K.K.S...)!
+      'K..KS...K.K.S...' +
+      'K..KS...K.K.S.Tt' +
+      'K..KS...K.K.S...' +
+      'K..KS...K.KKfTSS' +
+      // C: Hushed prophetic cadence settling into stillness
       'K.......S.......' +
       'K...k...S.......' +
       'K.......x.......' +
@@ -1740,10 +1776,10 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       '....R...g...R...' +
       'C...R...g...R...' +
       '....R...g.......' +
-      'C...R...H...R...' +
-      '....R...H...R...' +
-      'C...R...H...R...' +
-      '....R...H.......' +
+      'C.w.P.w.R.w.P.w.' +
+      'C.w.P.w.R.w.P...' +
+      'C.w.P.w.R.w.P.w.' +
+      'C.w.P.w.R.w.P...' +
       'C...R.......R...' +
       '....R.......R...' +
       'C...g.......g...' +
@@ -1751,11 +1787,11 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 8. BAKI ARENA — "Underground Fight Dome" (256 steps / 16 bars, 150 BPM, E Minor)
+  // 8. BAKI ARENA - "Underground Fight Dome" (256 steps / 16 bars, 150 BPM, E Minor)
   // Metal Slug "Steel Beast" / Guilty Gear arena tournament showdown!
   // A (1-4): Ferocious picked rock bass + palm-muted rhythm guitar + martial lead guitar
   // A2 (5-8): Big-band horn fanfare joins with cowbell & timbale battle percussion!
-  // B (9-12): Heroic tournament showdown chorus — soaring horns + strings + twin guitar!
+  // B (9-12): Heroic tournament showdown chorus - soaring horns + strings + twin guitar!
   // C (13-16): Full 4-bar blistering electric guitar tournament shred solo!
   // =========================================================================
   baki_arena: {
@@ -1830,7 +1866,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'E5^', 'G5', 'A5', 'C6!', 'B5', 'A5', 'G5', 'E5',      'F#5^', 'A5', 'B5', 'D6!',   'C6', 'B5', 'A5', 'F#5',
       'G5^', 'B5', 'D6', 'F#6!','E6', 'D6', 'B5', 'G5',      'E5^', 'G5', 'B5', 'E6!',    'D6', 'C6', 'B5', 'G5',
       'A5!^', '-', 'G5', 'F#5', 'E5', 'C5', 'E5', 'A5',      'B5!^', '-', 'A5', 'F#5',    'D#5', 'F#5', 'A5', 'B5~',
-      'E6!', 'D6', 'B5', 'A5',  'G5^', 'E5', 'G5', 'B5',     'E6!v', '-', '-', '-',       _, _, _, _
+      'E6!', 'D6', 'B5', 'A5',  'G5^', 'E5', 'G5', 'B5',     'F#6!v', '-', '-', '-',      _, _, _, _
     ],
     chord: [
       // Section A: 4-beat bass-aligned rhythm guitar power chords
@@ -1935,28 +1971,29 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 9. YUJIRO THE OGRE — "The Ogre Descends" (256 steps / 16 bars, 162 BPM, D Phrygian)
-  // Apocalyptic Metal Slug final-stage dread meets Baki Demon Back!
-  // A (1-4): Menacing Phrygian stomp — heavy rhythm guitar + snarling horn blasts & falls
-  // A2 (5-8): Blistering Phrygian electric guitar shred over double-kick fury!
-  // B (9-12): Crushing 2-bar half-time Demon Back breakdown -> explosive double-time assault!
+  // 9. YUJIRO THE OGRE - "The Ogre Descends" (256 steps / 16 bars, 162 BPM, D Phrygian)
+  // The Prodigy x Poets of the Fall (Old Gods of Asgard)
+  // A (1-4): Diode-screaming Phrygian 303 acid slides + heavy rhythm guitar + snarling horns
+  // A2 (5-8): Blistering Phrygian electric guitar shred + Hammond organ fury!
+  // B (9-12): 2-bar Prodigy breakbeat switch-up entering Demon Back -> apocalyptic double-kick!
   // C (13-16): Terrifying Hammond B3 organ vs lead guitar duel over chromatic Phrygian climbs!
   // =========================================================================
   yujiro_ogre: {
     bpm: 162,
     loop: true,
-    bassStyle: 'picked_rock_bass',
+    bassStyle: 'acid',
     leadStyle: 'horn_section',
     chordStyle: 'rhythm_guitar',
     arpStyle: 'acid_seq',
     counterStyle: 'lead_guitar',
     sections: {
-      A:  { bassStyle: 'acid',             leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'acid_seq',   counterStyle: 'lead_guitar' },
-      A2: { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'hammond_organ', arpStyle: 'acid_seq',   counterStyle: 'horn_section' },
-      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'choir_pad',     arpStyle: 'acid_seq',   counterStyle: 'horn_section' },
-      C:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'hammond_organ', arpStyle: 'brass_riff', counterStyle: 'horn_section' }
+      A:  { bassStyle: 'acid',             leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'acid_seq',   counterStyle: 'lead_guitar',  snareStyle: 'live' },
+      A2: { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'hammond_organ', arpStyle: 'acid_seq',   counterStyle: 'horn_section', snareStyle: 'live' },
+      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'choir_pad',     arpStyle: 'acid_seq',   counterStyle: 'horn_section', snareStyle: 'breakbeat' },
+      C:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'hammond_organ', arpStyle: 'brass_riff', counterStyle: 'horn_section', snareStyle: 'live' }
     },
     kickStyle: 'rock',
+    snareStyle: 'live',
     swing: 0,
     sidechainDepth: 0.22,
     reverbMix: 0.34,
@@ -1964,7 +2001,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     sectionFilter: [
       1.00, 1.08, 1.16, 1.24,
       1.16, 1.24, 1.32, 1.38,
-      1.06, 1.18, 1.32, 1.42,
+      1.10, 1.22, 1.34, 1.42,
       1.26, 1.34, 1.40, 1.46
     ],
     bassVol: 0.30,
@@ -1973,18 +2010,18 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     arpVol: 0.052,
     counterVol: 0.098,
     bass: [
-      // Section A: Menacing Phrygian stomp (Dm -> Eb -> Bb -> A7 -> Dm -> Bb -> C -> G#dim -> A7)
-      'D2!', 'D2\'', 'D2\'', 'D#2!', 'D2', 'D2\'', 'A2', 'D2',   'D2!', 'D2\'', 'F2', 'E2',   'D2', 'A2', 'G#2!', 'A2',
-      'Bb1!', 'Bb1\'', 'Bb1\'', 'F2','A1!', 'A1\'', 'E2', 'A2',  'D2!', 'D2\'', 'A2', 'F2',   'D2', 'F2', 'A2', 'D2',
-      'D2!', 'F2', 'A2', 'D3',       'D2!', 'F2', 'G#2', 'A2',   'Bb1!', 'D2', 'F2', 'Bb2',   'C2!', 'E2', 'G2', 'C3',
-      'G#1!', 'G#1\'', 'D2', 'G#2',  'A1!', 'A1\'', 'E2', 'A2',  'Bb1!', 'Bb1\'', 'F2', 'Bb2','A1!', 'E2', 'A2', _,
+      // Section A: Diode-screaming Phrygian TB-303 acid slides (~) & accents (!)
+      'D2!', 'D2?', 'D#2!~', 'D2?',  'D3!~', _, 'A2~', 'D2',     'D2!', 'D2?', 'F2!~', 'E2',   'D2', 'A2~', 'G#2!', 'A2',
+      'Bb1!', 'Bb1?', 'Bb2!~', 'F2', 'A1!', 'A1?', 'A2!~', 'E2', 'D2!', 'D2?', 'D3!~', 'A2',   'F2~', 'D2', 'A2', 'D2',
+      'D2!', _, 'F2~', 'A2!',        'D3!~', 'F2', 'G#2!~', 'A2','Bb1!', _, 'D2~', 'F2!',      'C2!', 'E2~', 'G2!', 'C3',
+      'G#1!', 'G#1?', 'G#2!~', 'D2', 'A1!', 'A1?', 'A2!~', 'E2', 'Bb1!', _, 'Bb2!~', 'F2',     'A1!', 'E2~', 'A2!', _,
       // Section A2: Blistering Phrygian guitar-shred assault!
       'D2!', 'D2\'', 'D#2!', 'D2\'', 'F2', 'D2', 'A2', 'D2',     'D#2!', 'D#2\'', 'A#2', 'D#2','G2', 'D#2', 'F2', 'D#2',
       'G1!', 'G1\'', 'D2', 'G2',     'A1!', 'A1\'', 'E2', 'A2',  'D2!', 'D2\'', 'A2', 'D3',   'C3', 'A#2', 'A2', 'F2',
       'Bb1!', 'Bb1\'', 'F2', 'Bb2',  'C2!', 'C2\'', 'G2', 'C3',  'D2!', 'D2\'', 'A2', 'D3',   'F2', 'G#2', 'A2', 'D2',
       'G#1!', 'G#1\'', 'D2', 'G#2',  'A1!', 'A1\'', 'E2', 'A2',  'C#2!', 'E2', 'G2', 'A2',    'C#3!', 'A2', 'G2', _,
-      // Section B: Bars 9-10 CRUSHING HALF-TIME DEMON BACK BREAKDOWN -> Bars 11-12 apocalyptic fury!
-      'D2!', '-', 'A2', _,           'D2!', '-', _, _,           'Bb1!', '-', 'F2', _,        'Bb1!', '-', _, _,
+      // Section B: Bars 9-10 Prodigy breakbeat switch-up -> Bars 11-12 apocalyptic fury!
+      'D2!', '-', 'A2', _,           'D2!', 'F2~', 'D2', _,      'Bb1!', '-', 'F2', _,        'Bb1!', 'D2~', 'Bb1', _,
       'G1!', 'G1\'', 'D2', 'G2',     'G1', 'D2', 'A#2', 'G2',    'A1!', 'A1\'', 'E2', 'A2',   'C#2', 'E2', 'G2', 'A2',
       'Bb1!', 'Bb1\'', 'F2', 'Bb2',  'C2!', 'C2\'', 'G2', 'C3',  'D2!', 'D2\'', 'A2', 'D3',   'C3', 'A#2', 'A2', 'F2',
       'G1!', 'G1\'', 'D2', 'G2',     'G#1!', 'G#1\'', 'D2', 'G#2','A1!', 'A1\'', 'E2', 'A2',  'C#3!', 'A2', 'G2', _,
@@ -2005,7 +2042,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'G5^', 'A#5', 'D6', 'A#5','A5!', 'G5', 'E5', 'C#5',   'D5!', 'F5', 'A5', 'D6!','-', 'A5', 'F5', _,
       'A#5!', '-', 'D6', 'F6',  'E6!', '-', 'C6', 'G5',     'F6!', '-', 'D6', 'A5',  'G#5', 'F5', 'D5', _,
       'G#5!', 'B5', 'D6', 'F6', 'E6!^', '-', 'C#6', 'A5',   'G5', 'E5', 'C#5', 'E5', 'A5!v', '-', _, _,
-      // Section B: Towering half-time Demon Back slams -> furious shred!
+      // Section B: Towering Demon Back breakbeat slams -> furious shred!
       'D6!', '-', '-', 'A5',    'F5!v', '-', _, _,          'A#5!', '-', '-', 'F5',  'D5!v', '-', _, _,
       'G5!', 'A#5', 'D6!^', '-', '-', 'C6', 'A#5', 'G5',    'A5!', '-', '-', 'E5',   'C#5', 'E5', 'A5', _,
       'A#5!', '-', 'D6', 'F6',  'E6!', '-', 'C6', 'G5',     'F6!', '-', '-', 'D6',   'A5', 'F5', _, _,
@@ -2049,7 +2086,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'G4', _, 'A#4!', _, 'A4', _, 'C#5!', _,      'D5', _, 'F5', 'A5!', 'D6', _, _, _,
       'A#4', _, 'D5!', _, 'C5', _, 'E5!', _,       'D5', _, 'F5', 'A5!', _, _, _, _,
       'G#4', _, 'B4!', _, 'A4', _, 'C#5!', _,      'A4', _, 'E5', 'C#5', _, _, _, _,
-      // Section B: Sparse doom plucks during half-time -> furious climbs
+      // Section B: Sparse doom plucks during breakbeat -> furious climbs
       'D5', _, 'A5', _, _, _, 'F5', _,             'A#4', _, 'F5', _, _, _, 'D5', _,
       'G4', _, 'D5', 'A#4!', 'G5', _, 'D5', _,     'A4', _, 'E5', 'C#5!', 'A5', _, 'E5', _,
       'A#4', _, 'D5', 'F5!', 'C5', _, 'E5', 'G5!', 'D5', _, 'F5', 'A5!', _, _, _, _,
@@ -2089,9 +2126,9 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'KK.KSh.KKKKS.TTt' +
       'KKSKS..KKKSKS..K' +
       'KKKKSTtSKKKKfTSS' +
-      // B: Bar 9 half-time Demon Back slam -> Bars 10-12 double-kick fury!
-      'K...S...K.K.S...' +
-      'KK.KSh.KKKKS.TTt' +
+      // B: 2-bar Prodigy UK breakbeat switch-up entering Demon Back -> Bars 11-12 apocalyptic fury!
+      'K.s.S.K.k.K.S.s.' +
+      'K.s.S.K.k.K.STtS' +
       'KKSKS..KKKSKS..K' +
       'KKKKSTtSKKKKSSSS' +
       // C: Duel fury -> tectonic tom/flam avalanche!
@@ -2108,8 +2145,8 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'C.w.P.w.C.w.P...' +
       'C.w.P.w.C.w.P.w.' +
       'C.w.P.w.C.m.P...' +
-      'C...P...C...P...' +
-      'C.R.P.R.C.R.P...' +
+      'C.H.P.H.R.H.P.H.' +
+      'C.H.P.H.R.H.P...' +
       'C.H.P.H.C.H.P.H.' +
       'C.H.P.H.C...P...' +
       'C.w.b.w.C.w.b.w.' +
@@ -2119,11 +2156,11 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 10. FANTASY ZELDA — "Emerald Ruins Adventure" (256 steps / 16 bars, 132 BPM, G Major)
+  // 10. FANTASY ZELDA - "Emerald Ruins Adventure" (256 steps / 16 bars, 132 BPM, G Major)
   // Modern JRPG fusion-rock live band (Chrono Cross x Metal Slug x Hyrule Field)!
   // A (1-4): Bouncy funk-bass + sparkling harp + Rhodes + noble horn section march
   // A2 (5-8): Heroic electric guitar joins over strumming rhythm guitar!
-  // B (9-12): Sweeping symphonic vista chorus — soaring horns + lush strings + harp!
+  // B (9-12): Sweeping symphonic vista chorus - soaring horns + lush strings + harp!
   // C (13-16): Uplifting Celtic-fusion lead guitar & soulful sax bridge!
   // =========================================================================
   fantasy_zelda: {
@@ -2250,7 +2287,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       _, _, _, _, _, _, 'D5', 'G5',         _, _, _, _, _, _, 'F#5', 'A5',
       _, _, _, _, _, _, 'E5', 'G5',         _, _, _, _, _, _, 'E5', 'G5',
       'E5', '-', _, _, 'F#5', '-', _, _,    'G5', '-', _, _, _, _, _, _,
-      'E5', '-', _, _, 'F#5', '-', _, _,    'A5', '-', 'F#5', '-', _, _, _, _,
+      'E5', '-', _, _, 'E5', '-', _, _,     'A5', '-', 'F#5', '-', _, _, _, _,
       // B: Heroic electric guitar harmony beneath horns!
       'G5', '-', '-', '-', 'B4', '-', _, _, 'E5', '-', '-', '-', 'C5', '-', _, _,
       'D5', '-', '-', '-', 'B4', '-', _, _, 'F#5', '-', '-', '-', 'A4', '-', _, _,
@@ -2303,11 +2340,11 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 11. FANTASY AIRSHIP — "Crystal Sky Dreadnought" (256 steps / 16 bars, 140 BPM, C Major)
+  // 11. FANTASY AIRSHIP - "Crystal Sky Dreadnought" (256 steps / 16 bars, 140 BPM, C Major)
   // Final Fantasy x Metal Slug aerial battleship big-band rock!
   // A (1-4): Driving picked rock bass + crunchy rhythm guitar + heroic horn section fanfare
   // A2 (5-8): High-flying electric guitar takes sky melody while horn stabs punch offbeats!
-  // B (9-12): Cloud-piercing chorus — soaring horns + strings + harp!
+  // B (9-12): Cloud-piercing chorus - soaring horns + strings + harp!
   // C (13-16): Thrilling sky-pirate Hammond B3 organ + lead guitar solo + timbale fills!
   // =========================================================================
   fantasy_airship: {
@@ -2487,35 +2524,36 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 12. BOSS — "Iron Slug Showdown" (256 steps / 16 bars, 148 BPM, E Phrygian-Funk)
-  // Pure Metal Slug "Steel Beast 6 Beats" / SoR4 Boss adrenaline!
-  // A (1-4): Snarling picked bass + syncopated rhythm guitar + fiery horn section + cowbell/rims
-  // A2 (5-8): Gritty overdriven lead guitar doubles & bends riff over growling Hammond B3!
-  // B (9-12): Relentless Phase-2 counterattack chorus — twin horns + brass falls!
+  // 12. BOSS - "Iron Slug Showdown" (256 steps / 16 bars, 148 BPM, E Phrygian-Funk)
+  // The Prodigy x Metal Slug ("Steel Beast 6 Beats" meets UK Big-Beat!)
+  // A (1-4): Sliced Prodigy breakbeat + diode-screaming 303 acid slides trading with Steel Beast horns!
+  // A2 (5-8): Breakbeat acid-guitar trade-off over growling Hammond B3!
+  // B (9-12): Relentless Metal Slug Phase-2 counterattack chorus - twin horns + brass falls!
   // C (13-16): 4-bar shredding electric guitar boss solo over horn stabs & timbale/flam fills!
   // =========================================================================
   boss: {
     bpm: 148,
     loop: true,
-    bassStyle: 'picked_rock_bass',
+    bassStyle: 'acid',
     leadStyle: 'horn_section',
     chordStyle: 'rhythm_guitar',
-    arpStyle: 'funk_clav',
+    arpStyle: 'acid_seq',
     counterStyle: 'lead_guitar',
     sections: {
-      A:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'funk_clav',  counterStyle: 'lead_guitar' },
-      A2: { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'hammond_organ', arpStyle: 'acid_seq',   counterStyle: 'horn_section' },
-      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff', counterStyle: 'lead_guitar' },
-      C:  { bassStyle: 'funk_bass',        leadStyle: 'lead_guitar',  chordStyle: 'horn_stabs',    arpStyle: 'funk_clav',  counterStyle: 'horn_section' }
+      A:  { bassStyle: 'acid',             leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'acid_seq',   counterStyle: 'lead_guitar',  snareStyle: 'breakbeat' },
+      A2: { bassStyle: 'acid',             leadStyle: 'lead_guitar',  chordStyle: 'hammond_organ', arpStyle: 'acid_seq',   counterStyle: 'horn_section', snareStyle: 'breakbeat' },
+      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff', counterStyle: 'lead_guitar',  snareStyle: 'live' },
+      C:  { bassStyle: 'funk_bass',        leadStyle: 'lead_guitar',  chordStyle: 'horn_stabs',    arpStyle: 'funk_clav',  counterStyle: 'horn_section', snareStyle: 'live' }
     },
     kickStyle: 'rock',
+    snareStyle: 'breakbeat',
     swing: 0,
-    sidechainDepth: 0.24,
+    sidechainDepth: 0.28,
     reverbMix: 0.28,
     delayMix: 0.20,
     sectionFilter: [
-      0.96, 1.04, 1.12, 1.22,
-      1.14, 1.22, 1.28, 1.34,
+      0.98, 1.06, 1.14, 1.24,
+      1.16, 1.24, 1.30, 1.36,
       1.20, 1.26, 1.34, 1.40,
       1.24, 1.30, 1.36, 1.42
     ],
@@ -2525,43 +2563,43 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     arpVol: 0.050,
     counterVol: 0.095,
     bass: [
-      // Section A: Pure Metal Slug Phrygian-funk boss stomp!
-      'E2!', 'E2\'', 'F2!', 'E2\'', 'E2', 'E2\'', 'G2', 'F2',  'E2!', 'E2\'', 'F2!', 'E2\'', 'A#2!', 'A2', 'G2', 'F#2',
-      'E2!', 'E2\'', 'E3!', 'E2\'', 'F2', 'E2', 'G2', 'E2',   'E2!', 'E2\'', 'E3!', 'E2\'', 'C3', 'B2', 'A2', 'G2',
-      'C2!', 'C2\'', 'C3!', 'C2\'', 'D2', 'C2', 'E2', 'D2',   'D2!', 'D2\'', 'D3!', 'D2\'', 'E2', 'D2', 'F#2', 'E2',
-      'B1!', 'B1\'', 'B2!', 'B1\'', 'C2', 'B1', 'D#2', 'B1',  'B1!', 'C2', 'D#2', 'F#2',    'B2!', 'A2', 'G2', _,
-      // Section A2: Hammond-driven heavy groove under bent lead guitar!
-      'E2!', 'E2\'', 'E3!', 'D3', 'B2', 'A#2', 'A2', 'G2',    'F2!', 'F2\'', 'F3!', 'E3', 'C3', 'A2', 'F2', 'G2',
-      'E2!', 'E2\'', 'E3!', 'D3', 'B2', 'G2', 'F#2', 'E2',    'G2!', 'G2\'', 'G3!', 'F3', 'D3', 'B2', 'A2', 'G2',
-      'C2!', 'C2\'', 'C3!', 'B2', 'G2', 'E2', 'G2', 'A2',     'D2!', 'D2\'', 'D3!', 'C3', 'A2', 'F#2', 'A2', 'D3',
-      'B1!', 'B1\'', 'B2!', 'A2', 'F#2', 'D#2', 'F#2', 'A2',  'B1!', _, 'B2!', 'A2',      'F#2', 'D#2v', _, _,
-      // Section B: Relentless Phase-2 counterattack chorus!
-      'A1!', 'A1\'', 'A2!', 'A1\'', 'C2', 'A1', 'E2', 'A1',   'G1!', 'G1\'', 'G2!', 'G1\'', 'B1', 'G1', 'D2', 'G1',
-      'F2!', 'F2\'', 'F3!', 'F2\'', 'A2', 'F2', 'C3', 'F2',   'E2!', 'E2\'', 'E3!', 'E2\'', 'G#2', 'B2', 'D3', 'B2',
-      'C2!', 'C2\'', 'C3!', 'G2',   'E2', 'G2', 'C3', 'G2',   'D2!', 'D2\'', 'D3!', 'A2',   'F#2', 'A2', 'D3', 'A2',
-      'B1!', 'B1\'', 'B2!', 'B1\'', 'D#2!', 'F#2', 'B2!', 'F#2','B1!', 'C2', 'D#2', 'F#2',  'B2!', 'C3', 'B2', _,
+      // Section A: Diode-driven 303 acid slides trading off with Steel Beast horns!
+      'E2!', 'E2?', 'F2!~', 'E2?',  _, 'E3!~', 'G2', 'F2',       'E2!', 'E2?', 'F2!~', 'E2?',  'A#2!~', 'A2', 'G2', 'F#2',
+      'E2!', 'E2?', 'E3!~', 'E2?',  'F2!~', _, 'G2', 'E2',       'E2!', 'E2?', 'E3!~', 'E2?',  'C3~', 'B2', 'A2', 'G2',
+      'C2!', 'C2?', 'C3!~', 'C2?',  'D2~', _, 'E2', 'D2',        'D2!', 'D2?', 'D3!~', 'D2?',  'E2~', 'D2', 'F#2', 'E2',
+      'B1!', 'B1?', 'B2!~', 'B1?',  'D#2!~', 'B1', 'F#2', 'B1',  'B1!', 'D#2~', 'F#2!', 'A2', 'B2!', 'A2', 'F#2', _,
+      // Section A2: Screaming 303 breakbeat groove trading off with bent lead guitar!
+      'E2!', 'E2?', 'E3!~', 'D3',   'B2', 'A#2~', 'A2', 'G2',    'F2!', 'F2?', 'F3!~', 'E3',   'C3', 'A2', 'F2', 'G2',
+      'E2!', 'E2?', 'E3!~', 'D3',   'B2', 'G2~', 'F#2', 'E2',    'G2!', 'G2?', 'G3!~', 'F3',   'D3', 'B2', 'A2', 'G2',
+      'C2!', 'C2?', 'C3!~', 'B2',   'G2', 'E2~', 'G2', 'A2',     'D2!', 'D2?', 'D3!~', 'C3',   'A2', 'F#2', 'A2', 'D3',
+      'B1!', 'B1?', 'B2!~', 'A2',   'F#2', 'D#2~', 'F#2', 'A2',  'B1!', _, 'B2!', 'A2',        'F#2', 'D#2v', _, _,
+      // Section B: Relentless Phase-2 Metal Slug counterattack chorus!
+      'A1!', 'A1\'', 'A2!', 'A1\'', 'C2', 'A1', 'E2', 'A1',      'G1!', 'G1\'', 'G2!', 'G1\'', 'B1', 'G1', 'D2', 'G1',
+      'F2!', 'F2\'', 'F3!', 'F2\'', 'A2', 'F2', 'C3', 'F2',      'E2!', 'E2\'', 'E3!', 'E2\'', 'G#2', 'B2', 'D3', 'B2',
+      'C2!', 'C2\'', 'C3!', 'G2',   'E2', 'G2', 'C3', 'G2',      'D2!', 'D2\'', 'D3!', 'A2',   'F#2', 'A2', 'D3', 'A2',
+      'B1!', 'B1\'', 'B2!', 'B1\'', 'D#2!', 'F#2', 'B2!', 'F#2', 'B1!', 'D#2', 'F#2', 'A2',    'B2!', 'A2', 'F#2', _,
       // Section C: Funk-metal guitar solo bridge!
-      'E2!', 'E2?', 'E3!', 'D3~',  'B2', 'A2', 'G2', 'E2',    'A1!', 'A1?', 'A2!', 'G2~',  'E2', 'G2', 'A2', 'C3',
-      'D2!', 'D2?', 'D3!', 'C3~',  'A2', 'F#2', 'A2', 'D3',   'G1!', 'G1?', 'G2!', 'F#2~', 'D2', 'G2', 'B2', 'D3',
-      'C2!', 'C2?', 'C3!', 'B2',   'F#1!', 'F#1?', 'C2', 'E2', 'B1!', 'B1?', 'B2!', 'A2',   'F#2', 'D#2', 'F#2', 'A2',
-      'E2!', 'F2', 'G2~', 'A#2',   'B2!', 'A#2', 'G2', 'F2',  'B1!', _, 'B2!', _,          'F#2', 'D#2v', _, _
+      'E2!', 'E2?', 'E3!', 'D3~',  'B2', 'A2', 'G2', 'E2',       'A1!', 'A1?', 'A2!', 'G2~',   'E2', 'G2', 'A2', 'C3',
+      'D2!', 'D2?', 'D3!', 'C3~',  'A2', 'F#2', 'A2', 'D3',      'G1!', 'G1?', 'G2!', 'F#2~',  'D2', 'G2', 'B2', 'D3',
+      'C2!', 'C2?', 'C3!', 'B2',   'F#1!', 'F#1?', 'C2', 'E2',   'B1!', 'B1?', 'B2!', 'A2',    'F#2', 'D#2', 'F#2', 'A2',
+      'E2!', 'F2', 'G2~', 'A#2',   'B2!', 'A#2', 'G2', 'F2',     'B1!', _, 'B2!', _,           'F#2', 'D#2v', _, _
     ],
     lead: [
-      // Section A: Fiery Metal Slug brass boss riff!
+      // Section A: Fiery Metal Slug brass boss riff! (FIXED bar 4 step 8: D6! over CH.B7s9, zero C6 clash!)
       'E5!', 'E5\'', _, 'B4',     'C5!', '-', '-', 'B4',      'E5!', _, 'G5', 'F#5',    'E5', 'D5v', _, _,
       'E5!', '-', 'F5', 'E5',     'G5!', '-', 'F5', 'E5',     'B5!', '-', '-', 'A5',    'G5', 'F#5v', _, _,
       'C5!', 'C5\'', _, 'G4',     'A4', '-', 'C5', 'D5',      'D5!', 'D5\'', _, 'A4',   'B4', '-', 'D5', 'E5',
-      'F#5!', '-', 'D#5', 'B4',   'D#5', 'F#5', 'B5!', '-',   'C6!', '-', 'A5', 'F#5',  'D#5', 'F#5', 'B5!v', '-',
-      // Section A2: Snarling overdriven lead guitar variation!
+      'F#5!', '-', 'D#5', 'B4',   'D#5', 'F#5', 'B5!', '-',   'D6!', '-', 'A5', 'F#5',  'D#5', 'F#5', 'B5!v', '-',
+      // Section A2: Snarling overdriven lead guitar trading off with 303 & horns!
       'E5^', '-', 'G5', 'A#5~',   'B5!', '-', 'A#5', 'G5',    'F5!', '-', 'A5', 'C6',   'A5', 'F5', _, _,
       'E5^', '-', 'G5', 'B5~',    'E6!', '-', 'D6', 'B5',     'B5^', '-', 'A5', 'G5',   'D5', 'G5', _, _,
       'E5!', 'G5', 'C6!', '-',    'B5', 'G5', 'E5', 'G5',     'F#5!', 'A5', 'D6!', '-', 'C6', 'A5', 'F#5', _,
       'B5!^', '-', 'A5', 'F#5',   'D#5', 'F#5', 'B5', 'D#6',  'B5!v', '-', _, _,        _, _, _, _,
-      // Section B: Blazing Phase-2 twin-horn counterattack!
+      // Section B: Blazing Phase-2 twin-horn counterattack! (FIXED bar 12 step 8: F#6! over CH.B7s9, zero E6 clash!)
       'A5!', '-', '-', 'C6',      'A5', '-', 'E5', 'A5',      'G5!', '-', '-', 'B5',    'G5v', '-', _, _,
       'F5!', '-', '-', 'A5',      'F5', '-', 'C5', 'F5',      'G#5!', '-', '-', 'B5',   'E6', 'B5', 'G#5v', _,
       'G5!', 'C6', 'E6!', '-',    '-', 'C6', 'B5', 'G5',      'A5!', 'D6', 'F#6!', '-', '-', 'D6', 'C6', 'A5',
-      'B5!', '-', 'F#5', 'D#5',   'F#5', 'B5', 'D#6!', '-',   'E6!', '-', 'B5', 'A5',   'F#5', 'D#5v', _, _,
+      'B5!', '-', 'F#5', 'D#5',   'F#5', 'B5', 'D#6!', '-',   'F#6!', '-', 'D#6', 'B5', 'A5', 'F#5v', _, _,
       // Section C: 4-bar blistering electric guitar boss solo!
       'E5^', 'G5', 'A5', 'A#5~',  'B5!', 'A#5', 'A5', 'G5',   'A5^', 'C6', 'E6!', 'D6', 'C6', 'A5', 'G5', 'E5',
       'F#5^', 'A5', 'C6', 'D6!',  'C6', 'B5', 'A5', 'F#5',    'G5^', 'B5', 'D6!', 'B5', 'A5', 'G5', 'D5', 'G5',
@@ -2591,15 +2629,16 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       ...splitChordBar(CH.Em5, [0, 3, 6], CH.B7s9, [8, 10], 1)
     ],
     arp: [
-      ...restBar(2),
-      // A: Funk-clav battle comp
+      // Section A: Screaming diode acid_seq battle trade-off!
+      'E4?', _, 'B4!', _, 'F4?', _, 'E5!', _,       'E4?', _, 'G4!', _, 'A#4!', _, _, _,
+      'E4?', _, 'B4!', _, 'G4?', _, 'E5!', _,       'E4?', _, 'C5!', _, 'B4', _, _, _,
       'C4\'', _, 'G4?', _, 'D4\'', _, 'A4?', _,     'D4\'', _, 'A4?', _, 'F#4\'', _, _, _,
-      'B3\'', _, 'D#4?', _, 'A4\'', _, 'D5?', _,    'B3\'', _, 'D#4', 'A4', 'D5!', _, _, _,
-      // A2: Syncopated funk-clav
-      'E4\'', _, _, 'B4?', _, 'F4\'', _, 'C5?',     'E4\'', _, _, 'A4?', _, 'F4\'', _, _,
-      'E4\'', _, _, 'B4?', _, 'G4\'', _, 'F5?',     'G4\'', _, _, 'D5?', _, _, _, _,
-      'C4\'', _, _, 'B4?', _, 'D4\'', _, 'C5?',     'D4\'', _, _, 'A4?', _, _, _, _,
-      'B3\'', _, 'D#4?', _, 'A4\'', _, 'D5?', _,    'B3\'', _, 'D#4', 'A4', _, _, _, _,
+      'B3\'', _, 'D#4?', _, 'A4\'', _, 'D5!', _,    'B3\'', _, 'D#4', 'A4', 'D5!', _, _, _,
+      // A2: Syncopated acid_seq trading with guitar
+      'E4\'', _, _, 'B4!', _, 'F4\'', _, 'C5!',     'E4\'', _, _, 'A4?', _, 'F4\'', _, _,
+      'E4\'', _, _, 'B4!', _, 'G4\'', _, 'F5!',     'G4\'', _, _, 'D5?', _, _, _, _,
+      'C4\'', _, _, 'B4!', _, 'D4\'', _, 'C5!',     'D4\'', _, _, 'A4?', _, _, _, _,
+      'B3\'', _, 'D#4?', _, 'A4\'', _, 'D5!', _,    'B3\'', _, 'D#4', 'A4', _, _, _, _,
       // B: Staccato brass_riff chorus punches
       'A4\'', _, _, 'E5\'', _, _, 'C5\'', _,        'G4\'', _, _, 'D5\'', _, _, 'B4\'', _,
       'F4\'', _, _, 'C5\'', _, _, 'A4\'', _,        'E4\'', _, _, 'B4\'', _, _, 'G#4\'', _,
@@ -2630,17 +2669,17 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'G5!', '-', 'A#5', _, _, _, _, _,         'B5!v', '-', _, _, _, _, _, _
     ],
     drums:
-      // A: Tight Metal Slug boss groove with rimshots & cowbell
-      'KK..S.KKK..xS.KK' +
-      'KK..S.KKK.KKSTtS' +
-      'KK..S.KKK..xS.KK' +
-      'KK..S.KKK.K.fSSS' +
-      // A2: Heavy live-band drive
-      'KK..S.KKK..KS.KK' +
-      'KK..S.KKK.KKSTtS' +
-      'KK..S.KKK..KS.KK' +
-      'KK..S.KKK.KKfTSS' +
-      // B: Phase-2 chorus intensity
+      // A: Sliced Prodigy UK big-beat breakbeat trading off with Steel Beast horns!
+      'K.s.S.K.k.K.S.s.' +
+      'K.s.S.K.k.K.STtS' +
+      'K.s.S.K.k.K.S.s.' +
+      'K.K.S.K.k.K.fSSS' +
+      // A2: Breakbeat acid-rock drive!
+      'K.s.S.x.k.K.S.s.' +
+      'K.s.S.x.k.K.STtS' +
+      'K.s.S.x.k.K.S.s.' +
+      'K.K.S.x.K.KKfTSS' +
+      // B: Phase-2 Metal Slug chorus intensity
       'KK..S.KKK..KS.KK' +
       'KK..S.KKK.KKSTtS' +
       'KK..S.KKK..KS.KK' +
@@ -2670,11 +2709,11 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 13. FINAL BOSS — "Empress of Retcon" (256 steps / 16 bars, 156 BPM, E Phrygian Dominant)
-  // Castlevania x Metal Slug gothic progressive band-metal climax!
+  // 13. FINAL BOSS - "Empress of Retcon" (256 steps / 16 bars, 156 BPM, E Phrygian Dominant)
+  // Poets of the Fall x Pet Shop Boys x NSP gothic progressive band-metal climax!
   // A (1-4): Towering gothic Hammond B3 cathedral-rock proclamation + rhythm guitar
-  // A2 (5-8): Explosive neoclassical electric guitar shred + brass horn stabs + ride bell!
-  // B (9-12): Tragic-heroic final battle chorus — soaring horns + haunted choir + guitar!
+  // A2 (5-8): Explosive neoclassical electric guitar shred + spaced Fairlight orch_hit + ride bell!
+  // B (9-12): Tragic-heroic final battle chorus - soaring horns + haunted choir + guitar!
   // C (13-16): Dramatic Bar 13 cathedral-organ solo break -> Bars 14-16 guitar & horn duet!
   // =========================================================================
   final_boss: {
@@ -2741,7 +2780,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'A5^', 'C6', 'E6!', 'D6', 'C6', 'B5', 'A5', 'E5',      'F5^', 'A5', 'C6', 'F6!', 'E6', 'C6', 'A5', _,
       'F#5!', 'A5', 'B5', 'D#6!','F#6', 'D#6', 'B5', 'A5',   'G#5!', 'B5', 'E6!v', '-', _, _, _, _,
       // Section B: Tragic-heroic soaring horn-section final battle chorus!
-      'E6!', '-', '-', 'C6',    'B5', '-', 'A5', 'E5',       'F6!', '-', '-', 'C6',    'A5v', '-', _, _,
+      'E6!', '-', '-', 'C6',    'B5', 'A5', '-', 'E5',       'F6!', '-', '-', 'C6',    'A5v', '-', _, _,
       'D6!', '-', '-', 'A5',    'F5', '-', 'A5', 'D6',       'E6!', '-', '-', 'B5',    'G#5v', '-', _, _,
       'F6!', '-', 'E6', 'C6',   'G6!', '-', 'F6', 'D6',      'E6!', '-', '-', 'C6',    'A5', 'C6', 'E6', _,
       'F6!', '-', 'D6', 'A5',   'F#5!', 'A5', 'B5', 'D#6',   'E6!', '-', '-', 'B5',    'G#5', 'E5v', _, _,
@@ -2757,11 +2796,11 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       ...splitChordBar(CH.Dm, [0, 4], CH.E, [8, 12], 3),
       ...splitChordBar(CH.AmLow, [0, 4], CH.F, [8, 12], 3),
       ...splitChordBar(CH.Dm, [0, 4], CH.E, [8, 12], 3),
-      // Section A2: Dramatic big-band horn stabs!
-      ...splitChordBar(CH.E, [0, 6], CH.F, [8, 14], 1),
-      ...quarterChordBar(CH.G, CH.F, CH.E, CH.E, 2),
-      ...splitChordBar(CH.Am, [0, 6], CH.F, [8, 14], 1),
-      ...splitChordBar(CH.B7, [0, 3, 6], CH.E, [8, 11, 14], 1),
+      // Section A2: Spaced dramatic Fairlight cathedral orch_hit punches ([0] & [8], clean peak headroom!)
+      ...splitChordBar(CH.E, [0], CH.F, [8], 1),
+      ...splitChordBar(CH.G, [0], CH.E, [8], 1),
+      ...splitChordBar(CH.Am, [0], CH.F, [8], 1),
+      ...splitChordBar(CH.B7, [0], CH.E, [8, 14], 1),
       // Section B: Massive haunted cathedral choir pads
       ...splitPadBar(CH.Am, CH.F),
       ...splitPadBar(CH.Dm, CH.E),
@@ -2854,12 +2893,11 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 14. RIFT HIGHWAY (NEW!) — "Rift Highway Overdrive" (256 steps / 16 bars, 152 BPM, D Dorian)
-  // W2-R Horizontal High-Speed Racing/Shooter Anthem (Berlin -> Fantasy)!
-  // Metal Slug "Midnight Wandering" / "Assault Theme" meets OutRun turbo big-band rock!
+  // 14. RIFT HIGHWAY - "Rift Highway Overdrive" (256 steps / 16 bars, 152 BPM, D Dorian)
+  // W2-R Horizontal High-Speed Racing/Shooter Anthem (Roxette x TWRP x NSP x Metal Slug)!
   // A (1-4): Blazing picked rock bass + rhythm guitar + iconic turbo horn riff + cowbell/timbales
-  // A2 (5-8): Screaming lead guitar enters over punchy offbeat horn stabs!
-  // B (9-12): Pure arcade velocity chorus — soaring twin horns + supersaw shimmer + ride bell!
+  // A2 (5-8): Expressive 4-vowel TWRP talkbox weaving over punchy offbeat horn stabs!
+  // B (9-12): Roxette "Joyride" x Metal Slug punchy 2-bar earworm chorus + gated80s stadium snare!
   // C (13-16): 4-bar nitro electric guitar shred solo + whammy dive + Bar 16 flam-timbale launch!
   // =========================================================================
   rift_highway: {
@@ -2871,12 +2909,13 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     arpStyle: 'funk_clav',
     counterStyle: 'lead_guitar',
     sections: {
-      A:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'funk_clav',  counterStyle: 'lead_guitar' },
-      A2: { bassStyle: 'picked_rock_bass', leadStyle: 'talkbox_lead', chordStyle: 'horn_stabs',    arpStyle: 'funk_clav',  counterStyle: 'horn_section' },
-      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff', counterStyle: 'supersaw' },
-      C:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'horn_stabs',    arpStyle: 'funk_clav',  counterStyle: 'horn_section' }
+      A:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'funk_clav',  counterStyle: 'lead_guitar',  snareStyle: 'live' },
+      A2: { bassStyle: 'picked_rock_bass', leadStyle: 'talkbox_lead', chordStyle: 'horn_stabs',    arpStyle: 'funk_clav',  counterStyle: 'horn_section', snareStyle: 'live' },
+      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff', counterStyle: 'supersaw',     snareStyle: 'gated80s' },
+      C:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'horn_stabs',    arpStyle: 'funk_clav',  counterStyle: 'horn_section', snareStyle: 'live' }
     },
     kickStyle: 'acoustic_band',
+    snareStyle: 'live',
     swing: 0,
     sidechainDepth: 0.24,
     reverbMix: 0.30,
@@ -2898,7 +2937,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'Bb1!', 'Bb1\'', 'Bb2!', 'A2~', 'F2', 'D2', 'F2', 'G2','A1!', 'A1\'', 'A2!', 'G2',   'E2', 'C#2', 'E2', 'G2',
       'D2!', 'D2\'', 'D3!', 'C3~', 'A2', 'F2', 'G2', 'A2',   'C2!', 'C2\'', 'C3!', 'A#2',  'G2', 'E2', 'G2', 'C3',
       'G2!', 'G2\'', 'G3!', 'F3',  'D3', 'A#2', 'G2', 'F2',  'A1!', 'A1\'', 'A2!', 'C#3',  'E3!', 'C#3', 'A2', _,
-      // Section A2: Screaming highway overdrive under lead guitar!
+      // Section A2: Screaming highway overdrive under 4-vowel talkbox!
       'D2!', 'D2\'', 'D3!', 'D2\'', 'F2', 'G2~', 'A2', 'C3', 'F2!', 'F2\'', 'F3!', 'E3',   'C3', 'A2', 'F2', 'A2',
       'G2!', 'G2\'', 'G3!', 'F3',   'D3', 'A#2', 'C2!', 'G2','A1!', 'A1\'', 'A2!', 'G2',   'E2', 'C#2', 'E2', 'G2',
       'Bb1!', 'Bb1\'', 'Bb2!', 'A2','F2', 'D2', 'C2!', 'G2', 'D2!', 'D2\'', 'D3!', 'C3',   'A2', 'G2', 'F2', 'D2',
@@ -2920,16 +2959,16 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'F5!', '-', 'D5', 'F5',    'A5!', '-', 'G5', 'F5',      'E5!', '-', 'C#5', 'E5',  'A5!v', '-', _, _,
       'D5!', '-', 'F5', 'A5~',   'C6!', '-', '-', 'A5',       'G5!', '-', 'E5', 'G5',   'C6v', '-', _, _,
       'A#5!', '-', 'A5', 'G5',   'F5', 'D5', 'F5', 'G5',      'A5!v', '-', '-', 'G5',   'E5', 'C#5', _, _,
-      // Section A2: Blazing electric guitar weaving through traffic!
-      'A5^', '-', 'C6', 'D6~',   'C6', 'A5', 'G5', 'F5',      'A5!', '-', 'C6', 'E6~',  'C6', 'A5', 'F5', _,
-      'A#5^', '-', 'A5', 'G5',   'E5!', '-', 'G5', 'C6',      'A5!', '-', 'G5', 'E5',   'C#5', 'E5', 'A5', _,
-      'F5^', '-', 'A5', 'D6',    'E6!', '-', 'C6', 'G5',      'D6!', '-', 'C6', 'A5',   'F5', 'G5', 'A5', _,
-      'A#5!', '-', 'G5', 'E5',   'D5', 'G5', 'A#5', _,        'A5!v', '-', 'G5', 'E5',  'C#5', 'A4', _, _,
-      // Section B: Full OutRun x Metal Slug turbo brass chorus!
-      'F5!', '-', 'A5', 'D6!',   '-', 'C6', 'A5', 'F5',       'G5!', '-', 'C6', 'E6!',  '-', 'D6', 'C6', _,
-      'A5!', '-', 'D6', 'F6!',   '-', 'E6', 'D6', 'A5',       'C6!', '-', '-', 'A5',    'F5', 'A5v', _, _,
-      'A#5!', '-', 'G5', 'D5',   'C6!', '-', 'A5', 'E5',      'D6!', '-', 'A#5', 'F5',  'A5', 'A#5', 'D6', _,
-      'D6!', '-', 'C6', 'A#5',   'A5', 'G5', 'F5', 'D5',      'E6!v', '-', '-', 'C#6',  'A5', 'G5', _, _,
+      // Section A2: Juicy TWRP 4-vowel wah-talkbox weaving through traffic!
+      'A5^', '-', 'C6~', 'D6!',  'C6', 'A5', 'G5~', 'F5',     'A5^', '-', 'C6~', 'E6!', 'C6', 'A5', 'F5', _,
+      'A#5^', '-', 'A5~', 'G5',  'E5^', '-', 'G5~', 'C6!',    'A5^', '-', 'G5', 'E5',   'C#5', 'E5', 'A5v', _,
+      'F5^', '-', 'A5~', 'D6!',  'E6^', '-', 'C6~', 'G5',     'D6!', '-', 'C6', 'A5',   'F5', 'G5', 'A5', _,
+      'A#5^', '-', 'G5~', 'E5',  'D5^', 'G5', 'A#5!', _,      'A5!v', '-', 'G5', 'E5',  'C#5', 'A4', _, _,
+      // Section B: Sharper Roxette "Joyride" x Metal Slug arena earworm chorus (7-8 punchy hook notes/bar + leaps!)
+      'F5!', '-', '-', 'A5',     'D6!', '-', 'A5', 'F5',      'G5!', '-', '-', 'C6',    'E6!', '-', 'C6v', _,
+      'A5!', '-', '-', 'D6',     'F6!', '-', 'E6', 'D6',      'C6!', '-', '-', 'A5',    'F5', 'A5v', _, _,
+      'A#5!', '-', '-', 'G5',    'C6!', '-', '-', 'A5',       'D6!', '-', '-', 'A#5',   'F5', 'A5', 'D6!', _,
+      'D6!', '-', 'C6', 'A#5',   'A5!', '-', 'F5', 'D5',      'E6!v', '-', '-', 'C#6',  'A5', 'G5', _, _,
       // Section C: 4-bar nitro electric guitar shred solo + whammy dive!
       'D5^', 'F5', 'G5', 'A#5!', 'D6', 'C6', 'A#5', 'G5',     'E5^', 'G5', 'A#5', 'C6!','E6', 'D6', 'C6', 'A#5',
       'A5^', 'C6', 'E6', 'F6!',  'E6', 'C6', 'A5', 'F5',      'A5^', 'A#5', 'D6!', 'C6','A#5', 'A5', 'F5', 'D5',
@@ -3039,7 +3078,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 15. BANTER GROOVE (NEW!) — "Grump Lounge Funk" (256 steps / 16 bars, 112 BPM, G Dorian / F Maj)
+  // 15. BANTER GROOVE (NEW!) - "Grump Lounge Funk" (256 steps / 16 bars, 112 BPM, G Dorian / F Maj)
   // Slick, funny lounge-funk for comedic Danny / Arin / Ninja Brian cutscenes!
   // River City Girls x Persona x Metal Slug mission briefing cool!
   // A (1-4): Swung funk-bass pocket + velvety Rhodes EP + cross-stick rimshots & congas
@@ -3224,7 +3263,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 16. CUTSCENE — "Story Interlude" (128 steps / 8 bars, 96 BPM, A Minor)
+  // 16. CUTSCENE - "Story Interlude" (128 steps / 8 bars, 96 BPM, A Minor)
   // Serious dramatic narrative cue upgraded to 8 bars with velvety Rhodes, strings & sax!
   // =========================================================================
   cutscene: {
@@ -3262,7 +3301,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     ],
     lead: [
       'E5', '-', '-', 'C5', 'B4', '-', 'A4', '-',        'C5', '-', '-', 'A4', 'F4', '-', _, _,
-      'D5', '-', 'F5', '-', 'E5', '-', 'D5', 'C5',       'B4', '-', '-', '-',  '-', _, _, _,
+      'D5', '-', 'F5', '-', 'E5', 'D5', '-', 'C5',       'B4', '-', '-', '-',  '-', _, _, _,
       'A4', '-', 'C5', '-', 'F5', '-', 'E5', 'C5',       'B4', '-', 'D5', '-', 'G5', '-', 'F5', 'D5',
       'E5', '-', 'G5', '-', 'B5', '-', 'G#5', 'E5',      'A5', '-', '-', '-',  'E5', '-', _, _,
       // Section B: Soulful noir saxophone melody
@@ -3319,7 +3358,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 17. STAGE CLEAR — "Stage Clear Fanfare" (32 steps / 2 bars, 126 BPM, C Major, non-looping)
+  // 17. STAGE CLEAR - "Stage Clear Fanfare" (32 steps / 2 bars, 126 BPM, C Major, non-looping)
   // Explosive Metal Slug big-band horn + electric guitar + flam victory cue!
   // =========================================================================
   stage_clear: {
@@ -3370,11 +3409,11 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 18. VICTORY ENDING — "Birthday Credits Jam" (256 steps / 16 bars, 124 BPM, C Major)
-  // Joyful Metal Slug / Japanese City-Pop live band credits jam!
-  // A (1-4): Sunny Rhodes + funk-bass + joyful sax city-pop verse
-  // A2 (5-8): Big-band horns join with crisp Clavinet & congas!
-  // B (9-12): Heartfelt nostalgic city-pop chorus — soaring horns + lush strings!
+  // 18. VICTORY ENDING - "Birthday Credits Jam" (256 steps / 16 bars, 124 BPM, C Major)
+  // Roxette x NSP x TWRP x Deacon Blue celebratory credits jam!
+  // A (1-4): Sunny Rhodes + funk-bass + joyful sax verse
+  // A2 (5-8): Expressive 4-vowel TWRP talkbox with juicy scoops (^) & slides (~)!
+  // B (9-12): Bright Deacon Blue / Roxette piano-stride & stadium brass chorus with gated80s snare!
   // C (13-16): Celebratory sunlit electric guitar solo bridge + brass cheers!
   // =========================================================================
   victory_ending: {
@@ -3386,20 +3425,21 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     arpStyle: 'piano_comp',
     counterStyle: 'horn_section',
     sections: {
-      A:  { bassStyle: 'funk_bass', leadStyle: 'sax_solo',     chordStyle: 'rhodes_ep',     arpStyle: 'piano_comp',   counterStyle: 'bell' },
-      A2: { bassStyle: 'funk_bass', leadStyle: 'talkbox_lead', chordStyle: 'rhodes_ep',     arpStyle: 'funk_clav',    counterStyle: 'horn_section' },
-      B:  { bassStyle: 'funk_bass', leadStyle: 'horn_section', chordStyle: 'strings',       arpStyle: 'bell_sparkle', counterStyle: 'lead_guitar' },
-      C:  { bassStyle: 'funk_bass', leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'piano_comp',   counterStyle: 'horn_section' }
+      A:  { bassStyle: 'funk_bass', leadStyle: 'sax_solo',     chordStyle: 'rhodes_ep',     arpStyle: 'piano_comp', counterStyle: 'bell',         snareStyle: 'live' },
+      A2: { bassStyle: 'funk_bass', leadStyle: 'talkbox_lead', chordStyle: 'rhodes_ep',     arpStyle: 'funk_clav',  counterStyle: 'horn_section', snareStyle: 'live' },
+      B:  { bassStyle: 'funk_bass', leadStyle: 'horn_section', chordStyle: 'strings',       arpStyle: 'piano_comp', counterStyle: 'lead_guitar',  snareStyle: 'gated80s' },
+      C:  { bassStyle: 'funk_bass', leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'piano_comp', counterStyle: 'horn_section', snareStyle: 'gated80s' }
     },
     kickStyle: 'acoustic_band',
-    swing: 0.055,
+    snareStyle: 'live',
+    swing: 0.04,
     sidechainDepth: 0.22,
     reverbMix: 0.36,
     delayMix: 0.24,
     sectionFilter: [
       0.94, 1.00, 1.08, 1.14,
       1.10, 1.16, 1.22, 1.26,
-      1.16, 1.22, 1.28, 1.26,
+      1.18, 1.24, 1.30, 1.28,
       1.18, 1.24, 1.30, 1.26
     ],
     bassVol: 0.29,
@@ -3413,12 +3453,12 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'A1!', _, 'A2!', 'A1\'', 'C2', 'E2~', 'G2', 'E2',    'F2!', _, 'F3!', 'F2\'', 'C2', 'F2', 'A2', 'F2',
       'C2!', _, 'C3!', 'C2\'', 'G2', 'C3', 'E2', 'G2',     'F2!', _, 'F3!', 'F2\'', 'A2', 'G2', 'F2', 'E2',
       'G2!', _, 'G3!', 'G2\'', 'D2', 'G2', 'B2', 'D3',     'C2!', _, 'C3!', 'G2',   'E2', 'G2', 'A2', 'B2',
-      // Section A2: Lifted horn-funk verse
+      // Section A2: Lifted funk pocket under 4-vowel TWRP talkbox
       'C2!', 'C2?', 'C3!', 'B2', 'G2', 'E2', 'G2', 'A2',   'E2!', 'E2?', 'E3!', 'D3', 'B2', 'G2', 'E2', 'G2',
       'A1!', 'A1?', 'A2!', 'G2', 'E2', 'C2', 'E2', 'G2',   'F2!', 'F2?', 'F3!', 'E3', 'C3', 'A2', 'F2', 'A2',
       'D2!', 'D2?', 'D3!', 'C3', 'A2', 'F2', 'D2', 'F2',   'G2!', 'G2?', 'G3!', 'F3', 'D3', 'B2', 'G2', 'B2',
       'C2!', 'C2?', 'C3!', 'G2', 'F2!', _, 'A2', 'C3',     'G2!', _, 'G3!', 'F3',   'D3', 'B2v', _, _,
-      // Section B: Heartfelt nostalgic city-pop chorus!
+      // Section B: Uplifting Deacon Blue / Roxette sing-along chorus!
       'F2!', _, 'F3!', 'F2\'', 'C2', 'F2', 'A2', 'F2',     'G2!', _, 'G3!', 'G2\'', 'D2', 'G2', 'B2', 'G2',
       'E2!', _, 'E3!', 'E2\'', 'B1', 'E2', 'G2', 'E2',     'A1!', _, 'A2!', 'A1\'', 'E2', 'G2', 'A2', 'G2',
       'D2!', _, 'D3!', 'D2\'', 'A1', 'D2', 'F2', 'A2',     'G2!', _, 'G3!', 'G2\'', 'D2', 'F2', 'G2', 'B2',
@@ -3435,16 +3475,16 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'C6^', '-', 'B5', 'A5',  'E5', '-', 'A5', 'G5',      'F5!', '-', '-', 'A5',    'C6', 'A5', _, _,
       'E5!', 'G5', 'C6!', '-', 'B5', 'G5', 'E5', 'C5',     'F5!', 'A5', 'C6!', '-',  'D6', 'C6', 'A5', _,
       'G5!', '-', 'B5', 'D6',  'C6', 'B5', 'G5', 'D5',     'C5!', '-', 'E5', 'G5',   'C6!v', '-', _, _,
-      // Section A2: Upbeat joyful big-band horn hook!
-      'G5!', '-', 'E5', 'C5',  'D5', 'E5', 'G5~', 'C6',    'B5!', '-', 'G5', 'E5',   'G5', 'B5v', _, _,
-      'C6!', '-', 'A5', 'E5',  'G5', 'A5', 'C6', _,        'A5!', '-', 'F5', 'C5',   'A5', 'C6v', _, _,
-      'A5!', '-', 'F5', 'D5',  'F5', 'A5', 'C6', _,        'B5!', '-', 'G5', 'D5',   'B5', 'D6v', _, _,
-      'E6!', '-', 'C6', 'G5',  'C6!', '-', 'A5', 'F5',     'D6!v', '-', 'B5', 'G5',  'D5', '-', _, _,
-      // Section B: Soaring celebratory birthday chorus!
-      'A5!', '-', '-', 'C6',   'D6', 'C6', 'A5', 'F5',     'B5!', '-', '-', 'D6',    'E6', 'D6v', _, _,
-      'G5!', '-', '-', 'B5',   'D6', 'B5', 'G5', 'E5',     'A5!', '-', '-', 'C6',    'E6', 'C6v', _, _,
-      'F5!', '-', 'A5', 'C6',  'D6', '-', 'C6', 'A5',      'B5!', '-', '-', 'D6',    'G6', 'E6', 'D6', _,
-      'C6!', '-', 'G5', 'E5',  'G5', '-', 'C6', 'E6',      'C6!', '-', '-', '-',     'G5v', '-', _, _,
+      // Section A2: Singing 4-vowel TWRP talkbox with expressive scoops (^) & glides (~)!
+      'G5^', '-', 'E5~', 'C5', 'D5^', 'E5', 'G5~', 'C6!',  'B5^', '-', 'G5~', 'E5',  'G5^', 'B5v', _, _,
+      'C6^', '-', 'A5~', 'E5', 'G5^', 'A5', 'C6!', _,      'A5^', '-', 'F5~', 'C5',  'A5^', 'C6v', _, _,
+      'A5^', '-', 'F5~', 'D5', 'F5^', 'A5', 'C6!', _,      'B5^', '-', 'G5~', 'D5',  'B5^', 'D6v', _, _,
+      'E6!^', '-', 'C6~', 'G5','C6^', '-', 'A5~', 'F5',    'D6!v', '-', 'B5', 'G5',  'D5', '-', _, _,
+      // Section B: Bright Deacon Blue / Roxette sing-along stadium chorus!
+      'A5!', '-', '-', 'C6!',  'D6', '-', 'C6', 'A5',      'B5!', '-', '-', 'D6!',   'E6', '-', 'D6v', _,
+      'G5!', '-', '-', 'B5!',  'D6', '-', 'B5', 'G5',      'A5!', '-', '-', 'C6!',   'E6', '-', 'C6v', _,
+      'F5!', '-', 'A5', 'C6!', 'D6', '-', 'C6', 'A5',      'B5!', '-', '-', 'D6!',   'G6!', '-', 'E6', 'D6',
+      'C6!', '-', 'G5', 'E5',  'G5!', '-', 'C6', 'E6',     'C6!v', '-', '-', '-',    'G5', '-', _, _,
       // Section C: Sunlit joyful electric guitar solo!
       'A5^', '-', 'C6', 'E6~', 'D6', 'C6', 'A5', 'F5',     'G5^', '-', 'B5', 'D6~',  'B5', 'G5', 'E5', _,
       'F5^', '-', 'A5', 'C6~', 'D6', 'C6', 'A5', 'F5',     'E5^', '-', 'G5', 'C6',   'E6!', 'D6', 'C6', 'G5',
@@ -3462,7 +3502,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       ...splitChordBar(CH.Am11, [0, 3, 6], CH.Fmaj9, [8, 11, 14], 1),
       ...splitChordBar(CH.Dm11, [0, 3, 6], CH.G13, [8, 11, 14], 1),
       ...quarterChordBar(CH.Cmaj9, CH.Fmaj9, CH.G13, CH.G13, 2),
-      // Section B: Warm nostalgic strings!
+      // Section B: Warm chorus-shimmer strings!
       ...splitPadBar(CH.Fmaj9, CH.G13),
       ...splitPadBar(CH.Em9, CH.Am11),
       ...splitPadBar(CH.Dm11, CH.G13),
@@ -3478,16 +3518,16 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'A4?', _, 'E5', _, 'C5?', _, 'G5', _,      'F4?', _, 'C5', _, 'A4?', _, 'E5', _,
       'C5?', _, 'G5', _, 'E5?', _, 'D6', _,      'F4?', _, 'C5', _, 'A4?', _, 'G5', _,
       'G4?', _, 'D5', _, 'B4?', _, 'E5', _,      'C5', _, 'G5', _, 'E5', _, 'D6', _,
-      // A2: Funky Clavinet city-pop
+      // A2: Funky Clavinet space-funk
       'C5\'', _, 'B5?', _, 'G5\'', _, 'D5?', _,  'E4\'', _, 'D5?', _, 'B4\'', _, 'F#5?', _,
       'A4\'', _, 'G5?', _, 'E5\'', _, 'D5?', _,  'F4\'', _, 'E5?', _, 'C5\'', _, 'G5?', _,
       'D4\'', _, 'C5?', _, 'A4\'', _, 'G5?', _,  'G4\'', _, 'F5?', _, 'D5\'', _, 'E5?', _,
       'C5\'', _, 'G5?', _, 'F4\'', _, 'E5?', _,  'G4\'', _, 'B4', 'D5', 'F5!', _, _, _,
-      // B: Bell sparkle nostalgia
-      'F4', _, 'A4?', _, 'C5', _, 'E5?', _,      'G4', _, 'B4?', _, 'D5', _, 'E5?', _,
-      'E4', _, 'G4?', _, 'B4', _, 'D5?', _,      'A4', _, 'C5?', _, 'E5', _, 'G5?', _,
-      'D4', _, 'F4?', _, 'A4', _, 'C5?', _,      'G4', _, 'B4?', _, 'D5', _, 'F5?', _,
-      'C5', _, 'E5?', _, 'G5', _, 'B5?', _,      'C5', _, 'G5', _, 'E5', _, 'C6', _,
+      // B: Bright Deacon Blue / Roxette bouncing piano-stride comp!
+      'F4', _, 'A4', _, 'C5', _, 'E5', _,        'G4', _, 'B4', _, 'D5', _, 'E5', _,
+      'E4', _, 'G4', _, 'B4', _, 'D5', _,        'A4', _, 'C5', _, 'E5', _, 'G5', _,
+      'D4', _, 'F4', _, 'A4', _, 'C5', _,        'G4', _, 'B4', _, 'D5', _, 'F5', _,
+      'C5', _, 'E5', _, 'G5', _, 'B5', _,        'C5', _, 'G5', _, 'E5', _, 'C6', _,
       // C: Piano comp under sunny guitar solo
       'F4?', _, _, 'E5', _, _, 'G4?', _,         'E4?', _, _, 'D5', _, _, 'B4?', _,
       'D4?', _, _, 'C5', _, _, 'G4?', _,         'C5?', _, _, 'B5', _, _, 'D5?', _,
@@ -3496,12 +3536,12 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     ],
     counter: [
       ...restBar(4),
-      // A2: Sax echoes answering horns
+      // A2: Crisp horn cheers answering talkbox
       _, _, _, _, _, _, _, _,                    _, _, _, _, _, _, 'G5', 'B5',
       _, _, _, _, _, _, _, _,                    _, _, _, _, _, _, 'A5', 'C6',
       _, _, _, _, _, _, _, _,                    _, _, _, _, _, _, 'B5', 'D6',
       _, _, _, _, _, _, _, _,                    _, _, _, _, _, _, 'G5', 'B5',
-      // B: Warm singing guitar countermelody!
+      // B: Warm singing Roxette stadium guitar countermelody!
       'F5', '-', '-', '-', 'A5', '-', _, _,      'G5', '-', '-', '-', 'B5', '-', _, _,
       'E5', '-', '-', '-', 'G5', '-', _, _,      'E5', '-', '-', '-', 'A5', '-', _, _,
       'A5', '-', 'F5', '-', 'D5', '-', _, _,     'G5', '-', 'B5', '-', 'D6', '-', _, _,
@@ -3523,7 +3563,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
       'K..hS.s.K.K.S.Tt' +
       'K..hS.s.K.K.S.s.' +
       'K..hS.s.K.KKfTSS' +
-      // B: Celebratory chorus
+      // B: Bright Deacon Blue / Roxette gated80s stadium chorus!
       'K...S.s.K.K.S.s.' +
       'K...S.s.K.K.S...' +
       'K...S.s.K.K.S.s.' +
@@ -3553,7 +3593,7 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
   },
 
   // =========================================================================
-  // 19. GAME OVER — "Game Over" (32 steps / 2 bars, 90 BPM, C Minor, non-looping)
+  // 19. GAME OVER - "Game Over" (32 steps / 2 bars, 90 BPM, C Minor, non-looping)
   // Soulful noir Rhodes + strings + muted horn lament (Cm9 -> Eb/Bb -> Ab -> G7 -> Cm9)!
   // =========================================================================
   game_over: {
@@ -3595,6 +3635,374 @@ const RAW_TRACKS: Record<MusicTrackExt, TrackSpec> = {
     perc:
       '........C.......' +
       '........C.......'
+  },
+
+  // =========================================================================
+  // 20. SPIRE ASCENT (NEW!) - "Spire Overdrive Ascent" (256 steps / 16 bars, 156 BPM, F#m -> A Maj)
+  // W3-R: RETCON SPIRE ASCENT Vertical Shooter-Racer (The Prodigy x Roxette x Metal Slug)
+  // A (1-4): Ignition Breakbeat - diode 303 acid + snarling punk guitar + UK big-beat!
+  // A2 (5-8): Vertical Climb Lift - driving picked rock bass + Metal Slug horns + chorus guitar arp!
+  // B (9-12): Cloud-Piercing A-MAJOR Shmup Anthem - unforgettable 2-bar Roxette x Metal Slug hook!
+  // C (13-16): High-Altitude 2-bar kick-out 303 tension build -> spaced orch_hit + sky-shred climax!
+  // =========================================================================
+  spire_ascent: {
+    bpm: 156,
+    loop: true,
+    bassStyle: 'acid',
+    leadStyle: 'lead_guitar',
+    chordStyle: 'rhythm_guitar',
+    arpStyle: 'acid_seq',
+    counterStyle: 'horn_section',
+    sections: {
+      A:  { bassStyle: 'acid',             leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'acid_seq',         counterStyle: 'horn_section', snareStyle: 'breakbeat' },
+      A2: { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'clean_guitar_arp', counterStyle: 'lead_guitar',  snareStyle: 'gated80s' },
+      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'rhythm_guitar', arpStyle: 'brass_riff',       counterStyle: 'supersaw',     snareStyle: 'gated80s' },
+      C:  { bassStyle: 'acid',             leadStyle: 'lead_guitar',  chordStyle: 'orch_hit',      arpStyle: 'acid_seq',         counterStyle: 'horn_section', snareStyle: 'breakbeat' }
+    },
+    kickStyle: 'rock',
+    snareStyle: 'breakbeat',
+    swing: 0,
+    sidechainDepth: 0.34,
+    reverbMix: 0.30,
+    delayMix: 0.24,
+    sectionFilter: [
+      0.96, 1.04, 1.12, 1.18,
+      1.14, 1.20, 1.26, 1.32,
+      1.24, 1.30, 1.36, 1.42,
+      0.72, 0.98, 1.32, 1.46
+    ],
+    bassVol: 0.30,
+    leadVol: 0.155,
+    chordVol: 0.074,
+    arpVol: 0.050,
+    counterVol: 0.092,
+    bass: [
+      // Section A: Ignition Breakbeat - screaming diode 303 acid slides (F#m -> D/E -> F#m/A -> D/C#)
+      'F#2!', 'F#2?', 'F#3!~', 'A2',   'E2~', 'F#2', 'A2', _,        'F#2!', _, 'E3!~', 'C#3',   'A2', 'G#2', 'F#2', _,
+      'D2!', 'D2?', 'D3!~', 'F#2',     'A2~', 'D2', 'F#2', _,        'E2!', 'E2?', 'E3!~', 'G#2','B2~', 'E2', 'G#2', _,
+      'F#2!', 'F#2?', 'F#3!~', 'A2',   'C#3~', 'F#2', 'A2', _,       'A2!', 'A2?', 'A3!~', 'E2', 'C#3~', 'A2', 'G#2', _,
+      'D2!', 'D2?', 'D3!~', 'A2',      'F#2~', 'D2', 'F#2', _,       'C#2!', 'C#2?', 'C#3!~', 'G#2','B2!', 'G#2', 'F2', _,
+      // Section A2: Vertical Climb Lift - driving 8th picked rock bass (D -> E -> F#m -> C# | D -> E -> F#m -> E)
+      'D2!', 'D2\'', 'D3!', 'A2',      'D2', 'F#2', 'A2', 'D3',      'E2!', 'E2\'', 'E3!', 'B2', 'E2', 'G#2', 'B2', 'E3',
+      'F#2!', 'F#2\'', 'F#3!', 'C#3',  'F#2', 'A2', 'C#3', 'E3',     'C#2!', 'C#2\'', 'C#3!', 'G#2','C#2', 'F2', 'G#2', 'C#3',
+      'D2!', 'D2\'', 'D3!', 'A2',      'F#2', 'A2', 'D3', 'A2',      'E2!', 'E2\'', 'E3!', 'B2', 'G#2', 'B2', 'E3', 'B2',
+      'F#2!', 'F#2\'', 'C#3!', 'A2',   'F#2', 'A2', 'C#3', 'F#2',    'E2!', 'E2\'', 'B2!', 'G#2','E2', 'G#2', 'B2', _,
+      // Section B: Cloud-Piercing A-MAJOR Shmup Anthem! (A -> E -> F#m -> D | A -> E -> D -> E)
+      'A1!', 'A1\'', 'E2', 'A2!',      'A1', 'E2', 'A2', 'E2',       'E2!', 'E2\'', 'B2', 'E3!', 'E2', 'G#2', 'B2', 'E2',
+      'F#2!', 'F#2\'', 'C#3', 'F#2!',  'F#2', 'A2', 'C#3', 'A2',     'D2!', 'D2\'', 'A2', 'D3!', 'D2', 'F#2', 'A2', 'D2',
+      'A1!', 'A1\'', 'E2', 'A2!',      'C#2', 'E2', 'A2', 'E2',      'E2!', 'E2\'', 'B2', 'E3!', 'G#2', 'B2', 'E3', 'B2',
+      'D2!', 'D2\'', 'A2', 'D3!',      'F#2', 'A2', 'D3', 'A2',      'E2!', 'E2\'', 'B2', 'E3!', 'D3', 'B2', 'G#2', _,
+      // Section C: Bars 13-14 kick-out rising 303 tension build -> Bars 15-16 nitro sky-shred!
+      'F#2!', '-', 'F#3!~', '-',       'F#2?', _, 'A2!~', '-',       'D2!', '-', 'D3!~', '-',    'D2?', _, 'F#2!~', '-',
+      'B1!', '-', 'B2!~', '-',         'B1?', _, 'D2!~', '-',        'C#2!', _, 'C#3!~', _,      'G#2!', 'B2', 'C#3', 'E3',
+      'F#2!', 'F#2?', 'F#3!~', 'A2',   'C#3!', 'F#2?', 'E3!~', 'C#3','D2!', 'D2?', 'D3!~', 'F#2','A2!', 'D3', 'C#3', 'A2',
+      'E2!', 'E2?', 'E3!~', 'G#2',     'B2!', 'E3~', 'D3', 'B2',     'C#2!', _, 'C#3!', _,       'G#2', 'F2v', _, _
+    ],
+    lead: [
+      // Section A: Snarling Prodigy staccato punk guitar riff!
+      'F#5\'', 'F#5\'', 'A5!', 'G#5',  'F#5', 'E5\'', 'F#5!~', _,    'A5!', 'G#5\'', 'F#5\'', _, 'E5', 'C#5', _, _,
+      'D5\'', 'D5\'', 'F#5!', 'A5',    'F#5', 'D5\'', 'A4', _,       'E5!', 'G#5\'', 'B5!', _,   'G#5', 'E5', _, _,
+      'F#5\'', 'F#5\'', 'A5!', 'C#6~', 'B5', 'A5', 'F#5', _,         'A5!', 'C#6\'', 'E6!', _,   'C#6', 'A5', _, _,
+      'D6!', '-', 'A5', 'F#5',         'D5', 'F#5', 'A5', _,         'C#6!', '-', 'G#5', 'B5',   'G#5!v', '-', _, _,
+      // Section A2: Soaring Metal Slug vertical climb horn theme!
+      'F#5!', '-', 'A5', 'D6!',        '-', 'A5', 'F#5', 'D5',       'G#5!', '-', 'B5', 'E6!',   '-', 'B5', 'G#5v', _,
+      'A5!', '-', 'C#6', 'F#6!',       '-', 'E6', 'C#6', 'A5',       'G#5!', '-', 'C#6', 'B5',   'G#5v', '-', _, _,
+      'A5!', '-', 'F#5', 'D5',         'F#5', 'A5', 'D6!', _,        'B5!', '-', 'G#5', 'E5',    'G#5', 'B5', 'E6!', _,
+      'C#6!', '-', 'A5', 'F#5',        'A5', 'C#6', 'F#6!', _,       'E6!', '-', 'B5', 'G#5',    'E5!v', '-', _, _,
+      // Section B: Cloud-Piercing A-MAJOR Roxette x Metal Slug 2-bar earworm chorus!
+      'A5!', '-', '-', 'E6!',          'C#6', '-', 'B5', 'A5',       'B5!', '-', '-', 'E6!',     'B5', 'G#5v', _, _,
+      'A5!', '-', '-', 'C#6!',         'A5', '-', 'F#5', _,          'D6!', '-', '-', 'A5!',     'F#5', 'A5v', _, _,
+      'A5!', '-', '-', 'E6!',          'F#6', 'E6', 'C#6', 'A5',     'B5!', '-', '-', 'G#5!',    'E5', 'B5v', _, _,
+      'F#5!', '-', 'A5', 'D6!',        '-', 'A5', 'F#5', _,          'G#5!', '-', 'B5', 'E6!',   'B5!v', '-', _, _,
+      // Section C: Bars 13-14 rising sky tension -> Bars 15-16 blazing guitar sky-shred!
+      'C#5', '-', '-', '-',            'F#5', '-', 'A5', '-',        'D5', '-', '-', '-',        'A5', '-', 'F#5', '-',
+      'B4', '-', 'D5', '-',            'F#5', '-', 'B5', '-',        'G#5!', '-', 'B5', 'C#6',   'E6!^', '-', _, _,
+      'F#6!', 'E6', 'C#6', 'A5^',      'B5', 'C#6', 'F#6!', 'E6',    'D6!', 'C#6', 'A5', 'F#5^', 'A5', 'D6', 'F#6', _,
+      'E6!', 'D6', 'B5', 'G#5^',       'B5', 'E6', 'G#6!', 'E6',     'C#6!v', '-', '-', '-',     _, _, _, _
+    ],
+    chord: [
+      // Section A: Heavy muted rhythm guitar chugs
+      ...stabBar(CH.Fsm5, [0, 3, 6, 10, 14], 0),
+      ...splitChordBar(CH.D5, [0, 3, 6], CH.Em5, [8, 11, 14], 0),
+      ...splitChordBar(CH.Fsm5, [0, 3, 6], CH.A5, [8, 11, 14], 0),
+      ...splitChordBar(CH.D5, [0, 3, 6], CH.Cs5, [8, 11, 14], 0),
+      // Section A2: Driving rock power chords
+      ...splitChordBar(CH.D5, [0, 3, 6], CH.Em5, [8, 11, 14], 1),
+      ...splitChordBar(CH.Fsm5, [0, 3, 6], CH.Cs5, [8, 11, 14], 1),
+      ...splitChordBar(CH.D5, [0, 3, 6], CH.Em5, [8, 11, 14], 1),
+      ...splitChordBar(CH.Fsm5, [0, 3, 6], CH.E, [8, 10, 12, 14], 1),
+      // Section B: Radiant A-Major Roxette arena power strums!
+      ...splitChordBar(CH.A, [0, 3, 6], CH.E, [8, 11, 14], 1),
+      ...splitChordBar(CH.Fsm, [0, 3, 6], CH.D, [8, 11, 14], 1),
+      ...splitChordBar(CH.A, [0, 3, 6], CH.E, [8, 11, 14], 1),
+      ...splitChordBar(CH.D, [0, 3, 6], CH.E, [8, 10, 12, 14], 1),
+      // Section C: Silent during kick-out buildup -> explosive spaced orch_hit on Bar 15-16 drop!
+      ...restBar(2),
+      ...splitChordBar(CH.Fsm5, [0], CH.D5, [8], 1),
+      ...splitChordBar(CH.Em5, [0], CH.Cs5, [14], 1)
+    ],
+    arp: [
+      // Section A: Diode-screaming TB-303 acid_seq!
+      'F#4?', _, 'C#5!', _, 'A4?', _, 'F#5!', _,     'F#4?', _, 'E5!', _, 'C#5', _, _, _,
+      'D4?', _, 'A4!', _, 'F#4?', _, 'D5!', _,       'E4?', _, 'B4!', _, 'G#4', _, 'E5!', _,
+      'F#4?', _, 'A4!', _, 'C#5?', _, 'F#5!', _,     'A4?', _, 'E5!', _, 'C#5', _, 'A5!', _,
+      'D4?', _, 'A4!', _, 'F#4?', _, 'D5!', _,       'C#4?', _, 'G#4!', _, 'C#5', _, 'E5!', _,
+      // Section A2: Shimmering stereo-chorus clean_guitar_arp climb!
+      'D5', _, _, 'A5', _, _, 'F#5', _,              'E5', _, _, 'B5', _, _, 'G#5', _,
+      'F#5', _, _, 'C#6', _, _, 'A5', _,             'C#5', _, _, 'G#5', _, _, 'C#6', _,
+      'D5', _, _, 'A5', _, _, 'F#5', _,              'E5', _, _, 'B5', _, _, 'G#5', _,
+      'F#5', _, _, 'C#6', _, _, 'A5', _,             'E5', _, 'G#5', _, 'B5', _, _, _,
+      // Section B: Metal Slug brass_riff shmup punches!
+      'A4\'', _, _, 'E5\'', _, _, 'C#5\'', _,        'E4\'', _, _, 'B4\'', _, _, 'G#4\'', _,
+      'F#4\'', _, _, 'C#5\'', _, _, 'A4\'', _,       'D4\'', _, _, 'A4\'', _, _, 'F#4\'', _,
+      'A4\'', _, _, 'E5\'', _, _, 'C#5\'', _,        'E4\'', _, _, 'B4\'', _, _, 'G#4\'', _,
+      'D4\'', _, _, 'A4\'', _, _, 'F#4\'', _,        'E4\'', _, 'G#4', 'B4', 'E5!', _, _, _,
+      // Section C: Rising 303 tension arp -> full climax!
+      'F#4?', _, 'C#5', _, 'A4!', _, 'F#5', _,       'D4?', _, 'A4', _, 'F#4!', _, 'D5', _,
+      'B3?', _, 'F#4', _, 'D4!', _, 'B4', _,         'C#4', _, 'G#4', 'B4', 'C#5', 'E5', 'G#5!', _,
+      'F#4', _, 'C#5!', _, 'A4', _, 'F#5', _,        'D4', _, 'A4!', _, 'F#4', _, 'D5', _,
+      'E4', _, 'B4!', _, 'G#4', _, 'E5', _,          'C#5', _, 'G#5', 'C#6!', _, _, _, _
+    ],
+    counter: [
+      ...restBar(4),
+      // Section A2: Crunchy guitar fills answering horns
+      _, _, _, _, _, _, 'F#5^', 'A5!',               _, _, _, _, _, _, 'G#5^', 'B5!',
+      _, _, _, _, _, _, 'A5^', 'C#6!',               _, _, _, _, _, _, 'G#5^', 'C#6!',
+      'D5!', '-', 'F#5', _, _, _, _, _,              'E5!', '-', 'G#5', _, _, _, _, _,
+      'F#5!', '-', 'A5', _, _, _, _, _,              'G#5!', '-', 'B5', _, _, _, _, _,
+      // Section B: Soaring supersaw A-Major shmup harmony!
+      'E5', '-', '-', '-', 'A5', '-', _, _,          'G#5', '-', '-', '-', 'E5', '-', _, _,
+      'F#5', '-', '-', '-', 'C#5', '-', _, _,        'F#5', '-', '-', '-', 'A5', '-', _, _,
+      'E5', '-', '-', '-', 'C#6', '-', _, _,         'G#5', '-', '-', '-', 'B5', '-', _, _,
+      'A5', '-', 'F#5', '-', 'D5', '-', _, _,        'B5', '-', 'G#5', '-', 'E5', '-', _, _,
+      // Section C: Big-band horn blasts ignite on Bar 15 drop!
+      ...restBar(2),
+      'A5!', '-', 'C#6', _, _, _, _, _,              'A5!', '-', 'D6', _, _, _, _, _,
+      'B5!', '-', 'E6', _, _, _, _, _,               'G#5!v', '-', _, _, _, _, _, _
+    ],
+    drums:
+      // A: Prodigy UK big-beat breakbeat ignition!
+      'K.s.S.K.k.K.S.s.' +
+      'K.s.S.K.k.K.STtS' +
+      'K.s.S.K.k.K.S.s.' +
+      'K.K.S.K.k.K.fSSS' +
+      // A2: Driving Roxette gated80s climb
+      'K..KS.s.K.K.S.s.' +
+      'K..KS.s.K.KKSTtS' +
+      'K..KS.s.K.K.S.s.' +
+      'K.K.S.s.K.KKfTSS' +
+      // B: Cloud-piercing A-Major shmup anthem!
+      'KK..S.s.K.K.S.s.' +
+      'KK..S.s.K.KKSTtS' +
+      'KK..S.s.K.K.S.s.' +
+      'KK..S.s.K.KKfTSS' +
+      // C: 2-bar kick-out tension build + snare roll -> full double-kick breakbeat shred!
+      '....x.......x...' +
+      's...s...s.s.SSSS' +
+      'KK.KS.K.k.K.S.s.' +
+      'KK.KS.K.f.TTtS..',
+    perc:
+      'C.H.P.H.b.H.P.H.' +
+      '..H.P.H.b.H.P...' +
+      'C.H.P.H.b.H.P.H.' +
+      '..H.P.H.b.H.m...' +
+      'C.w.P.w.R.w.P.w.' +
+      '..w.P.w.R.w.P...' +
+      'C.w.P.w.R.w.P.w.' +
+      '..w.P.w.R.w.m...' +
+      'C.w.P.w.b.w.P.w.' +
+      'C.w.P.w.b.w.P...' +
+      'C.w.P.w.b.w.P.w.' +
+      'C.w.P.w.C.m.P...' +
+      'C...R.......R...' +
+      '....R.......P...' +
+      'C.w.P.w.b.w.P.w.' +
+      'C.m.b.m.C.......'
+  },
+
+  // =========================================================================
+  // 21. COLOSSUS ARENA (NEW!) - "Titan of the Rift" (256 steps / 16 bars, 136 BPM, D Minor / Phrygian)
+  // RoamingBossScene Giant Boss Showdown (Poets of the Fall (Old Gods of Asgard) x Metal Slug x NSP)
+  // A (1-4): Awakening the Giant - crushing drop-D bass + dark octave guitar + eerie chorus arp + war toms!
+  // A2 (5-8): Metal Slug Armored Counterattack - heroic horn section + swirling Hammond organ + brass riff!
+  // B (9-12): Colossal Orchestral-Metal Chorus - soaring horns + choir pad + twin guitar harmony!
+  // C (13-16): Half-time colossus stomp (K...T...S...t...) + Hammond roar -> double-kick twin-guitar finale!
+  // =========================================================================
+  colossus_arena: {
+    bpm: 136,
+    loop: true,
+    bassStyle: 'picked_rock_bass',
+    leadStyle: 'lead_guitar',
+    chordStyle: 'rhythm_guitar',
+    arpStyle: 'clean_guitar_arp',
+    counterStyle: 'horn_section',
+    sections: {
+      A:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'rhythm_guitar', arpStyle: 'clean_guitar_arp', counterStyle: 'horn_section', snareStyle: 'live' },
+      A2: { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'hammond_organ', arpStyle: 'brass_riff',       counterStyle: 'lead_guitar',  snareStyle: 'live' },
+      B:  { bassStyle: 'picked_rock_bass', leadStyle: 'horn_section', chordStyle: 'choir_pad',     arpStyle: 'clean_guitar_arp', counterStyle: 'lead_guitar',  snareStyle: 'live' },
+      C:  { bassStyle: 'picked_rock_bass', leadStyle: 'lead_guitar',  chordStyle: 'hammond_organ', arpStyle: 'brass_riff',       counterStyle: 'horn_section', snareStyle: 'live' }
+    },
+    kickStyle: 'rock',
+    snareStyle: 'live',
+    swing: 0,
+    sidechainDepth: 0.24,
+    reverbMix: 0.42,
+    delayMix: 0.24,
+    sectionFilter: [
+      0.94, 1.02, 1.10, 1.16,
+      1.14, 1.20, 1.25, 1.30,
+      1.22, 1.28, 1.34, 1.38,
+      1.16, 1.26, 1.36, 1.44
+    ],
+    bassVol: 0.30,
+    leadVol: 0.155,
+    chordVol: 0.080,
+    arpVol: 0.052,
+    counterVol: 0.095,
+    bass: [
+      // Section A: Crushing drop-D Old Gods of Asgard colossal stomp (Dm -> Eb -> Bb -> A -> Dm -> C -> Bb -> A)
+      'D2!', 'D2\'', 'F2', 'G2~',    'G#2!', 'G2', 'F2', 'D2',       'D#2!', 'D#2\'', 'A#2', 'D#2','G2', 'A#2', 'G2', 'D#2',
+      'Bb1!', 'Bb1\'', 'F2', 'Bb2',  'Bb1', 'F2', 'D2', 'Bb1',       'A1!', 'A1\'', 'E2', 'A2',    'A1', 'E2', 'G2', 'E2',
+      'D2!', 'D2\'', 'F2', 'G2~',    'A2!', 'G2', 'F2', 'D2',        'C2!', 'C2\'', 'G2', 'C3',    'C2', 'G2', 'E2', 'C2',
+      'Bb1!', 'Bb1\'', 'F2', 'Bb2',  'D2', 'F2', 'Bb2', 'F2',        'A1!', 'A1\'', 'E2', 'A2',    'C#3!', 'A2', 'G2', _,
+      // Section A2: Metal Slug Armored Counterattack (Dm -> Bb -> Gm -> A7 -> Dm -> C -> Bb -> A7)
+      'D2!', 'D2\'', 'D3!', 'C3',    'A2', 'G2', 'F2', 'D2',         'Bb1!', 'Bb1\'', 'Bb2!', 'A2','F2', 'D2', 'F2', 'Bb2',
+      'G1!', 'G1\'', 'G2!', 'F2',    'D2', 'A#1', 'G1', 'D2',        'A1!', 'A1\'', 'A2!', 'G2',   'E2', 'C#2', 'E2', 'A2',
+      'D2!', 'D2\'', 'D3!', 'C3',    'A2', 'F2', 'G2', 'A2',         'C2!', 'C2\'', 'C3!', 'A#2',  'G2', 'E2', 'G2', 'C3',
+      'Bb1!', 'Bb1\'', 'F2', 'Bb2',  'A2', 'F2', 'D2', 'F2',         'A1!', _, 'A2!', 'C#3',       'E3!', 'C#3', 'A2v', _,
+      // Section B: Colossal Orchestral-Metal Chorus (Bb -> C -> Dm -> F -> Gm -> Dm -> Bb -> A7)
+      'Bb1!', 'Bb1\'', 'F2', 'Bb2',  'Bb1', 'F2', 'Bb2', 'F2',       'C2!', 'C2\'', 'G2', 'C3',    'C2', 'G2', 'C3', 'G2',
+      'D2!', 'D2\'', 'A2', 'D3',     'D2', 'A2', 'D3', 'A2',         'F2!', 'F2\'', 'C3', 'F2',    'F2', 'A2', 'C3', 'A2',
+      'G1!', 'G1\'', 'D2', 'G2',     'G1', 'A#1', 'D2', 'G2',        'D2!', 'D2\'', 'A2', 'D3',    'C3', 'A2', 'F2', 'D2',
+      'Bb1!', 'Bb1\'', 'F2', 'Bb2',  'D2', 'F2', 'A2', 'F2',         'A1!', 'A1\'', 'E2', 'A2',    'C#3!', 'A2', 'G2', _,
+      // Section C: Bars 13-14 crushing half-time colossus stomp -> Bars 15-16 twin-guitar double-kick finale!
+      'D2!', '-', '-', 'A2',         'D2!', '-', _, _,               'D#2!', '-', '-', 'A#2',      'D#2!', '-', _, _,
+      'Bb1!', '-', '-', 'F2',        'Bb1!', '-', _, _,              'A1!', '-', 'E2', 'A2',       'C#3!', 'A2', 'G2', 'E2',
+      'D2!', 'D2\'', 'A2', 'D3',     'C2!', 'C2\'', 'G2', 'C3',      'Bb1!', 'Bb1\'', 'F2', 'Bb2', 'G1!', 'G1\'', 'D2', 'G2',
+      'Bb1!', 'D2', 'F2', 'Bb2',     'G1!', 'A#1', 'D2', 'G2',       'A1!', _, 'A2!', _,           'E2', 'C#2v', _, _
+    ],
+    lead: [
+      // Section A: Dark Old Gods of Asgard heavy octave-riff lead guitar!
+      'D5!', '-', 'F5', 'G5~',       'G#5!', 'G5', 'F5', 'D5',       'D#5!', '-', 'G5', 'A#5',     'G5', '-', 'D#5', _,
+      'F5!', '-', 'D5', 'A#4',       'D5', 'F5', 'A#5!', _,          'E5!', '-', 'A5', 'G5',       'E5', 'C#5', _, _,
+      'D5!', '-', 'F5', 'G5~',       'A5!', 'G5', 'F5', 'D5',        'E5!', '-', 'G5', 'C6',       'G5', 'E5', _, _,
+      'F5!', '-', 'D5', 'A#4',       'F5', 'A5', 'D6!', _,           'E5!', '-', 'A5', 'C#6',      'A5!v', '-', _, _,
+      // Section A2: Heroic Metal Slug Armored Counterattack brass theme!
+      'D5!', '-', 'F5', 'A5!',       '-', 'G5', 'F5', 'D5',          'F5!', '-', 'A#5', 'D6!',     '-', 'A#5', 'F5v', _,
+      'G5!', '-', 'A#5', 'D6!',      '-', 'A#5', 'G5', 'D5',         'E5!', '-', 'A5', 'C#6!',     '-', 'A5', 'E5v', _,
+      'D6!', '-', 'A5', 'F5',        'A5', 'C6', 'D6!', _,           'C6!', '-', 'G5', 'E5',       'G5', 'A#5', 'C6!', _,
+      'D6!', '-', 'A#5', 'F5',       'D5', 'F5', 'A#5!', _,          'A5!', '-', 'G5', 'E5',       'C#5', 'A4', 'A5v', _,
+      // Section B: Colossal Old Gods of Asgard x NSP Orchestral-Metal Chorus!
+      'F5!', '-', '-', 'A5!',        'D6!', '-', 'C6', 'A5',         'G5!', '-', '-', 'C6!',       'E6!v', '-', _, _,
+      'A5!', '-', '-', 'D6!',        'F6!', '-', 'E6', 'D6',         'C6!', '-', '-', 'A5!',       'F5', 'A5v', _, _,
+      'A#5!', '-', '-', 'D6!',       'A#5', '-', 'G5', 'D5',         'A5!', '-', '-', 'F5!',       'D5', 'F5', 'A5', _,
+      'D6!', '-', 'A#5', 'F5',       'A#5!', '-', 'D6', _,           'E6!', '-', 'C#6', 'A5',      'A5!v', '-', _, _,
+      // Section C: Bars 13-14 crushing titan impacts -> Bars 15-16 blazing shred duel!
+      'D6!', '-', '-', 'A5',         'F5!v', '-', _, _,              'D#6!', '-', '-', 'A#5',      'G5!v', '-', _, _,
+      'F5!', '-', 'A#5', 'D6!',      '-', 'A#5', 'F5', _,            'E5^', 'A5', 'C#6', 'E6!',    '-', 'C#6', 'A5', _,
+      'D6!^', 'C6', 'A5', 'F5',      'E6!', 'C6', 'G5', 'E5',        'F6!', 'D6', 'A#5', 'F5',     'D6!', 'A#5', 'G5', 'D5',
+      'F6!', 'D6', 'A#5', 'F5',      'G6!^', 'D6', 'A#5', 'G5',      'E6!v', '-', '-', '-',        _, _, _, _
+    ],
+    chord: [
+      // Section A: Heavy drop-D rhythm guitar power chords
+      ...splitChordBar(CH.Dm5, [0, 3, 6], CH.Eb5, [8, 11, 14], 1),
+      ...splitChordBar(CH.Bb5, [0, 3, 6], CH.A5, [8, 11, 14], 1),
+      ...splitChordBar(CH.Dm5, [0, 3, 6], CH.C5, [8, 11, 14], 1),
+      ...splitChordBar(CH.Bb5, [0, 3, 6], CH.A5, [8, 10, 12, 14], 1),
+      // Section A2: Swirling Hammond B3 battle organ!
+      ...splitPadBar(CH.Dm, CH.Bb),
+      ...splitPadBar(CH.Gm, CH.A7),
+      ...splitPadBar(CH.Dm, CH.C),
+      ...splitPadBar(CH.Bb, CH.A7),
+      // Section B: Massive haunting orchestral choir pads!
+      ...splitPadBar(CH.Bb, CH.C),
+      ...splitPadBar(CH.Dm, CH.F),
+      ...splitPadBar(CH.Gm, CH.Dm),
+      ...splitPadBar(CH.Bb, CH.A7),
+      // Section C: Roaring Hammond B3 titan sustain -> shredding finale!
+      ...splitPadBar(CH.Dm, CH.Eb),
+      ...splitPadBar(CH.Bb, CH.A7),
+      ...quarterChordBar(CH.Dm, CH.C, CH.Bb, CH.Gm, 3),
+      ...quarterChordBar(CH.Bb, CH.Gm, CH.A7, CH.A7, 2)
+    ],
+    arp: [
+      // Section A: Eerie delayed stereo-chorus clean_guitar_arp looming over the giant!
+      'D5?', _, _, 'A5', _, _, 'F5?', _,          'D#5?', _, _, 'A#5', _, _, 'G5?', _,
+      'D5?', _, _, 'F5', _, _, 'A#4?', _,         'E5?', _, _, 'A5', _, _, 'C#5?', _,
+      'D5?', _, _, 'A5', _, _, 'F5?', _,          'C5?', _, _, 'G5', _, _, 'E5?', _,
+      'D5?', _, _, 'A#5', _, _, 'F5?', _,         'E5?', _, 'A5', _, 'C#6', _, _, _,
+      // Section A2: Punchy Metal Slug brass_riff battle stabs!
+      'D5\'', _, _, 'A5\'', _, _, 'F5\'', _,      'A#4\'', _, _, 'F5\'', _, _, 'D5\'', _,
+      'G4\'', _, _, 'D5\'', _, _, 'A#4\'', _,     'A4\'', _, _, 'E5\'', _, _, 'C#5\'', _,
+      'D5\'', _, _, 'A5\'', _, _, 'F5\'', _,      'C5\'', _, _, 'G5\'', _, _, 'E5\'', _,
+      'A#4\'', _, _, 'F5\'', _, _, 'D5\'', _,     'A4\'', _, 'C#5', 'E5', 'A5!', _, _, _,
+      // Section B: Shimmering clean_guitar_arp weaving through choral metal chorus!
+      'A#4', _, 'D5', 'F5', 'A#5', _, 'F5', _,    'C5', _, 'E5', 'G5', 'C6', _, 'G5', _,
+      'D5', _, 'F5', 'A5', 'D6', _, 'A5', _,      'F4', _, 'A4', 'C5', 'F5', _, 'C5', _,
+      'G4', _, 'A#4', 'D5', 'G5', _, 'D5', _,     'D5', _, 'F5', 'A5', 'D6', _, 'A5', _,
+      'A#4', _, 'D5', 'F5', 'A#5', _, 'F5', _,    'A4', _, 'C#5', 'E5', 'A5', _, _, _,
+      // Section C: Colossal beat 1 & 3 brass_riff impacts -> furious finale!
+      'D5!', _, _, _, _, _, _, _,                 'D#5!', _, _, _, _, _, _, _,
+      'A#4!', _, _, _, _, _, _, _,                'A4!', _, _, _, 'C#5!', _, 'E5!', _,
+      'D5\'', _, 'A5\'', _, 'C5\'', _, 'G5\'', _, 'A#4\'', _, 'F5\'', _, 'G4\'', _, 'D5\'', _,
+      'A#4\'', _, 'F5\'', _, 'G4\'', _, 'D5\'', _,'A4\'', _, 'C#5', 'E5', _, _, _, _
+    ],
+    counter: [
+      ...restBar(4),
+      // Section A2: Twin lead_guitar answers trading with Metal Slug horns!
+      _, _, _, _, _, _, 'F5^', 'A5!',             _, _, _, _, _, _, 'F5^', 'A#5!',
+      _, _, _, _, _, _, 'G5^', 'A#5!',            _, _, _, _, _, _, 'G5^', 'A5!',
+      'A5!', '-', 'F5', _, _, _, _, _,            'G5!', '-', 'E5', _, _, _, _, _,
+      'F5!', '-', 'D5', _, _, _, _, _,            'E5!', '-', 'C#5', _, _, _, _, _,
+      // Section B: Heroic twin lead_guitar harmony beneath colossal horns & choir!
+      'D5', '-', '-', '-', 'F5', '-', _, _,       'E5', '-', '-', '-', 'G5', '-', _, _,
+      'F5', '-', '-', '-', 'A5', '-', _, _,       'A5', '-', '-', '-', 'F5', '-', _, _,
+      'G5', '-', '-', '-', 'A#5', '-', _, _,      'F5', '-', '-', '-', 'D5', '-', _, _,
+      'F5', '-', 'D5', '-', 'A#4', '-', _, _,     'C#5', '-', 'E5', '-', 'A5', '-', _, _,
+      // Section C: Towering horn_section titan blasts on beats 1 & 3 -> heroic finale!
+      'A5!', '-', _, _, _, _, _, _,               'A#5!', '-', _, _, _, _, _, _,
+      'F5!', '-', _, _, _, _, _, _,               'E5!', '-', 'G5!', '-', 'A5!', '-', _, _,
+      'A5!', '-', 'F5', _, 'G5!', '-', 'E5', _,   'F5!', '-', 'D5', _, 'G5!', '-', 'D5', _,
+      'F5!', '-', 'A#5', _, 'G5!', '-', 'A#5', _, 'A5!v', '-', _, _, _, _, _, _
+    ],
+    drums:
+      // A: Colossal tom-driven war beat!
+      'K..KS.T.K.t.S...' +
+      'K..KS.T.K.t.S.Tt' +
+      'K..KS.T.K.t.S...' +
+      'K.K.S.T.K.KKfTSS' +
+      // A2: Metal Slug armored counterattack drive
+      'K..KS.s.K.K.S.s.' +
+      'K..KS.s.K.KKSTtS' +
+      'K..KS.s.K.K.S.s.' +
+      'K.K.S.s.K.KKfTSS' +
+      // B: Colossal orchestral-metal chorus
+      'KK..S.KKK..KS.s.' +
+      'KK..S.KKK.KKSTtS' +
+      'KK..S.KKK..KS.s.' +
+      'KK..S.KKK.KKfTSS' +
+      // C: Bars 13-14 crushing half-time colossus stomp (K...T...S...t...) -> Bars 15-16 double-kick finale!
+      'K...T...S...t...' +
+      'K...T...S..TTtSS' +
+      'KK.KS.KKK.KKSTtS' +
+      'KKKKSTtSf.TTtS..',
+    perc:
+      'C...P...C...P...' +
+      'C...P...C...P...' +
+      'C.H.P.H.C.H.P.H.' +
+      'C.H.P.H.C...P...' +
+      'C.b.P.b.m.b.P.b.' +
+      '..b.P.b.m.b.P...' +
+      'C.b.P.b.m.b.P.b.' +
+      '..b.P.b.m.b.m...' +
+      'C.w.P.w.C.w.P.w.' +
+      'C.w.P.w.C.w.P...' +
+      'C.w.P.w.C.w.P.w.' +
+      'C.w.P.w.C.C.P...' +
+      'C.......C.......' +
+      'C.......C...P...' +
+      'C.w.P.w.C.w.P.w.' +
+      'C.m.b.m.C.......'
   }
 };
 
@@ -3604,23 +4012,25 @@ for (const [key, spec] of Object.entries(RAW_TRACKS)) {
 }
 
 export const MUSIC_TRACK_CATALOG: MusicCatalogItem[] = [
-  { id: 'title', title: 'Neon Rain Anthem', world: 'Global', bpm: RAW_TRACKS.title.bpm, mood: 'Midnight Rhodes & Orch-Hit -> Glam Anthem', bars: TRACKS.title.bars, inspiration: 'Pet Shop Boys · The Blue Nile · NSP' },
-  { id: 'select', title: 'Player Select Funk', world: 'Global', bpm: RAW_TRACKS.select.bpm, mood: 'Space-Funk Talkbox & Slap Groove', bars: TRACKS.select.bars, inspiration: 'TWRP · NSP' },
-  { id: 'glasgow_street', title: 'Sauchiehall Brass & Grit', world: 'W1 Glasgow', bpm: RAW_TRACKS.glasgow_street.bpm, mood: "'80s Glasgow Stadium Brass & Pop-Rock", bars: TRACKS.glasgow_street.bars, inspiration: 'Simple Minds · Deacon Blue · Roxette · Metal Slug' },
-  { id: 'glasgow_subway', title: 'Clockwork Subcrawl Express', world: 'W1 Glasgow', bpm: RAW_TRACKS.glasgow_subway.bpm, mood: 'Jangly Indie-Funk & Alt-Rock Breakbeat', bars: TRACKS.glasgow_subway.bars, inspiration: 'Orange Juice · Dogstar · Metal Slug' },
-  { id: 'berlin_street', title: 'Kotti Midnight Funk', world: 'W2 Berlin', bpm: RAW_TRACKS.berlin_street.bpm, mood: 'Moody Synth-Pop, Talkbox & Orch-Hit', bars: TRACKS.berlin_street.bars, inspiration: 'Pet Shop Boys · TWRP' },
-  { id: 'berlin_club', title: 'Concrete Acid 140', world: 'W2 Berlin', bpm: RAW_TRACKS.berlin_club.bpm, mood: 'UK Big-Beat Rave-Punk & 303 Acid', bars: TRACKS.berlin_club.bars, inspiration: 'The Prodigy' },
-  { id: 'corvid_sanctuary', title: 'Parliament of Ravens', world: 'W2 Berlin', bpm: RAW_TRACKS.corvid_sanctuary.bpm, mood: 'Delayed Clean-to-Overdriven Alt-Rock & Strings', bars: TRACKS.corvid_sanctuary.bars, inspiration: 'Poets of the Fall' },
-  { id: 'baki_arena', title: 'Underground Fight Dome', world: 'W2 Berlin', bpm: RAW_TRACKS.baki_arena.bpm, mood: 'Big-Beat Breakbeat-Rock & War Brass', bars: TRACKS.baki_arena.bars, inspiration: 'The Prodigy · Metal Slug' },
-  { id: 'yujiro_ogre', title: 'The Ogre Descends', world: 'W2 Berlin', bpm: RAW_TRACKS.yujiro_ogre.bpm, mood: 'Rave-Metal & Theatrical Organ Duel', bars: TRACKS.yujiro_ogre.bars, inspiration: 'The Prodigy · Poets of the Fall (Old Gods of Asgard)' },
-  { id: 'rift_highway', title: 'Rift Highway Overdrive', world: 'W2-R Race', bpm: RAW_TRACKS.rift_highway.bpm, mood: 'Arena Pop-Rock, Talkbox & Turbo Brass', bars: TRACKS.rift_highway.bars, inspiration: 'Roxette · TWRP · NSP · Metal Slug' },
-  { id: 'fantasy_zelda', title: 'Emerald Ruins Adventure', world: 'W3 Fantasy', bpm: RAW_TRACKS.fantasy_zelda.bpm, mood: 'Stadium Rock-Anthem, Talkbox & Horns', bars: TRACKS.fantasy_zelda.bars, inspiration: 'NSP · TWRP · Simple Minds · Metal Slug' },
-  { id: 'fantasy_airship', title: 'Crystal Sky Dreadnought', world: 'W3 Fantasy', bpm: RAW_TRACKS.fantasy_airship.bpm, mood: 'Pop-Rock Hooks, Alt-Bass & Sky Organ', bars: TRACKS.fantasy_airship.bars, inspiration: 'Roxette · Dogstar · Metal Slug' },
-  { id: 'boss', title: 'Iron Slug Showdown', world: 'Combat', bpm: RAW_TRACKS.boss.bpm, mood: 'Big-Beat Breakbeat & Steel Beast Horns', bars: TRACKS.boss.bars, inspiration: 'The Prodigy · Metal Slug' },
-  { id: 'final_boss', title: 'Empress of Retcon', world: 'W3 Fantasy', bpm: RAW_TRACKS.final_boss.bpm, mood: 'Dark Symphonic Alt-Rock & Gothic Orch-Hit', bars: TRACKS.final_boss.bars, inspiration: 'Poets of the Fall · Pet Shop Boys · NSP' },
-  { id: 'banter_groove', title: 'Grump Lounge Funk', world: 'Story', bpm: RAW_TRACKS.banter_groove.bpm, mood: 'Cheeky Space-Funk Talkbox & Indie Guitar', bars: TRACKS.banter_groove.bars, inspiration: 'TWRP · Orange Juice' },
-  { id: 'cutscene', title: 'Story Interlude', world: 'Story', bpm: RAW_TRACKS.cutscene.bpm, mood: 'Nocturnal Glasgow Glass-Bell & Strings', bars: TRACKS.cutscene.bars, inspiration: 'The Blue Nile · Poets of the Fall' },
-  { id: 'stage_clear', title: 'Stage Clear Fanfare', world: 'Jingle', bpm: RAW_TRACKS.stage_clear.bpm, mood: 'Triumphant Big-Band & Talkbox Cue', bars: TRACKS.stage_clear.bars, inspiration: 'NSP · TWRP' },
-  { id: 'victory_ending', title: 'Birthday Credits Jam', world: 'Ending', bpm: RAW_TRACKS.victory_ending.bpm, mood: 'Stadium Pop-Rock & Space-Funk Birthday Encore', bars: TRACKS.victory_ending.bars, inspiration: 'Roxette · NSP · TWRP · Deacon Blue' },
-  { id: 'game_over', title: 'Game Over', world: 'Jingle', bpm: RAW_TRACKS.game_over.bpm, mood: 'Poignant Rhodes, Clean Guitar & Muted Horn', bars: TRACKS.game_over.bars, inspiration: 'Poets of the Fall · The Blue Nile' }
+  { id: 'title', title: 'Neon Rain Anthem', world: 'Global', bpm: RAW_TRACKS.title.bpm, mood: 'Blue Nile Rain -> PSB Orch-Hit -> NSP Glam', bars: TRACKS.title.bars, inspiration: 'The Blue Nile / Pet Shop Boys / NSP' },
+  { id: 'select', title: 'Player Select Funk', world: 'Global', bpm: RAW_TRACKS.select.bpm, mood: 'Space-Funk Talkbox Slap -> NSP Brass Lift', bars: TRACKS.select.bars, inspiration: 'TWRP / NSP' },
+  { id: 'glasgow_street', title: 'Sauchiehall Brass & Grit', world: 'W1 Glasgow', bpm: RAW_TRACKS.glasgow_street.bpm, mood: "'80s Glasgow Chorus-Arp, Soul & Arena Chorus", bars: TRACKS.glasgow_street.bars, inspiration: 'Simple Minds / Roxette / Deacon Blue / Metal Slug' },
+  { id: 'glasgow_subway', title: 'Clockwork Subcrawl Express', world: 'W1 Glasgow', bpm: RAW_TRACKS.glasgow_subway.bpm, mood: 'Indie-Funk, P-Bass & Fuzz-Wall Tunnel Rock', bars: TRACKS.glasgow_subway.bars, inspiration: 'Orange Juice / Dogstar / The Jesus and Mary Chain / Metal Slug' },
+  { id: 'berlin_street', title: 'Kotti Midnight Funk', world: 'W2 Berlin', bpm: RAW_TRACKS.berlin_street.bpm, mood: 'Synth-Pop Octave Bass, Wah-Talkbox & Strings', bars: TRACKS.berlin_street.bars, inspiration: 'Pet Shop Boys / TWRP' },
+  { id: 'berlin_club', title: 'Concrete Acid 140', world: 'W2 Berlin', bpm: RAW_TRACKS.berlin_club.bpm, mood: 'UK Big-Beat Breakbeat, Diode 303 & Punk', bars: TRACKS.berlin_club.bars, inspiration: 'The Prodigy' },
+  { id: 'corvid_sanctuary', title: 'Parliament of Ravens', world: 'W2 Berlin', bpm: RAW_TRACKS.corvid_sanctuary.bpm, mood: 'Chorus-Arp Ballad -> Cathartic Alt-Rock Surge', bars: TRACKS.corvid_sanctuary.bars, inspiration: 'Poets of the Fall' },
+  { id: 'baki_arena', title: 'Underground Fight Dome', world: 'W2 Berlin', bpm: RAW_TRACKS.baki_arena.bpm, mood: 'Big-Beat Breakbeat-Rock & War Brass', bars: TRACKS.baki_arena.bars, inspiration: 'The Prodigy / Metal Slug' },
+  { id: 'yujiro_ogre', title: 'The Ogre Descends', world: 'W2 Berlin', bpm: RAW_TRACKS.yujiro_ogre.bpm, mood: 'Acid-Metal, Breakbeat Switch & Organ Duel', bars: TRACKS.yujiro_ogre.bars, inspiration: 'The Prodigy / Poets of the Fall (Old Gods of Asgard)' },
+  { id: 'rift_highway', title: 'Rift Highway Overdrive', world: 'W2-R Race', bpm: RAW_TRACKS.rift_highway.bpm, mood: 'Joyride Arena Pop-Rock, Talkbox & Turbo Brass', bars: TRACKS.rift_highway.bars, inspiration: 'Roxette / TWRP / NSP / Metal Slug' },
+  { id: 'fantasy_zelda', title: 'Emerald Ruins Adventure', world: 'W3 Fantasy', bpm: RAW_TRACKS.fantasy_zelda.bpm, mood: 'Stadium Rock-Anthem, Talkbox & Horns', bars: TRACKS.fantasy_zelda.bars, inspiration: 'NSP / TWRP / Simple Minds / Metal Slug' },
+  { id: 'fantasy_airship', title: 'Crystal Sky Dreadnought', world: 'W3 Fantasy', bpm: RAW_TRACKS.fantasy_airship.bpm, mood: 'Pop-Rock Hooks, Alt-Bass & Sky Organ', bars: TRACKS.fantasy_airship.bars, inspiration: 'Roxette / Dogstar / Metal Slug' },
+  { id: 'spire_ascent', title: 'Spire Overdrive Ascent', world: 'W3-R Ascent', bpm: RAW_TRACKS.spire_ascent.bpm, mood: 'Breakbeat Ignition -> A-Major Shmup Anthem', bars: TRACKS.spire_ascent.bars, inspiration: 'The Prodigy / Roxette / Metal Slug' },
+  { id: 'colossus_arena', title: 'Titan of the Rift', world: 'Roaming Boss', bpm: RAW_TRACKS.colossus_arena.bpm, mood: 'Drop-D Titan Metal, War Horns & Half-Time Stomp', bars: TRACKS.colossus_arena.bars, inspiration: 'Poets of the Fall (Old Gods of Asgard) / Metal Slug / NSP' },
+  { id: 'boss', title: 'Iron Slug Showdown', world: 'Combat', bpm: RAW_TRACKS.boss.bpm, mood: 'Breakbeat & 303 Acid vs Steel Beast Horns', bars: TRACKS.boss.bars, inspiration: 'The Prodigy / Metal Slug' },
+  { id: 'final_boss', title: 'Empress of Retcon', world: 'W3 Fantasy', bpm: RAW_TRACKS.final_boss.bpm, mood: 'Dark Symphonic Alt-Rock & Gothic Orch-Hit', bars: TRACKS.final_boss.bars, inspiration: 'Poets of the Fall / Pet Shop Boys / NSP' },
+  { id: 'banter_groove', title: 'Grump Lounge Funk', world: 'Story', bpm: RAW_TRACKS.banter_groove.bpm, mood: 'Cheeky Space-Funk Talkbox & Indie Guitar', bars: TRACKS.banter_groove.bars, inspiration: 'TWRP / Orange Juice' },
+  { id: 'cutscene', title: 'Story Interlude', world: 'Story', bpm: RAW_TRACKS.cutscene.bpm, mood: 'Nocturnal Glasgow Glass-Bell & Strings', bars: TRACKS.cutscene.bars, inspiration: 'The Blue Nile / Poets of the Fall' },
+  { id: 'stage_clear', title: 'Stage Clear Fanfare', world: 'Jingle', bpm: RAW_TRACKS.stage_clear.bpm, mood: 'Triumphant Big-Band & Talkbox Cue', bars: TRACKS.stage_clear.bars, inspiration: 'NSP / TWRP' },
+  { id: 'victory_ending', title: 'Birthday Credits Jam', world: 'Ending', bpm: RAW_TRACKS.victory_ending.bpm, mood: 'Stadium Pop-Rock, Talkbox & Piano-Stride Encore', bars: TRACKS.victory_ending.bars, inspiration: 'Roxette / NSP / TWRP / Deacon Blue' },
+  { id: 'game_over', title: 'Game Over', world: 'Jingle', bpm: RAW_TRACKS.game_over.bpm, mood: 'Poignant Rhodes, Clean Guitar & Muted Horn', bars: TRACKS.game_over.bars, inspiration: 'Poets of the Fall / The Blue Nile' }
 ];

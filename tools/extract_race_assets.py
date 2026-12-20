@@ -539,16 +539,18 @@ def build_sky_rift_highway(src_dirs: Sequence[Path]) -> tuple[Path, tuple[float,
     core = cropped.resize((core_w, target_h), Image.Resampling.LANCZOS)
 
     wing_total = total_w - core_w  # 240
-    lw_len = wing_total // 2       # 120
-    rw_len = wing_total - lw_len   # 120
+    # Asymmetric wing lengths & shifted source crop slices break the AI source's bilateral
+    # outer-cloud symmetry across x=0|767 (zero dark-cloud Rorschach butterfly on wrap!).
+    lw_len = 108
+    rw_len = wing_total - lw_len   # 132
     feather = 44
 
-    # Left wing uses distinct outer-left midnight Berlin buildings (x=0.00..0.155, before Fernsehturm);
-    # Right wing uses distinct outer-right midnight Berlin buildings (x=0.845..1.00, past Brandenburg Gate).
-    left_wing = cropped.crop((0, 0, int(cw_src * 0.155), ch_src)).resize(
+    # Left wing crops inner-left midnight skyline/clouds (0.068..0.156, before Fernsehturm);
+    # Right wing crops broader outer-right Berlin clouds (0.840..0.996, past Brandenburg Gate).
+    left_wing = cropped.crop((int(cw_src * 0.068), 0, int(cw_src * 0.156), ch_src)).resize(
         (lw_len + feather, target_h), Image.Resampling.LANCZOS
     )
-    right_wing = cropped.crop((int(cw_src * 0.845), 0, cw_src, ch_src)).resize(
+    right_wing = cropped.crop((int(cw_src * 0.840), 0, int(cw_src * 0.996), ch_src)).resize(
         (rw_len + feather, target_h), Image.Resampling.LANCZOS
     )
 
@@ -784,24 +786,46 @@ def build_qa_sheets(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Extract Wave 4B Rift Highway (W2-R) racing/shooter assets.")
     parser.add_argument("--src-dir", action="append", default=[], help="Additional source image directory.")
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        choices=["bikes", "hazards", "sky", "road"],
+        help="Optional subset of W2-R assets to rebuild (default: all 4).",
+    )
     parser.add_argument("--sprites-qa", default="/tmp/race_sprites_qa.png", help="Output path for sprite QA sheet.")
     parser.add_argument("--seams-qa", default="/tmp/race_seams_qa.png", help="Output path for 2x/6x seam QA sheet.")
     parser.add_argument("--no-qa", action="store_true", help="Skip generating QA inspection images.")
     args = parser.parse_args()
 
     src_dirs = [Path(p) for p in args.src_dir] + DEFAULT_SRC_DIRS
+    targets = set(args.only) if args.only else {"bikes", "hazards", "sky", "road"}
 
-    bikes_path, bikes_meta = build_race_bikes_sheet(src_dirs)
-    hazards_path, hazards_meta = build_race_hazards_sheet(src_dirs)
-    sky_path, sky_seam = build_sky_rift_highway(src_dirs)
-    road_path, road_seam = build_road_rift_highway(src_dirs)
+    bikes_path = SPR_DIR / "race-bikes.png"
+    hazards_path = SPR_DIR / "race-hazards.png"
+    sky_path = ART_DIR / "sky-rift-highway.png"
+    road_path = ART_DIR / "road-rift-highway.png"
+    bikes_meta: list[dict] = []
+    hazards_meta: list[dict] = []
+    sky_seam: tuple[float, float, float] | None = None
+    road_seam: tuple[float, float, float] | None = None
+
+    if "bikes" in targets:
+        bikes_path, bikes_meta = build_race_bikes_sheet(src_dirs)
+    if "hazards" in targets:
+        hazards_path, hazards_meta = build_race_hazards_sheet(src_dirs)
+    if "sky" in targets:
+        sky_path, sky_seam = build_sky_rift_highway(src_dirs)
+    if "road" in targets:
+        road_path, road_seam = build_road_rift_highway(src_dirs)
 
     print("=== Wave 4B Rift Highway (W2-R) Asset Extraction Report ===")
 
-    for label, path, expected, meta in (
-        ("race-bikes", bikes_path, (384, 288), bikes_meta),
-        ("race-hazards", hazards_path, (576, 192), hazards_meta),
+    for key, label, path, expected, meta in (
+        ("bikes", "race-bikes", bikes_path, (384, 288), bikes_meta),
+        ("hazards", "race-hazards", hazards_path, (576, 192), hazards_meta),
     ):
+        if key not in targets:
+            continue
         im = Image.open(path)
         assert im.size == expected, f"{label}: got {im.size}, expected {expected}"
         assert im.mode == "RGBA", f"{label}: got {im.mode}, expected RGBA"
@@ -815,10 +839,12 @@ def main() -> None:
             extra = f" right={m['right_x']} bot={m['bottom_y']}" if "right_x" in m else ""
             print(f"  f{m['idx']:02d} {m['name']:30s} src={m['src_wh']} -> out={m['out_wh']} pos={m['pos']}{extra}")
 
-    for label, path, expected, seam in (
-        ("sky-rift-highway", sky_path, (768, 156), sky_seam),
-        ("road-rift-highway", road_path, (256, 158), road_seam),
+    for key, label, path, expected, seam in (
+        ("sky", "sky-rift-highway", sky_path, (768, 156), sky_seam),
+        ("road", "road-rift-highway", road_path, (256, 158), road_seam),
     ):
+        if key not in targets or seam is None:
+            continue
         im = Image.open(path)
         assert im.size == expected, f"{label}: got {im.size}, expected {expected}"
         assert im.mode == "RGB", f"{label}: got {im.mode}, expected RGB"

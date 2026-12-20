@@ -7,10 +7,10 @@ import { featureFlags } from './FeatureFlags';
 /**
  * Non-blocking In-Stage Comic Banter Overlay (v2.0 — hosted inside `HudScene`).
  *
- * Layout: Bottom-right box `x = 282..474, y = 312..354` (`192x42`), leaving a clean
+ * Layout: Bottom-right box `x = 282..474, y = 306..356` (`192x50`), leaving a clean
  * 6px gutter right of the Bottom-Left Enemy/Boss HP panel (`x = 8..276`) and well below
- * the Combo Counter (`y = 119..149`) in both 1P and 2P modes across `StageScene` and
- * `HorizontalRaceScene`.
+ * the Combo Counter (`y = 119..149`) in both 1P and 2P modes across `StageScene`,
+ * `HorizontalRaceScene`, and `VerticalRaceScene`.
  *
  * Follows the v2.0 Portrait Anti-Fidget Standard: calm syllable cadence (185ms dwell,
  * zero per-letter strobe, zero vertical bounce on animated strips).
@@ -51,6 +51,7 @@ export class BanterOverlay {
   private hideTimer: Phaser.Time.TimerEvent | null = null;
   private cadenceTimer: Phaser.Time.TimerEvent | null = null;
   private lastShownAtMs = -99999;
+  private lastShownWasPriority = false;
   private activePayload: HudBanterPayload | null = null;
   private bossBannerBlocking = false;
   private dimmed = false;
@@ -109,10 +110,12 @@ export class BanterOverlay {
     if (!this.scene.sys || !this.scene.scene?.isActive()) return false;
 
     const now = this.scene.time.now;
+    const interruptsNormal = Boolean(payload.priority && !this.lastShownWasPriority);
     const minGap = payload.priority ? PRIORITY_THROTTLE_MS : NORMAL_THROTTLE_MS;
-    if (now - this.lastShownAtMs < minGap) return false;
+    if (!interruptsNormal && now - this.lastShownAtMs < minGap) return false;
 
     this.lastShownAtMs = now;
+    this.lastShownWasPriority = Boolean(payload.priority);
     this.activePayload = payload;
     this.clearTimers();
 

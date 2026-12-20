@@ -1,5 +1,5 @@
 import { GAME_WIDTH } from '../config/display';
-import type { BikerSpawn, WaveDef, WaveEnemySpawn } from '../types/game';
+import type { BikerSpawn, StageBoundsProvider, WaveDef, WaveEnemySpawn } from '../types/game';
 
 export interface CameraDirectorCallbacks {
   onSpawnEnemy: (spawn: WaveEnemySpawn, lockMinX: number, lockMaxX: number) => void;
@@ -33,7 +33,7 @@ interface PendingBiker {
  * - Uses frame-rate independent exponential damping and a smooth +32px lock glide
  *   at wave triggers (leadX >= triggerX where triggerX = lockMinX + 140).
  */
-export class CameraDirector {
+export class CameraDirector implements StageBoundsProvider {
   public readonly stageLength: number;
   public readonly viewWidth: number;
   public scrollX = 0;

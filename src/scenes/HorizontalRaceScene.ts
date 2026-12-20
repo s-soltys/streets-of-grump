@@ -18,7 +18,24 @@ import { getStageDef } from '../data/worlds';
 import { featureFlags } from '../systems/FeatureFlags';
 import { formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
-import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
+import {
+  RaceContinueController,
+  RaceHudSnapshotBuilder,
+  applyRacePlayerDamage,
+  awardRaceScore,
+  clamp,
+  compactInPlace,
+  computeCoopStageScore,
+  getRaceComboRank,
+  isNotDead,
+  isNotDone,
+  isSparkAlive,
+  parseValidHero,
+  pickLivingPlayer,
+  tickBenchGrayHealthRegen,
+  tryDriverSwap,
+  tryIndependentCoopRejoin
+} from '../systems/RaceModeHelpers';
 import {
   RACE_PHYSICS_CONFIG,
   RACE_TURBO_CONFIG,
@@ -38,9 +55,7 @@ import type {
   FighterId,
   HorizontalRaceConfig,
   HudBanterPayload,
-  HudEnemySnapshot,
   HudInitData,
-  HudSnapshot,
   PauseSceneData,
   PlayerInputState,
   StageClearData,
@@ -49,7 +64,7 @@ import type {
 } from '../types/game';
 
 /**
- * W2-R: RIFT HIGHWAY — High-Speed Horizontal Racing / Shooter Stage (480x360).
+ * W2-R: RIFT HIGHWAY - High-Speed Horizontal Racing / Shooter Stage (480x360).
  *
  * 60-second Berlin-to-Fantasy dimensional highway chase supporting full 1P + 2P Co-op:
  * - 5 smooth highway lanes (LANE_YS = [212, 242, 272, 302, 332]), steering x in [44..290]
@@ -57,7 +72,7 @@ import type {
  * - Hover-hop Jump over Violet Rift Barriers (CLEAN JUMP! +200)
  * - Boost Ramps auto-launching over Rift Chasms through Golden Star Ring arcs
  * - 0-HP Turbo Ram Shield smashing Roadblocks & Rival Bikers (RAM KILL! +400)
- * - Live 600ms Driver Swap with bench gray-health regen
+ * - Live 600ms Driver Swap with bench gray-health regen & independent 2P rejoin
  * - Climactic Retcon Pursuit Turret chase boss (kill +4000 OR escape clear at 62s +1500)
  */
 
@@ -75,11 +90,9 @@ const SPAWN_X = 516;
 const DESPAWN_LEFT_X = -96;
 const DESPAWN_RIGHT_X = 544;
 
-const BOSS_WARN_SEC = 40.0;
-const BOSS_ENTER_SEC = 43.2;
-const ESCAPE_CLEAR_SEC = 62.0;
+const DEFAULT_BOSS_WARN_SEC = 40.0;
+const DEFAULT_ESCAPE_CLEAR_SEC = 62.0;
 
-const VALID_HERO_IDS = new Set<string>(['danny', 'brian', 'arin']);
 const FIGHTER_BIKE_ROW: Readonly<Record<FighterId, number>> = {
   danny: 0,
   brian: 1,
@@ -90,6 +103,13 @@ const HERO_CHASSIS_ACCENT: Readonly<Record<FighterId, number>> = {
   brian: 0xe63946,
   arin: 0xf59e0b
 };
+
+const BOSS_MINE_PATTERNS: ReadonlyArray<readonly number[]> = [
+  [0, 2, 4],
+  [1, 2, 4],
+  [0, 2, 3],
+  [0, 1, 3]
+];
 
 const DEFAULT_RACE_CONFIG: HorizontalRaceConfig = {
   trackLength: 28000,
@@ -102,7 +122,7 @@ const DEFAULT_RACE_CONFIG: HorizontalRaceConfig = {
   playerMinX: PLAYER_MIN_X,
   playerMaxX: PLAYER_MAX_X,
   bossChaseStartDist: 21000,
-  bossChaseStartSec: BOSS_WARN_SEC,
+  bossChaseStartSec: DEFAULT_BOSS_WARN_SEC,
   bossHp: 420,
   bossHpHard: 520,
   bossName: 'RETCON TURRET',
@@ -114,31 +134,6 @@ const DEFAULT_RACE_CONFIG: HorizontalRaceConfig = {
   music: 'rift_highway',
   events: []
 };
-
-function parseValidHero(raw: unknown): FighterId | null {
-  return typeof raw === 'string' && VALID_HERO_IDS.has(raw) ? (raw as FighterId) : null;
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
-function compactInPlace<T>(arr: T[], keep: (item: T) => boolean): void {
-  let w = 0;
-  for (let i = 0; i < arr.length; i++) {
-    if (keep(arr[i])) arr[w++] = arr[i];
-  }
-  arr.length = w;
-}
-
-function getRaceComboRank(count: number): { label: string; tier: number } {
-  if (count >= 18) return { label: 'GRUMP GOD!', tier: 5 };
-  if (count >= 12) return { label: 'OUTRAGEOUS!', tier: 4 };
-  if (count >= 8) return { label: 'ROCKIN!', tier: 3 };
-  if (count >= 5) return { label: 'GREAT!', tier: 2 };
-  if (count >= 3) return { label: 'GOOD!', tier: 1 };
-  return { label: '', tier: 0 };
-}
 
 interface PlayerBike {
   playerIndex: 0 | 1;
@@ -160,6 +155,11 @@ interface PlayerBike {
   rideAnimMs: number;
   rampLaunched: boolean;
   downWaiting: boolean;
+  shadowBaseScaleX: number;
+  shadowBaseScaleY: number;
+  lastThrusterColor: number;
+  lastBikeFrame: number;
+  lastChassisFighter: FighterId | '';
   root: Phaser.GameObjects.Container;
   bikeSprite: Phaser.GameObjects.Sprite | null;
   fallbackHero: Phaser.GameObjects.Sprite | null;
@@ -199,7 +199,7 @@ interface RaceObstacle {
   visual: Phaser.GameObjects.GameObject;
   sprite: Phaser.GameObjects.Sprite | null;
   shadow: Phaser.GameObjects.GameObject | null;
-  hitPlayers: Set<number>;
+  hitPlayerMask: number;
 }
 
 interface RaceStarRing {
@@ -266,7 +266,7 @@ interface RaceProjectile {
   radius: number;
   lifeMs: number;
   dead: boolean;
-  hitIds: Set<number>;
+  hitIds: Set<number> | null;
   visual: Phaser.GameObjects.GameObject;
 }
 
@@ -289,7 +289,8 @@ interface PursuitBoss {
   cycleIndex: number;
   laserLanes: number[];
   laserVisuals: Phaser.GameObjects.Container | null;
-  laserHitPlayers: Set<number>;
+  laserTelegraphBands: Phaser.GameObjects.Rectangle[];
+  laserHitMask: number;
   visual: Phaser.GameObjects.Container;
   sprite: Phaser.GameObjects.Sprite | null;
   shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
@@ -319,6 +320,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private stageDef!: StageDef;
   private raceConfig: HorizontalRaceConfig = DEFAULT_RACE_CONFIG;
   private laneYs: readonly number[] = DEFAULT_LANE_YS;
+  private bossWarnSec = DEFAULT_BOSS_WARN_SEC;
+  private bossEnterSec = DEFAULT_BOSS_WARN_SEC + 3.2;
+  private escapeClearSec = DEFAULT_ESCAPE_CLEAR_SEC;
   private inputMgr!: InputManager;
 
   // Asset availability flags (graceful fallback when race art is still building)
@@ -335,6 +339,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private roadTile!: Phaser.GameObjects.TileSprite;
   private roadFallbackDashes: Phaser.GameObjects.Rectangle[] = [];
   private riftOverlayRect!: Phaser.GameObjects.Rectangle;
+  private lastRiftOverlayColor = 0x7c3aed;
   private speedLines: SpeedLine[] = [];
   private sparks: SparkParticle[] = [];
 
@@ -348,6 +353,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private projectiles: RaceProjectile[] = [];
   private boss: PursuitBoss | null = null;
   private schedule: ScheduledEncounter[] = [];
+  private readonly hitSetPool: Set<number>[] = [];
+  private readonly targetCursor = { next: 0 };
 
   // Run state
   private nextEntityId = 1;
@@ -359,11 +366,14 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private riftCrossfade = 0;
   private bossPhaseActive = false;
   private ringsCollected = 0;
-  private scoreAtStart = 0;
+  private p1ScoreAtStart = 0;
+  private p2ScoreAtStart = 0;
   private startAtBoss = false;
   private sandboxHero: FighterId | null = null;
 
   // Juice, HUD & Audio state
+  private readonly hudBuilder = new RaceHudSnapshotBuilder();
+  private readonly continueCtrl = new RaceContinueController();
   private hitstopMs = 0;
   private shakeTimerMs = 0;
   private shakeDurationMs = 0;
@@ -374,7 +384,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private bossTagline: string | undefined;
   private bossHudKey: string | undefined;
   private bossBannerMs = 0;
-  private lastHudEnemy: HudEnemySnapshot | null = null;
   private lastHudEnemyTimerMs = 0;
   private comboCount = 0;
   private comboTimerMs = 0;
@@ -383,15 +392,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private highComboBanterFired = false;
   private swapBanterCooldownMs = 0;
 
-  // Lifecycle, Pause & Continue
+  // Lifecycle & Pause
   private pauseGuardMs = 0;
   private stageClearDelayMs = -1;
-  private continueMode = false;
-  private continueSeconds = 10;
-  private continueAccum = 0;
-  private continueOverlay!: Phaser.GameObjects.Container;
-  private continueNumText!: Phaser.GameObjects.BitmapText;
-  private runScoreRecorded = false;
   private activeTimers: Phaser.Time.TimerEvent[] = [];
   private activeTweens: Phaser.Tweens.Tween[] = [];
 
@@ -425,10 +428,13 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.raceConfig.laneYs && this.raceConfig.laneYs.length === 5
         ? this.raceConfig.laneYs
         : DEFAULT_LANE_YS;
+    this.bossWarnSec = this.raceConfig.bossChaseStartSec || DEFAULT_BOSS_WARN_SEC;
+    this.bossEnterSec = this.bossWarnSec + 3.2;
+    this.escapeClearSec = this.raceConfig.durationSec || DEFAULT_ESCAPE_CLEAR_SEC;
 
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const urlStage = urlParams?.get('stage') ?? null;
-    const allowUrlFallback = Boolean(urlParams && (!urlStage || urlStage === this.stageDef.id));
+    const allowUrlFallback = Boolean(urlParams && urlStage === this.stageDef.id);
     this.startAtBoss = Boolean(data?.startAtBoss) || (allowUrlFallback && urlParams?.get('boss') === '1');
     this.sandboxHero =
       parseValidHero(data?.hero) ?? (allowUrlFallback ? parseValidHero(urlParams?.get('hero')) : null);
@@ -437,13 +443,17 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.nextEntityId = 1;
     this.nextArcId = 1;
     this.arcRingStreaks.clear();
+    this.hitSetPool.length = 0;
+    this.targetCursor.next = 0;
     this.raceTimeSec = 0;
     this.scrollSpeedPx = this.raceConfig.baseScrollSpeed;
     this.displayedSpeedKmh = 185;
     this.riftCrossfade = 0;
+    this.lastRiftOverlayColor = 0x7c3aed;
     this.bossPhaseActive = false;
     this.ringsCollected = 0;
-    this.scoreAtStart = sessionStore.state.players[0].score;
+    this.p1ScoreAtStart = sessionStore.state.players[0].score;
+    this.p2ScoreAtStart = sessionStore.state.players[1].score;
     this.hitstopMs = 0;
     this.shakeTimerMs = 0;
     this.shakeDurationMs = 0;
@@ -454,7 +464,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.bossTagline = undefined;
     this.bossHudKey = undefined;
     this.bossBannerMs = 0;
-    this.lastHudEnemy = null;
+    this.hudBuilder.clearEnemy();
+    this.continueCtrl.reset();
     this.lastHudEnemyTimerMs = 0;
     this.comboCount = 0;
     this.comboTimerMs = 0;
@@ -464,10 +475,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.swapBanterCooldownMs = 0;
     this.pauseGuardMs = 0;
     this.stageClearDelayMs = -1;
-    this.continueMode = false;
-    this.continueSeconds = 10;
-    this.continueAccum = 0;
-    this.runScoreRecorded = false;
     this.bikes = [];
     this.warnings = [];
     this.obstacles = [];
@@ -539,17 +546,17 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.buildParallaxAndHighway();
     this.rebuildSpeedLines();
     this.spawnPlayerBikes();
-    this.buildContinueOverlay();
+    this.continueCtrl.build(this);
     this.buildEncounterSchedule();
 
-    // Support ?stage=w2-r&boss=1 deep-link jumping directly to t = 40s (Boss Warning!)
+    // Support ?stage=w2-r&boss=1 deep-link jumping directly to boss warning
     if (this.startAtBoss) {
-      this.raceTimeSec = BOSS_WARN_SEC - 0.15;
+      this.raceTimeSec = this.bossWarnSec - 0.15;
       this.riftCrossfade = 1.0;
       this.scrollSpeedPx = 620;
       this.displayedSpeedKmh = 260;
       for (let i = 0; i < this.schedule.length; i++) {
-        if (this.schedule[i].atSec < BOSS_WARN_SEC - 0.2) {
+        if (this.schedule[i].atSec < this.bossWarnSec - 0.2) {
           this.schedule[i].fired = true;
         }
       }
@@ -571,6 +578,22 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
     // Emit initial HUD snapshot immediately so HudScene paints cleanly on frame 1
     this.emitHudSnapshot();
+  }
+
+  private acquireHitSet(): Set<number> {
+    const s = this.hitSetPool.pop();
+    if (s) {
+      s.clear();
+      return s;
+    }
+    return new Set<number>();
+  }
+
+  private releaseHitSet(s: Set<number> | null): void {
+    if (s && this.hitSetPool.length < 48) {
+      s.clear();
+      this.hitSetPool.push(s);
+    }
   }
 
   private trackTimer(delayMs: number, callback: () => void): Phaser.Time.TimerEvent {
@@ -638,10 +661,12 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.speedLines.length = 0;
     this.sparks.length = 0;
     this.roadFallbackDashes.length = 0;
+    this.hitSetPool.length = 0;
     this.boss = null;
     this.schedule.length = 0;
     this.arcRingStreaks.clear();
-    this.lastHudEnemy = null;
+    this.hudBuilder.clearEnemy();
+    this.continueCtrl.reset();
 
     this.scene.stop('HudScene');
   }
@@ -814,7 +839,11 @@ export class HorizontalRaceScene extends Phaser.Scene {
     if (this.riftOverlayRect) {
       const pulse = 0.07 + 0.08 * Math.sin(this.raceTimeSec * 4.2);
       this.riftOverlayRect.setAlpha(pulse + cf * 0.06);
-      this.riftOverlayRect.setFillStyle(cf > 0.72 ? 0xa855f7 : 0x7c3aed);
+      const targetColor = cf > 0.72 ? 0xa855f7 : 0x7c3aed;
+      if (this.lastRiftOverlayColor !== targetColor) {
+        this.lastRiftOverlayColor = targetColor;
+        this.riftOverlayRect.setFillStyle(targetColor);
+      }
     }
   }
 
@@ -847,6 +876,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const shadow = this.hasSoftShadow
       ? this.add.image(x, y + 6, 'shadow-soft').setDisplaySize(54, 15).setAlpha(0.75).setDepth(y - 2)
       : this.add.ellipse(x, y + 6, 50, 12, 0x05050a, 0.55).setDepth(y - 2);
+    const shadowBaseScaleX = shadow.scaleX;
+    const shadowBaseScaleY = shadow.scaleY;
 
     const locatorGlow = this.add
       .ellipse(x, y + 5, 58, 16, locatorColor, playerIndex === 0 ? 0.24 : 0.3)
@@ -856,8 +887,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const root = this.add.container(x, y).setDepth(y);
 
     // Afterburner thruster flame behind bike tail
+    const initialThrusterColor = playerIndex === 0 ? 0x48e0f0 : 0x38bdf8;
     const thrusterFlame = this.add
-      .triangle(-29, -8, 0, 6, 18, 0, 18, 12, playerIndex === 0 ? 0x48e0f0 : 0x38bdf8, 0.9)
+      .triangle(-29, -8, 0, 6, 18, 0, 18, 12, initialThrusterColor, 0.9)
       .setOrigin(0.5);
     root.add(thrusterFlame);
 
@@ -928,6 +960,11 @@ export class HorizontalRaceScene extends Phaser.Scene {
       rideAnimMs: 0,
       rampLaunched: false,
       downWaiting: false,
+      shadowBaseScaleX,
+      shadowBaseScaleY,
+      lastThrusterColor: initialThrusterColor,
+      lastBikeFrame: -1,
+      lastChassisFighter: fighterId,
       root,
       bikeSprite,
       fallbackHero,
@@ -946,9 +983,14 @@ export class HorizontalRaceScene extends Phaser.Scene {
       let offset = Math.floor(bike.rideAnimMs / 95) % 2;
       if (bike.turboActiveMs > 0) offset = 3;
       else if (bike.z > 6) offset = 2;
-      bike.bikeSprite.setFrame(base + offset);
+      const frame = base + offset;
+      if (bike.lastBikeFrame !== frame) {
+        bike.lastBikeFrame = frame;
+        bike.bikeSprite.setFrame(frame);
+      }
     } else {
-      if (bike.fallbackChassis) {
+      if (bike.fallbackChassis && bike.lastChassisFighter !== bike.fighterId) {
+        bike.lastChassisFighter = bike.fighterId;
         bike.fallbackChassis.setStrokeStyle(2, HERO_CHASSIS_ACCENT[bike.fighterId]);
       }
       if (bike.fallbackHero) {
@@ -982,7 +1024,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.spawnRampAndRingArc(lane(2), lane(3), 4, false);
     });
 
-    // --- 5-18s: Act 1 — Concrete Roadblocks, Rival Spell-Bikers, First Rift Barrier ---
+    // --- 5-18s: Act 1 - Concrete Roadblocks, Rival Spell-Bikers, First Rift Barrier ---
     add(5.1, () => {
       this.warnAndSpawnRoadblock(lane(1));
       this.warnAndSpawnRoadblock(lane(3));
@@ -1019,7 +1061,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.spawnRampAndRingArc(lane(2), lane(3), 5, true);
     });
 
-    // --- 22-40s: Act 2 Rift Tunnel — Mixed Barriers, Drones, 3-Biker V-Formation, Mid Heal ---
+    // --- 22-40s: Act 2 Rift Tunnel - Mixed Barriers, Drones, 3-Biker V-Formation, Mid Heal ---
     add(23.0, () => {
       this.warnAndSpawnDrone(lane(1));
       this.warnAndSpawnRoadblock(lane(2));
@@ -1060,12 +1102,12 @@ export class HorizontalRaceScene extends Phaser.Scene {
     });
 
     // --- 40-44s: Boss Warning! Fantasy Clouds Break Open ---
-    add(BOSS_WARN_SEC, () => {
+    add(this.bossWarnSec, () => {
       this.triggerBossWarning();
     });
 
-    // --- 43.2-62s: Climactic Chase Boss — RETCON PURSUIT TURRET ---
-    add(BOSS_ENTER_SEC, () => {
+    // --- 43.2-62s: Climactic Chase Boss - RETCON PURSUIT TURRET ---
+    add(this.bossEnterSec, () => {
       this.spawnPursuitBoss();
     });
 
@@ -1092,12 +1134,16 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.bossPhaseActive = true;
     this.safeSfx('boss_warning');
     this.setMusicIntensity(1);
-    this.bossBanner = 'WARNING! RETCON GUNSHIP';
+    const bossLabel = this.raceConfig.bossName || 'RETCON TURRET';
+    this.bossBanner = `WARNING! ${bossLabel}`;
     this.bossTagline = 'PURSUIT TURRET MK-IV';
     this.bossHudKey = this.raceConfig.bossHudKey ?? 'hud-jk';
     this.bossBannerMs = 3100;
     this.addShake(3.2, 240);
-    this.emitBanter(pickBanterPayload('boss_phase', 'turret'));
+    // Delay banter until after the 3100ms bossBanner clears so HudScene never wipes it on frame 0
+    this.trackTimer(3200, () => {
+      this.emitBanter(pickBanterPayload('boss_phase', 'turret'));
+    });
   }
 
   // ==================== RIGHT-EDGE LANE WARNINGS & SPAWNERS ====================
@@ -1175,7 +1221,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual,
       sprite,
       shadow,
-      hitPlayers: new Set()
+      hitPlayerMask: 0
     });
   }
 
@@ -1235,7 +1281,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual: cont,
       sprite: null,
       shadow: null,
-      hitPlayers: new Set()
+      hitPlayerMask: 0
     });
   }
 
@@ -1288,7 +1334,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual: rampCont,
       sprite: null,
       shadow: null,
-      hitPlayers: new Set()
+      hitPlayerMask: 0
     });
 
     // 2. Optional Rift Chasm directly behind the Boost Ramp (jump over it!)
@@ -1322,7 +1368,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         visual: chasmCont,
         sprite: null,
         shadow: null,
-        hitPlayers: new Set()
+        hitPlayerMask: 0
       });
     }
 
@@ -1646,20 +1692,21 @@ export class HorizontalRaceScene extends Phaser.Scene {
       cycleIndex: 0,
       laserLanes: [],
       laserVisuals: null,
-      laserHitPlayers: new Set(),
+      laserTelegraphBands: [],
+      laserHitMask: 0,
       visual,
       sprite,
       shadow
     };
 
-    this.lastHudEnemy = {
-      name: this.raceConfig.bossName ?? 'RETCON TURRET',
-      hp: maxHp,
+    this.hudBuilder.setEnemy(
+      this.raceConfig.bossName || 'RETCON TURRET',
       maxHp,
-      bars: 2,
-      isBoss: true,
-      hudKey: this.raceConfig.bossHudKey ?? 'hud-jk'
-    };
+      maxHp,
+      2,
+      true,
+      this.raceConfig.bossHudKey ?? 'hud-jk'
+    );
     this.lastHudEnemyTimerMs = 99999;
   }
 
@@ -1680,7 +1727,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const paceX = 412 + Math.sin(this.raceTimeSec * 1.4) * 16;
     b.targetX = clamp(paceX, 395, 430);
     if (b.attackState === 'idle') {
-      const targetBike = this.pickLivingBike();
+      const targetBike = pickLivingPlayer(this.bikes, this.targetCursor);
       if (targetBike) {
         b.targetY = clamp(targetBike.y, 224, 320);
       }
@@ -1720,28 +1767,24 @@ export class HorizontalRaceScene extends Phaser.Scene {
       b.cycleIndex += 1;
 
       if (useLaser) {
-        // Pick 2 adjacent lanes around target player
-        const targetBike = this.pickLivingBike();
+        // Pick 2 adjacent lanes around target player (fairly alternating P1/P2 in co-op!)
+        const targetBike = pickLivingPlayer(this.bikes, this.targetCursor);
         const nearest = targetBike ? this.nearestLaneIndex(targetBike.y) : 2;
         const l0 = clamp(nearest, 0, this.laneYs.length - 2);
-        b.laserLanes = [l0, l0 + 1];
+        b.laserLanes.length = 2;
+        b.laserLanes[0] = l0;
+        b.laserLanes[1] = l0 + 1;
         b.targetY = (this.laneYs[l0] + this.laneYs[l0 + 1]) * 0.5;
         b.attackState = 'laser_telegraph';
         b.attackTimerMs = 750;
-        b.laserHitPlayers.clear();
+        b.laserHitMask = 0;
         this.buildBossLaserVisuals(b, false);
         this.safeSfx('boss_alert');
       } else {
         // 3-Lane arcing shootable Rift Mines (always leaves 2 safe lanes!)
         b.attackState = 'mine_volley';
         b.attackTimerMs = 1050;
-        const patterns = [
-          [0, 2, 4],
-          [1, 2, 4],
-          [0, 2, 3],
-          [0, 1, 3]
-        ];
-        const chosen = patterns[b.cycleIndex % patterns.length];
+        const chosen = BOSS_MINE_PATTERNS[b.cycleIndex % BOSS_MINE_PATTERNS.length];
         this.safeSfx('rift_laser');
         for (let i = 0; i < chosen.length; i++) {
           const ln = chosen[i];
@@ -1753,8 +1796,13 @@ export class HorizontalRaceScene extends Phaser.Scene {
         }
       }
     } else if (b.attackState === 'laser_telegraph') {
+      const windupProgress = clamp(1 - b.attackTimerMs / 750, 0, 1);
+      const bandScaleY = 0.45 + 0.55 * windupProgress;
+      for (let bi = 0; bi < b.laserTelegraphBands.length; bi++) {
+        b.laserTelegraphBands[bi].setScale(1, bandScaleY);
+      }
       if (b.laserVisuals) {
-        b.laserVisuals.setAlpha(Math.floor(b.animMs / 65) % 2 === 0 ? 0.85 : 0.35);
+        b.laserVisuals.setAlpha(Math.floor(b.animMs / 65) % 2 === 0 ? 0.92 : 0.42);
       }
       if (b.attackTimerMs <= 0) {
         b.attackState = 'laser_fire';
@@ -1767,12 +1815,13 @@ export class HorizontalRaceScene extends Phaser.Scene {
       // Check active laser collision against living bikes (dodgeable by lane change or Turbo!)
       for (let i = 0; i < this.bikes.length; i++) {
         const bike = this.bikes[i];
-        if (bike.downWaiting || b.laserHitPlayers.has(bike.playerIndex)) continue;
+        const pBit = 1 << bike.playerIndex;
+        if (bike.downWaiting || (b.laserHitMask & pBit) !== 0) continue;
         if (bike.turboInvulnMs > 0 || bike.invulnMs > 0) continue;
         for (let li = 0; li < b.laserLanes.length; li++) {
           const ly = this.laneYs[b.laserLanes[li]];
           if (Math.abs(bike.y - ly) <= 16 && bike.x < b.x - 16) {
-            b.laserHitPlayers.add(bike.playerIndex);
+            b.laserHitMask |= pBit;
             this.damagePlayerBike(bike, 16);
             break;
           }
@@ -1788,15 +1837,15 @@ export class HorizontalRaceScene extends Phaser.Scene {
       b.attackTimerMs = b.phase2Triggered ? 950 : 1250;
     }
 
-    // Keep HUD boss bar synced
-    this.lastHudEnemy = {
-      name: this.raceConfig.bossName ?? 'RETCON TURRET',
-      hp: Math.max(0, b.hp),
-      maxHp: b.maxHp,
-      bars: 2,
-      isBoss: true,
-      hudKey: this.raceConfig.bossHudKey ?? 'hud-jk'
-    };
+    // Keep HUD boss bar synced with zero allocations
+    this.hudBuilder.setEnemy(
+      this.raceConfig.bossName || 'RETCON TURRET',
+      Math.max(0, b.hp),
+      b.maxHp,
+      2,
+      true,
+      this.raceConfig.bossHudKey ?? 'hud-jk'
+    );
     this.lastHudEnemyTimerMs = 99999;
   }
 
@@ -1808,14 +1857,21 @@ export class HorizontalRaceScene extends Phaser.Scene {
     for (let i = 0; i < b.laserLanes.length; i++) {
       const ly = this.laneYs[b.laserLanes[i]] - 10;
       if (!firing) {
-        const rail = this.add
-          .rectangle(beamEndX * 0.5, ly, beamEndX, 6, 0xef4444, 0.42)
-          .setStrokeStyle(1, 0xffcf44, 0.9);
-        const tag = this.add
-          .bitmapText(beamEndX - 24, ly, FONT_SMALL, 'LOCK!', 8)
-          .setOrigin(1, 0.5)
+        const band = this.add
+          .rectangle(beamEndX * 0.5, ly, beamEndX, 18, 0xef4444, 0.36)
+          .setStrokeStyle(1, 0xffcf44, 0.95)
+          .setScale(1, 0.45);
+        const centerLine = this.add.rectangle(beamEndX * 0.5, ly, beamEndX, 2, 0xffcf44, 0.85);
+        const mark1 = this.add
+          .bitmapText(180, ly, FONT_SMALL, '<< LASER >>', 8)
+          .setOrigin(0.5)
+          .setTint(0xffcf44);
+        const mark2 = this.add
+          .bitmapText(Math.min(320, beamEndX - 42), ly, FONT_SMALL, '<< LASER >>', 8)
+          .setOrigin(0.5)
           .setTint(0xff4c4c);
-        cont.add([rail, tag]);
+        b.laserTelegraphBands.push(band);
+        cont.add([band, centerLine, mark1, mark2]);
       } else {
         const glow = this.add.rectangle(beamEndX * 0.5, ly, beamEndX, 22, 0xe879f9, 0.48);
         const core = this.add.rectangle(beamEndX * 0.5, ly, beamEndX, 10, 0xff4c4c, 0.92);
@@ -1827,6 +1883,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private clearBossLaserVisuals(b: PursuitBoss): void {
+    b.laserTelegraphBands.length = 0;
     if (b.laserVisuals) {
       b.laserVisuals.destroy(true);
       b.laserVisuals = null;
@@ -1914,22 +1971,24 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private beginStageClearSequence(killedBoss: boolean): void {
-    this.stageClearDelayMs = 1900;
+    this.stageClearDelayMs = 2400;
     this.setMusicIntensity(0);
     fmSynth.playTrack('stage_clear');
     this.bossBanner = killedBoss ? 'GUNSHIP DESTROYED!' : 'PORTAL BREACHED!';
     this.bossTagline = 'WELCOME TO FANTASY REALM';
     this.bossHudKey = undefined;
-    this.bossBannerMs = 1850;
-    this.emitBanter(pickBanterPayload('wave_clear', undefined, this.bikes[0]?.fighterId ?? 'danny'));
+    this.bossBannerMs = 950;
+    // Delay wave_clear banter until after bossBanner clears so HudScene never wipes it
+    this.trackTimer(1020, () => {
+      this.emitBanter(pickBanterPayload('wave_clear', undefined, this.bikes[0]?.fighterId ?? 'danny'));
+    });
   }
 
   private clearAllEnemyHazards(): void {
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
       if (p.owner === 'enemy' && !p.dead) {
-        p.dead = true;
-        p.visual.destroy();
+        this.destroyProjectile(p);
       }
     }
     for (let i = 0; i < this.enemies.length; i++) {
@@ -1958,7 +2017,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     if (this.pauseGuardMs > 0) this.pauseGuardMs = Math.max(0, this.pauseGuardMs - dtMs);
 
     // 1. Continue Overlay (all active players out of lives)
-    if (this.continueMode) {
+    if (this.continueCtrl.active) {
       this.updateContinueOverlay(dtMs);
       return;
     }
@@ -1967,11 +2026,13 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const inp1 = this.inputMgr.poll(0, isCoop, this.time.now);
     const inp2 = isCoop ? this.inputMgr.poll(1, true, this.time.now) : null;
 
-    // 2. Pause Scene Trigger (Esc / Start)
+    // 2. Pause Scene Trigger (ESC / P1-P2 Start via justPause; never collides with P2 Swap or downed rejoin)
+    const p1Pause = !this.bikes[0]?.downWaiting && Boolean(inp1.justPause);
+    const p2Pause = Boolean(inp2 && !this.bikes[1]?.downWaiting && inp2.justPause);
     if (
       this.pauseGuardMs <= 0 &&
       this.stageClearDelayMs < 0 &&
-      (this.inputMgr.isEscJustDown() || inp1.justStart || Boolean(inp2?.justStart))
+      (this.inputMgr.isEscJustDown() || p1Pause || p2Pause)
     ) {
       this.pauseGuardMs = 180;
       const pauseData: PauseSceneData = {
@@ -1981,6 +2042,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
         sourceScene: 'HorizontalRaceScene',
         hasHudScene: true
       };
+      if (this.scene.isActive('HudScene')) {
+        this.scene.pause('HudScene');
+      }
       this.scene.pause('HorizontalRaceScene');
       this.scene.launch('PauseScene', pauseData);
       return;
@@ -1998,6 +2062,14 @@ export class HorizontalRaceScene extends Phaser.Scene {
     // 4. Stage Clear Transition Celebration
     if (this.stageClearDelayMs > 0) {
       this.stageClearDelayMs -= dtMs;
+      if (this.bossBannerMs > 0) {
+        this.bossBannerMs -= dtMs;
+        if (this.bossBannerMs <= 0) {
+          this.bossBanner = null;
+          this.bossTagline = undefined;
+          this.bossHudKey = undefined;
+        }
+      }
       this.updateParallaxAndSpeedlines(dtSec, this.scrollSpeedPx * 1.15);
       this.updateSparks(dtSec, dtMs);
       for (let i = 0; i < this.bikes.length; i++) {
@@ -2012,8 +2084,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       if (this.stageClearDelayMs <= 0) {
         const clearData: StageClearData = {
           stageId: this.stageDef.id,
-          timeLeft: Math.max(0, Math.round(ESCAPE_CLEAR_SEC - this.raceTimeSec)),
-          stageScore: Math.max(0, sessionStore.state.players[0].score - this.scoreAtStart),
+          timeLeft: Math.max(0, Math.round(this.escapeClearSec - this.raceTimeSec)),
+          stageScore: computeCoopStageScore(this.p1ScoreAtStart, this.p2ScoreAtStart, isCoop),
           mode: 'horizontal_race',
           extraBonusLabel: 'RIFT RINGS',
           extraBonusValue: this.ringsCollected * 250
@@ -2037,7 +2109,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     }
     if (this.lastHudEnemyTimerMs > 0 && !(this.boss && !this.boss.defeated && !this.boss.escaped)) {
       this.lastHudEnemyTimerMs -= dtMs;
-      if (this.lastHudEnemyTimerMs <= 0) this.lastHudEnemy = null;
+      if (this.lastHudEnemyTimerMs <= 0) this.hudBuilder.clearEnemy();
     }
 
     // Combo decay
@@ -2056,9 +2128,16 @@ export class HorizontalRaceScene extends Phaser.Scene {
       }
     }
 
-    // Scroll speed schedule
+    // Scroll speed schedule (zero-alloc check)
     const baseSpeed = this.getScheduledBaseScrollSpeed(this.raceTimeSec);
-    const anyTurbo = this.bikes.some((b) => !b.downWaiting && b.turboActiveMs > 0);
+    let anyTurbo = false;
+    for (let i = 0; i < this.bikes.length; i++) {
+      const b = this.bikes[i];
+      if (!b.downWaiting && b.turboActiveMs > 0) {
+        anyTurbo = true;
+        break;
+      }
+    }
     const targetScroll = anyTurbo ? baseSpeed + RACE_TURBO_CONFIG.scrollBoostPx : baseSpeed;
     this.scrollSpeedPx += (targetScroll - this.scrollSpeedPx) * Math.min(1, 6.5 * dtSec);
     const targetKmh = (this.scrollSpeedPx / 440) * 185;
@@ -2079,8 +2158,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       }
     }
 
-    // Escape Clear guarantee at t = 62s (zero softlock!)
-    if (this.raceTimeSec >= ESCAPE_CLEAR_SEC) {
+    // Escape Clear guarantee at escapeClearSec (zero softlock!)
+    if (this.raceTimeSec >= this.escapeClearSec) {
       this.triggerEscapeClear();
       return;
     }
@@ -2089,12 +2168,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.updateParallaxAndSpeedlines(dtSec, this.scrollSpeedPx);
     this.updateLaneWarnings(dtMs);
 
-    const inputs: [PlayerInputState, PlayerInputState | null] = [inp1, inp2];
-    for (let i = 0; i < this.bikes.length; i++) {
-      const bk = this.bikes[i];
-      const inp = inputs[i];
-      if (inp) this.updatePlayerBike(bk, inp, dtSec, dtMs);
-    }
+    if (this.bikes[0]) this.updatePlayerBike(this.bikes[0], inp1, dtSec, dtMs);
+    if (this.bikes[1] && inp2) this.updatePlayerBike(this.bikes[1], inp2, dtSec, dtMs);
 
     this.updateObstacles(dtSec, dtMs);
     this.updateStarRings(dtSec, dtMs);
@@ -2155,7 +2230,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         w.onExpire();
       }
     }
-    compactInPlace(this.warnings, (w) => !w.done);
+    compactInPlace(this.warnings, isNotDone);
   }
 
   // ==================== PLAYER BIKE CONTROL & PHYSICS ====================
@@ -2167,17 +2242,24 @@ export class HorizontalRaceScene extends Phaser.Scene {
     dtMs: number
   ): void {
     // Passive bench gray-health regen (~5 HP/sec) even while riding!
-    const pState = sessionStore.state.players[bike.playerIndex];
-    for (let i = 0; i < pState.team.length; i++) {
-      const m = pState.team[i];
-      if (m.id !== bike.fighterId && !m.ko && m.pendingRegen > 0 && m.hp < m.maxHp) {
-        const gain = Math.min(m.pendingRegen, 5 * dtSec, m.maxHp - m.hp);
-        m.hp += gain;
-        m.pendingRegen = Math.max(0, m.pendingRegen - gain);
-      }
-    }
+    tickBenchGrayHealthRegen(bike.playerIndex, bike.fighterId, dtSec, 5);
 
-    if (bike.downWaiting) return;
+    // 2P Co-op: downed partner can independently spend a continue via Start or Attack!
+    if (bike.downWaiting) {
+      if (tryIndependentCoopRejoin(bike, inp)) {
+        bike.z = 0;
+        bike.vz = 0;
+        bike.rampLaunched = false;
+        bike.root.setVisible(true);
+        bike.shadow.setVisible(true);
+        bike.locatorGlow.setVisible(true);
+        this.safeSfx('swap');
+        this.spawnFx('swap_warp', bike.x, bike.y - 16, FIGHTER_MAP[bike.fighterId].accentColor, 1.0);
+        this.spawnPopup('BACK IN ACTION!', bike.x, bike.y - 46, 0x48e0f0);
+        this.syncBikeVisualTransform(bike);
+      }
+      return;
+    }
 
     bike.rideAnimMs += dtMs;
     if (bike.fireCooldownMs > 0) bike.fireCooldownMs = Math.max(0, bike.fireCooldownMs - dtMs);
@@ -2201,8 +2283,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.performDriverSwap(bike);
     }
 
-    // 2. Turbo Ram Shield (Special OR Dodge, 0 HP cost, 3.5s recharge)
-    if ((inp.justSpecial || inp.justDodge) && bike.turboCharge >= 1 && bike.turboActiveMs <= 0) {
+    // 2. Turbo Ram Shield (Special OR dedicated Dodge button ONLY - never 2x Up/Down lane taps!)
+    if ((inp.justSpecial || inp.justDodgeButton) && bike.turboCharge >= 1 && bike.turboActiveMs <= 0) {
       this.activateTurboRam(bike);
     }
 
@@ -2262,10 +2344,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
     bike.root.setAngle(bike.bankAngle);
     bike.root.setDepth(bike.y + (bike.z > 10 ? 18 : 2));
 
-    // Shadow shrinks cleanly with altitude z for crisp 3D depth cues
+    // Shadow shrinks cleanly with altitude z preserving shadowBaseScaleX/Y (no frame-1 bloat!)
     const shScale = clamp(1 - bike.z / 170, 0.36, 1);
     bike.shadow.setPosition(Math.round(bike.x), Math.round(bike.y + 6));
-    bike.shadow.setScale(shScale);
+    bike.shadow.setScale(bike.shadowBaseScaleX * shScale, bike.shadowBaseScaleY * shScale);
     bike.shadow.setAlpha(0.75 * shScale);
     bike.shadow.setDepth(bike.y - 2);
 
@@ -2273,11 +2355,15 @@ export class HorizontalRaceScene extends Phaser.Scene {
     bike.locatorGlow.setScale(shScale);
     bike.locatorGlow.setDepth(bike.y - 1);
 
-    // Thruster flame animation
+    // Thruster flame animation (dirty-checked setFillStyle to avoid per-frame Shape rebuild)
     const turboOn = bike.turboActiveMs > 0;
     const flicker = 0.8 + Math.random() * 0.45;
     bike.thrusterFlame.setScale(turboOn ? 1.85 * flicker : 0.95 * flicker, turboOn ? 1.35 : 0.85);
-    bike.thrusterFlame.setFillStyle(turboOn ? 0xffcf44 : 0x48e0f0, 0.92);
+    const flameColor = turboOn ? 0xffcf44 : 0x48e0f0;
+    if (bike.lastThrusterColor !== flameColor) {
+      bike.lastThrusterColor = flameColor;
+      bike.thrusterFlame.setFillStyle(flameColor, 0.92);
+    }
     bike.turboAura.setVisible(turboOn);
     if (turboOn) {
       bike.turboAura.setAlpha(0.65 + 0.3 * Math.sin(bike.rideAnimMs * 0.04));
@@ -2294,28 +2380,19 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private performDriverSwap(bike: PlayerBike): void {
-    const pState = sessionStore.state.players[bike.playerIndex];
-    const living = pState.team.filter((m) => !m.ko && m.hp > 0);
-    if (living.length <= 1) return;
-
-    const curIdx = living.findIndex((m) => m.id === bike.fighterId);
-    const next = living[(curIdx + 1) % living.length];
-    if (!next || next.id === bike.fighterId) return;
-
-    bike.fighterId = next.id;
-    pState.activeFighter = next.id;
-    bike.swapCooldownMs = RACE_PHYSICS_CONFIG.swapCooldownMs;
+    const nextId = tryDriverSwap(bike);
+    if (!nextId) return;
     bike.fireCooldownMs = 0;
 
     this.safeSfx('swap');
-    this.spawnFx('swap_warp', bike.x, bike.y - bike.z - 16, FIGHTER_MAP[next.id].accentColor, 0.9);
-    const pat = getRaceWeaponPattern(next.id);
+    this.spawnFx('swap_warp', bike.x, bike.y - bike.z - 16, FIGHTER_MAP[nextId].accentColor, 0.9);
+    const pat = getRaceWeaponPattern(nextId);
     this.spawnPopup(pat.weaponName, bike.x, bike.y - bike.z - 42, pat.primaryColor);
     this.syncBikeFighterVisual(bike);
 
     if (this.swapBanterCooldownMs <= 0) {
       this.swapBanterCooldownMs = 6000;
-      this.emitBanter(pickBanterPayload('hero_swap', next.id, next.id));
+      this.emitBanter(pickBanterPayload('hero_swap', nextId, nextId));
     }
   }
 
@@ -2366,7 +2443,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         radius: s.radiusPx,
         lifeMs: 1200,
         dead: false,
-        hitIds: new Set(),
+        hitIds: s.piercing ? this.acquireHitSet() : null,
         visual
       });
     }
@@ -2420,7 +2497,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       radius: 7,
       lifeMs: 2400,
       dead: false,
-      hitIds: new Set(),
+      hitIds: null,
       visual: cont
     });
   }
@@ -2462,10 +2539,12 @@ export class HorizontalRaceScene extends Phaser.Scene {
         const inX = Math.abs(bike.x - ob.x) <= ob.halfW + 18;
         const inY = Math.abs(bike.y - ob.y) <= ob.halfH + 8;
         if (!inX || !inY) continue;
+        const pBit = 1 << bike.playerIndex;
 
         if (ob.kind === 'boost_ramp') {
-          if (bike.z < 26 && !ob.hitPlayers.has(bike.playerIndex)) {
-            ob.hitPlayers.add(bike.playerIndex);
+          // Trigger Boost Ramp up to z < 48 whenever vz <= 0 (plus ground/early-hop z < 26)
+          if ((bike.z < 26 || (bike.z < 48 && bike.vz <= 0)) && (ob.hitPlayerMask & pBit) === 0) {
+            ob.hitPlayerMask |= pBit;
             bike.vz = RACE_PHYSICS_CONFIG.rampLaunchVz;
             bike.z = Math.max(bike.z, 4);
             bike.rampLaunched = true;
@@ -2475,8 +2554,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
             this.spawnPopup('BOOST LAUNCH!', bike.x, bike.y - 44, 0xffcf44);
           }
         } else if (ob.kind === 'rift_chasm') {
-          if (bike.z < ob.heightZ && bike.turboInvulnMs <= 0 && bike.invulnMs <= 0 && !ob.hitPlayers.has(bike.playerIndex)) {
-            ob.hitPlayers.add(bike.playerIndex);
+          if (bike.z < ob.heightZ && bike.turboInvulnMs <= 0 && bike.invulnMs <= 0 && (ob.hitPlayerMask & pBit) === 0) {
+            ob.hitPlayerMask |= pBit;
             bike.vz = 260;
             this.damagePlayerBike(bike, 14);
             this.spawnPopup('RIFT JOLT!', bike.x, bike.y - 38, 0xe879f9);
@@ -2497,8 +2576,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
               this.spawnPopup('RIFT PHASE! +150', bike.x, bike.y - 40, 0x48e0f0);
               this.registerComboHit(bike.playerIndex);
             }
-          } else if (!ob.hitPlayers.has(bike.playerIndex)) {
-            ob.hitPlayers.add(bike.playerIndex);
+          } else if ((ob.hitPlayerMask & pBit) === 0) {
+            ob.hitPlayerMask |= pBit;
             this.damagePlayerBike(bike, 16);
           }
         } else if (ob.kind === 'roadblock') {
@@ -2516,15 +2595,15 @@ export class HorizontalRaceScene extends Phaser.Scene {
             this.triggerHitZoom(1.028, 95);
             this.destroyObstacle(ob);
             break;
-          } else if (!ob.hitPlayers.has(bike.playerIndex)) {
-            ob.hitPlayers.add(bike.playerIndex);
+          } else if ((ob.hitPlayerMask & pBit) === 0) {
+            ob.hitPlayerMask |= pBit;
             this.damagePlayerBike(bike, 14);
           }
         }
       }
     }
 
-    compactInPlace(this.obstacles, (o) => !o.dead);
+    compactInPlace(this.obstacles, isNotDead);
   }
 
   private destroyObstacle(ob: RaceObstacle): void {
@@ -2586,7 +2665,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       }
     }
 
-    compactInPlace(this.starRings, (r) => !r.dead);
+    compactInPlace(this.starRings, isNotDead);
   }
 
   private updatePickups(dtSec: number, dtMs: number): void {
@@ -2634,7 +2713,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       }
     }
 
-    compactInPlace(this.pickups, (p) => !p.dead);
+    compactInPlace(this.pickups, isNotDead);
   }
 
   private updateEnemies(dtSec: number, dtMs: number): void {
@@ -2690,7 +2769,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
           }
           if (en.chargeMs <= 0) {
             en.lockGlint?.setVisible(false);
-            const target = this.pickLivingBike();
+            const target = pickLivingPlayer(this.bikes, this.targetCursor);
             const dx = (target ? target.x : 110) - en.x;
             const dy = (target ? target.y : en.y) - en.y;
             const dist = Math.max(1, Math.hypot(dx, dy));
@@ -2751,7 +2830,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       }
     }
 
-    compactInPlace(this.enemies, (e) => !e.dead);
+    compactInPlace(this.enemies, isNotDead);
   }
 
   private damageEnemy(en: RaceEnemy, dmg: number, playerIndex: 0 | 1): void {
@@ -2773,13 +2852,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
           : en.kind === 'rift_drone'
             ? 'RIFT DRONE'
             : 'RIFT MINE';
-      this.lastHudEnemy = {
-        name: label,
-        hp: Math.max(0, en.hp),
-        maxHp: en.maxHp,
-        bars: 1,
-        isBoss: false
-      };
+      this.hudBuilder.setEnemy(label, Math.max(0, en.hp), en.maxHp, 1, false);
       this.lastHudEnemyTimerMs = 2600;
     }
 
@@ -2826,6 +2899,16 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
   // ==================== PROJECTILES ====================
 
+  private destroyProjectile(pr: RaceProjectile): void {
+    if (pr.dead) return;
+    pr.dead = true;
+    pr.visual.destroy();
+    if (pr.hitIds) {
+      this.releaseHitSet(pr.hitIds);
+      pr.hitIds = null;
+    }
+  }
+
   private updateProjectiles(dtSec: number, dtMs: number): void {
     for (let i = 0; i < this.projectiles.length; i++) {
       const pr = this.projectiles[i];
@@ -2847,8 +2930,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         pr.y < 180 ||
         pr.y > 364
       ) {
-        pr.dead = true;
-        pr.visual.destroy();
+        this.destroyProjectile(pr);
         continue;
       }
 
@@ -2859,15 +2941,15 @@ export class HorizontalRaceScene extends Phaser.Scene {
       }
     }
 
-    compactInPlace(this.projectiles, (p) => !p.dead);
+    compactInPlace(this.projectiles, isNotDead);
   }
 
   private resolvePlayerProjectileHits(pr: RaceProjectile): void {
     // 1. Retcon Pursuit Turret Boss
     const b = this.boss;
-    if (b && b.active && !b.defeated && !b.escaped && !pr.hitIds.has(-999)) {
+    if (b && b.active && !b.defeated && !b.escaped && !(pr.hitIds && pr.hitIds.has(-999))) {
       if (Math.abs(pr.x - b.x) <= 44 && Math.abs(pr.y - b.y) <= 38) {
-        pr.hitIds.add(-999);
+        pr.hitIds?.add(-999);
         b.hp = Math.max(0, b.hp - pr.damage);
         b.flashMs = 70;
         if (b.sprite) {
@@ -2884,8 +2966,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
           this.defeatPursuitBoss(pr.playerIndex);
         }
         if (!pr.piercing) {
-          pr.dead = true;
-          pr.visual.destroy();
+          this.destroyProjectile(pr);
           return;
         }
       }
@@ -2894,13 +2975,12 @@ export class HorizontalRaceScene extends Phaser.Scene {
     // 2. Rival Bikers, Rift Drones, Shootable Rift Mines
     for (let i = 0; i < this.enemies.length; i++) {
       const en = this.enemies[i];
-      if (en.dead || pr.hitIds.has(en.id)) continue;
+      if (en.dead || (pr.hitIds && pr.hitIds.has(en.id))) continue;
       if (Math.abs(pr.x - en.x) <= 26 + pr.radius && Math.abs(pr.y - en.y) <= 22 + pr.radius) {
-        pr.hitIds.add(en.id);
+        pr.hitIds?.add(en.id);
         this.damageEnemy(en, pr.damage, pr.playerIndex);
         if (!pr.piercing) {
-          pr.dead = true;
-          pr.visual.destroy();
+          this.destroyProjectile(pr);
           return;
         }
       }
@@ -2909,9 +2989,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
     // 3. Destructible Concrete Roadblocks
     for (let i = 0; i < this.obstacles.length; i++) {
       const ob = this.obstacles[i];
-      if (ob.dead || !ob.destructible || pr.hitIds.has(ob.id)) continue;
+      if (ob.dead || !ob.destructible || (pr.hitIds && pr.hitIds.has(ob.id))) continue;
       if (Math.abs(pr.x - ob.x) <= ob.halfW + pr.radius && Math.abs(pr.y - ob.y) <= ob.halfH + pr.radius) {
-        pr.hitIds.add(ob.id);
+        pr.hitIds?.add(ob.id);
         ob.hp -= pr.damage;
         ob.flashMs = 70;
         if (ob.sprite) {
@@ -2931,8 +3011,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
           this.spawnSparks(pr.x, pr.y - 12, 0xdbe2f4, 2);
         }
         if (!pr.piercing) {
-          pr.dead = true;
-          pr.visual.destroy();
+          this.destroyProjectile(pr);
           return;
         }
       }
@@ -2944,8 +3023,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       const bike = this.bikes[i];
       if (bike.downWaiting) continue;
       if (Math.abs(pr.x - bike.x) <= 22 && Math.abs(pr.y - bike.y) <= 16 && Math.abs(pr.z - bike.z) <= 28) {
-        pr.dead = true;
-        pr.visual.destroy();
+        this.destroyProjectile(pr);
         if (bike.turboInvulnMs <= 0 && bike.invulnMs <= 0) {
           this.damagePlayerBike(bike, pr.damage);
         } else {
@@ -2961,96 +3039,34 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private damagePlayerBike(bike: PlayerBike, dmg: number): void {
     if (bike.invulnMs > 0 || bike.turboInvulnMs > 0 || bike.downWaiting) return;
 
-    const pState = sessionStore.state.players[bike.playerIndex];
-    const member = sessionStore.getMember(bike.playerIndex, bike.fighterId);
-
-    member.hp = Math.max(0, member.hp - dmg);
-    member.pendingRegen = Math.min(member.maxHp - member.hp, member.pendingRegen + Math.round(dmg * 0.45));
-    bike.invulnMs = RACE_PHYSICS_CONFIG.hitInvulnMs;
-    bike.hurtMoodMs = 550;
-
     this.safeSfx('hit_heavy');
     this.spawnFx('hit_heavy', bike.x, bike.y - bike.z - 16, 0xff4c4c, 0.9);
     this.spawnSparks(bike.x, bike.y - bike.z - 16, 0xff4c4c, 6);
     this.addShake(2.8, 150);
 
-    // Zero-HP fail-safe auto-swap -> spend life -> Continue overlay
-    if (member.hp <= 0) {
-      member.hp = 0;
-      member.ko = true;
-      member.pendingRegen = 0;
-
-      const nextAlive = pState.team.find((m) => !m.ko && m.hp > 0);
-      if (nextAlive) {
-        bike.fighterId = nextAlive.id;
-        pState.activeFighter = nextAlive.id;
-        this.safeSfx('swap');
-        this.spawnFx('swap_warp', bike.x, bike.y - 16, FIGHTER_MAP[nextAlive.id].accentColor, 0.95);
-        this.spawnPopup('AUTO TAG IN!', bike.x, bike.y - 44, 0xffcf44);
-        this.syncBikeFighterVisual(bike);
-        return;
-      }
-
-      // All 3 heroes down -> check extra lives
-      if (pState.lives > 1) {
-        pState.lives -= 1;
-        for (let i = 0; i < pState.team.length; i++) {
-          const m = pState.team[i];
-          m.ko = false;
-          m.hp = m.maxHp;
-          m.pendingRegen = 0;
-        }
-        pState.activeFighter = pState.team[0].id;
-        bike.fighterId = pState.activeFighter;
-        bike.invulnMs = RACE_PHYSICS_CONFIG.respawnInvulnMs;
-        this.safeSfx('swap');
-        this.spawnFx('swap_warp', bike.x, bike.y - 16, 0x3be07e, 1.05);
-        this.spawnPopup('NEXT LIFE!', bike.x, bike.y - 46, 0x3be07e);
-        this.syncBikeFighterVisual(bike);
-        return;
-      }
-
-      // Out of lives
-      pState.lives = 0;
-      bike.downWaiting = true;
+    const outcome = applyRacePlayerDamage(bike, dmg, this.bikes);
+    if (outcome === 'auto_tag') {
+      this.safeSfx('swap');
+      this.spawnFx('swap_warp', bike.x, bike.y - 16, FIGHTER_MAP[bike.fighterId].accentColor, 0.95);
+      this.spawnPopup('AUTO TAG IN!', bike.x, bike.y - 44, 0xffcf44);
+      this.syncBikeFighterVisual(bike);
+    } else if (outcome === 'next_life') {
+      this.safeSfx('swap');
+      this.spawnFx('swap_warp', bike.x, bike.y - 16, 0x3be07e, 1.05);
+      this.spawnPopup('NEXT LIFE!', bike.x, bike.y - 46, 0x3be07e);
+      this.syncBikeFighterVisual(bike);
+    } else if (outcome === 'player_down' || outcome === 'all_down') {
       bike.root.setVisible(false);
       bike.shadow.setVisible(false);
       bike.locatorGlow.setVisible(false);
       this.safeSfx('ko_groan');
-
-      if (this.bikes.every((b) => b.downWaiting)) {
-        this.openContinueOverlay();
+      if (outcome === 'all_down') {
+        this.combatIntensity = 0;
+        this.continueCtrl.open();
       } else {
         this.spawnPopup(`P${bike.playerIndex + 1} DOWN!`, bike.x, bike.y - 44, 0xff4c4c);
       }
     }
-  }
-
-  private buildContinueOverlay(): void {
-    this.continueOverlay = this.add.container(0, 0).setDepth(STAGE_DEPTHS.OVERLAY).setVisible(false);
-    this.continueNumText = this.add
-      .bitmapText(CENTER_X, CENTER_Y, FONT_SMALL, '10', 24)
-      .setOrigin(0.5)
-      .setTint(0xff4c4c);
-    this.continueOverlay.add([
-      this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x05060e, 0.82),
-      this.add.rectangle(CENTER_X, CENTER_Y, 310, 144, 0x120e1e).setStrokeStyle(2, 0xe63946),
-      this.add.bitmapText(CENTER_X, CENTER_Y - 46, FONT_SMALL, 'CONTINUE?', 16).setOrigin(0.5).setTint(0xffcf44),
-      this.continueNumText,
-      this.add
-        .bitmapText(CENTER_X, CENTER_Y + 46, FONT_MED, 'HIT / ENTER TO CONTINUE', 12)
-        .setOrigin(0.5)
-        .setTint(0xdbe2f4)
-    ]);
-  }
-
-  private openContinueOverlay(): void {
-    this.continueMode = true;
-    this.continueSeconds = 10;
-    this.continueAccum = 0;
-    this.continueOverlay.setVisible(true);
-    this.setMusicIntensity(0);
-    fmSynth.playTrack('game_over');
   }
 
   private updateContinueOverlay(dtMs: number): void {
@@ -3058,17 +3074,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const inp1 = this.inputMgr.poll(0, isCoop, this.time.now);
     const inp2 = isCoop ? this.inputMgr.poll(1, true, this.time.now) : null;
 
-    this.continueAccum += dtMs;
-    if (this.continueAccum >= 1000) {
-      this.continueAccum -= 1000;
-      this.continueSeconds -= 1;
-      this.safeSfx(this.continueSeconds > 0 ? 'arcade_countdown' : 'score_tick');
-    }
-    this.continueNumText.setText(String(Math.max(0, this.continueSeconds)));
-
-    const pressed =
-      inp1.justAttack || inp1.justStart || Boolean(inp2 && (inp2.justAttack || inp2.justStart));
-    if (pressed) {
+    const result = this.continueCtrl.update(dtMs, inp1, inp2, this.stageDef);
+    if (result === 'continue') {
       for (let i = 0; i < this.bikes.length; i++) {
         const bk = this.bikes[i];
         sessionStore.continuePlayer(bk.playerIndex);
@@ -3081,51 +3088,17 @@ export class HorizontalRaceScene extends Phaser.Scene {
         bk.locatorGlow.setVisible(true);
         this.syncBikeVisualTransform(bk);
       }
-      this.continueMode = false;
-      this.continueOverlay.setVisible(false);
       this.playRaceMusic();
-      return;
-    }
-
-    if (this.continueSeconds <= 0) {
-      this.recordGameOverRunScore();
+    } else if (result === 'gameover') {
       this.scene.stop('HudScene');
       transitionToScene(this, 'TitleScene', undefined, 200);
     }
   }
 
-  private recordGameOverRunScore(): void {
-    if (this.runScoreRecorded) return;
-    this.runScoreRecorded = true;
-    const p1 = sessionStore.state.players[0];
-    const p2 = sessionStore.state.players[1];
-    const isCoop = sessionStore.state.twoPlayer && p2.active;
-    const p1Score = p1.score;
-    const p2Score = isCoop ? p2.score : 0;
-    const rankScore = isCoop ? Math.max(p1Score, p2Score) : p1Score;
-    if (rankScore <= 0) return;
-
-    const grade: ArcadeGrade =
-      rankScore >= 50000 ? 'S' : rankScore >= 32000 ? 'A' : rankScore >= 18000 ? 'B' : 'C';
-    const leadHeroId = isCoop && p2Score > p1Score ? p2.activeFighter : p1.activeFighter;
-    const leadInitials = (FIGHTER_MAP[leadHeroId]?.shortName ?? 'PLR').slice(0, 3);
-    const worldReached = Math.max(1, Math.min(3, this.stageDef.worldIndex + 1));
-
-    progressStore.recordRunScore({
-      initials: leadInitials,
-      score: rankScore,
-      heroId: leadHeroId,
-      difficulty: settingsStore.get().difficulty,
-      worldReached,
-      grade
-    });
-  }
-
   // ==================== SCORING, FX, CAMERA & HUD ====================
 
   private awardScore(playerIndex: 0 | 1, amount: number, popupX: number, popupY: number): void {
-    const gotOneUp = sessionStore.addScore(playerIndex, amount);
-    if (gotOneUp) {
+    if (awardRaceScore(playerIndex, amount)) {
       this.safeSfx('oneup_fanfare');
       this.spawnPopup('1UP!', popupX, popupY - 14, 0x3be07e);
     }
@@ -3157,7 +3130,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private syncDynamicAudioIntensity(): void {
-    if (this.stageClearDelayMs > 0 || this.continueMode) {
+    if (this.stageClearDelayMs > 0 || this.continueCtrl.active) {
       this.setMusicIntensity(0);
       return;
     }
@@ -3234,7 +3207,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       sp.rect.y += sp.vy * dtSec;
       sp.rect.setAlpha(clamp(sp.lifeMs / sp.maxLifeMs, 0, 1));
     }
-    compactInPlace(this.sparks, (s) => s.lifeMs > 0);
+    compactInPlace(this.sparks, isSparkAlive);
   }
 
   private spawnPopup(text: string, x: number, y: number, color = 0xffcf44): void {
@@ -3365,50 +3338,33 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private emitHudSnapshot(): void {
     const p1 = this.bikes[0];
     const p2 = this.bikes[1];
-    const swapCd = Math.max(1, RACE_PHYSICS_CONFIG.swapCooldownMs);
-    const rank = getRaceComboRank(this.comboCount);
-    const banterDim = this.bikes.some((b) => !b.downWaiting && b.x > 246 && b.y > 292);
-
-    const p1Mood: 0 | 1 | 2 = p1 ? (p1.hurtMoodMs > 0 || p1.turboActiveMs > 0 ? 2 : 0) : 0;
-    const p2Mood: 0 | 1 | 2 = p2 ? (p2.hurtMoodMs > 0 || p2.turboActiveMs > 0 ? 2 : 0) : 0;
-
-    const snap: HudSnapshot = {
-      stageNumber: this.stageDef.stageNumber,
-      timeLeft: Math.max(0, Math.ceil(ESCAPE_CLEAR_SEC - this.raceTimeSec)),
-      showGo: this.raceTimeSec < 2.2 && !this.startAtBoss,
-      bossBanner: this.bossBanner,
-      bossTagline: this.bossBanner ? this.bossTagline : undefined,
-      bossHudKey: this.bossBanner ? this.bossHudKey : undefined,
-      p1SwapReady: p1 ? clamp(1 - p1.swapCooldownMs / swapCd, 0, 1) : 1,
-      p2SwapReady: p2 ? clamp(1 - p2.swapCooldownMs / swapCd, 0, 1) : 1,
-      p1Weapon: null,
-      p2Weapon: null,
-      p1PortraitMood: p1Mood,
-      p2PortraitMood: p2Mood,
-      comboCount: this.comboCount,
-      comboTimerMs: this.comboTimerMs,
-      comboRankLabel: rank.label || undefined,
-      comboTimerRatio: this.comboTimerMs > 0 ? clamp(this.comboTimerMs / 2400, 0, 1) : 0,
-      lastEnemy: this.lastHudEnemy,
-      raceHud: {
-        progressRatio: clamp(this.raceTimeSec / ESCAPE_CLEAR_SEC, 0, 1),
-        speedKmh: Math.round(this.displayedSpeedKmh),
-        p1TurboRatio: p1 ? clamp(p1.turboCharge, 0, 1) : 0,
-        p2TurboRatio: p2 ? clamp(p2.turboCharge, 0, 1) : undefined,
-        ringsCollected: this.ringsCollected,
-        bossPhase: this.bossPhaseActive
-      },
-      banterDimAlpha: banterDim
-    };
-
-    this.events.emit('hud:update', snap);
-  }
-
-  private pickLivingBike(): PlayerBike | null {
+    let banterDim = false;
     for (let i = 0; i < this.bikes.length; i++) {
-      if (!this.bikes[i].downWaiting) return this.bikes[i];
+      const b = this.bikes[i];
+      if (!b.downWaiting && b.x > 246 && b.y > 292) {
+        banterDim = true;
+        break;
+      }
     }
-    return this.bikes[0] ?? null;
+
+    const snap = this.hudBuilder.build(
+      this.stageDef.stageNumber,
+      Math.max(0, Math.ceil(this.escapeClearSec - this.raceTimeSec)),
+      this.raceTimeSec < 2.2 && !this.startAtBoss,
+      this.bossBanner,
+      this.bossTagline,
+      this.bossHudKey,
+      p1,
+      p2,
+      this.comboCount,
+      this.comboTimerMs,
+      this.raceTimeSec / this.escapeClearSec,
+      this.displayedSpeedKmh,
+      this.ringsCollected,
+      this.bossPhaseActive,
+      banterDim
+    );
+    this.events.emit('hud:update', snap);
   }
 
   private nearestLaneIndex(y: number): number {

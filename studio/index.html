@@ -3,13 +3,128 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Streets of Grump — Dev Content Studio (V2.0)</title>
+    <title>Streets of Grump — Dev Content Studio (V2.1)</title>
     <link
       rel="icon"
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b0c12'/%3E%3Cpolygon points='8,1 14,5 14,11 8,15 2,11 2,5' fill='%23a855f7'/%3E%3C/svg%3E"
     />
     <link rel="stylesheet" href="/src/studio/studio.css" />
+    <style>
+      /* V2.1 Scoped Studio Widgets (BanterOverlay 192x50 Inspector + Pi Zero 2 W VRAM Telemetry Strip) */
+      .tag--v21 {
+        color: #fef08a;
+        background: rgba(234, 179, 8, 0.2);
+        border-color: #facc15;
+      }
+      .banter-inspector-card {
+        background: #0e1220;
+        border: 2px solid #3c4670;
+        padding: 0.7rem 0.8rem;
+        margin-bottom: 0.85rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+      }
+      .banter-inspector-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem 0.75rem;
+      }
+      .banter-inspector-body {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.85rem;
+      }
+      .banter-canvas-wrap {
+        background: repeating-conic-gradient(#101321 0% 25%, #161a2c 0% 50%) 50% / 12px 12px;
+        border: 1px solid #2b324e;
+        padding: 0.45rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #banter-overlay-canvas {
+        display: block;
+        width: 384px;
+        height: 100px;
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+      }
+      .banter-meta-col {
+        flex: 1 1 260px;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+      }
+      .banter-line-readout {
+        margin: 0;
+        font-size: 0.7rem;
+        color: #e2e8f0;
+        background: #090c17;
+        border: 1px solid var(--border-dim);
+        padding: 0.35rem 0.5rem;
+      }
+      .vram-telemetry-card {
+        background: var(--bg-panel);
+        border: 2px solid #3c4670;
+        padding: 0.8rem 0.9rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+      .vram-telemetry-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem 0.8rem;
+      }
+      .vram-bar-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.65rem;
+      }
+      .vram-progress {
+        appearance: none;
+        flex: 1 1 240px;
+        height: 16px;
+        border: 1px solid #44507a;
+        border-radius: 3px;
+        overflow: clip;
+        background: #0b0e19;
+        --vram-bar-fill: #3be07e;
+      }
+      .vram-progress[data-level='warn'] {
+        --vram-bar-fill: #f5b942;
+      }
+      .vram-progress[data-level='fail'] {
+        --vram-bar-fill: #ef4444;
+      }
+      .vram-progress::-webkit-progress-bar {
+        background: transparent;
+      }
+      .vram-progress::-webkit-progress-value {
+        background: var(--vram-bar-fill);
+        border-radius: 2px;
+        transition: inline-size 0.25s ease;
+      }
+      .vram-progress::-moz-progress-bar {
+        background: var(--vram-bar-fill);
+        border-radius: 2px;
+      }
+      .vram-readout {
+        font-size: 0.74rem;
+        font-weight: 800;
+        color: var(--accent-cyan);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+    </style>
   </head>
   <body>
     <!-- Hidden SVG filter definitions for live 9-bit Sega Genesis VDP quantization preview -->
@@ -27,11 +142,11 @@
 
     <header class="studio-header">
       <div class="studio-brand">
-        <span class="studio-badge">DEV STUDIO V2.0</span>
+        <span class="studio-badge">DEV STUDIO V2.1</span>
         <div>
           <h1>STREETS OF GRUMP</h1>
           <p class="studio-subtitle">
-            V2.0 Modern-Retro Content Browser · 480×360 · 56f HD Heroes · W2-R Rift Highway · Metal Slug Band Audio · 17 Feature Flags
+            V2.1 Modern-Retro Content Browser · 480×360 · 3× 56f HD Heroes · W2-R &amp; W3-R Shmup · 21 Tracks / 60 SFX · 18 Feature Flags
           </p>
         </div>
       </div>
@@ -53,6 +168,27 @@
           href="../?stage=w2-r&amp;corvid=1"
         >
           TEST RIFT HIGHWAY
+        </a>
+        <a
+          class="studio-btn"
+          data-game-link="?stage=w2-r&amp;boss=1"
+          href="../?stage=w2-r&amp;boss=1"
+        >
+          TEST W2-R BOSS
+        </a>
+        <a
+          class="studio-btn"
+          data-game-link="?stage=w3-r&amp;corvid=1"
+          href="../?stage=w3-r&amp;corvid=1"
+        >
+          TEST W3-R
+        </a>
+        <a
+          class="studio-btn"
+          data-game-link="?stage=w3-r&amp;boss=1&amp;corvid=1"
+          href="../?stage=w3-r&amp;boss=1&amp;corvid=1"
+        >
+          TEST W3-R BOSS
         </a>
       </div>
     </header>
@@ -124,12 +260,12 @@
             <div class="panel-inner">
               <div class="toolbar">
                 <div class="chip-row" id="char-filters" role="group" aria-label="Filter sprites">
-                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (32)</button>
-                  <button type="button" class="chip" data-filter="hero" aria-pressed="false">Heroes (32f/56f HD)</button>
+                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (34)</button>
+                  <button type="button" class="chip" data-filter="hero" aria-pressed="false">Heroes (56f HD)</button>
                   <button type="button" class="chip" data-filter="boss" aria-pressed="false">Bosses</button>
                   <button type="button" class="chip" data-filter="enemy" aria-pressed="false">Enemies</button>
                   <button type="button" class="chip" data-filter="biker" aria-pressed="false">Bikers &amp; Corvids</button>
-                  <button type="button" class="chip" data-filter="race" aria-pressed="false">Rift Highway (W2-R)</button>
+                  <button type="button" class="chip" data-filter="race" aria-pressed="false">Race &amp; Ascent (W2-R / W3-R)</button>
                   <button type="button" class="chip" data-filter="world" aria-pressed="false">World Props, Items &amp; FX</button>
                 </div>
                 <div class="controls-row">
@@ -234,7 +370,7 @@
                       LIVE 5-LAYER PARALLAX STAGE COMPOSITE PREVIEWER (480×360 NATIVE)
                     </h2>
                     <p class="studio-subtitle">
-                      Driven directly by WORLDS + resolveStageVisuals() · 10 stages (9 Brawler + W2-R Rift Highway Race) · Test seams, lock-dim, lanes &amp; zero-skate stride
+                      Driven directly by WORLDS + resolveStageVisuals() · 11 stages (9 Brawler + W2-R Horizontal Race + W3-R Vertical Spire Ascent) · Auto-switches to vertical scrollY &amp; 2D arena minimap
                     </p>
                   </div>
                   <div class="controls-row">
@@ -303,7 +439,7 @@
 
                   <div class="parallax-scrub-row">
                     <label class="ctrl-label parallax-scrub-label" for="parallax-scroll-x">
-                      SCROLL X
+                      <span id="parallax-scroll-axis-label">SCROLL X</span>
                       <input type="range" id="parallax-scroll-x" min="0" max="3340" step="1" value="0" />
                     </label>
                     <span class="parallax-scroll-readout" id="parallax-scroll-readout">0 / 3340px</span>
@@ -351,14 +487,14 @@
               <div class="jukebox-deck" id="jukebox-deck" data-mix="modern" data-muffled="false" data-intensity="0">
                 <div class="jukebox-meta">
                   <div class="jukebox-kicker-row">
-                    <span class="meta-kicker" id="audio-engine-kicker">METAL SLUG BAND ENGINE v2.0</span>
+                    <span class="meta-kicker" id="audio-engine-kicker">METAL SLUG BAND ENGINE v2.1</span>
                     <span class="tag tag--bars" id="audio-mix-pill">STEREO LIVE BAND · LIVE A/B</span>
                     <span class="tag tag--steps" id="audio-progress-pill" data-section="idle">BAR --/-- · IDLE</span>
                     <span class="tag tag--intensity" id="audio-intensity-pill" data-intensity="0">INTENSITY 0 · NORMAL</span>
                   </div>
                   <h2 id="now-playing-title">Select a track to play</h2>
                   <p id="now-playing-sub">
-                    19 multi-section compositions (up to 16 bars / 256 steps) · 56 dual-mode SFX · zero external audio
+                    21 multi-section compositions (up to 16 bars / 256 steps) · 60 dual-mode SFX · zero external audio
                     files
                   </p>
                   <p id="now-playing-inspiration" class="now-playing-inspiration" hidden></p>
@@ -377,7 +513,7 @@
                       id="btn-mix-modern"
                       aria-pressed="true"
                     >
-                      METAL SLUG BAND v2.0
+                      METAL SLUG BAND v2.1
                     </button>
                     <button
                       type="button"
@@ -442,12 +578,12 @@
 
               <div class="audio-split">
                 <div>
-                  <h3 class="section-heading" id="track-list-heading">SOUNDTRACK (19 TRACKS)</h3>
+                  <h3 class="section-heading" id="track-list-heading">SOUNDTRACK (21 TRACKS)</h3>
                   <div id="track-list" class="track-list"></div>
                 </div>
                 <div>
                   <div class="sfx-head-row">
-                    <h3 class="section-heading" id="sfx-board-heading" style="margin: 0;">SFX SOUNDBOARD (56)</h3>
+                    <h3 class="section-heading" id="sfx-board-heading" style="margin: 0;">SFX SOUNDBOARD (60)</h3>
                     <div class="chip-row" id="sfx-filters" role="group" aria-label="Filter SFX category"></div>
                   </div>
                   <div id="sfx-board" class="sfx-board"></div>
@@ -506,7 +642,7 @@
             <div class="panel-inner">
               <div class="toolbar">
                 <div class="chip-row" id="flags-filters" role="group" aria-label="Filter feature flags by category">
-                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (17)</button>
+                  <button type="button" class="chip is-active" data-filter="all" aria-pressed="true">All (18)</button>
                   <button type="button" class="chip" data-filter="visual" aria-pressed="false">Visual</button>
                   <button type="button" class="chip" data-filter="stage" aria-pressed="false">Stage</button>
                   <button type="button" class="chip" data-filter="combat" aria-pressed="false">Combat</button>
@@ -543,6 +679,37 @@
               </div>
 
               <div id="flags-grid" class="flags-grid"></div>
+
+              <!-- Live Asset & Pi Zero 2 W VRAM Telemetry Strip -->
+              <section class="vram-telemetry-card" id="vram-telemetry-card" aria-label="Live Asset and Pi Zero 2 W VRAM Telemetry">
+                <div class="vram-telemetry-head">
+                  <div>
+                    <h2 class="section-heading" style="margin: 0;">
+                      LIVE ASSET &amp; PI ZERO 2 W VRAM TELEMETRY
+                    </h2>
+                    <p class="studio-subtitle" id="vram-telemetry-sub">
+                      Measuring live uncompressed RGBA8 VRAM across loaded runtime PNGs (WARN 64 MB · HARD FAIL 72 MB)
+                    </p>
+                  </div>
+                  <div class="controls-row" id="vram-hero-pills">
+                    <span class="tag tag--hd" id="vram-pill-danny">DANNY 56F HD</span>
+                    <span class="tag tag--hd" id="vram-pill-brian">BRIAN 56F HD</span>
+                    <span class="tag tag--hd" id="vram-pill-arin">ARIN 56F HD</span>
+                    <span class="tag tag--v21" id="vram-pill-audio">21 TRACKS · 60 SFX</span>
+                  </div>
+                </div>
+                <div class="vram-bar-row">
+                  <progress
+                    id="vram-progress-bar"
+                    class="vram-progress"
+                    max="64"
+                    value="0"
+                    data-level="ok"
+                    aria-label="Live uncompressed RGBA8 VRAM usage against 64 MB Pi Zero 2 W warning ceiling"
+                  ></progress>
+                  <span class="vram-readout" id="vram-readout">0.00 / 64.0 MB RGBA8</span>
+                </div>
+              </section>
 
               <section class="arcade-records-card">
                 <div class="arcade-records-head">

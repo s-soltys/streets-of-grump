@@ -87,11 +87,11 @@ PORTRAIT_SPECS: List[PortraitStabilizeSpec] = [
         roi_kind="eyes",
         cx=48.5,
         cy=38.5,
-        rx=26.5,
+        rx=22.0,
         ry=5.5,
         feather=1.8,
         power=3.4,
-        clamp_box=(20, 32, 77, 45),
+        clamp_box=(24, 33, 72, 44),
         max_tone_shift=12,
     ),
     PortraitStabilizeSpec(
@@ -157,10 +157,10 @@ PORTRAIT_SPECS: List[PortraitStabilizeSpec] = [
         cx=48.0,
         cy=58.0,
         rx=14.5,
-        ry=8.0,
-        feather=2.4,
+        ry=6.8,
+        feather=1.6,
         power=2.2,
-        clamp_box=(33, 49, 63, 67),
+        clamp_box=(33, 50, 63, 66),
         max_tone_shift=18,
     ),
     PortraitStabilizeSpec(
@@ -192,12 +192,12 @@ PORTRAIT_SPECS: List[PortraitStabilizeSpec] = [
 ]
 
 
-def load_source_strip(rel_path: str, from_disk: bool = False) -> Image.Image:
-    """Load source portrait strip idempotently from git HEAD (or disk if requested)."""
+def load_source_strip(rel_path: str, from_disk: bool = False, git_ref: str = "HEAD") -> Image.Image:
+    """Load source portrait strip idempotently from git_ref (default HEAD, or disk if requested)."""
     disk_path = REPO_ROOT / rel_path
     if not from_disk:
         proc = subprocess.run(
-            ["git", "show", f"HEAD:{rel_path}"],
+            ["git", "show", f"{git_ref}:{rel_path}"],
             cwd=REPO_ROOT,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -206,7 +206,7 @@ def load_source_strip(rel_path: str, from_disk: bool = False) -> Image.Image:
         if proc.returncode == 0 and proc.stdout:
             return Image.open(BytesIO(proc.stdout)).convert("RGB")
     if not disk_path.exists():
-        raise FileNotFoundError(f"Portrait source not found in git HEAD or disk: {rel_path}")
+        raise FileNotFoundError(f"Portrait source not found in git {git_ref} or disk: {rel_path}")
     return Image.open(disk_path).convert("RGB")
 
 
@@ -560,16 +560,22 @@ def measure_roi_stats(
 
 
 def stabilize_portrait(
-    spec: PortraitStabilizeSpec, from_disk: bool = False, dry_run: bool = False
+    spec: PortraitStabilizeSpec,
+    from_disk: bool = False,
+    dry_run: bool = False,
+    git_ref: str = "HEAD",
+    swap_f0_f1: bool = False,
 ) -> Dict:
     rel_path = f"public/assets/art/{spec.filename}"
-    src_strip = load_source_strip(rel_path, from_disk=from_disk)
+    src_strip = load_source_strip(rel_path, from_disk=from_disk, git_ref=git_ref)
     if src_strip.size != STRIP_SIZE:
         raise ValueError(f"{spec.filename}: expected {STRIP_SIZE}, got {src_strip.size}")
 
     src_f0 = src_strip.crop((0, 0, FRAME_SIZE, FRAME_SIZE))
     src_f1 = src_strip.crop((FRAME_SIZE, 0, FRAME_SIZE * 2, FRAME_SIZE))
     src_f2 = src_strip.crop((FRAME_SIZE * 2, 0, FRAME_SIZE * 3, FRAME_SIZE))
+    if swap_f0_f1:
+        src_f0, src_f1 = src_f1, src_f0
 
     outer_mask = build_outer_alignment_mask(spec)
 
@@ -702,7 +708,10 @@ def write_qa_sheets(results: List[Dict], qa_dir: Path) -> List[Path]:
     zscale = 3
     zcell = FRAME_SIZE * zscale
     zpad = 6
-    for tag, subset in [("top5", results[:5]), ("bot4", results[5:])]:
+    subsets = [("top5", results[:5]), ("bot4", results[5:])] if len(results) > 5 else [("selected", results)]
+    for tag, subset in subsets:
+        if not subset:
+            continue
         zimg = Image.new(
             "RGB",
             (3 * zcell + 4 * zpad, len(subset) * (zcell + zpad) + zpad),
@@ -722,12 +731,28 @@ def write_qa_sheets(results: List[Dict], qa_dir: Path) -> List[Path]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Stabilize all 9 Streets of Grump animated 288x96 portrait strips."
+        description="Stabilize Streets of Grump animated 288x96 portrait strips."
+    )
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        help="Optional subset of portrait IDs to process (e.g. brian yujiro).",
+    )
+    parser.add_argument(
+        "--git-ref",
+        default="HEAD",
+        help="Git ref to read raw source strips from (default: HEAD).",
+    )
+    parser.add_argument(
+        "--swap-f0-f1",
+        nargs="+",
+        default=[],
+        help="Portrait IDs whose source f0 and f1 frames should be swapped before stabilizing.",
     )
     parser.add_argument(
         "--from-disk",
         action="store_true",
-        help="Read source strips from working tree instead of git HEAD.",
+        help="Read source strips from working tree instead of git ref.",
     )
     parser.add_argument(
         "--dry-run",
@@ -747,9 +772,19 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    only_set = set(args.only) if args.only else None
+    swap_set = set(args.swap_f0_f1)
+    specs = [s for s in PORTRAIT_SPECS if only_set is None or s.id in only_set]
+
     results: List[Dict] = []
-    for spec in PORTRAIT_SPECS:
-        res = stabilize_portrait(spec, from_disk=args.from_disk, dry_run=args.dry_run)
+    for spec in specs:
+        res = stabilize_portrait(
+            spec,
+            from_disk=args.from_disk,
+            dry_run=args.dry_run,
+            git_ref=args.git_ref,
+            swap_f0_f1=(spec.id in swap_set),
+        )
         results.append(res)
         dr, dg, db = res["tone_shift"]
         print(

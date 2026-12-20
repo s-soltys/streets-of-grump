@@ -124,7 +124,7 @@ const STAGE_PARALLAX_KEYS = [
   'mid-fantasy-zelda',
   'mid-fantasy-airship',
   'mid-fantasy-throne',
-  // Layer 3 Seamless Roads (256x150 / 256x158 RGB)
+  // Layer 3 Seamless Roads (256x150 / 256x158 RGB) + W3-R Vertical Spire Corridor (320x256 RGB & 96x256 RGBA)
   'road-glasgow',
   'road-subway',
   'road-docks',
@@ -134,6 +134,8 @@ const STAGE_PARALLAX_KEYS = [
   'road-rift-highway',
   'road-zelda',
   'road-airship',
+  'road-spire-ascent',
+  'wall-spire-ascent',
   'road-throne',
   // Layer 4 Sparse Foreground Parallax (960x360 RGBA)
   'fg-glasgow-street',
@@ -263,6 +265,14 @@ export class BootScene extends Phaser.Scene {
       frameWidth: RACE_HAZARDS_SHEET.frameWidth,
       frameHeight: RACE_HAZARDS_SHEET.frameHeight
     });
+    this.load.spritesheet('vertical-bikes', resolveAsset('assets/sprites/vertical-bikes.png'), {
+      frameWidth: 64,
+      frameHeight: 64
+    });
+    this.load.spritesheet('vertical-hazards', resolveAsset('assets/sprites/vertical-hazards.png'), {
+      frameWidth: 96,
+      frameHeight: 96
+    });
     this.load.spritesheet('go-arrow', resolveAsset('assets/sprites/go-arrow.png'), {
       frameWidth: GO_ARROW_SHEET.frameWidth,
       frameHeight: GO_ARROW_SHEET.frameHeight
@@ -291,7 +301,7 @@ export class BootScene extends Phaser.Scene {
     // Free ~18-20MB of standalone inline base64 strings & Blob URLs now that all textures are uploaded
     releaseInlineAssets();
 
-    // Optional deep-link routing for Dev Studio quick testing (?stage=w2-r, ?stage=w2-3&boss=1&corvid=1&hero=brian, ?scene=..., ?cutscene=...)
+    // Optional deep-link routing for Dev Studio quick testing (?stage=w2-r, ?stage=w3-r&boss=1&corvid=1, ?scene=..., ?cutscene=...)
     const params = new URLSearchParams(window.location.search);
     const stageParam = params.get('stage');
     const sceneParam = params.get('scene');
@@ -305,7 +315,13 @@ export class BootScene extends Phaser.Scene {
     const weaponParam = params.get('weapon') ?? undefined;
 
     if (stageParam || sceneParam || cutsceneParam) {
-      const initialStageId = stageParam ?? (sceneParam === 'HorizontalRaceScene' ? 'w2-r' : 'w2-2');
+      const initialStageId =
+        stageParam ??
+        (sceneParam === 'HorizontalRaceScene'
+          ? 'w2-r'
+          : sceneParam === 'VerticalRaceScene'
+            ? 'w3-r'
+            : 'w2-2');
       sessionStore.startNewCampaign(false, heroLead, p2Lead, initialStageId);
       if (corvidParam) {
         sessionStore.unlockStoryNode('berlin_corvid_ritual', 'corvid_awakening');
@@ -319,6 +335,15 @@ export class BootScene extends Phaser.Scene {
           this,
           stageParam ?? 'w2-r',
           { stageId: stageParam ?? 'w2-r', startAtBoss: bossParam, hero: heroLead },
+          { transitionMs: 0 }
+        );
+        return;
+      }
+      if (sceneParam === 'VerticalRaceScene') {
+        launchStage(
+          this,
+          stageParam ?? 'w3-r',
+          { stageId: stageParam ?? 'w3-r', startAtBoss: bossParam, hero: heroLead },
           { transitionMs: 0 }
         );
         return;

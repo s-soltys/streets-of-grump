@@ -552,11 +552,11 @@ const W2_R: StageDef = {
     bossChaseStartSec: 40,
     bossHp: 420,
     bossHpHard: 520,
-    bossName: 'RETCON PURSUER',
+    bossName: 'RETCON TURRET',
     bossHudKey: 'hud-jk',
     skyKey: 'sky-rift-highway',
     farKey: 'far-berlin-skyline',
-    farKeyPhase2: 'far-fantasy-spires',
+    farKeyPhase2: 'far-fantasy-islands',
     roadKey: 'road-rift-highway',
     music: 'rift_highway',
     events: [
@@ -742,6 +742,81 @@ const W3_2: StageDef = {
   nextStageId: 'w3-3'
 };
 
+const W3_R_VERTICAL_CONFIG = {
+  scrollDirection: 'up' as const,
+  trackLength: 24500,
+  durationSec: 55,
+  baseScrollSpeed: 420,
+  boostScrollSpeed: 640,
+  laneXs: [96, 168, 240, 312, 384] as const,
+  roadMinX: 80,
+  roadMaxX: 400,
+  playerMinX: 76,
+  playerMaxX: 404,
+  playerMinY: 112,
+  playerMaxY: 330,
+  roadKey: 'road-spire-ascent',
+  wallKey: 'wall-spire-ascent',
+  skyKey: 'sky-fantasy-storm',
+  roadTextureKey: 'road-spire-ascent',
+  sideWallTextureKey: 'wall-spire-ascent',
+  farBackdropKey: 'sky-fantasy-storm',
+  music: 'spire_ascent' as const,
+  bossAtDist: 15200,
+  bossWarnSec: 34,
+  bossStartSec: 37,
+  bossHp: 440,
+  bossHpHard: 540,
+  bossName: 'SPIRE GATEKEEPER GOLEM',
+  events: [
+    { atDist: 800, atSec: 2, lane: 2, kind: 'boost_pad' as const, xNorm: 0.5, count: 4 },
+    { atDist: 2400, atSec: 6, lane: 1, kind: 'page_swarm' as const, xNorm: 0.275, count: 5 },
+    { atDist: 3800, atSec: 9, lane: 2, kind: 'obsidian_pillar' as const, xNorm: 0.5 },
+    { atDist: 4400, atSec: 10.5, lane: 3, kind: 'gargoyle' as const, xNorm: 0.725, count: 2 },
+    { atDist: 5200, atSec: 12.5, lane: 2, kind: 'lightning_wall' as const, xNorm: 0.5, widthPx: 144 },
+    { atDist: 6400, atSec: 15, lane: 0, kind: 'spell_turret' as const, xNorm: 0.1, count: 2 },
+    { atDist: 6800, atSec: 16, lane: 2, kind: 'spread_orb' as const, xNorm: 0.5 },
+    { atDist: 8200, atSec: 18.5, lane: 1, kind: 'boost_pad' as const, xNorm: 0.275, count: 5 },
+    { atDist: 9200, atSec: 20.5, lane: 3, kind: 'boost_pad' as const, xNorm: 0.725, count: 5 },
+    { atDist: 10400, atSec: 23, lane: 2, kind: 'gargoyle' as const, xNorm: 0.5, count: 3 },
+    { atDist: 11800, atSec: 26, lane: 1, kind: 'lightning_wall' as const, xNorm: 0.275, widthPx: 160 },
+    { atDist: 12600, atSec: 28, lane: 2, kind: 'heal_orb' as const, xNorm: 0.5 },
+    { atDist: 13200, atSec: 29.5, lane: 3, kind: 'shield_orb' as const, xNorm: 0.725 },
+    { atDist: 14400, atSec: 32, lane: 2, kind: 'spread_orb' as const, xNorm: 0.5 },
+    { atDist: 15200, atSec: 34, lane: 2, kind: 'boss_golem' as const, xNorm: 0.5 }
+  ]
+};
+
+const W3_R: StageDef = {
+  id: 'w3-r',
+  worldIndex: 2,
+  stageNumber: 'W3-R',
+  title: 'RETCON SPIRE ASCENT',
+  subtitle: 'SKYWAY OVERDRIVE',
+  mode: 'vertical_race',
+  modeBadge: 'SHMUP',
+  campaignFeatureFlag: 'bonusVerticalStage',
+  skipToStageId: 'w3-3',
+  length: 24500,
+  walkMinY: 112,
+  walkMaxY: 330,
+  skylineKey: 'sky-fantasy-storm',
+  midBgKey: 'wall-spire-ascent',
+  roadKey: 'road-spire-ascent',
+  visuals: buildStageTemplate('fantasy_retcon_throne'),
+  music: 'spire_ascent',
+  bossMusic: 'spire_ascent',
+  weather: 'throne_storm',
+  timeLimit: 60,
+  playable: true,
+  props: [],
+  pickups: [],
+  waves: [],
+  verticalRace: W3_R_VERTICAL_CONFIG,
+  verticalRaceConfig: W3_R_VERTICAL_CONFIG,
+  nextStageId: 'w3-3'
+};
+
 const W3_3: StageDef = {
   id: 'w3-3',
   worldIndex: 2,
@@ -835,8 +910,8 @@ export const WORLDS: WorldDef[] = [
     mapX: 386,
     mapY: 178,
     themeColor: 0xc084fc,
-    description: 'RUINS - AIRSHIP - RETCON SPIRE',
-    stages: [W3_1, W3_2, W3_3]
+    description: 'RUINS - AIRSHIP - SPIRE - THRONE',
+    stages: [W3_1, W3_2, W3_R, W3_3]
   }
 ];
 

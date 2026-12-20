@@ -41,6 +41,7 @@ export interface BossEventDirectorCallbacks {
   onGroundImpact: (x: number, groundY: number, heavy: boolean) => void;
   onWallBounce: (x: number, groundY: number, z: number, wallSide: -1 | 1) => void;
   onJustEvade: (fighter: FighterEntity) => void;
+  onPlayerDamaged?: (playerIndex: 0 | 1) => void;
   onBossBanter: (bossKey: string) => void;
 }
 
@@ -62,12 +63,21 @@ export class BossEventDirector {
   public scriptedDefeatDelayMs = -1;
 
   public combatIntensityLevel: CombatIntensityLevel = 0;
-  private readonly meteorTimers: Phaser.Time.TimerEvent[] = [];
-  private readonly meteorRings: Phaser.GameObjects.Ellipse[] = [];
+  private readonly meteorTimers = new Set<Phaser.Time.TimerEvent>();
+  private readonly meteorRings = new Set<Phaser.GameObjects.Ellipse>();
 
   constructor(scene: Phaser.Scene, cb: BossEventDirectorCallbacks) {
     this.scene = scene;
     this.cb = cb;
+  }
+
+  private trackTimer(delayMs: number, fn: () => void): Phaser.Time.TimerEvent {
+    const ev = this.scene.time.delayedCall(delayMs, () => {
+      this.meteorTimers.delete(ev);
+      fn();
+    });
+    this.meteorTimers.add(ev);
+    return ev;
   }
 
   public reset(): void {
@@ -107,12 +117,11 @@ export class BossEventDirector {
     if (bossSpawn) {
       const bType = bossSpawn.type;
       if (bType === 'conehead' || bType === 'sven' || bType === 'baki') {
-        const banterTimer = this.scene.time.delayedCall(2900, () => {
+        this.trackTimer(2900, () => {
           if (!this.cb.isStageClearOrContinue() && !this.scriptedDefeatTriggered) {
             this.cb.onBossBanter(bType);
           }
         });
-        this.meteorTimers.push(banterTimer);
       }
     }
   }
@@ -169,10 +178,9 @@ export class BossEventDirector {
     this.cb.getEnemies().push(yujiro);
     this.cb.setLastHitEnemy(yujiro);
 
-    const banterTimer = this.scene.time.delayedCall(2900, () => {
+    this.trackTimer(2900, () => {
       if (!this.cb.isStageClearOrContinue()) this.cb.onBossBanter('yujiro');
     });
-    this.meteorTimers.push(banterTimer);
   }
 
   public triggerScriptedDefeat(): void {
@@ -253,10 +261,9 @@ export class BossEventDirector {
     this.cb.addShake(4.2, 300);
     this.cb.triggerHitZoom(1.04, 150);
 
-    const banterTimer = this.scene.time.delayedCall(2500, () => {
+    this.trackTimer(2500, () => {
       if (!this.cb.isStageClearOrContinue()) this.cb.onBossBanter('jk');
     });
-    this.meteorTimers.push(banterTimer);
   }
 
   public spawnJkMeteor(x: number, groundY: number): void {
@@ -264,9 +271,10 @@ export class BossEventDirector {
       .ellipse(Math.round(x), Math.round(groundY), 74, 26, 0xc084fc, 0.32)
       .setStrokeStyle(2, 0xff66dd)
       .setDepth(groundY - 1);
-    this.meteorRings.push(ring);
+    this.meteorRings.add(ring);
 
-    const timer = this.scene.time.delayedCall(740, () => {
+    this.trackTimer(740, () => {
+      this.meteorRings.delete(ring);
       if (ring.active) ring.destroy();
       // Guard against post-death meteors killing players during J.K.'s dying animation or stage clear!
       const enemies = this.cb.getEnemies();
@@ -281,13 +289,14 @@ export class BossEventDirector {
         if (Math.abs(f.worldX - x) <= 44 && Math.abs(f.groundY - groundY) <= 26 && f.z < 22) {
           if (f.tryJustEvade()) {
             this.cb.onJustEvade(f);
-          } else {
-            f.takeDamage(18, f.worldX >= x ? 1 : -1, true);
+          } else if (f.takeDamage(18, f.worldX >= x ? 1 : -1, true)) {
+            this.cb.onPlayerDamaged?.(f.playerIndex);
+            fmSynth.sfx('hit_heavy');
+            this.cb.getCombat().spawnFx('hit_heavy', f.worldX, f.groundY - 40, f.worldX < x);
           }
         }
       }
     });
-    this.meteorTimers.push(timer);
   }
 
   public updateBannerTimer(dtMs: number): void {
@@ -391,14 +400,14 @@ export class BossEventDirector {
   }
 
   private clearPendingMeteors(): void {
-    for (let i = 0; i < this.meteorTimers.length; i++) {
-      this.meteorTimers[i].remove(false);
+    for (const ev of this.meteorTimers) {
+      ev.remove(false);
     }
-    this.meteorTimers.length = 0;
-    for (let i = 0; i < this.meteorRings.length; i++) {
-      if (this.meteorRings[i].active) this.meteorRings[i].destroy();
+    this.meteorTimers.clear();
+    for (const ring of this.meteorRings) {
+      if (ring.active) ring.destroy();
     }
-    this.meteorRings.length = 0;
+    this.meteorRings.clear();
   }
 
   public destroy(): void {

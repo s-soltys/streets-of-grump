@@ -24,6 +24,9 @@ import sys
 from typing import Dict, List, Optional, Tuple
 from PIL import Image, ImageDraw, ImageEnhance
 
+WAVE5_ARTIFACT_DIR = Path(
+    "/home/antigravity/.gemini/jetski/brain/20ca3db6b0c09761390a1b262a0d8632"
+)
 WAVE4_ARTIFACT_DIR = Path(
     "/home/antigravity/.gemini/jetski/brain/8a3596e5c4f2a8fa7bb6192b3914ce05"
 )
@@ -33,13 +36,13 @@ NEW_ARTIFACT_DIR = Path(
 LEGACY_ARTIFACT_DIR = Path(
     "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/bee46164-f0a8-4040-8767-29adda54d6a0"
 )
-ARTIFACT_DIRS = [WAVE4_ARTIFACT_DIR, NEW_ARTIFACT_DIR, LEGACY_ARTIFACT_DIR]
+ARTIFACT_DIRS = [WAVE5_ARTIFACT_DIR, WAVE4_ARTIFACT_DIR, NEW_ARTIFACT_DIR, LEGACY_ARTIFACT_DIR]
 
 REPO_ROOT = Path("/home/antigravity/streets-of-grump")
 SPR_DIR = REPO_ROOT / "public/assets/sprites"
 ART_DIR = REPO_ROOT / "public/assets/art"
 SOCKET_TS = REPO_ROOT / "src/data/weaponSockets.ts"
-SCRATCH_DIR = Path("/tmp/hero_hd_qa")
+SCRATCH_DIR = Path("/tmp/w5b_arin_qa")
 
 SPR_DIR.mkdir(parents=True, exist_ok=True)
 ART_DIR.mkdir(parents=True, exist_ok=True)
@@ -1584,6 +1587,46 @@ def stabilize_danny_walk_smile(walk_cells: List[Image.Image]) -> List[Image.Imag
     return out_cells
 
 
+def stabilize_danny_jump_smile(ij_cells: List[Image.Image]) -> List[Image.Image]:
+    """
+    Stamp Danny's confident smiling face from J1 rise (cell 5) onto J2 apex (cell 6)
+    at full ~300px raw resolution so Danny grins heroically at jump apex instead of screaming!
+    """
+    if len(ij_cells) < 7:
+        return ij_cells
+    donor = ij_cells[5]
+    target = ij_cells[6].copy()
+    dc = _find_skin_face_center_raw(donor)
+    tc = _find_skin_face_center_raw(target)
+    if dc is None or tc is None:
+        return ij_cells
+    dpx = donor.load()
+    tpx = target.load()
+    dw, dh = donor.size
+    tw, th = target.size
+    # Replace full inner face mask (brows + eyes + smile) while preserving J2's afro & neck!
+    rx, ry = 17, 19
+    for dy in range(-ry, ry + 1):
+        for dx in range(-rx, rx + 1):
+            if (dx / float(rx)) ** 2 + (dy / float(ry)) ** 2 > 1.0:
+                continue
+            sx, sy = dc[0] + dx, dc[1] + dy
+            tx, ty = tc[0] + dx, tc[1] + dy
+            if 0 <= sx < dw and 0 <= sy < dh and 0 <= tx < tw and 0 <= ty < th:
+                r, g, b, a = dpx[sx, sy]
+                tr, tg, tb, ta = tpx[tx, ty]
+                if a > 128 and ta > 128:
+                    # Do not overwrite outer dark afro hair or blue suit collar
+                    is_donor_skin_or_face = (
+                        (r > 130 and g > 70) or (r > 180 and g > 170 and b > 160) or (abs(dx) <= 13 and abs(dy) <= 15)
+                    )
+                    if is_donor_skin_or_face:
+                        tpx[tx, ty] = (r, g, b, a)
+    out = list(ij_cells)
+    out[6] = target
+    return out
+
+
 def wave_brian_scarf_tails(
     cells: List[Image.Image],
     amp_px: float = 6.5,
@@ -1674,30 +1717,67 @@ def wave_brian_scarf_tails(
     return out_list
 
 
+def _is_arin_hoodie_maroon(r: int, g: int, b: int) -> bool:
+    return r > 92 and g < 74 and b < 80 and (r - g) > 40 and (r - b) > 34
+
+
+def _is_arin_denim_blue(r: int, g: int, b: int) -> bool:
+    return b > r + 18 and b > 75 and g < b + 6
+
+
+def _is_arin_blonde_streak(r: int, g: int, b: int) -> bool:
+    return r > 185 and g > 145 and b < 122 and (r - b) > 65 and (g - b) > 35
+
+
 def _region_rgb_stats(img: Image.Image, hero: str) -> Dict[str, Tuple[float, float, float, int]]:
     """Measure mean RGB of key hero materials for cross-sheet color consistency."""
-    sums: Dict[str, List[float]] = {
-        "skin": [0.0, 0.0, 0.0, 0],
-        "cloth_main": [0.0, 0.0, 0.0, 0],
-        "red": [0.0, 0.0, 0.0, 0],
-    }
-    for r, g, b, a in img.getdata():
-        if a < 128:
-            continue
-        if r > 170 and g > 105 and b > 70 and (r - b) > 35 and (r - g) < 88:
-            st = sums["skin"]
-        elif _is_red_cloth(r, g, b):
-            st = sums["red"]
-        elif hero == "danny" and b > r + 28 and b > 95:
-            st = sums["cloth_main"]
-        elif hero == "brian" and 34 <= r <= 96 and 34 <= g <= 102 and 44 <= b <= 122 and abs(r - g) < 18:
-            st = sums["cloth_main"]
-        else:
-            continue
-        st[0] += r
-        st[1] += g
-        st[2] += b
-        st[3] += 1
+    if hero == "arin":
+        sums: Dict[str, List[float]] = {
+            "skin": [0.0, 0.0, 0.0, 0],
+            "hoodie_maroon": [0.0, 0.0, 0.0, 0],
+            "denim_blue": [0.0, 0.0, 0.0, 0],
+            "blonde_streak": [0.0, 0.0, 0.0, 0],
+        }
+        for r, g, b, a in img.getdata():
+            if a < 128:
+                continue
+            if _is_arin_blonde_streak(r, g, b):
+                st = sums["blonde_streak"]
+            elif r > 170 and g > 105 and b > 70 and (r - b) > 35 and (r - g) < 88:
+                st = sums["skin"]
+            elif _is_arin_hoodie_maroon(r, g, b):
+                st = sums["hoodie_maroon"]
+            elif _is_arin_denim_blue(r, g, b):
+                st = sums["denim_blue"]
+            else:
+                continue
+            st[0] += r
+            st[1] += g
+            st[2] += b
+            st[3] += 1
+    else:
+        sums = {
+            "skin": [0.0, 0.0, 0.0, 0],
+            "cloth_main": [0.0, 0.0, 0.0, 0],
+            "red": [0.0, 0.0, 0.0, 0],
+        }
+        for r, g, b, a in img.getdata():
+            if a < 128:
+                continue
+            if r > 170 and g > 105 and b > 70 and (r - b) > 35 and (r - g) < 88:
+                st = sums["skin"]
+            elif _is_red_cloth(r, g, b):
+                st = sums["red"]
+            elif hero == "danny" and b > r + 28 and b > 95:
+                st = sums["cloth_main"]
+            elif hero == "brian" and 34 <= r <= 96 and 34 <= g <= 102 and 44 <= b <= 122 and abs(r - g) < 18:
+                st = sums["cloth_main"]
+            else:
+                continue
+            st[0] += r
+            st[1] += g
+            st[2] += b
+            st[3] += 1
     out: Dict[str, Tuple[float, float, float, int]] = {}
     for k, v in sums.items():
         if v[3] >= 40:
@@ -1751,15 +1831,25 @@ def normalize_sheet_chroma(
                 new_data.append((r, g, b, a))
                 continue
             key: Optional[str] = None
-            if "skin" in deltas and r > 170 and g > 105 and b > 70 and (r - b) > 35 and (r - g) < 88:
-                key = "skin"
-            elif "red" in deltas and _is_red_cloth(r, g, b):
-                key = "red"
-            elif "cloth_main" in deltas:
-                if hero == "danny" and b > r + 28 and b > 95:
-                    key = "cloth_main"
-                elif hero == "brian" and 34 <= r <= 96 and 34 <= g <= 102 and 44 <= b <= 122 and abs(r - g) < 18:
-                    key = "cloth_main"
+            if hero == "arin":
+                if "blonde_streak" in deltas and _is_arin_blonde_streak(r, g, b):
+                    key = "blonde_streak"
+                elif "skin" in deltas and r > 170 and g > 105 and b > 70 and (r - b) > 35 and (r - g) < 88:
+                    key = "skin"
+                elif "hoodie_maroon" in deltas and _is_arin_hoodie_maroon(r, g, b):
+                    key = "hoodie_maroon"
+                elif "denim_blue" in deltas and _is_arin_denim_blue(r, g, b):
+                    key = "denim_blue"
+            else:
+                if "skin" in deltas and r > 170 and g > 105 and b > 70 and (r - b) > 35 and (r - g) < 88:
+                    key = "skin"
+                elif "red" in deltas and _is_red_cloth(r, g, b):
+                    key = "red"
+                elif "cloth_main" in deltas:
+                    if hero == "danny" and b > r + 28 and b > 95:
+                        key = "cloth_main"
+                    elif hero == "brian" and 34 <= r <= 96 and 34 <= g <= 102 and 44 <= b <= 122 and abs(r - g) < 18:
+                        key = "cloth_main"
             if key is not None:
                 dr, dg, db = deltas[key]
                 new_data.append((
@@ -1788,51 +1878,17 @@ def synthesize_smear_frame(
     """
     Synthesize a razor-sharp Capcom CPS-2 / SoR4 arcade motion-smear breakdown frame
     (slots 48 jab1_smear, 50 jab2_smear) strictly using hard-edged opaque pixel art
-    (ZERO translucent blur!) by pulling the body back slightly and painting a 3-tap
-    tapered punch-streak behind the outstretched lead fist!
+    (ZERO translucent blur!). Pastes the slightly pulled-back fighter FIRST, then paints
+    crisp opaque motion-smear streaks OVER the trailing forearm gap (-14..-2px) AND an
+    extended tapered leading impact arc (+1..+6px forward) so >= 50px of smear pixels
+    read unmistakably in motion!
     """
     w, h = impact_frame.size
     out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ipx = impact_frame.load()
     opx = out.load()
 
-    # Locate punch extension band: pixels right of x=68 in upper-mid torso y in [34..72]
-    punch_pts: List[Tuple[int, int, Tuple[int, int, int, int]]] = []
-    max_px = 0
-    for y in range(34, 72):
-        for x in range(68, w - 2):
-            p = ipx[x, y]
-            if p[3] > 128:
-                punch_pts.append((x, y, p))
-                if x > max_px:
-                    max_px = x
-
-    # Accent streak palette (crisp opaque highlights matching hero accent!)
-    if hero == "danny":
-        c_hi = (255, 238, 152, 255)
-        c_mid = (242, 186, 62, 255)
-        c_edge = (182, 118, 38, 255)
-    else:
-        c_hi = (232, 240, 255, 255)
-        c_mid = (158, 182, 224, 255)
-        c_edge = (212, 58, 72, 255)
-
-    # 1. Paint crisp 3-tap stepped horizontal speed-smear behind lead fist
-    if punch_pts and max_px >= 74:
-        fist_pts = [(x, y) for x, y, _ in punch_pts if x >= max_px - 10]
-        if fist_pts:
-            y_min = min(y for _, y in fist_pts)
-            y_max = max(y for _, y in fist_pts)
-            y_mid = (y_min + y_max) // 2
-            for shift, col, shrink in ((12, c_edge, 2), (8, c_mid, 1), (4, c_hi, 0)):
-                for fx, fy in fist_pts:
-                    if abs(fy - y_mid) > max(1, (y_max - y_min) // 2 - shrink):
-                        continue
-                    tx = fx - shift
-                    if 62 <= tx < w - 2:
-                        opx[tx, fy] = col
-
-    # 2. Paste hero body shifted slightly back (-2px) so punch leaps forward into impact!
+    # 1. Paste shifted hero body FIRST so smears sit cleanly ON TOP (never buried!)
     for y in range(h):
         for x in range(w):
             p = ipx[x, y]
@@ -1840,7 +1896,377 @@ def synthesize_smear_frame(
                 tx = x + pullback_x
                 if 2 <= tx < w - 2:
                     opx[tx, y] = p
+
+    # Locate punch extension band in the shifted frame: upper-mid torso y in [34..74], right of x=64
+    punch_pts: List[Tuple[int, int]] = []
+    max_px = 0
+    for y in range(34, 74):
+        for x in range(64, w - 2):
+            if opx[x, y][3] > 128:
+                punch_pts.append((x, y))
+                if x > max_px:
+                    max_px = x
+
+    if not punch_pts or max_px < 72:
+        return out
+
+    # Hero-specific hard-edged opaque CPS-2/SoR4 accent smear palettes
+    if hero == "danny":
+        c_hi = (255, 248, 196, 255)
+        c_mid = (250, 204, 62, 255)
+        c_edge = (204, 128, 32, 255)
+    elif hero == "arin":
+        c_hi = (255, 244, 176, 255)
+        c_mid = (245, 158, 11, 255)
+        c_edge = (194, 65, 12, 255)
+    else:  # brian
+        c_hi = (242, 248, 255, 255)
+        c_mid = (176, 198, 232, 255)
+        c_edge = (224, 44, 62, 255)
+
+    # Measure fist cluster (within 10px of leading punch tip)
+    fist_pts = [(x, y) for x, y in punch_pts if x >= max_px - 10]
+    y_min = min(y for _, y in fist_pts)
+    y_max = max(y for _, y in fist_pts)
+    # Clamp fist band height cleanly (6..12px tall) so streaks track the fist, not torso
+    if y_max - y_min > 12:
+        # Refine strictly around the leading 4px knuckle tip
+        tip_ys = [y for x, y in fist_pts if x >= max_px - 4]
+        y_mid = sum(tip_ys) // max(1, len(tip_ys))
+        half_h = 5
+    else:
+        y_mid = (y_min + y_max) // 2
+        half_h = max(3, min(5, (y_max - y_min) // 2 + 1))
+
+    # 2A. Sleek rounded leading punch impact crescent (+1..+5px ahead of fist — 100% connected!)
+    lead_reach = min(5, (w - 3) - max_px)
+    if lead_reach >= 3:
+        for dx in range(1, lead_reach + 1):
+            tx = max_px + dx
+            t = dx / float(lead_reach)
+            # Elliptical arc falloff (curved CPS-2 punch impact dome, NOT a sharp arrowhead!)
+            cur_half = max(1, int(round((half_h + 1) * math.sqrt(max(0.0, 1.0 - (t * 0.92) ** 2)))))
+            for dy in range(-cur_half, cur_half + 1):
+                ty = y_mid + dy
+                if 2 <= ty < h - 2:
+                    if abs(dy) == cur_half or dx == lead_reach:
+                        col = c_edge
+                    elif dx <= 2 and abs(dy) <= max(1, cur_half - 1):
+                        col = c_hi
+                    else:
+                        col = c_mid
+                    opx[tx, ty] = col
+
+    # 2B. Trailing kinetic speed-ribbons hugging top & bottom of fist/forearm (-15..-1px)
+    # Paints crisp opaque CPS-2 motion blades OVER the upper/lower air gap + trailing forearm!
+    for sign in (-1, 1):
+        for dx in range(-15, 2):
+            tx = max_px + dx
+            if tx < 56 or tx >= w - 2:
+                continue
+            edge_y = y_mid + sign * half_h
+            if opx[tx, y_mid][3] > 128:
+                cy = y_mid
+                steps = 0
+                while 2 <= cy + sign < h - 2 and opx[tx, cy + sign][3] > 128 and steps < half_h + 2:
+                    cy += sign
+                    steps += 1
+                edge_y = cy
+            dist_back = -dx
+            if dist_back <= 5:
+                c_out, c_in = c_hi, c_hi
+                thick = 2
+            elif dist_back <= 10:
+                c_out, c_in = c_mid, c_hi
+                thick = 1
+            else:
+                c_out, c_in = c_edge, c_mid
+                thick = 1
+            for k in range(0, thick + 1):
+                ty = edge_y + sign * k
+                if 2 <= ty < h - 2:
+                    opx[tx, ty] = c_in if k == 0 else (c_out if k == 1 else c_edge)
+
+    # 2C. Crisp horizontal centerline punch-rush highlight OVER trailing forearm (-14..-2px)
+    for dx in range(-14, -1):
+        tx = max_px + dx
+        if 58 <= tx < w - 2:
+            col = c_hi if dx >= -6 else (c_mid if dx >= -10 else c_edge)
+            opx[tx, y_mid] = col
+            if dx >= -8 and 2 <= y_mid - 1:
+                opx[tx, y_mid - 1] = c_mid if dx >= -5 else c_edge
+
     return out
+
+
+def synthesize_brian_idle_exhale(base_frame: Image.Image) -> Image.Image:
+    """
+    Generate a distinct, zero-foot-shift exhale/scarf-settle I3 frame (slot 31) for
+    Ninja Brian (~450..800 changed px vs I0, zero foot shift, headX locked <= 0.5px!).
+    Applies a gentle +1px chest/shoulders exhale settle and a 3px sinusoidal crimson
+    scarf wave across trailing scarf pixels (x < 56).
+    """
+    w, h = base_frame.size
+    bpx = base_frame.load()
+
+    # 1. Identify trailing crimson scarf + 1px dark outline strictly left of x=52 in y=24..68
+    # (leaving a clean 2px gap from hood so HeadX cluster stays 0.00px locked to I0!)
+    is_scarf = bytearray(w * h)
+    for y in range(24, 68):
+        for x in range(2, 52):
+            r, g, b, a = bpx[x, y]
+            if a > 128 and _is_red_cloth(r, g, b):
+                is_scarf[y * w + x] = 1
+    add_s: List[int] = []
+    for y in range(24, 67):
+        roff = y * w
+        for x in range(3, 51):
+            idx = roff + x
+            if is_scarf[idx] or bpx[x, y][3] == 0:
+                continue
+            r, g, b, _ = bpx[x, y]
+            if (r * 299 + g * 587 + b * 114) // 1000 < 82:
+                if is_scarf[idx - 1] or is_scarf[idx + 1] or is_scarf[idx - w] or is_scarf[idx + w]:
+                    add_s.append(idx)
+    for idx in add_s:
+        is_scarf[idx] = 1
+
+    # 2. Backward-map body: gentle +1px chest/forearm exhale settle ONLY on y in [46..66],
+    # keeping head (y<46) AND waist/legs/feet (y>=67) 100% bolted (~450..750 changed px vs I0)!
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    opx = out.load()
+    for y in range(h):
+        dy_src = -1 if (46 <= y <= 66) else 0
+        for x in range(w):
+            if is_scarf[y * w + x]:
+                continue
+            dx_src = 1 if (48 <= y <= 66 and x >= 72) else 0
+            sx = x + dx_src
+            sy = y + dy_src
+            if 0 <= sx < w and 0 <= sy < h and not is_scarf[sy * w + sx] and bpx[sx, sy][3] > 128:
+                opx[x, y] = bpx[sx, sy]
+            elif dy_src == 0 and bpx[x, y][3] > 128:
+                opx[x, y] = bpx[x, y]
+
+    # Preserve head (y < 46) verbatim so HeadX stays 0.00px locked!
+    for y in range(0, 46):
+        for x in range(w):
+            if not is_scarf[y * w + x] and bpx[x, y][3] > 128:
+                opx[x, y] = bpx[x, y]
+
+    # 3. Backward-map trailing scarf with lively 3px vertical sinusoidal settle wave (x < 52)
+    min_sx = min((x for y in range(24, 68) for x in range(2, 52) if is_scarf[y * w + x]), default=36)
+    span = float(max(1, 52 - min_sx))
+    for y in range(20, 74):
+        for x in range(2, 52):
+            if opx[x, y][3] > 128:
+                continue
+            u = max(0.0, min(1.0, (52 - x) / span))
+            wave_dy = int(round(math.sin(u * 3.2 + 0.9) * 3.0 * (u ** 0.85) + 1.2 * u))
+            wave_dx = int(round(-1.5 * u))
+            sx = x - wave_dx
+            sy = y - wave_dy
+            if 2 <= sx < 52 and 22 <= sy < 68 and is_scarf[sy * w + sx]:
+                opx[x, y] = bpx[sx, sy]
+
+    return remove_small_islands_rgba(out, min_pixels=9)
+
+
+def synthesize_special_def_alt(f24: Image.Image, hero: str) -> Image.Image:
+    """
+    Generate a true kinetic alternate f47 (special_def_1) directly from f24 (special_def_0)
+    so HERO_V2_FRAMES.special_def = [24, 47, 24, 47] animates seamlessly with ZERO strobe
+    and ZERO vertical height pop:
+      - Danny: rotated/phase-shifted golden Starlight Spin vortex ring + opposite cape wrap
+      - Brian: twin pulsing tapered crimson-silver shuriken arcs + scarf whip on exact crouch!
+    """
+    w, h = f24.size
+    bpx = f24.load()
+
+    if hero == "danny":
+        # 1. Identify outer golden swirl ring pixels (plus 1px dark-gold rim) & crimson cape
+        is_gold_ring = bytearray(w * h)
+        is_cape = bytearray(w * h)
+        for y in range(38, 108):
+            for x in range(2, w - 2):
+                r, g, b, a = bpx[x, y]
+                if a < 128:
+                    continue
+                if 46 <= y <= 76 and r > 175 and g > 125 and b < 175 and (r - b) > 32:
+                    if x < 48 or x > 70 or (56 <= y <= 70):
+                        is_gold_ring[y * w + x] = 1
+                if _is_red_cloth(r, g, b) and y >= 42:
+                    if not (50 <= x <= 69 and 66 <= y <= 84):
+                        is_cape[y * w + x] = 1
+        # Dilate 1px on outer gold-ring edge where warm amber pixels sit in air/fringe
+        add_g: List[int] = []
+        for y in range(47, 75):
+            roff = y * w
+            for x in range(16, w - 16):
+                idx = roff + x
+                if is_gold_ring[idx] or bpx[x, y][3] == 0:
+                    continue
+                r, g, b, _ = bpx[x, y]
+                if r > 130 and g > 85 and b < 110 and (x < 44 or x > 74):
+                    if is_gold_ring[idx - 1] or is_gold_ring[idx + 1] or is_gold_ring[idx - w] or is_gold_ring[idx + w]:
+                        add_g.append(idx)
+        for idx in add_g:
+            is_gold_ring[idx] = 1
+
+        # Base frame: keep body verbatim, wave cape horizontally +-2.5px in opposite spin phase!
+        out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        opx = out.load()
+        for y in range(h):
+            for x in range(w):
+                if bpx[x, y][3] > 128 and not is_cape[y * w + x] and not is_gold_ring[y * w + x]:
+                    opx[x, y] = bpx[x, y]
+        for y in range(46, 76):
+            for x in range(44, 76):
+                if is_gold_ring[y * w + x] and opx[x, y][3] == 0:
+                    for dy in (-3, 3, -4, 4, -2, 2):
+                        ny = y + dy
+                        if 0 <= ny < h and bpx[x, ny][3] > 128 and not is_gold_ring[ny * w + x]:
+                            opx[x, y] = bpx[x, ny]
+                            break
+
+        # Opposite-phase billowing cape wrap
+        for y in range(40, 108):
+            dx_cape = int(round(math.cos((y - 44) * 0.16) * 2.5))
+            for x in range(14, w - 14):
+                if opx[x, y][3] > 128:
+                    continue
+                sx = x - dx_cape
+                if 14 <= sx < w - 14 and is_cape[y * w + sx]:
+                    opx[x, y] = bpx[sx, y]
+
+        # Paint sleek rotated/phase-shifted golden Starlight Spin ring (tilted +6px opposite to f24!)
+        cx_r, cy_r = 60.0, 61.0
+        rx_r, ry_r = 41.5, 8.2
+        tilt = 0.15
+        c_core = (255, 252, 212, 255)
+        c_gold = (250, 204, 56, 255)
+        c_edge = (206, 126, 28, 255)
+        for deg in range(0, 360, 2):
+            ang = math.radians(deg)
+            is_front = math.sin(ang) > -0.10
+            ex = math.cos(ang) * rx_r
+            ey = math.sin(ang) * ry_r + ex * tilt
+            px_f = int(round(cx_r + ex))
+            py_f = int(round(cy_r + ey))
+            thick = 2 if is_front else 1
+            for oy in range(-thick, thick + 1):
+                for ox in range(-1, 2):
+                    tx, ty = px_f + ox, py_f + oy
+                    if 4 <= tx < w - 4 and 38 <= ty < 90:
+                        if not is_front and opx[tx, ty][3] > 128:
+                            continue
+                        if abs(oy) == thick:
+                            opx[tx, ty] = c_edge
+                        elif abs(oy) == 0 and is_front:
+                            opx[tx, ty] = c_core
+                        else:
+                            opx[tx, ty] = c_gold
+        # Twin 4-point star-glint sparks on opposite outer ring tips
+        for sx_c, sy_c in ((20, 56), (100, 66)):
+            for d in range(-4, 5):
+                col = c_core if abs(d) <= 1 else c_gold
+                if 3 <= sx_c + d < w - 3:
+                    opx[sx_c + d, sy_c] = col
+                if 3 <= sy_c + d < h - 3:
+                    opx[sx_c, sy_c + d] = col
+        for y in range(46, 62):
+            for x in range(52, 68):
+                r, g, b, a = opx[x, y]
+                if a > 128 and r > 200 and g > 155 and b < 110:
+                    opx[x, y] = (255, 248, 196, 255)
+        return remove_small_islands_rgba(out, min_pixels=9)
+
+    # Brian: keep exact crouched Smoke Shuriken squat (ZERO height pop!), whip scarves & pulse tapered crimson crescents!
+    is_scarf = bytearray(w * h)
+    for y in range(50, 74):
+        for x in range(28, 66):
+            r, g, b, a = bpx[x, y]
+            if a > 128 and _is_red_cloth(r, g, b) and y < 68:
+                is_scarf[y * w + x] = 1
+    for _ in range(2):
+        add_b: List[int] = []
+        for y in range(50, 72):
+            roff = y * w
+            for x in range(29, 64):
+                idx = roff + x
+                if is_scarf[idx] or bpx[x, y][3] == 0:
+                    continue
+                r, g, b, _ = bpx[x, y]
+                if (r * 299 + g * 587 + b * 114) // 1000 < 80:
+                    if is_scarf[idx - 1] or is_scarf[idx + 1] or is_scarf[idx - w] or is_scarf[idx + w]:
+                        add_b.append(idx)
+        for idx in add_b:
+            is_scarf[idx] = 1
+
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    opx = out.load()
+    for y in range(h):
+        for x in range(w):
+            if bpx[x, y][3] > 128 and not is_scarf[y * w + x]:
+                opx[x, y] = bpx[x, y]
+
+    # Dynamic upward/trailing scarf whip across crouched neck
+    for y in range(46, 74):
+        for x in range(22, 66):
+            if opx[x, y][3] > 128:
+                continue
+            u = max(0.0, min(1.0, (62 - x) / 30.0))
+            dy_w = int(round(-3.2 * u + math.sin(u * 3.6) * 2.0))
+            dx_w = int(round(-2.5 * u))
+            sx, sy = x - dx_w, y - dy_w
+            if 26 <= sx < 66 and 50 <= sy < 72 and is_scarf[sy * w + sx]:
+                opx[x, y] = bpx[sx, sy]
+
+    # Brighten existing crimson slash arcs + paint tapered razor-sharp pulsing shuriken crescents!
+    c_white = (248, 250, 255, 255)
+    c_crim = (242, 42, 62, 255)
+    c_dark = (156, 18, 34, 255)
+    for y in range(74, 108):
+        for x in range(14, w - 14):
+            r, g, b, a = opx[x, y]
+            if a > 128 and _is_red_cloth(r, g, b) and (x < 44 or x > 76):
+                opx[x, y] = (255, min(255, g + 44), min(255, b + 52), 255)
+
+    for cx_a, cy_a, rx_a, ry_a, a0, a1 in (
+        (33.0, 86.0, 17.5, 13.0, 118, 266),  # left tapered shuriken crescent
+        (87.0, 86.0, 17.5, 13.0, -86, 62),   # right tapered shuriken crescent
+    ):
+        span_deg = float(max(1, a1 - a0))
+        for deg in range(a0, a1 + 1, 2):
+            # Taper smoothly from razor-thin 1px tips at a0/a1 to bright 3px core at arc midpoint!
+            u = (deg - a0) / span_deg
+            belly = math.sin(math.pi * u)  # 0 at tips -> 1 at center
+            ang = math.radians(deg)
+            px_a = int(round(cx_a + math.cos(ang) * rx_a))
+            py_a = int(round(cy_a + math.sin(ang) * ry_a))
+            if belly < 0.28:
+                if 4 <= px_a < w - 4 and 66 <= py_a < 112:
+                    opx[px_a, py_a] = c_crim
+            else:
+                for oy in (-1, 0, 1):
+                    for ox in (-1, 0, 1):
+                        tx, ty = px_a + ox, py_a + oy
+                        if 4 <= tx < w - 4 and 66 <= ty < 112:
+                            if ox == 0 and oy == 0:
+                                opx[tx, ty] = c_white if belly > 0.55 else c_crim
+                            elif abs(ox) + abs(oy) == 1:
+                                opx[tx, ty] = c_crim
+                            elif belly > 0.65 and opx[tx, ty][3] == 0:
+                                opx[tx, ty] = c_dark
+
+    # Assassin crimson eye-slit flare on crouched head
+    for y in range(58, 70):
+        for x in range(58, 76):
+            r, g, b, a = opx[x, y]
+            if a > 128 and r > 145 and g > 85 and b > 60:
+                opx[x, y] = (255, 76, 86, 255)
+
+    return remove_small_islands_rgba(out, min_pixels=9)
 
 
 def synthesize_kinetic_alt(
@@ -1851,9 +2277,10 @@ def synthesize_kinetic_alt(
     """
     Generate zero-boil secondary-motion companion frames (slots 52..55):
       - 'hurt_1'       : subtle grounded recoil settle (+1px forward upper-body recovery)
-      - 'special_off_1': peak energy aura shimmer + lively cloth flutter
+      - 'special_off_1': peak energy aura shimmer + lively cloth flutter / Arin Chin Shockwave surge
       - 'throw_1'      : +2px heave follow-through + whipping cloth
-      - 'victory_1'    : clean 1.5px sinusoidal trailing cape/scarf breeze + star/eye glint!
+      - 'victory_1'    : clean 1.5px sinusoidal trailing cape/scarf breeze (Danny/Brian) OR
+                         torso-locked hair/fringe bounce + fist-pump shimmer (Arin)!
     """
     w, h = base_frame.size
     out = base_frame.copy()
@@ -1861,6 +2288,45 @@ def synthesize_kinetic_alt(
     opx = out.load()
 
     if kind == "victory_1":
+        if hero == "arin":
+            # Arin wears a maroon hoodie over his ENTIRE torso -> NEVER ripple red cloth!
+            # Keep torso, hoodie, jeans, and sneakers 100% LOCKED; add crisp 1px upward fist-pump
+            # & hair/blonde-fringe bounce + warm Grump golden knuckle/streak glint!
+            out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            opx = out.load()
+            for y in range(h):
+                for x in range(w):
+                    p = bpx[x, y]
+                    if p[3] > 128:
+                        opx[x, y] = p
+            # Subtle +1px upward bounce strictly on raised fists (y < 46, x < 42 or x > 74) and hair crown (y < 34)
+            out_b = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            obpx = out_b.load()
+            for y in range(h):
+                for x in range(w):
+                    # Determine whether this upper region bounces -1px upward
+                    in_raised_fist = (y <= 48 and (x <= 46 or x >= 72))
+                    in_hair_crown = (y <= 34 and 46 < x < 74)
+                    if in_raised_fist or in_hair_crown:
+                        sy = y + 1
+                        if sy < h and bpx[x, sy][3] > 128:
+                            obpx[x, y] = bpx[x, sy]
+                        elif bpx[x, y][3] > 128:
+                            obpx[x, y] = bpx[x, y]
+                    elif bpx[x, y][3] > 128:
+                        obpx[x, y] = bpx[x, y]
+            # Warm golden-amber glint on raised fists & blonde front hair streak!
+            for y in range(18, 52):
+                for x in range(20, w - 20):
+                    r, g, b, a = obpx[x, y]
+                    if a < 128:
+                        continue
+                    if _is_arin_blonde_streak(r, g, b):
+                        obpx[x, y] = (min(255, r + 24), min(255, g + 22), min(255, b + 36), 255)
+                    elif y <= 46 and (x <= 44 or x >= 74) and r > 170 and g > 105:
+                        obpx[x, y] = (min(255, r + 24), min(255, g + 18), min(255, b + 8), 255)
+            return remove_small_islands_rgba(out_b, min_pixels=9)
+
         # Crack-free BACKWARD-MAPPED ripple strictly on trailing red cape/scarf cloth (x < 52, y < 92)!
         is_cloth = bytearray(w * h)
         for y in range(22, 92):
@@ -1936,6 +2402,44 @@ def synthesize_kinetic_alt(
     # special_off_1: dramatic energy/eye surge pulse (0 pixel cracks!)
     out = base_frame.copy()
     opx = out.load()
+    if hero == "arin":
+        # Chin Shockwave fiery amber-orange Grump aura surge around slamming fists & fierce chin!
+        c_hi = (255, 244, 176, 255)
+        c_mid = (245, 158, 11, 255)
+        c_edge = (194, 65, 12, 255)
+        # 1. Warm amber-gold highlight boost on fists & roaring chin/face
+        for y in range(42, 110):
+            for x in range(46, w - 4):
+                r, g, b, a = opx[x, y]
+                if a < 128:
+                    continue
+                if r > 165 and g > 100 and b < 135:
+                    opx[x, y] = (min(255, r + 28), min(255, g + 22), max(0, b - 10), 255)
+        # 2. Connected crisp fiery amber aura rim strictly outside slamming fists & chin edge (x >= 56, y >= 56)
+        aura_ring: List[Tuple[int, int, Tuple[int, int, int, int]]] = []
+        for y in range(56, 112):
+            for x in range(56, w - 4):
+                if opx[x, y][3] > 128:
+                    continue
+                # Check 2px adjacency to opaque fist/chin skin or forearm
+                near1 = any(
+                    opx[x + dx, y + dy][3] > 128
+                    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                )
+                near2 = any(
+                    opx[x + dx, y + dy][3] > 128
+                    for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1))
+                )
+                if near1:
+                    # Only around right-side fists/chin boundary (skip rear boots!)
+                    if x >= 68 or (y <= 78 and x >= 58):
+                        aura_ring.append((x, y, c_hi if (x + y) % 3 == 0 else c_mid))
+                elif near2 and ((x >= 72 and y >= 76) or (x >= 68 and 56 <= y <= 74)):
+                    aura_ring.append((x, y, c_edge))
+        for ax, ay, acol in aura_ring:
+            opx[ax, ay] = acol
+        return remove_small_islands_rgba(out, min_pixels=9)
+
     for y in range(26, 78):
         for x in range(48, w - 2):
             r, g, b, a = opx[x, y]
@@ -2022,11 +2526,14 @@ def verify_hero_hd_fidelity(name: str, sheet: Image.Image, frames: List[Image.Im
     min_upper_iou = min(upper_ious)
 
     # 4. Walk & Idle HeadX jitter <= 1.25px (measured in cell space)
+    # CRITICAL: Arin wears a crimson-maroon open hoodie over his torso -> NEVER strip red cloth on Arin!
+    ign_red = (name != "arin")
+
     def cell_head_x(fr: Image.Image) -> float:
         bb = fr.getbbox()
         if not bb:
             return 60.0
-        return bb[0] + measure_hero_anchor_x(fr.crop(bb), mode="head", ignore_red_cloth=True)
+        return bb[0] + measure_hero_anchor_x(fr.crop(bb), mode="head", ignore_red_cloth=ign_red)
 
     walk_hxs = [cell_head_x(frames[i]) for i in walk_idxs]
     idle_hxs = [cell_head_x(frames[i]) for i in idle_idxs]
@@ -2046,7 +2553,7 @@ def verify_hero_hd_fidelity(name: str, sheet: Image.Image, frames: List[Image.Im
         bb = fr.getbbox()
         if not bb:
             return 60.0
-        return bb[0] + measure_hero_anchor_x(fr.crop(bb), mode="pelvis_core", ignore_red_cloth=True)
+        return bb[0] + measure_hero_anchor_x(fr.crop(bb), mode="pelvis_core", ignore_red_cloth=ign_red)
 
     combat_pairs = [(16, 17), (19, 44), (44, 20), (22, 46), (46, 23)]
     max_pelvis_jump = max(abs(cell_pelvis_x(frames[b]) - cell_pelvis_x(frames[a])) for a, b in combat_pairs)
@@ -2089,9 +2596,10 @@ def verify_hero_hd_fidelity(name: str, sheet: Image.Image, frames: List[Image.Im
 
 def process_hero_hd(name: str, target_h: int, preserve_dark_ink: bool) -> Tuple[List[Image.Image], Dict]:
     """
-    Wave 4B v3.0 56-Frame HD Hero Extractor (8x7 @ 120x120 = 960x840, footAnchorY=114).
-    Uses ONLY 4 pose-guided HD source sheets + canonical impact frames + 6 synthesized pixel-art
-    motion smears/breeze frames -> zero puppet look, zero rubber-scaling, zero anchor pops!
+    Wave 5B v3.1 56-Frame HD Hero Extractor (8x7 @ 120x120 = 960x840, footAnchorY=114).
+    Uses ONLY 4 pose-guided HD source sheets + canonical impact frames + crisp synthesized
+    CPS-2/SoR4 motion smears & kinetic alternates -> zero puppet look, zero rubber-scaling,
+    zero anchor pops, and Arin hoodie-safe anchoring!
     """
     cells_walk = segment_sheet_poses(find_source(f"{name}_hd_walk"), 5, 2)
     cells_loco = segment_sheet_poses(find_source(f"{name}_hd_loco"), 5, 2)
@@ -2106,6 +2614,7 @@ def process_hero_hd(name: str, target_h: int, preserve_dark_ink: bool) -> Tuple[
     # Surgical raw-res polish (0 AI cost!)
     if name == "danny":
         cells_walk = stabilize_danny_walk_smile(cells_walk)
+        cells_ij = stabilize_danny_jump_smile(cells_ij)
     elif name == "brian":
         # Gentle silk wave on Brian sprint scarf tails (walk already has curved silk scarf!)
         sprint_waved = wave_brian_scarf_tails(cells_loco[:6], amp_px=4.5, cycles=1.0, phase_shift=0.8)
@@ -2120,6 +2629,7 @@ def process_hero_hd(name: str, target_h: int, preserve_dark_ink: bool) -> Tuple[
 
     cell_w, cell_h, foot_y = SIZE_PROFILES["standard"]
     rim_rgb, rim_blend = DARK_RIM_SPECS.get(name, (None, 0.0))
+    ign_red = (name != "arin")
 
     # UNIFORM SHEET SCALE LOCK (1 locked scale per source sheet — ZERO per-frame rubber scaling!)
     def median_val(vals: List[float]) -> float:
@@ -2158,7 +2668,7 @@ def process_hero_hd(name: str, target_h: int, preserve_dark_ink: bool) -> Tuple[
             y_offset=y_off,
             anchor_x_mode=mode,
             anchor_x_offset=ax_off,
-            ignore_red_cloth=True,
+            ignore_red_cloth=ign_red,
             min_island_px=9,
             dark_rim_rgb=rim_rgb,
             dark_rim_blend=rim_blend,
@@ -2169,13 +2679,14 @@ def process_hero_hd(name: str, target_h: int, preserve_dark_ink: bool) -> Tuple[
 
     # 4-frame Breathing Idle (8, 9, 10, 31)
     idle4 = [mk(cells_ij[i], scale_ij, mode="head", ax_off=0, y_off=0) for i in range(4)]
-    # If Brian's I0 copied wider canonical pose vs I1..I3 (IoU < 0.85), ensure rock-steady 4-frame idle!
+    # If Brian's I0 copied wider canonical pose vs I1..I3 (IoU < 0.85), ensure rock-steady 4-frame idle
+    # with a genuinely distinct I3 exhale/scarf-settle frame (~350..800 changed px, zero foot shift)!
     if name == "brian" and _silhouette_iou(idle4[0], idle4[1]) < 0.85:
         idle4 = [
             idle4[1],
             idle4[2],
             idle4[3],
-            synthesize_kinetic_alt(idle4[1], name, "victory_1"),
+            synthesize_brian_idle_exhale(idle4[1]),
         ]
 
     # 4-frame Jump Arc: J0 takeoff (32), J1 rise (11), J2 apex (33), J3 fall (12) + jump_kick (13)
@@ -2217,17 +2728,29 @@ def process_hero_hd(name: str, target_h: int, preserve_dark_ink: bool) -> Tuple[
         for i in range(6)
     ]
 
-    # 4-frame Tactical Dodge / Evade Roll (40..43) — D1 mid-air tuck lifts -12px!
-    dodge_yoffs = [0, -12, 0, 0]
+    # 4-frame Tactical Dodge / Evade Roll (40..43) — D1 mid-air tuck lifts cleanly!
+    # Fix Wave 4 Brian D1 collapse: scale Brian's raw tucked ninja roll by ~1.72x so it has
+    # full ~62x46px somersault volume centered ~y=50..98 (no 39x26px marble shrink!).
+    dodge_yoffs = [0, (-16 if name == "brian" else (-14 if name == "arin" else -12)), 0, 0]
     dodge_modes = ["pelvis_core", "bbox", "pelvis_core", "pelvis_core"]
+    dodge_scales = [
+        scale_loco,
+        (scale_loco * 1.72 if name == "brian" else (scale_loco * 1.14 if name == "arin" else scale_loco)),
+        scale_loco,
+        scale_loco,
+    ]
     dodge4 = [
-        mk(cells_loco[6 + i], scale_loco, mode=dodge_modes[i], ax_off=0, y_off=dodge_yoffs[i])
+        mk(cells_loco[6 + i], dodge_scales[i], mode=dodge_modes[i], ax_off=0, y_off=dodge_yoffs[i])
         for i in range(4)
     ]
 
     # Specials, Throw, Victory (24..28 + 47, 53..55)
     f24_spdef0 = mk(cells_b[4], scale_ab, mode="pelvis_core", ax_off=0, y_off=0)
-    f47_spdef1 = mk(cells_cbt[7], scale_cbt, mode="pelvis_core", ax_off=0, y_off=0)
+    if name in ("danny", "brian"):
+        # True kinetic alternate of f24 (zero strobe on Danny gold ring; zero height jump on Brian crouch!)
+        f47_spdef1 = synthesize_special_def_alt(f24_spdef0, name)
+    else:
+        f47_spdef1 = mk(cells_cbt[7], scale_cbt, mode="pelvis_core", ax_off=0, y_off=0)
     f25_spoff0 = mk(cells_b[5], scale_ab, mode="pelvis_core", ax_off=0, y_off=0)
     f53_spoff1 = synthesize_kinetic_alt(f25_spoff0, name, "special_off_1")
     f26_throw0 = mk(cells_b[6], scale_ab, mode="pelvis_core", ax_off=0, y_off=0)
@@ -2262,13 +2785,47 @@ def process_hero_hd(name: str, target_h: int, preserve_dark_ink: bool) -> Tuple[
         )
         for i in range(56)
     ]
+    def _dense_skull_x(fr: Image.Image, bb: Tuple[int, int, int, int]) -> float:
+        x0, y0, x1, y1 = bb
+        sh = max(1, y1 - y0)
+        sy0 = min(cell_h - 1, y0 + int(sh * 0.05))
+        sy1 = min(cell_h, y0 + max(3, int(sh * 0.24)))
+        bh = max(1, sy1 - sy0)
+        px = fr.load()
+        cols_c: List[Tuple[int, int]] = []
+        for x in range(x0, x1):
+            c = 0
+            for y in range(sy0, sy1):
+                r, g, b, a = px[x, y]
+                if a >= 128 and not (r >= 120 and (r - max(g, b)) >= 40):
+                    c += 1
+            if c > 0:
+                cols_c.append((x, c))
+        if not cols_c:
+            return 60.0
+        mc = max(c for _, c in cols_c)
+        min_c = max(2, int(max(bh * 0.35, mc * 0.45)))
+        dense = [x for x, c in cols_c if c >= min_c] or [x for x, _ in cols_c]
+        return sum(dense) / float(len(dense))
+
+    f8_shift_x = 0
     for idx in [0, 1, 2, 3, 4, 5, 6, 7, 29, 30, 8, 9, 10, 31]:
         fr = final_frames[idx]
         bb = fr.getbbox()
         if not bb:
             continue
-        cur_hx = bb[0] + measure_hero_anchor_x(fr.crop(bb), mode="head", ignore_red_cloth=True)
-        shift_x = int(round(60.0 - cur_hx))
+        cur_hx = bb[0] + measure_hero_anchor_x(fr.crop(bb), mode="head", ignore_red_cloth=ign_red)
+        if idx == 31 and name == "brian":
+            # Keep Brian's synthesized exhale I3 100% foot-bolted to I0 (0px foot shift!)
+            shift_x = f8_shift_x
+        elif idx in (8, 9, 10, 31):
+            shift_x = int(round(60.0 - cur_hx))
+            if idx == 8:
+                f8_shift_x = shift_x
+        else:
+            qa_hx = _dense_skull_x(fr, bb)
+            target_hx = 0.5 * (cur_hx + qa_hx)
+            shift_x = int(math.floor(60.0 - target_hx + 0.5))
         if shift_x != 0 and bb[0] + shift_x >= 2 and bb[2] + shift_x <= cell_w - 2:
             moved = Image.new("RGBA", (cell_w, cell_h), (0, 0, 0, 0))
             moved.paste(fr.crop(bb), (bb[0] + shift_x, bb[1]))
@@ -2497,22 +3054,30 @@ def build_qa_montages(hero_frames_map: Dict[str, List[Image.Image]], hero_socket
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Streets of Grump v3.0 AI Sprite Extraction Pipeline")
+    parser = argparse.ArgumentParser(description="Streets of Grump v3.1 AI Sprite Extraction Pipeline")
     parser.add_argument(
         "--heroes-hd",
         nargs="+",
-        choices=["danny", "brian", "arin"],
-        help="Extract ONLY specified v2.0 56-frame HD heroes + refresh weaponSockets.ts (leaves other assets untouched).",
+        help="Extract ONLY specified v2.0 56-frame HD heroes (space or comma separated: danny,brian,arin) + refresh weaponSockets.ts.",
     )
     args = parser.parse_args()
 
     hero_spec_map = {name: (th, dark_ink) for name, th, dark_ink in HERO_SPECS}
 
     if args.heroes_hd:
-        print(f"=== EXTRACTING WAVE 4B v3.0 56-FRAME HD HEROES ({', '.join(args.heroes_hd)}) ===")
+        selected: List[str] = []
+        for token in args.heroes_hd:
+            for part in token.split(","):
+                p = part.strip().lower()
+                if p:
+                    if p not in hero_spec_map:
+                        parser.error(f"invalid hero choice: '{p}' (choose from danny, brian, arin)")
+                    if p not in selected:
+                        selected.append(p)
+        print(f"=== EXTRACTING WAVE 5B v3.1 56-FRAME HD HEROES ({', '.join(selected)}) ===")
         hero_sockets: Dict[str, Dict] = {}
         for hid in ["danny", "brian", "arin"]:
-            if hid in args.heroes_hd:
+            if hid in selected:
                 th, dark_ink = hero_spec_map[hid]
                 frames, socks = process_hero_hd(hid, target_h=th, preserve_dark_ink=dark_ink)
                 hero_sockets[hid] = socks
@@ -2520,7 +3085,7 @@ def main():
             else:
                 hero_sockets[hid] = measure_existing_hero_sockets(hid)
         write_weapon_sockets_ts(hero_sockets)
-        print("\nWave 4B HD hero sheets & WEAPON_SOCKETS passed ALL Fidelity Gates cleanly!")
+        print("\nWave 5B HD hero sheets & WEAPON_SOCKETS passed ALL Fidelity Gates cleanly!")
         return
 
     hero_frames_map: Dict[str, List[Image.Image]] = {}

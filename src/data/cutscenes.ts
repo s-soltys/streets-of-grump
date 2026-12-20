@@ -185,6 +185,21 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     nextScene: 'StageRouter',
     nextData: { stageId: 'w3-2' }
   },
+  spire_ascent_intro: {
+    id: 'spire_ascent_intro',
+    title: 'W3-R: RETCON SPIRE ASCENT!',
+    panelKey: 'cutscene-fantasy',
+    music: 'banter_groove',
+    lines: [
+      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'WE BEAT THE AIRSHIP CAPTAIN, BUT SCOWLING FLOATING SPIRE IS TEN MILES STRAIGHT UP! NO STAIRS?!' },
+      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'OH GREAT, AN OBSIDIAN TOWER WITH ZERO ELEVATORS! WAIT -- ARE THOSE ENCHANTED CRYSTAL SKIFFS?!' },
+      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (IGNITES VERTICAL THRUSTERS WITH ONE DEATH GLARE. ZERO SAFETY BELTS.)' },
+      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'DUDE, WERE GOING FULL VERTICAL ARCADE SHOOTER! DODGE PILLARS, HIT WIND PADS, AND GRAB ORBS!' },
+      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'HOLD ONTO YOUR SPANDEX! NEXT STOP: TOP FLOOR OF THE RETCON SPIRE! FULL VERTICAL THROTTLE!' }
+    ],
+    nextScene: 'StageRouter',
+    nextData: { stageId: 'w3-r' }
+  },
   final_boss_intro: {
     id: 'final_boss_intro',
     title: 'RETCON SPIRE THRONE',

@@ -45,6 +45,12 @@ CLOTH_FILL = (218, 44, 58)
 CLOTH_OUTLINE = (128, 18, 30)
 AFRO_FILL = (124, 74, 44)
 AFRO_OUTLINE = (72, 38, 20)
+ARIN_HAIR_FILL = (102, 62, 36)
+ARIN_HAIR_OUTLINE = (56, 32, 18)
+BLONDE_FILL = (246, 214, 92)
+BLONDE_OUTLINE = (164, 128, 32)
+HOODIE_COLLAR_FILL = (164, 42, 54)
+HOODIE_COLLAR_OUTLINE = (96, 20, 30)
 
 
 def deg2rad(d: float) -> float:
@@ -204,6 +210,18 @@ def draw_cloth_ribbon(
             draw.polygon(poly, fill=CLOTH_FILL, outline=CLOTH_OUTLINE)
 
 
+    elif hero == "arin":
+        # Bunched open-hoodie collar draped cleanly behind neck/upper shoulders (NO cape/scarf!)
+        collar_pts = [
+            (nx - 14 * s, ny + 2 * s),
+            (nx - 24 * s, ny + 12 * s),
+            (nx - 18 * s, ny + 26 * s),
+            (sx - 6 * s, sy + 20 * s),
+            (nx + 4 * s, ny + 10 * s),
+        ]
+        draw.polygon(collar_pts, fill=HOODIE_COLLAR_FILL, outline=HOODIE_COLLAR_OUTLINE)
+
+
 def draw_mannequin_3q(
     draw: ImageDraw.ImageDraw,
     hero: str,
@@ -231,37 +249,49 @@ def draw_mannequin_3q(
       look_back          : if True, turn head/sternum looking back-left (for back_attack)
     """
     s = scale
+    is_arin = hero == "arin"
+    torso_w_mult = 1.08 if is_arin else 1.0
+
     if pose.get("tuck_roll"):
-        # Compact curled mid-air combat roll / ninja somersault
+        # Full-volume curled mid-air combat roll / shoulder-tuck somersault
         rcx = cx + pose.get("hip_dx", 0) * s
         rcy = ground_y - pose.get("roll_h", 96) * s
         rot = pose.get("roll_rot", 0.0)
-        # Trailing cloth swirl
+        roll_scale = 1.40 if is_arin else 1.16
+        rs = s * roll_scale
+        # Trailing cloth / hoodie collar swirl
         draw_cloth_ribbon(
-            draw, hero, (rcx - 10 * s, rcy - 10 * s), (rcx - 4 * s, rcy - 14 * s),
+            draw, hero, (rcx - 10 * rs, rcy - 10 * rs), (rcx - 4 * rs, rcy - 14 * rs),
             s, pose.get("cape_phase", 1.2), billow_x=1.25, lift_y=-24.0
         )
         # Far curled limbs
-        draw.ellipse([rcx - 36 * s, rcy - 30 * s, rcx + 34 * s, rcy + 34 * s], fill=FAR_FILL, outline=FAR_OUTLINE, width=3)
-        # Curled torso core
-        draw.ellipse([rcx - 30 * s, rcy - 28 * s, rcx + 30 * s, rcy + 26 * s], fill=TORSO_FILL, outline=TORSO_OUTLINE, width=3)
+        draw.ellipse([rcx - 38 * rs, rcy - 32 * rs, rcx + 36 * rs, rcy + 36 * rs], fill=FAR_FILL, outline=FAR_OUTLINE, width=3)
+        # Curled torso core (stocky full-volume shoulder tuck!)
+        draw.ellipse([rcx - 33 * rs, rcy - 30 * rs, rcx + 33 * rs, rcy + 28 * rs], fill=TORSO_FILL, outline=TORSO_OUTLINE, width=3)
         # Tucked head near front/bottom of roll
-        hx = rcx + math.cos(deg2rad(rot)) * 22 * s
-        hy = rcy + math.sin(deg2rad(rot)) * 20 * s
+        hx = rcx + math.cos(deg2rad(rot)) * 22 * rs
+        hy = rcy + math.sin(deg2rad(rot)) * 20 * rs
         if hero == "danny":
-            draw.ellipse([hx - 24 * s, hy - 24 * s, hx + 24 * s, hy + 24 * s], fill=AFRO_FILL, outline=AFRO_OUTLINE, width=2)
-        draw.ellipse([hx - 15 * s, hy - 15 * s, hx + 15 * s, hy + 15 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+            draw.ellipse([hx - 24 * rs, hy - 24 * rs, hx + 24 * rs, hy + 24 * rs], fill=AFRO_FILL, outline=AFRO_OUTLINE, width=2)
+        elif is_arin:
+            draw.ellipse([hx - 20 * rs, hy - 20 * rs, hx + 18 * rs, hy + 16 * rs], fill=ARIN_HAIR_FILL, outline=ARIN_HAIR_OUTLINE, width=2)
+        draw.ellipse([hx - 15 * rs, hy - 15 * rs, hx + 15 * rs, hy + 15 * rs], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+        if is_arin:
+            draw.polygon(
+                [(hx - 2 * rs, hy - 18 * rs), (hx + 14 * rs, hy - 14 * rs), (hx + 10 * rs, hy - 6 * rs), (hx - 4 * rs, hy - 10 * rs)],
+                fill=BLONDE_FILL, outline=BLONDE_OUTLINE,
+            )
         # Near tucked knee + arm wrapping the roll
-        kx = rcx - math.cos(deg2rad(rot)) * 24 * s
-        ky = rcy - math.sin(deg2rad(rot)) * 18 * s
-        draw_capsule(draw, (rcx, rcy + 6 * s), (kx, ky), 12 * s, 9 * s, NEAR_FILL, NEAR_OUTLINE, 2)
-        draw_capsule(draw, (kx, ky), (rcx + 12 * s, rcy + 24 * s), 9 * s, 7 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        kx = rcx - math.cos(deg2rad(rot)) * 24 * rs
+        ky = rcy - math.sin(deg2rad(rot)) * 18 * rs
+        draw_capsule(draw, (rcx, rcy + 6 * rs), (kx, ky), 12.5 * rs, 9.5 * rs, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, (kx, ky), (rcx + 12 * rs, rcy + 24 * rs), 9.5 * rs, 7.5 * rs, NEAR_FILL, NEAR_OUTLINE, 2)
         return
 
-    thigh_len = 56 * s
-    shin_len = 54 * s
-    torso_len = 66 * s
-    uarm_len = 42 * s
+    thigh_len = (54 if is_arin else 56) * s
+    shin_len = (52 if is_arin else 54) * s
+    torso_len = (68 if is_arin else 66) * s
+    uarm_len = (43 if is_arin else 42) * s
     farm_len = 38 * s
 
     hip_x = cx + pose.get("hip_dx", 0.0) * s
@@ -271,8 +301,8 @@ def draw_mannequin_3q(
     look_back = bool(pose.get("look_back", False))
 
     # Pelvis joint offsets (3/4 oblique separation between near & far hip!)
-    far_hip = (hip_x + (7 + twist * 4) * s, hip_y - 2 * s)
-    near_hip = (hip_x - (8 + twist * 4) * s, hip_y + 2 * s)
+    far_hip = (hip_x + (7 + twist * 4) * s * torso_w_mult, hip_y - 2 * s)
+    near_hip = (hip_x - (8 + twist * 4) * s * torso_w_mult, hip_y + 2 * s)
 
     # Legs kinematics
     far_knee = rot_pt(far_hip[0], far_hip[1], thigh_len, pose["far_thigh"])
@@ -300,9 +330,9 @@ def draw_mannequin_3q(
     neck = rot_pt(sh_center[0], sh_center[1], 14 * s, 180.0 - spine_lean * 0.75)
     head_c = rot_pt(neck[0], neck[1], 21 * s, 180.0 - spine_lean * 0.35 + pose.get("head_tilt", 0.0))
 
-    # 3/4 oblique shoulder separation (broad athletic brawler chest!)
-    far_sh = (sh_center[0] + (19 - twist * 5) * s, sh_center[1] - 2 * s)
-    near_sh = (sh_center[0] - (18 - twist * 5) * s, sh_center[1] + 3 * s)
+    # 3/4 oblique shoulder separation (broad athletic brawler chest; stockier 1.08x on Arin!)
+    far_sh = (sh_center[0] + (19 - twist * 5) * s * torso_w_mult, sh_center[1] - 2 * s)
+    near_sh = (sh_center[0] - (18 - twist * 5) * s * torso_w_mult, sh_center[1] + 3 * s)
 
     # Arms kinematics
     far_elbow = rot_pt(far_sh[0], far_sh[1], uarm_len, pose["far_uarm"])
@@ -312,7 +342,7 @@ def draw_mannequin_3q(
 
     # ---- PAINTER'S ORDER (Back to Front for unmistakable 3/4 depth!) ----
 
-    # 1. Flowing cape / scarf behind torso
+    # 1. Flowing cape / scarf / Arin hoodie collar behind torso
     draw_cloth_ribbon(
         draw,
         hero,
@@ -326,55 +356,102 @@ def draw_mannequin_3q(
     )
 
     # 2. Far Arm (CYAN)
-    draw_capsule(draw, far_sh, far_elbow, 9.5 * s, 7.5 * s, FAR_FILL, FAR_OUTLINE, 2)
-    draw_capsule(draw, far_elbow, far_hand, 7.5 * s, 6.0 * s, FAR_FILL, FAR_OUTLINE, 2)
+    arm_m = 1.08 if is_arin else 1.0
+    draw_capsule(draw, far_sh, far_elbow, 9.5 * s * arm_m, 7.5 * s * arm_m, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, far_elbow, far_hand, 7.5 * s * arm_m, 6.0 * s * arm_m, FAR_FILL, FAR_OUTLINE, 2)
     draw.ellipse(
-        [far_hand[0] - 7 * s, far_hand[1] - 7 * s, far_hand[0] + 7 * s, far_hand[1] + 7 * s],
+        [far_hand[0] - 7 * s * arm_m, far_hand[1] - 7 * s * arm_m, far_hand[0] + 7 * s * arm_m, far_hand[1] + 7 * s * arm_m],
         fill=FAR_FILL, outline=FAR_OUTLINE, width=2,
     )
 
     # 3. Far Leg (CYAN)
-    draw_capsule(draw, far_hip, far_knee, 12.5 * s, 9.5 * s, FAR_FILL, FAR_OUTLINE, 2)
-    draw_capsule(draw, far_knee, far_ankle, 9.5 * s, 6.5 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, far_hip, far_knee, 12.5 * s * arm_m, 9.5 * s * arm_m, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, far_knee, far_ankle, 9.5 * s * arm_m, 6.5 * s * arm_m, FAR_FILL, FAR_OUTLINE, 2)
     draw_boot(draw, far_ankle, pose.get("far_foot", 0.0), s, FAR_FILL, FAR_OUTLINE, facing=1.0)
 
     # 4. Pelvis + 3/4 Volumetric Ribcage Torso (SLATE + Gold 3/4 sternum guide line!)
+    pw_pad = 10 * s * torso_w_mult
     pelvis_poly = [
-        (near_hip[0] - 10 * s, near_hip[1] - 12 * s),
-        (far_hip[0] + 10 * s, far_hip[1] - 12 * s),
-        (far_hip[0] + 8 * s, far_hip[1] + 10 * s),
-        (near_hip[0] - 8 * s, near_hip[1] + 10 * s),
+        (near_hip[0] - pw_pad, near_hip[1] - 12 * s),
+        (far_hip[0] + pw_pad, far_hip[1] - 12 * s),
+        (far_hip[0] + 8 * s * torso_w_mult, far_hip[1] + 10 * s),
+        (near_hip[0] - 8 * s * torso_w_mult, near_hip[1] + 10 * s),
     ]
     draw.polygon(pelvis_poly, fill=TORSO_FILL, outline=TORSO_OUTLINE)
 
+    cw_pad = 9 * s * torso_w_mult
     chest_poly = [
-        (near_sh[0] - 9 * s, near_sh[1] - 6 * s),
-        (far_sh[0] + 9 * s, far_sh[1] - 6 * s),
-        (far_hip[0] + 9 * s, far_hip[1] - 4 * s),
-        (near_hip[0] - 9 * s, near_hip[1] - 4 * s),
+        (near_sh[0] - cw_pad, near_sh[1] - 6 * s),
+        (far_sh[0] + cw_pad, far_sh[1] - 6 * s),
+        (far_hip[0] + cw_pad, far_hip[1] - 4 * s),
+        (near_hip[0] - cw_pad, near_hip[1] - 4 * s),
     ]
     draw.polygon(chest_poly, fill=TORSO_FILL, outline=TORSO_OUTLINE)
+    if is_arin:
+        # Open-hoodie hem flap accents along waist corners so hoodie silhouette stays consistent
+        draw.polygon(
+            [
+                (near_hip[0] - cw_pad - 3 * s, near_hip[1] - 12 * s),
+                (near_hip[0] - cw_pad + 6 * s, near_hip[1] - 12 * s),
+                (near_hip[0] - cw_pad + 4 * s, near_hip[1] + 4 * s),
+                (near_hip[0] - cw_pad - 5 * s, near_hip[1] + 2 * s),
+            ],
+            fill=HOODIE_COLLAR_FILL, outline=HOODIE_COLLAR_OUTLINE,
+        )
+        draw.polygon(
+            [
+                (far_hip[0] + cw_pad - 5 * s, far_hip[1] - 12 * s),
+                (far_hip[0] + cw_pad + 4 * s, far_hip[1] - 12 * s),
+                (far_hip[0] + cw_pad + 5 * s, far_hip[1] + 3 * s),
+                (far_hip[0] + cw_pad - 4 * s, far_hip[1] + 4 * s),
+            ],
+            fill=HOODIE_COLLAR_FILL, outline=HOODIE_COLLAR_OUTLINE,
+        )
+
     # Bold 3/4 sternum centerline (+25% toward camera-right, or left when looking back!)
     stern_dir = -1.0 if look_back else 1.0
     st_top = (sh_center[0] + stern_dir * (8 - twist * 3) * s, sh_center[1] + 2 * s)
     st_bot = (hip_x + stern_dir * (6 - twist * 2) * s, hip_y - 4 * s)
     draw.line([st_top, st_bot], fill=STERNUM_GOLD, width=max(2, int(3.5 * s)))
-    # Chest emblem dot (star for Danny, collar-V for Brian)
+    # Chest emblem dot (star for Danny, collar-V for Brian, tee-center for Arin)
     draw.ellipse(
         [st_top[0] - 5 * s, st_top[1] + 10 * s, st_top[0] + 5 * s, st_top[1] + 20 * s],
         fill=STERNUM_GOLD, outline=TORSO_OUTLINE, width=1,
     )
 
-    # 5. Head (with Danny afro halo / Brian sleek hood + 3/4 brow/nose guide)
+    # 5. Head (Danny afro / Arin messy shoulder-length hair + front blonde fringe / Brian sleek hood)
     if hero == "danny":
         draw.ellipse(
             [head_c[0] - 32 * s, head_c[1] - 34 * s, head_c[0] + 28 * s, head_c[1] + 18 * s],
             fill=AFRO_FILL, outline=AFRO_OUTLINE, width=2,
         )
+    elif is_arin:
+        # Messy tousled dark-brown hair sweeping back-down toward collar
+        hair_poly = [
+            (head_c[0] - 25 * s * stern_dir, head_c[1] + 12 * s),
+            (head_c[0] - 26 * s * stern_dir, head_c[1] - 10 * s),
+            (head_c[0] - 14 * s * stern_dir, head_c[1] - 25 * s),
+            (head_c[0] + 12 * s * stern_dir, head_c[1] - 24 * s),
+            (head_c[0] + 22 * s * stern_dir, head_c[1] - 10 * s),
+            (head_c[0] + 10 * s * stern_dir, head_c[1] + 8 * s),
+        ]
+        draw.polygon(hair_poly, fill=ARIN_HAIR_FILL, outline=ARIN_HAIR_OUTLINE)
+
     draw.ellipse(
         [head_c[0] - 18 * s, head_c[1] - 20 * s, head_c[0] + 18 * s, head_c[1] + 20 * s],
         fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2,
     )
+    if is_arin:
+        # Iconic bright blonde front hair streak over brow!
+        fringe_poly = [
+            (head_c[0] - 4 * s * stern_dir, head_c[1] - 23 * s),
+            (head_c[0] + 15 * s * stern_dir, head_c[1] - 21 * s),
+            (head_c[0] + 20 * s * stern_dir, head_c[1] - 11 * s),
+            (head_c[0] + 6 * s * stern_dir, head_c[1] - 12 * s),
+            (head_c[0] - 2 * s * stern_dir, head_c[1] - 16 * s),
+        ]
+        draw.polygon(fringe_poly, fill=BLONDE_FILL, outline=BLONDE_OUTLINE)
+
     # 3/4 face direction crosshair
     face_x = head_c[0] + stern_dir * 7 * s
     draw.line([(face_x, head_c[1] - 14 * s), (face_x, head_c[1] + 14 * s)], fill=STERNUM_GOLD, width=2)
@@ -384,15 +461,15 @@ def draw_mannequin_3q(
     )
 
     # 6. Near Leg (ORANGE — drawn IN FRONT of pelvis!)
-    draw_capsule(draw, near_hip, near_knee, 13.5 * s, 10.0 * s, NEAR_FILL, NEAR_OUTLINE, 2)
-    draw_capsule(draw, near_knee, near_ankle, 10.0 * s, 7.0 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, near_hip, near_knee, 13.5 * s * arm_m, 10.0 * s * arm_m, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, near_knee, near_ankle, 10.0 * s * arm_m, 7.0 * s * arm_m, NEAR_FILL, NEAR_OUTLINE, 2)
     draw_boot(draw, near_ankle, pose.get("near_foot", 0.0), s, NEAR_FILL, NEAR_OUTLINE, facing=-1.0 if look_back else 1.0)
 
     # 7. Near Arm (ORANGE — drawn IN FRONT of chest!)
-    draw_capsule(draw, near_sh, near_elbow, 10.0 * s, 8.0 * s, NEAR_FILL, NEAR_OUTLINE, 2)
-    draw_capsule(draw, near_elbow, near_hand, 8.0 * s, 6.5 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, near_sh, near_elbow, 10.0 * s * arm_m, 8.0 * s * arm_m, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, near_elbow, near_hand, 8.0 * s * arm_m, 6.5 * s * arm_m, NEAR_FILL, NEAR_OUTLINE, 2)
     draw.ellipse(
-        [near_hand[0] - 7.5 * s, near_hand[1] - 7.5 * s, near_hand[0] + 7.5 * s, near_hand[1] + 7.5 * s],
+        [near_hand[0] - 7.5 * s * arm_m, near_hand[1] - 7.5 * s * arm_m, near_hand[0] + 7.5 * s * arm_m, near_hand[1] + 7.5 * s * arm_m],
         fill=NEAR_FILL, outline=NEAR_OUTLINE, width=2,
     )
 
@@ -453,21 +530,40 @@ def build_walk10_guide(hero: str) -> Image.Image:
         cape_phase = ((i - 2) / 10.0) * math.tau
         if r == 0:
             # Step A: NEAR (Orange) leg leads, FAR (Cyan) arm swings forward
+            near_u, near_f = st["ta_u"], st["ta_f"]
+            far_u, far_f = st["la_u"], st["la_f"]
+            if hero == "arin" and i in (3, 4):
+                # Arin has no cape/scarf: strong forward brawler fist swing + rear elbow counter-swing
+                # so 3/4 heavy brawler torso silhouette holds full volume across Step A -> B!
+                near_u = 48 if i == 3 else 56
+                near_f = 84 if i == 3 else 88
+                far_u = -48 if i == 3 else -62
+                far_f = -28 if i == 3 else -46
             pose = dict(
                 near_thigh=st["lead_th"], near_shin=st["lead_sh"], near_foot=st["lead_ft"],
                 far_thigh=st["trl_th"], far_shin=st["trl_sh"], far_foot=st["trl_ft"],
-                far_uarm=st["la_u"], far_farm=st["la_f"],
-                near_uarm=st["ta_u"], near_farm=st["ta_f"],
+                far_uarm=far_u, far_farm=far_f,
+                near_uarm=near_u, near_farm=near_f,
                 spine_lean=st["lean"], chest_twist=st["twist"],
                 cape_phase=cape_phase, cape_billow=st["billow"], cape_lift=st["lift"],
             )
         else:
             # Step B: FAR (Cyan) leg leads, NEAR (Orange) arm swings BOLDLY forward!
+            near_u, near_f = st["la_u"], st["la_f"]
+            far_u, far_f = st["ta_u"], st["ta_f"]
+            if hero == "arin" and i in (5, 6, 7):
+                # Bold heavy-brawler near-fist reach & visible trailing far-arm counter-swing!
+                if i == 5:
+                    near_u, near_f, far_u, far_f = 58, 86, -64, -50
+                elif i == 6:
+                    near_u, near_f, far_u, far_f = 64, 90, -68, -54
+                else:  # i == 7 passing
+                    near_u, near_f, far_u, far_f = 46, 84, -46, -28
             pose = dict(
                 far_thigh=st["lead_th"], far_shin=st["lead_sh"], far_foot=st["lead_ft"],
                 near_thigh=st["trl_th"], near_shin=st["trl_sh"], near_foot=st["trl_ft"],
-                near_uarm=st["la_u"], near_farm=st["la_f"],
-                far_uarm=st["ta_u"], far_farm=st["ta_f"],
+                near_uarm=near_u, near_farm=near_f,
+                far_uarm=far_u, far_farm=far_f,
                 spine_lean=st["lean"], chest_twist=-st["twist"],
                 cape_phase=cape_phase, cape_billow=st["billow"] + 0.04, cape_lift=st["lift"],
             )
@@ -499,7 +595,7 @@ def build_loco_guide(hero: str) -> Image.Image:
 
     for i in range(6):
         c, r = i % 5, i // 5
-        cx = (c + 0.54) * cw
+        cx = (c + (0.49 if hero == "arin" else 0.54)) * cw
         gy = int((r + 0.89) * ch)
         st = sprint_half[i % 3]
         cape_phase = (i / 6.0) * math.tau
@@ -529,8 +625,8 @@ def build_loco_guide(hero: str) -> Image.Image:
         dict(near_thigh=58, near_shin=-34, near_foot=0, far_thigh=-18, far_shin=-72, far_foot=35,
              near_uarm=48, near_farm=102, far_uarm=34, far_farm=88,
              spine_lean=42.0, chest_twist=0.4, air_y_offset=0.0, cape_phase=0.5, cape_billow=1.30, cape_lift=-28.0),
-        # D1: Tight tucked mid-roll somersault
-        dict(tuck_roll=True, roll_h=88, roll_rot=35.0, cape_phase=1.8),
+        # D1: Full-volume tucked mid-roll somersault
+        dict(tuck_roll=True, roll_h=(102 if hero == "arin" else 92), roll_rot=35.0, cape_phase=1.8),
         # D2: Low exit slide / knee-plant recovery
         dict(near_thigh=72, near_shin=-10, near_foot=0, far_thigh=-42, far_shin=-82, far_foot=32,
              near_uarm=24, near_farm=58, far_uarm=-28, far_farm=10,
@@ -646,20 +742,36 @@ def build_combat_guide(hero: str) -> Image.Image:
         dict(near_thigh=-26, near_shin=-18, near_foot=0, far_thigh=34, far_shin=6, far_foot=0,
              near_uarm=66, near_farm=106, far_uarm=-34, far_farm=20,
              spine_lean=12.0, chest_twist=-0.45, cape_phase=2.6, cape_billow=1.36, cape_lift=-18.0),
-        # C6 (f51): Unarmed Back-Attack (sharp reverse back-elbow / reverse strike to LEFT looking over shoulder!)
-        dict(near_thigh=-24, near_shin=-12, near_foot=0, far_thigh=32, far_shin=10, far_foot=0,
-             near_uarm=-82, near_farm=-42, far_uarm=24, far_farm=92,
-             spine_lean=-12.0, chest_twist=0.80, look_back=True,
-             cape_phase=1.2, cape_billow=1.25, cape_lift=-12.0),
-        # C7 (f47): Special Alt Frame (Danny: mid-twirl 360 spin; Brian: crouched crimson-glare shuriken surge)
+        # C6 (f51): Unarmed Back-Attack
+        # Arin: crisp horizontal chest-height reverse back-elbow thrust to LEFT!
+        (
+            dict(near_thigh=-24, near_shin=-14, near_foot=0, far_thigh=34, far_shin=8, far_foot=0,
+                 near_uarm=-94, near_farm=72, far_uarm=26, far_farm=98,
+                 spine_lean=-10.0, chest_twist=0.85, look_back=True,
+                 cape_phase=1.2, cape_billow=1.15, cape_lift=-10.0)
+            if hero == "arin"
+            else dict(near_thigh=-24, near_shin=-12, near_foot=0, far_thigh=32, far_shin=10, far_foot=0,
+                      near_uarm=-82, near_farm=-42, far_uarm=24, far_farm=92,
+                      spine_lean=-12.0, chest_twist=0.80, look_back=True,
+                      cape_phase=1.2, cape_billow=1.25, cape_lift=-12.0)
+        ),
+        # C7 (f47): Special Alt Frame
+        # Danny: mid-twirl 360 spin; Arin: grounded wide-stance Max Grump Rage surge matching f24;
+        # Brian: crouched crimson-glare shuriken surge
         (
             dict(near_thigh=16, near_shin=-14, near_foot=0, far_thigh=-18, far_shin=-24, far_foot=12,
                  near_uarm=-72, near_farm=-86, far_uarm=74, far_farm=92,
                  spine_lean=0.0, chest_twist=-0.85, spin_wrap=True, cape_phase=3.8)
             if hero == "danny"
-            else dict(near_thigh=-42, near_shin=-28, near_foot=0, far_thigh=48, far_shin=-12, far_foot=0,
-                      near_uarm=-62, near_farm=-84, far_uarm=64, far_farm=96,
-                      spine_lean=18.0, chest_twist=0.10, cape_phase=3.8, cape_billow=1.45, cape_lift=-32.0)
+            else (
+                dict(near_thigh=-34, near_shin=-14, near_foot=0, far_thigh=38, far_shin=6, far_foot=0,
+                     near_uarm=-66, near_farm=-86, far_uarm=68, far_farm=90,
+                     spine_lean=6.0, chest_twist=0.05, cape_phase=3.8, cape_billow=1.10, cape_lift=-10.0)
+                if hero == "arin"
+                else dict(near_thigh=-42, near_shin=-28, near_foot=0, far_thigh=48, far_shin=-12, far_foot=0,
+                          near_uarm=-62, near_farm=-84, far_uarm=64, far_farm=96,
+                          spine_lean=18.0, chest_twist=0.10, cape_phase=3.8, cape_billow=1.45, cape_lift=-32.0)
+            )
         ),
     ]
 
@@ -691,7 +803,7 @@ def generate_guides_for_hero(hero: str, out_dir: Path) -> Dict[str, Path]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate 3/4 volumetric pose guides for HD hero animation sheets.")
     parser.add_argument("--out-dir", type=Path, default=Path("/tmp/hero_hd_guides"))
-    parser.add_argument("--heroes", nargs="+", default=["danny", "brian"])
+    parser.add_argument("--heroes", nargs="+", default=["danny", "brian", "arin"])
     args = parser.parse_args()
     for hero in args.heroes:
         generate_guides_for_hero(hero, args.out_dir)

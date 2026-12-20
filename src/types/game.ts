@@ -171,12 +171,23 @@ export type MusicTrack =
   | 'banter_groove'
   | 'fantasy_zelda'
   | 'fantasy_airship'
+  | 'spire_ascent'
+  | 'colossus_arena'
   | 'boss'
   | 'final_boss'
   | 'cutscene'
   | 'stage_clear'
   | 'victory_ending'
   | 'game_over';
+
+export type { SfxName } from '../audio/sfx';
+
+export interface StageBoundsProvider {
+  getMinPlayerX(): number;
+  getMaxPlayerX(): number;
+  getMinPlayerY?(): number;
+  getMaxPlayerY?(): number;
+}
 
 export type StageMode = 'brawler' | 'horizontal_race' | 'vertical_race' | 'roaming_boss';
 
@@ -434,30 +445,62 @@ export interface HorizontalRaceConfig {
 
 export interface VerticalRaceLaneObstacle {
   atDist: number;
-  kind: 'oil_slick' | 'barricade' | 'boost_pad' | 'sky_gate' | 'enemy_interceptor' | 'boss_gunship';
+  atSec?: number;
+  lane?: number;
+  kind:
+    | 'oil_slick'
+    | 'barricade'
+    | 'boost_pad'
+    | 'sky_gate'
+    | 'enemy_interceptor'
+    | 'boss_gunship'
+    | 'obsidian_pillar'
+    | 'lightning_wall'
+    | 'gargoyle'
+    | 'spell_turret'
+    | 'page_swarm'
+    | 'spread_orb'
+    | 'shield_orb'
+    | 'heal_orb'
+    | 'boss_golem';
   /** Normalized horizontal road coordinate in [0.1..0.9] mapped across [roadMinX..roadMaxX]. */
   xNorm: number;
   widthPx?: number;
   speedY?: number;
+  count?: number;
 }
 
 export interface VerticalRaceConfig {
   scrollDirection: 'up' | 'down';
   trackLength: number;
+  durationSec?: number;
   baseScrollSpeed: number;
   boostScrollSpeed: number;
+  laneXs?: readonly number[];
   roadMinX: number;
   roadMaxX: number;
+  playerMinX?: number;
+  playerMaxX?: number;
   playerMinY: number;
   playerMaxY: number;
+  roadKey?: string;
+  wallKey?: string;
+  skyKey?: string;
   sideWallTextureKey: string;
   roadTextureKey: string;
   farBackdropKey?: string;
   music: MusicTrack;
   bossAtDist?: number;
+  bossWarnSec?: number;
+  bossStartSec?: number;
   bossHp?: number;
+  bossHpHard?: number;
+  bossName?: string;
+  bossHudKey?: string;
   events: VerticalRaceLaneObstacle[];
 }
+
+export type VerticalRaceStageConfig = VerticalRaceConfig;
 
 export interface RoamingBossZone {
   id: string;
@@ -531,7 +574,7 @@ export interface StageDef {
   subtitle: string;
   /** Gameplay mode (defaults to 'brawler' when omitted). Routed centrally via StageRouter. */
   mode?: StageMode;
-  /** Short ASCII badge shown in Stage Select & /studio/ (e.g. 'RACE', 'COLOSSUS'). */
+  /** Short ASCII badge shown in Stage Select & /studio/ (e.g. 'RACE', 'SHMUP', 'COLOSSUS'). */
   modeBadge?: string;
   /** Optional feature flag gating campaign auto-insertion (always playable in Stage Select & /studio/). */
   campaignFeatureFlag?: FeatureFlagKey;
@@ -553,6 +596,7 @@ export interface StageDef {
   pickups: StagePickupSpawn[];
   horizontalRace?: HorizontalRaceConfig;
   verticalRace?: VerticalRaceConfig;
+  verticalRaceConfig?: VerticalRaceStageConfig;
   roamingBoss?: RoamingBossArenaConfig;
   nextCutsceneId?: string;
   preBossCutsceneId?: string;
@@ -588,6 +632,8 @@ export type CutsceneNextScene =
   | 'StageScene'
   | 'StageRouter'
   | 'HorizontalRaceScene'
+  | 'VerticalRaceScene'
+  | 'RoamingBossScene'
   | 'CutsceneScene'
   | 'WorldMapScene'
   | 'EndingScene'
@@ -757,6 +803,8 @@ export interface PlayerInputState {
   justThrow?: boolean;
   dodge?: boolean;
   justDodge?: boolean;
+  /** Dedicated dodge button press only (Shift/B/N/Num6/RT — excludes 2x Up/Down lane taps). */
+  justDodgeButton?: boolean;
   dodgeDirX?: number;
   dodgeDirY?: number;
   sprinting?: boolean;
@@ -764,6 +812,8 @@ export interface PlayerInputState {
   assist?: boolean;
   justAssist?: boolean;
   justStart: boolean;
+  /** Pause trigger (ESC / P1 Start / P2 Start — never collides with P2 Swap). */
+  justPause?: boolean;
   justBlitzLeft: boolean;
   justBlitzRight: boolean;
   moveX: number;

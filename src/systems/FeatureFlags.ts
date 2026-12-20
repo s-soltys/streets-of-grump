@@ -17,6 +17,7 @@ export type FeatureFlagKey =
   | 'foregroundParallax'
   | 'enhancedAtmosphere'
   | 'bonusRaceStage'
+  | 'bonusVerticalStage'
   | 'inStageBanter'
   | 'hitSparksAndTrails'
   | 'weaponThrowAssist'
@@ -81,6 +82,13 @@ export const FEATURE_FLAG_CATALOG: readonly FeatureFlagMeta[] = [
     key: 'bonusRaceStage',
     label: 'RIFT HIGHWAY STAGE',
     description: 'Include W2-R: Rift Highway high-speed chase between Berlin (W2-3) and Fantasy (W3-1) in campaign flow.',
+    category: 'stage',
+    defaultValue: true
+  },
+  {
+    key: 'bonusVerticalStage',
+    label: 'SPIRE ASCENT STAGE',
+    description: 'Include W3-R: Retcon Spire Ascent vertical skyway shooter between Airship (W3-2) and Throne (W3-3).',
     category: 'stage',
     defaultValue: true
   },

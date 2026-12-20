@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { getStageDef } from '../data/worlds';
+import { getStageDef, WORLDS } from '../data/worlds';
 import type {
   CutsceneDef,
   CutsceneNextScene,
@@ -16,8 +16,9 @@ import { transitionToScene } from './SettingsStore';
  * Central v2.0 Multi-Mode Stage & Campaign Router.
  *
  * Maps `StageMode` -> Phaser Scene Key and centralizes campaign transitions
- * (`bonusRaceStage` gating, `WorldMapScene` handoffs, `CutsceneDef.conditionalNext`,
- * and `PauseScene` restart routing) so zero individual scenes duplicate mode switches.
+ * (`bonusRaceStage` / `bonusVerticalStage` gating, `WorldMapScene` handoffs,
+ * `CutsceneDef.conditionalNext`, and `PauseScene` restart routing) so zero
+ * individual scenes duplicate mode switches.
  */
 
 export const STAGE_MODE_TO_SCENE: Readonly<Record<StageMode, StageSceneKey>> = {
@@ -119,7 +120,13 @@ export function advanceAfterCutscene(
     nextData = def.conditionalNext.whenTrue.nextData;
   }
 
-  if (nextScene === 'StageScene' || nextScene === 'StageRouter' || nextScene === 'HorizontalRaceScene') {
+  if (
+    nextScene === 'StageScene' ||
+    nextScene === 'StageRouter' ||
+    nextScene === 'HorizontalRaceScene' ||
+    nextScene === 'VerticalRaceScene' ||
+    nextScene === 'RoamingBossScene'
+  ) {
     const stageId = typeof nextData.stageId === 'string' ? nextData.stageId : sessionStore.state.currentStageId;
     launchStage(fromScene, stageId, nextData as StageInitData, { transitionMs });
     return;
@@ -140,7 +147,16 @@ export function advanceAfterStageClear(fromScene: Phaser.Scene, clearedStageId: 
     return;
   }
 
-  if (stage.worldClearAfter && stage.worldClearAfter < 3 && stage.nextCutsceneId) {
+  if (stage.id === 'w3-2') {
+    if (featureFlags.isEnabled('bonusVerticalStage')) {
+      transitionToScene(fromScene, 'CutsceneScene', { cutsceneId: 'spire_ascent_intro' }, 200);
+    } else {
+      launchStage(fromScene, 'w3-3', { stageId: 'w3-3' }, { transitionMs: 200 });
+    }
+    return;
+  }
+
+  if (stage.worldClearAfter && stage.worldClearAfter < WORLDS.length && stage.nextCutsceneId) {
     transitionToScene(
       fromScene,
       'WorldMapScene',

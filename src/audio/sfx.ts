@@ -1,7 +1,7 @@
 import { hzOf } from './tracks';
 
 /**
- * Streets of Grump — Dual-Mode (Metal Slug Modern Band / Classic 16-Bit) Arcade SFX Engine (v2.0 — 56 SFX).
+ * Streets of Grump - Dual-Mode (Metal Slug Modern Band / Classic 16-Bit) Arcade SFX Engine (v2.1 - 60 SFX).
  * Zero external samples, zero-click anti-pop envelopes, clean node disconnect GC hygiene,
  * anti-stacking rate guard, and organic pitch micro-variation in Modern mode.
  */
@@ -62,7 +62,11 @@ export type SfxName =
   | 'ramp_jump'
   | 'banter_pop'
   | 'crow_flock'
-  | 'crow_wing_flap';
+  | 'crow_wing_flap'
+  | 'wind_boost'
+  | 'golem_roar'
+  | 'shield_pickup'
+  | 'colossus_stomp';
 
 export interface SfxCatalogItem {
   id: SfxName;
@@ -103,6 +107,7 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'bike_turbo', label: 'Bike Turbo Nitro', category: 'Racing' },
   { id: 'rift_laser', label: 'Rift Shot / Laser', category: 'Racing' },
   { id: 'ramp_jump', label: 'Boost Ramp Jump', category: 'Racing' },
+  { id: 'wind_boost', label: 'Wind Updraft Boost', category: 'Racing' },
   { id: 'crate_break', label: 'Crate Smash', category: 'World' },
   { id: 'prop_glass_smash', label: 'Glass/Crystal Smash', category: 'World' },
   { id: 'explosion', label: 'Barrel Boom', category: 'World' },
@@ -111,6 +116,7 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'pickup_food', label: 'Food Heal', category: 'Pickups' },
   { id: 'pickup_score', label: 'Score Item', category: 'Pickups' },
   { id: 'pickup_weapon', label: 'Weapon Equip', category: 'Pickups' },
+  { id: 'shield_pickup', label: 'Aegis Shield Pickup', category: 'Pickups' },
   { id: 'oneup_fanfare', label: '1UP Extra Life', category: 'Pickups' },
   { id: 'go_chime', label: 'GO! Arrow', category: 'UI & Story' },
   { id: 'arcade_countdown', label: 'Countdown Tick', category: 'UI & Story' },
@@ -123,6 +129,8 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'boss_warning', label: 'Boss Warning Siren', category: 'Bosses & Story' },
   { id: 'boss_slam', label: 'Boss Tectonic Slam', category: 'Bosses & Story' },
   { id: 'boss_transform', label: 'Boss Transform', category: 'Bosses & Story' },
+  { id: 'golem_roar', label: 'Colossus Golem Roar', category: 'Bosses & Story' },
+  { id: 'colossus_stomp', label: 'Colossus Footstep Stomp', category: 'Bosses & Story' },
   { id: 'corvid_caw', label: 'Corvid Caw', category: 'Bosses & Story' },
   { id: 'corvid_awaken', label: 'Corvid Awaken', category: 'Bosses & Story' },
   { id: 'crow_flock', label: 'Crow Flock Liftoff', category: 'Bosses & Story' },
@@ -150,6 +158,7 @@ const COMBAT_PITCH_VARIED = new Set<SfxName>([
   'rift_laser',
   'corvid_caw',
   'crow_wing_flap',
+  'colossus_stomp',
   'sword_slash',
   'weapon_swing_blunt',
   'weapon_cleave',
@@ -175,6 +184,10 @@ const SFX_COOLDOWN_MS: Partial<Record<SfxName, number>> = {
   bike_turbo: 140,
   rift_laser: 45,
   ramp_jump: 120,
+  wind_boost: 120,
+  shield_pickup: 100,
+  golem_roar: 260,
+  colossus_stomp: 140,
   banter_pop: 90,
   crow_flock: 200,
   crow_wing_flap: 75
@@ -1293,6 +1306,79 @@ export function triggerSfx(name: SfxName, sc: SfxContext): void {
         playSubImpact(sc, 98 * p, 48 * p, 0.060, 0.12, t, 0.08);
       } else {
         playNoiseSweep(sc, 680, 260, 0.095, 'bandpass', 0.17, t, 1.6);
+      }
+      break;
+
+    case 'wind_boost':
+      if (m) {
+        // Vertical updraft / jetstream surge: stereo-reverb air rush + airy fifth FM chime + sub lift
+        playNoiseSweep(sc, 420, 3800, 0.32, 'bandpass', 0.28, t, 1.8, 0.28);
+        playFmVoice(sc, hzOf('A5'), 0.22, 'triangle', 2.0, hzOf('A5') * 0.45, 0.14, t, hzOf('E6'), 0.32);
+        playFmVoice(sc, hzOf('E5'), 0.22, 'triangle', 2.0, hzOf('E5') * 0.45, 0.11, t + 0.015, hzOf('B5'), 0.32);
+        playSubImpact(sc, 90, 210, 0.18, 0.20, t, 0.10);
+      } else {
+        playToneSweep(sc, 220, 1180, 0.24, 'triangle', 0.20, t);
+        playToneSweep(sc, 330, 1480, 0.20, 'square', 0.12, t + 0.02);
+        playNoiseSweep(sc, 900, 4200, 0.22, 'highpass', 0.18, t, 1.0);
+      }
+      break;
+
+    case 'golem_roar':
+      if (m) {
+        // Colossal stone/arcane giant bellow: seismic sub + dual detuned monster formants + granite crumble (all <= 0.72s)
+        playSubImpact(sc, 98, 34, 0.72, 0.58, t, 0.28);
+        playFmVoice(sc, 118, 0.68, 'sawtooth', 1.37, 290, 0.26, t, 62, 0.38, {
+          type: 'bandpass',
+          f0: 680,
+          f1: 240,
+          q: 2.6
+        });
+        playFmVoice(sc, 168, 0.68, 'sawtooth', 1.37, 290, 0.22, t + 0.012, 78, 0.38, {
+          type: 'bandpass',
+          f0: 760,
+          f1: 280,
+          q: 2.5
+        });
+        playNoiseSweep(sc, 1400, 190, 0.64, 'lowpass', 0.34, t, 1.3, 0.32);
+      } else {
+        playFmVoice(sc, 135, 0.58, 'sawtooth', 1.35, 240, 0.28, t, 46);
+        playNoiseSweep(sc, 1100, 180, 0.52, 'lowpass', 0.34, t, 1.1);
+      }
+      break;
+
+    case 'shield_pickup': {
+      // Protective crystal/aegis barrier equip: shimmering D-major crystalline triad + barrier lock-in hum
+      const triad = ['D5', 'F#5', 'A5', 'D6'];
+      if (m) {
+        triad.forEach((n, idx) => {
+          const hz = hzOf(n);
+          playFmVoice(sc, hz, 0.24, 'sine', 3.5, hz * 0.72, 0.15, t + idx * 0.034, undefined, 0.36);
+        });
+        playFmVoice(sc, 293.66, 0.22, 'triangle', 2.0, 180, 0.16, t + 0.04, 587.33, 0.24, {
+          type: 'lowpass',
+          f0: 1200,
+          f1: 4400,
+          q: 1.5
+        });
+      } else {
+        triad.forEach((n, idx) => {
+          const hz = hzOf(n);
+          playToneSweep(sc, hz, hz, idx === 3 ? 0.16 : 0.045, 'square', 0.15, t + idx * 0.045);
+        });
+        playToneSweep(sc, hzOf('D5'), hzOf('D5'), 0.22, 'triangle', 0.14, t + 0.135);
+      }
+      break;
+    }
+
+    case 'colossus_stomp':
+      if (m) {
+        // Heavy repeatable giant boss footstep (pitch-varied, tighter and earthier than boss_slam)
+        playSubImpact(sc, 112 * p, 26 * p, 0.24, 0.54, t, 0.18);
+        playNoiseSweep(sc, 780 * p, 115 * p, 0.19, 'lowpass', 0.38, t, 1.2, 0.22);
+        playNoiseSweep(sc, 2100 * p, 640 * p, 0.09, 'bandpass', 0.18, t + 0.032, 1.8, 0.18);
+      } else {
+        playSubImpact(sc, 118, 30, 0.20, 0.48, t);
+        playNoiseSweep(sc, 900, 160, 0.16, 'lowpass', 0.34, t, 1.0);
       }
       break;
   }

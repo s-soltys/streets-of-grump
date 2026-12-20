@@ -7,8 +7,7 @@ import type { EnemyEntity } from '../entities/Enemy';
 import type { FighterEntity } from '../entities/Fighter';
 import { PickupEntity } from '../entities/Pickup';
 import { ProjectileEntity } from '../entities/Projectile';
-import type { FighterId, PlayerInputState, StageDef, WeaponType } from '../types/game';
-import type { CameraDirector } from './CameraDirector';
+import type { FighterId, PlayerInputState, StageBoundsProvider, StageDef, WeaponType } from '../types/game';
 import type { CombatSystem } from './CombatSystem';
 import { featureFlags } from './FeatureFlags';
 import type { InputManager } from './InputManager';
@@ -31,19 +30,20 @@ export interface FighterControllerContext {
   superMeter: SuperMeterSystem;
   teamAssist: TeamAssistSystem;
   getStageDef: () => StageDef;
-  getCameraDirector: () => CameraDirector;
+  getBounds: () => StageBoundsProvider;
   getEnemies: () => EnemyEntity[];
   getPickups: () => PickupEntity[];
   getProjectiles: () => ProjectileEntity[];
+  markSpecialProjectile?: (proj: ProjectileEntity) => void;
   isScriptedDefeatTriggered: () => boolean;
   isPlayerDownWaiting: (playerIndex: 0 | 1) => boolean;
   clearPlayerDownWaiting: (playerIndex: 0 | 1) => void;
   setLastHitEnemy: (enemy: EnemyEntity) => void;
   setHitstop: (ms: number) => void;
-  registerComboHit: (playerIndex: 0 | 1) => void;
+  registerComboHit: (playerIndex: 0 | 1, grantSuperMeter?: boolean) => void;
   handleFighterKO: (fighter: FighterEntity) => void;
   spawnPopup: (text: string, x: number, y: number, color: number) => void;
-  spawnCorvidSurge: (fighter: FighterEntity) => void;
+  spawnCorvidSurge: (fighter: FighterEntity, fromSpecial?: boolean) => void;
   emitBanter: (trigger: BanterTrigger, key?: string, preferHeroId?: FighterId) => void;
 }
 
@@ -153,7 +153,7 @@ export class FighterController {
           armorDamage: 2
         }
       );
-      this.ctx.spawnCorvidSurge(fighter);
+      this.ctx.spawnCorvidSurge(fighter, false);
     }
   }
 
@@ -231,7 +231,7 @@ export class FighterController {
     fighter.vz = 0;
     fighter.vx = 0;
     fighter.vy = 0;
-    fighter.setState('back_attack', 240);
+    fighter.setState('back_attack', 295);
     fighter.playAnim('back_attack', false);
     fmSynth.sfx('back_attack');
     const backDir: 1 | -1 = fighter.facing === 1 ? -1 : 1;
@@ -240,7 +240,7 @@ export class FighterController {
       behind: true,
       activeStartPct: 0.16,
       activeEndPct: 0.68,
-      armorDamage: 2,
+      armorDamage: 1,
       canBreakBlock: true
     });
     this.ctx.combat.spawnFx(
@@ -333,6 +333,7 @@ export class FighterController {
           const ghost = this.ctx.scene.add.sprite(fighter.sprite.x, fighter.sprite.y, fighter.def.textureKey, blitzFrame);
           ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
           ghost.setFlipX(fighter.facing === -1);
+          ghost.setScale(fighter.sprite.scaleX, fighter.sprite.scaleY);
           ghost.setTint(g % 2 === 0 ? 0x48e0f0 : 0xc084fc);
           ghost.setAlpha(0.52);
           ghost.setDepth(fighter.groundY - 0.6);
@@ -446,7 +447,7 @@ export class FighterController {
   private collectPickup(fighter: FighterEntity, pk: PickupEntity): void {
     const def = pk.def;
     const stageDef = this.ctx.getStageDef();
-    const camDir = this.ctx.getCameraDirector();
+    const bounds = this.ctx.getBounds();
     fighter.setState('pickup', 110);
     fighter.invulnMs = Math.max(fighter.invulnMs, 110); // Brief classic SoR2 grab-protection i-frames
     fighter.playAnim('pickup', false);
@@ -473,10 +474,12 @@ export class FighterController {
       // Safe weapon swap: drop previous weapon cleanly preserving remaining uses & bouncing inward!
       if (fighter.equippedWeapon && fighter.weaponUses > 0) {
         const dropX = Math.max(
-          camDir.getMinPlayerX(),
-          Math.min(camDir.getMaxPlayerX(), fighter.worldX - fighter.facing * 20)
+          bounds.getMinPlayerX(),
+          Math.min(bounds.getMaxPlayerX(), fighter.worldX - fighter.facing * 20)
         );
-        const dropY = Math.max(stageDef.walkMinY, Math.min(stageDef.walkMaxY, fighter.groundY + 6));
+        const minY = bounds.getMinPlayerY ? bounds.getMinPlayerY() : stageDef.walkMinY;
+        const maxY = bounds.getMaxPlayerY ? bounds.getMaxPlayerY() : stageDef.walkMaxY;
+        const dropY = Math.max(minY, Math.min(maxY, fighter.groundY + 6));
         const bounceDir: 1 | -1 = fighter.facing === 1 ? -1 : 1;
         this.ctx.getPickups().push(new PickupEntity(this.ctx.scene, fighter.equippedWeapon, dropX, dropY, true, fighter.weaponUses, 400, bounceDir));
       }
@@ -488,9 +491,14 @@ export class FighterController {
     pk.destroy();
   }
 
-  public handlePlayerControl(fighter: FighterEntity, dtSec: number, dtMs: number): void {
+  public handlePlayerControl(
+    fighter: FighterEntity,
+    dtSec: number,
+    dtMs: number,
+    polledInput?: PlayerInputState
+  ): void {
     if (this.ctx.isScriptedDefeatTriggered()) return;
-    const inp = this.ctx.inputMgr.poll(fighter.playerIndex, sessionStore.state.twoPlayer, this.ctx.scene.time.now);
+    const inp = polledInput ?? this.ctx.inputMgr.poll(fighter.playerIndex, sessionStore.state.twoPlayer, this.ctx.scene.time.now);
     if (fighter.state === 'victory') return;
 
     // 2P Co-op: downed player waiting while partner fights can press Start/Attack to spend a continue independently!
@@ -500,6 +508,7 @@ export class FighterController {
       if (inp.justStart || inp.justAttack) {
         this.ctx.clearPlayerDownWaiting(fighter.playerIndex);
         sessionStore.continuePlayer(fighter.playerIndex);
+        this.ctx.superMeter.refill(fighter.playerIndex);
         fighter.sprite.setVisible(true);
         fighter.shadow.setVisible(true);
         fighter.swapTo(sessionStore.state.players[fighter.playerIndex].activeFighter);
@@ -538,10 +547,17 @@ export class FighterController {
 
     // Drive-By Tag Assist Strike (non-blocking: active hero keeps full control!)
     if (inp.justAssist) {
-      if (this.ctx.inputMgr.isSwapAttackChord(fighter.playerIndex)) {
+      const isChord = this.ctx.inputMgr.isSwapAttackChord(fighter.playerIndex);
+      if (isChord) {
         this.ctx.inputMgr.consumeSwapAttackChord(fighter.playerIndex);
+        // Prevent 1-3 frame Swap-then-Attack stagger from firing BOTH Hero Swap AND Tag Assist!
+        const swapCd = sessionStore.getTeamModifiers().swapCooldownMs;
+        if (fighter.swapCooldownMs <= swapCd - 80) {
+          this.ctx.teamAssist.trySummon(fighter, this.ctx.getEnemies());
+        }
+      } else {
+        this.ctx.teamAssist.trySummon(fighter, this.ctx.getEnemies());
       }
-      this.ctx.teamAssist.trySummon(fighter, this.ctx.getEnemies());
     }
 
     if (inp.justSwap && this.performHeroSwap(fighter)) {
@@ -572,26 +588,33 @@ export class FighterController {
       }
     }
 
-    // Active Tactical Dodge / Evade Roll countdown
+    // Active Tactical Dodge / Evade Roll countdown (with instant Just-Evade Attack/Jump counter cancel!)
     if (fighter.state === 'dodge') {
-      fighter.stateTimerMs -= dtMs;
-      if (fighter.stateTimerMs <= 0) {
+      if (fighter.dodgeEvadedThisRoll && (inp.justAttack || inp.justJump)) {
         fighter.vx = 0;
         fighter.vy = 0;
+        if (inp.moveX !== 0) fighter.facing = inp.moveX > 0 ? 1 : -1;
         fighter.setState('idle', 0);
-        fighter.playAnim('idle', true);
+      } else {
+        fighter.stateTimerMs -= dtMs;
+        if (fighter.stateTimerMs <= 0) {
+          fighter.vx = 0;
+          fighter.vy = 0;
+          fighter.setState('idle', 0);
+          fighter.playAnim('idle', true);
+        }
+        return;
       }
-      return;
     }
 
     if (fighter.isAttackLockedState()) {
       fighter.stateTimerMs -= dtMs;
       const p = fighter.getStateProgress();
 
-      // Responsive SoR4/TMNT Dodge cancel out of late light-jab / weapon-swing recovery (never cancels finishers/specials!)
+      // Responsive SoR4/TMNT Dodge cancel out of late light-jab / weapon-swing recovery (earlier at p>=0.50 on hit!)
       if (
         inp.justDodge &&
-        p >= 0.65 &&
+        (p >= 0.65 || (fighter.hitConnectedThisState && p >= 0.5)) &&
         (fighter.state === 'jab1' ||
           fighter.state === 'jab2' ||
           fighter.state === 'weapon_swing_1' ||
@@ -615,20 +638,20 @@ export class FighterController {
 
       if (fighter.shouldFireSpecialProjectile()) {
         const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
-        this.ctx.getProjectiles().push(
-          new ProjectileEntity(
-            this.ctx.scene,
-            'player',
-            fighter.def.offProjectileKind,
-            fighter.playerIndex,
-            fighter.worldX + fighter.facing * 30,
-            fighter.groundY,
-            40,
-            fighter.facing,
-            Math.max(1, Math.round(fighter.def.damage.specialOff * dmgScale))
-          )
+        const spProj = new ProjectileEntity(
+          this.ctx.scene,
+          'player',
+          fighter.def.offProjectileKind,
+          fighter.playerIndex,
+          fighter.worldX + fighter.facing * 30,
+          fighter.groundY,
+          40,
+          fighter.facing,
+          Math.max(1, Math.round(fighter.def.damage.specialOff * dmgScale))
         );
-        this.ctx.spawnCorvidSurge(fighter);
+        this.ctx.markSpecialProjectile?.(spProj);
+        this.ctx.getProjectiles().push(spProj);
+        this.ctx.spawnCorvidSurge(fighter, true);
       }
 
       if (fighter.shouldFireWeaponThrow()) {
@@ -658,7 +681,7 @@ export class FighterController {
             armorDamage: 2,
             canBreakBlock: true
           });
-          this.ctx.spawnCorvidSurge(fighter);
+          this.ctx.spawnCorvidSurge(fighter, false);
         } else {
           fighter.setState('idle', 0);
           fighter.playAnim('idle', true);
@@ -692,6 +715,10 @@ export class FighterController {
 
       target.worldX = fighter.worldX + fighter.facing * 26;
       target.groundY = fighter.groundY;
+      if (inp.justDodge && fighter.dodgeCooldownMs <= 0) {
+        fighter.releaseGrapple();
+        if (this.startDodgeRoll(fighter, inp)) return;
+      }
       if (inp.justAttack) {
         const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
         if ((inp.left && fighter.facing === 1) || (inp.right && fighter.facing === -1) || fighter.grappleKnees >= 2) {

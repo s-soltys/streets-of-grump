@@ -16,6 +16,7 @@ interface PrevButtons {
   assist: boolean;
   rb: boolean;
   start: boolean;
+  esc: boolean;
   lastLeftTapAt: number;
   lastRightTapAt: number;
   lastUpTapAt: number;
@@ -51,10 +52,12 @@ interface HitstopLatch {
   justSwap: boolean;
   justThrow: boolean;
   justDodge: boolean;
+  justDodgeButton: boolean;
   dodgeDirX: number;
   dodgeDirY: number;
   justAssist: boolean;
   justStart: boolean;
+  justPause: boolean;
   justBlitzLeft: boolean;
   justBlitzRight: boolean;
   chordReady: boolean;
@@ -63,6 +66,7 @@ interface HitstopLatch {
 }
 
 const DOUBLE_TAP_MS = 260;
+const DODGE_DOUBLE_TAP_MS = 195;
 const BLITZ_WINDOW_MS = 220;
 const CHORD_WINDOW_MS = 60;
 
@@ -86,6 +90,7 @@ function makeEmptyInputState(): PlayerInputState {
     justThrow: false,
     dodge: false,
     justDodge: false,
+    justDodgeButton: false,
     dodgeDirX: 0,
     dodgeDirY: 0,
     sprinting: false,
@@ -93,6 +98,7 @@ function makeEmptyInputState(): PlayerInputState {
     assist: false,
     justAssist: false,
     justStart: false,
+    justPause: false,
     justBlitzLeft: false,
     justBlitzRight: false,
     moveX: 0,
@@ -108,10 +114,12 @@ function makeEmptyLatch(): HitstopLatch {
     justSwap: false,
     justThrow: false,
     justDodge: false,
+    justDodgeButton: false,
     dodgeDirX: 0,
     dodgeDirY: 0,
     justAssist: false,
     justStart: false,
+    justPause: false,
     justBlitzLeft: false,
     justBlitzRight: false,
     chordReady: false,
@@ -158,7 +166,7 @@ export class InputManager {
       'F', 'G', 'H', 'R', 'T',
       'Z', 'X', 'C', 'V', 'Q', 'U', 'I', 'J', 'K', 'L', 'M',
       'UP', 'DOWN', 'LEFT', 'RIGHT',
-      'ENTER', 'SPACE', 'TAB', 'ESC',
+      'ENTER', 'SPACE', 'TAB', 'ESC', 'BACKSPACE',
       'ONE', 'TWO', 'THREE', 'ZERO',
       'NUMPAD_ONE', 'NUMPAD_TWO', 'NUMPAD_THREE', 'NUMPAD_FOUR', 'NUMPAD_FIVE', 'NUMPAD_SIX', 'NUMPAD_ZERO',
       'FORWARD_SLASH', 'PERIOD', 'COMMA', 'SHIFT'
@@ -212,6 +220,7 @@ export class InputManager {
       assist: false,
       rb: false,
       start: false,
+      esc: false,
       lastLeftTapAt: -9999,
       lastRightTapAt: -9999,
       lastUpTapAt: -9999,
@@ -281,10 +290,12 @@ export class InputManager {
     l.justSwap = false;
     l.justThrow = false;
     l.justDodge = false;
+    l.justDodgeButton = false;
     l.dodgeDirX = 0;
     l.dodgeDirY = 0;
     l.justAssist = false;
     l.justStart = false;
+    l.justPause = false;
     l.justBlitzLeft = false;
     l.justBlitzRight = false;
     l.chordReady = false;
@@ -315,6 +326,7 @@ export class InputManager {
       out.justThrow = false;
       out.dodge = false;
       out.justDodge = false;
+      out.justDodgeButton = false;
       out.dodgeDirX = 0;
       out.dodgeDirY = 0;
       out.sprinting = false;
@@ -322,6 +334,7 @@ export class InputManager {
       out.assist = false;
       out.justAssist = false;
       out.justStart = false;
+      out.justPause = false;
       out.justBlitzLeft = false;
       out.justBlitzRight = false;
       out.moveX = 0;
@@ -342,6 +355,7 @@ export class InputManager {
     let dodge = gp.dodge;
     let assist = gp.assist;
     let start = gp.start;
+    const esc = this.down('ESC');
 
     if (playerIndex === 0) {
       if (!twoPlayerMode) {
@@ -384,7 +398,8 @@ export class InputManager {
       throwBtn = throwBtn || this.down('NUMPAD_FOUR') || this.down('M') || this.down('I');
       dodge = dodge || this.down('N') || this.down('NUMPAD_SIX');
       assist = assist || this.down('O') || this.down('NUMPAD_FIVE');
-      start = start || this.down('NUMPAD_ZERO');
+      // Keep NUMPAD_ZERO strictly as P2 Swap; bind P2 Start to Gamepad btn(9) or BACKSPACE!
+      start = start || this.down('BACKSPACE');
     }
 
     const moveX = (right ? 1 : 0) - (left ? 1 : 0);
@@ -404,11 +419,14 @@ export class InputManager {
     let justAssist = assist && !p.assist;
     const justRb = gp.rb && !p.rb;
     const justStart = start && !p.start;
+    const justEsc = esc && !p.esc;
+    const justPause = justEsc || justStart;
 
     // Double-tap Left/Right: opens classic 220ms Blitz window AND engages True Sprint Run while held!
     let justBlitzLeft = false;
     let justBlitzRight = false;
     if (justLeft) {
+      p.lastRightTapAt = -9999;
       if (nowMs - p.lastLeftTapAt <= DOUBLE_TAP_MS) {
         justBlitzLeft = true;
         p.lastLeftTapAt = -9999;
@@ -427,6 +445,7 @@ export class InputManager {
       }
     }
     if (justRight) {
+      p.lastLeftTapAt = -9999;
       if (nowMs - p.lastRightTapAt <= DOUBLE_TAP_MS) {
         justBlitzRight = true;
         p.lastRightTapAt = -9999;
@@ -457,11 +476,12 @@ export class InputManager {
       p.blitzDir = 0;
     }
 
-    // Double-tap Up/Down: universal Z-lane Tactical Dodge / Evade Roll (works on 4-button GamePi!)
+    // Double-tap Up/Down (tight 195ms window + opposite-tap clearing): Z-lane Tactical Dodge / Evade Roll
     let justDodgeUp = false;
     let justDodgeDown = false;
     if (justUp) {
-      if (nowMs - p.lastUpTapAt <= DOUBLE_TAP_MS) {
+      p.lastDownTapAt = -9999;
+      if (nowMs - p.lastUpTapAt <= DODGE_DOUBLE_TAP_MS) {
         justDodgeUp = true;
         p.lastUpTapAt = -9999;
       } else {
@@ -469,7 +489,8 @@ export class InputManager {
       }
     }
     if (justDown) {
-      if (nowMs - p.lastDownTapAt <= DOUBLE_TAP_MS) {
+      p.lastUpTapAt = -9999;
+      if (nowMs - p.lastDownTapAt <= DODGE_DOUBLE_TAP_MS) {
         justDodgeDown = true;
         p.lastDownTapAt = -9999;
       } else {
@@ -535,6 +556,7 @@ export class InputManager {
     out.justThrow = justThrow;
     out.dodge = dodge;
     out.justDodge = justDodge;
+    out.justDodgeButton = justDodgeBtn;
     out.dodgeDirX = dodgeDirX;
     out.dodgeDirY = dodgeDirY;
     out.sprinting = p.sprintDir !== 0;
@@ -542,6 +564,7 @@ export class InputManager {
     out.assist = assist;
     out.justAssist = justAssist;
     out.justStart = justStart;
+    out.justPause = justPause;
     out.justBlitzLeft = justBlitzLeft;
     out.justBlitzRight = justBlitzRight;
     out.moveX = moveX;
@@ -560,6 +583,7 @@ export class InputManager {
     p.assist = assist;
     p.rb = gp.rb;
     p.start = start;
+    p.esc = esc;
   }
 
   /**
@@ -580,8 +604,10 @@ export class InputManager {
       l.dodgeDirX = out.dodgeDirX ?? 0;
       l.dodgeDirY = out.dodgeDirY ?? 0;
     }
+    if (out.justDodgeButton) l.justDodgeButton = true;
     if (out.justAssist) l.justAssist = true;
     if (out.justStart) l.justStart = true;
+    if (out.justPause) l.justPause = true;
     if (out.justBlitzLeft) l.justBlitzLeft = true;
     if (out.justBlitzRight) l.justBlitzRight = true;
     if (this.chordReady[playerIndex]) l.chordReady = true;
@@ -605,8 +631,10 @@ export class InputManager {
       out.dodgeDirX = l.dodgeDirX;
       out.dodgeDirY = l.dodgeDirY;
     }
+    if (l.justDodgeButton) out.justDodgeButton = true;
     if (l.justAssist) out.justAssist = true;
     if (l.justStart) out.justStart = true;
+    if (l.justPause) out.justPause = true;
     if (l.justBlitzLeft) out.justBlitzLeft = true;
     if (l.justBlitzRight) out.justBlitzRight = true;
     if (l.chordReady) this.chordReady[playerIndex] = true;

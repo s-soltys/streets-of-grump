@@ -20,7 +20,7 @@ export interface CombatCallbacks {
   onDropPickup: (item: ItemType, x: number, groundY: number) => void;
   onPopup: (text: string, x: number, y: number, color: number) => void;
   onBikerKnockOff: (biker: BikerEnemy, playerIndex: 0 | 1) => void;
-  onComboHit: (playerIndex: 0 | 1) => void;
+  onComboHit: (playerIndex: 0 | 1, grantSuperMeter?: boolean) => void;
   onExplosion: (x: number, groundY: number, playerIndex: 0 | 1) => void;
   onHitZoom?: (scale: number, durationMs: number) => void;
   onArmorBreak?: (enemy: EnemyEntity, playerIndex: 0 | 1) => void;
@@ -255,6 +255,7 @@ export class CombatSystem {
 
     const weaponDef = fighter.equippedWeapon ? ITEM_DEFS[fighter.equippedWeapon] : null;
     const isWeaponAttack = Boolean(hb.isWeapon) || fighter.isWeaponAttackState();
+    const isSpecialAttack = fighter.state === 'special_def' || fighter.state === 'special_off';
     const weaponProfile = weaponDef?.weaponProfile;
     const weaponTiming = fighter.equippedWeapon ? getWeaponTiming(fighter.equippedWeapon) : null;
 
@@ -338,7 +339,7 @@ export class CombatSystem {
             this.cb.onPopup('POISE!', enemy.worldX, popY, 0xfacc15);
           }
           this.showDamageNumber(dmg, fxX, fxY - 12);
-          this.cb.onComboHit(fighter.playerIndex);
+          this.cb.onComboHit(fighter.playerIndex, !isSpecialAttack);
           this.cb.onHitstop(48);
           this.cb.onShake(2.0, 95);
           this.cb.onEnemyHit(enemy, false, fighter.playerIndex);
@@ -357,8 +358,10 @@ export class CombatSystem {
           this.cb.onShake(3.8, 175);
           this.maybeHitZoom(1.035, 120);
           this.cb.onArmorBreak?.(enemy, fighter.playerIndex);
-          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
-          this.cb.onComboHit(fighter.playerIndex);
+          if (!isSpecialAttack) {
+            this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
+          }
+          this.cb.onComboHit(fighter.playerIndex, !isSpecialAttack);
           this.cb.onEnemyHit(enemy, false, fighter.playerIndex);
           continue;
         }
@@ -373,7 +376,9 @@ export class CombatSystem {
           this.cb.onHitstop(64);
           this.cb.onShake(2.6, 115);
           this.cb.onWallJuggle?.(enemy, fighter.playerIndex);
-          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
+          if (!isSpecialAttack) {
+            this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
+          }
         } else if (isFinalShatter) {
           shatterFxPlayed = true;
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, slashColor ?? 0xfacc15, enemy.groundY + 10, sp.hitFlashScale);
@@ -384,7 +389,9 @@ export class CombatSystem {
           this.cb.onHitstop(92);
           this.cb.onShake(3.6, 160);
           this.maybeHitZoom(1.035, 110);
-          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'heavyHit');
+          if (!isSpecialAttack) {
+            this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'heavyHit');
+          }
         } else if (isWeaponAttack) {
           const step = hb.swingStep ?? (hb.knockdown ? 3 : 1);
           const isHeavyStep = step === 3 || hb.heavy;
@@ -408,31 +415,38 @@ export class CombatSystem {
           this.cb.onHitstop(hs);
           this.cb.onShake(step === 3 ? 3.6 : step === 2 ? 2.1 : 1.5, step === 3 ? 160 : 85);
           if (step === 3) this.maybeHitZoom(1.032, 110);
-          this.cb.onPlayerHitEvent?.(fighter.playerIndex, isHeavyStep ? 'heavyHit' : 'lightHit');
+          if (!isSpecialAttack) {
+            this.cb.onPlayerHitEvent?.(fighter.playerIndex, isHeavyStep ? 'heavyHit' : 'lightHit');
+          }
         } else if (hb.heavy) {
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, undefined, enemy.groundY + 8, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xffcf44, 5);
           fmSynth.sfx('hit_heavy');
           this.cb.onHitstop(74);
           this.cb.onShake(2.8, 130);
-          if (fighter.state === 'back_attack') {
+          if (fighter.state === 'back_attack' && fighter.backAttackScoreCooldownMs <= 0) {
+            fighter.backAttackScoreCooldownMs = 450;
             this.awardScoreAndCheck1Up(fighter.playerIndex, 100, enemy.worldX, popY - 12);
             if (featureFlags.isEnabled('combatReadabilityHints')) {
               this.cb.onPopup('BACK HIT! +100', enemy.worldX, popY, 0xffcf44);
             }
           }
-          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'heavyHit');
+          if (!isSpecialAttack) {
+            this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'heavyHit');
+          }
         } else {
           this.spawnFx('hit_light', fxX, fxY, hitDir === -1, undefined, enemy.groundY + 8, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xffe49e, 3);
           fmSynth.sfx('hit_light');
           this.cb.onHitstop(42);
           this.cb.onShake(1.3, 65);
-          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'lightHit');
+          if (!isSpecialAttack) {
+            this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'lightHit');
+          }
         }
 
         this.showDamageNumber(dmg, fxX, fxY - 12, isFinalShatter || hb.swingStep === 3 || Boolean(res.wallJuggle));
-        this.cb.onComboHit(fighter.playerIndex);
+        this.cb.onComboHit(fighter.playerIndex, !isSpecialAttack);
 
         if (res.killed) {
           this.awardScoreAndCheck1Up(fighter.playerIndex, enemy.def.scoreValue, fighter.worldX, fighter.groundY - 96);
@@ -463,8 +477,10 @@ export class CombatSystem {
           this.maybeHitZoom(1.035, 115);
           this.awardScoreAndCheck1Up(fighter.playerIndex, 600, fighter.worldX, fighter.groundY - 96);
           this.cb.onPopup('DISMOUNT! +600', bk.worldX, bk.groundY - 82, 0xffcf44);
-          this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
-          this.cb.onComboHit(fighter.playerIndex);
+          if (!isSpecialAttack) {
+            this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'specialEvent');
+          }
+          this.cb.onComboHit(fighter.playerIndex, !isSpecialAttack);
           this.cb.onBikerKnockOff(bk, fighter.playerIndex);
         }
       }

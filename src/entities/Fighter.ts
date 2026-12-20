@@ -138,6 +138,7 @@ export class FighterEntity {
   public dodgeCooldownMs = 0;
   public assistCooldownMs = 0;
   public corvidSurgeCooldownMs = 0;
+  public backAttackScoreCooldownMs = 0;
   public dodgeEvadedThisRoll = false;
   public attackHitId = 0;
   public activeHitbox: AttackHitbox | null = null;
@@ -170,6 +171,14 @@ export class FighterEntity {
   private lastLightHitAt = -9999;
   private cachedSocketsId: FighterId | null = null;
   private cachedSockets: ScaledHeroSockets | null = null;
+  private readonly weaponHudScratch: HudWeaponSnapshot = {
+    type: 'cone_bat',
+    label: '',
+    itemFrame: 0,
+    uses: 0,
+    maxUses: 6,
+    slashColor: 0x48e0f0
+  };
 
   constructor(scene: Phaser.Scene, playerIndex: 0 | 1, fighterId: FighterId, x: number, groundY: number) {
     this.scene = scene;
@@ -366,6 +375,7 @@ export class FighterEntity {
   public tryJustEvade(): boolean {
     if (this.state !== 'dodge' || this.invulnMs <= 0 || this.dodgeEvadedThisRoll) return false;
     this.dodgeEvadedThisRoll = true;
+    this.invulnMs = Math.max(this.invulnMs, 140);
     this.hitFlashMs = 95;
     this.sprite.setTint(0x48e0f0);
     this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
@@ -453,14 +463,14 @@ export class FighterEntity {
   public getWeaponHudSnapshot(): HudWeaponSnapshot | null {
     if (!this.equippedWeapon || this.weaponUses <= 0) return null;
     const def = ITEM_DEFS[this.equippedWeapon];
-    return {
-      type: this.equippedWeapon,
-      label: def.label,
-      itemFrame: def.frame,
-      uses: this.weaponUses,
-      maxUses: def.durability ?? 6,
-      slashColor: def.slashColor ?? 0x48e0f0
-    };
+    const out = this.weaponHudScratch;
+    out.type = this.equippedWeapon;
+    out.label = def.label;
+    out.itemFrame = def.frame;
+    out.uses = this.weaponUses;
+    out.maxUses = def.durability ?? 6;
+    out.slashColor = def.slashColor ?? 0x48e0f0;
+    return out;
   }
 
   /** Expressive portrait mood for 3-frame animated HUD portraits (0: neutral, 1: active, 2: shout/hurt). */
@@ -861,6 +871,9 @@ export class FighterEntity {
     if (this.assistCooldownMs > 0) this.assistCooldownMs = Math.max(0, this.assistCooldownMs - dtMs);
     if (this.respawnBlinkMs > 0) this.respawnBlinkMs = Math.max(0, this.respawnBlinkMs - dtMs);
     if (this.corvidSurgeCooldownMs > 0) this.corvidSurgeCooldownMs = Math.max(0, this.corvidSurgeCooldownMs - dtMs);
+    if (this.backAttackScoreCooldownMs > 0) {
+      this.backAttackScoreCooldownMs = Math.max(0, this.backAttackScoreCooldownMs - dtMs);
+    }
     if (this.landingCushionMs > 0) {
       this.landingCushionMs = Math.max(0, this.landingCushionMs - dtMs);
       if (this.landingCushionMs === 0 && this.state === 'idle' && this.isV2Hero) {
@@ -916,7 +929,7 @@ export class FighterEntity {
       }
     } else if (this.state === 'sprint') {
       this.sprintDustAccumMs += dtMs;
-      if (this.sprintDustAccumMs >= 110) {
+      if (this.sprintDustAccumMs >= 175) {
         this.sprintDustAccumMs = 0;
         this.spawnFootDust();
         fmSynth.sfx('sprint_step');

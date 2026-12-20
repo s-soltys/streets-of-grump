@@ -106,7 +106,7 @@ export const RACE_WEAPON_PATTERNS: Readonly<Record<FighterId, RaceWeaponPattern>
     fighterId: 'brian',
     weaponName: 'PHANTOM KUNAI STREAM',
     cooldownMs: 120,
-    damage: 10,
+    damage: 11,
     speedPx: 660,
     lateralOffsets: [0],
     anglesDeg: [0],

@@ -17,12 +17,12 @@ export const SUPER_COST_BASE = 100;
 export const SUPER_COST_CORVID = 75;
 
 export const SUPER_GAIN = {
-  lightHit: 5,
-  heavyHit: 9,
+  lightHit: 4,
+  heavyHit: 7,
   specialEvent: 12, // wall juggle, dismount, armor break, just-evade
   damageTaken: 6,
-  comboTier: 15,
-  scorePickup: 20
+  comboTier: 10,
+  scorePickup: 15
 } as const;
 
 export type SuperGainKind = keyof typeof SUPER_GAIN;
@@ -34,6 +34,10 @@ export class SuperMeterSystem {
     const clamped = Math.max(0, Math.min(SUPER_METER_MAX, Math.round(initial)));
     this.meters[0] = clamped;
     this.meters[1] = clamped;
+  }
+
+  public refill(playerIndex: 0 | 1, value = SUPER_METER_MAX): void {
+    this.meters[playerIndex] = Math.max(0, Math.min(SUPER_METER_MAX, Math.round(value)));
   }
 
   public isModeEnabled(): boolean {

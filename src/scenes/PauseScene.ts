@@ -111,6 +111,9 @@ export class PauseScene extends Phaser.Scene {
   private resumeStage(): void {
     this.setAudioMuffle(false);
     this.playPauseSfx();
+    if (this.hasHudScene && this.scene.isPaused('HudScene')) {
+      this.scene.resume('HudScene');
+    }
     this.scene.resume(this.parentSceneKey);
     this.scene.stop();
   }

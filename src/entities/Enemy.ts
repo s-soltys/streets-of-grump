@@ -354,7 +354,7 @@ export class EnemyEntity {
       this.wallBounceJuggleWindowMs > 0 &&
       this.wallJuggleCount < 2 &&
       (!this.knockedFlat || this.otgGraceMs > 0);
-    if (this.state === 'knockdown' && this.knockedFlat && !inWallJuggleWindow) {
+    if (this.state === 'knockdown' && !inWallJuggleWindow) {
       return { killed: false, blocked: false };
     }
 
@@ -503,6 +503,9 @@ export class EnemyEntity {
       this.knockedFlat = false;
       this.knockdownBounces = 0;
       this.wallBouncedThisFall = false;
+      this.wallBounceJuggleWindowMs = 0;
+      this.wallJuggleCount = 0;
+      this.otgGraceMs = 0;
       this.playAnim('knockdown', false);
     } else if (knockdown && (this.def.isBoss || this.sizeProfile.sizeClass === 'colossus')) {
       this.state = 'hurt';
@@ -1219,6 +1222,18 @@ export class EnemyEntity {
 
   private syncVisuals(dtSec: number, walkMinY: number, walkMaxY: number, minX: number, maxX: number): void {
     if (this.dead || !this.sprite?.active || !this.sprite.anims) return;
+    // Safety gravity decay prevents any non-aerial state from ever levitating permanently
+    if (
+      this.z > 0 &&
+      this.state !== 'dying' &&
+      this.state !== 'thrown' &&
+      this.state !== 'knockdown' &&
+      this.state !== 'slam'
+    ) {
+      this.vz -= ENEMY_GRAVITY_Z * dtSec;
+      this.z = Math.max(0, this.z + this.vz * dtSec);
+      if (this.z === 0) this.vz = 0;
+    }
     this.worldX = Math.max(minX, Math.min(maxX, this.worldX));
     this.groundY = Math.max(walkMinY, Math.min(walkMaxY, this.groundY));
 

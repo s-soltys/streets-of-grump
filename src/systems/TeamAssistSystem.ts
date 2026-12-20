@@ -26,7 +26,7 @@ export const ASSIST_COOLDOWN_MS = 8000;
 export interface TeamAssistCallbacks {
   getWalkBounds: () => { minX: number; maxX: number; minY: number; maxY: number };
   getNextLivingTeammate: (playerIndex: 0 | 1, current: FighterId) => FighterId | null;
-  spawnProjectile: (proj: ProjectileEntity) => void;
+  spawnProjectile: (proj: ProjectileEntity, armorDamage?: number) => void;
   onEnemyHit: (enemy: EnemyEntity, killed: boolean, playerIndex: 0 | 1) => void;
   onArmorBreak: (enemy: EnemyEntity, playerIndex: 0 | 1) => void;
   onComboHit: (playerIndex: 0 | 1) => void;
@@ -90,12 +90,21 @@ export class TeamAssistSystem {
     let durationMs = 560;
 
     if (assistId === 'brian') {
-      // Blink behind the nearest living enemy within 260px so Brian knocks them back INTO the player's combo!
+      // Blink behind the nearest living grounded enemy within 260px so Brian knocks them back INTO the player's combo!
       let nearest: EnemyEntity | null = null;
       let bestDist = 260;
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
-        if (e.dead || e.state === 'dying' || e.state === 'teleport') continue;
+        if (
+          e.dead ||
+          e.state === 'dying' ||
+          e.state === 'teleport' ||
+          e.state === 'knockdown' ||
+          e.state === 'thrown' ||
+          e.state === 'enter'
+        ) {
+          continue;
+        }
         const d = Math.hypot(e.worldX - fighter.worldX, (e.groundY - fighter.groundY) * 1.35);
         if (d < bestDist) {
           bestDist = d;
@@ -211,7 +220,8 @@ export class TeamAssistSystem {
 
     for (let i = 0; i < enemies.length; i++) {
       const en = enemies[i];
-      if (en.dead || en.state === 'dying') continue;
+      if (en.dead || en.state === 'dying' || en.state === 'teleport') continue;
+      if (en.state === 'knockdown' && en.wallBounceJuggleWindowMs <= 0) continue;
       const sp = en.sizeProfile;
       if (Math.abs(en.worldX - centerX) <= reachX * 0.5 + sp.hurtboxRadiusX && Math.abs(en.groundY - assist.groundY) <= depthY + sp.hurtboxDepthY * 0.5) {
         anyHit = true;
@@ -224,6 +234,8 @@ export class TeamAssistSystem {
         if (!res.killed && launchPopVz > 0 && en.state === 'knockdown') {
           en.vz = Math.max(en.vz, launchPopVz);
           en.vx = hitDir * (assist.assistId === 'brian' ? 120 : 62);
+          en.wallBounceJuggleWindowMs = 650;
+          en.wallJuggleCount = 0;
         }
 
         this.combat.spawnFx('hit_heavy', en.worldX, fxY, hitDir === -1, FIGHTER_MAP[assist.assistId].accentColor, en.groundY + 9, sp.hitFlashScale);
@@ -238,6 +250,11 @@ export class TeamAssistSystem {
           }
           this.cb.onArmorBreak(en, assist.playerIndex);
           this.cb.onPlayerHitEvent(assist.playerIndex, 'specialEvent');
+        } else if (res.armored || res.poiseCounter) {
+          fmSynth.sfx('armor_absorb');
+          if (featureFlags.isEnabled('combatReadabilityHints')) {
+            this.cb.onPopup(res.poiseCounter ? 'POISE!' : 'ARMOR!', en.worldX, popY, res.poiseCounter ? 0xfacc15 : 0xf59e0b);
+          }
         } else {
           this.cb.onPlayerHitEvent(assist.playerIndex, 'heavyHit');
         }
@@ -264,8 +281,8 @@ export class TeamAssistSystem {
       // 3-way golden glam Star Burst fan!
       fmSynth.sfx('special');
       this.combat.spawnFx('star_burst', assist.worldX + assist.facing * 20, assist.groundY - 40, assist.facing === -1, 0xffe066, assist.groundY + 8);
-      const offsets = [-14, 0, 14];
-      const dmg = Math.max(1, Math.round(18 * dmgScale));
+      const offsets = [-22, 0, 22];
+      const dmg = Math.max(1, Math.round(14 * dmgScale));
       for (const oy of offsets) {
         this.cb.spawnProjectile(
           new ProjectileEntity(
@@ -278,7 +295,8 @@ export class TeamAssistSystem {
             40,
             assist.facing,
             dmg
-          )
+          ),
+          1
         );
       }
     } else if (assist.assistId === 'brian') {

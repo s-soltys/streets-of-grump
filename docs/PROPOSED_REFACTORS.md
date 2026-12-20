@@ -1,6 +1,6 @@
 # Proposed Architectural Refactors (Status & Deferred Pending User Approval)
 
-This document tracks larger, higher-risk, or scope-expanding architectural improvements across Technical Architecture, Art & Animation, Combat Design, Stage Design, and Audio Engineering. Items completed in **v1.2 Wave 3** and **v2.0 Wave 4** are marked `[DONE]` / `[PARTIAL]`; remaining open items are deferred pending explicit approval.
+This document tracks larger, higher-risk, or scope-expanding architectural improvements across Technical Architecture, Art & Animation, Combat Design, Stage Design, and Audio Engineering. Items completed in **v1.2 Wave 3**, **v2.0 Wave 4**, and **v2.1 Wave 5** are marked `[DONE]` / `[PARTIAL]`; remaining open items are deferred pending explicit approval.
 
 ---
 
@@ -42,9 +42,9 @@ This document tracks larger, higher-risk, or scope-expanding architectural impro
 
 ## 2. Art, Animation & Shaders
 
-### 2.1 `[DONE FOR BOSSES (W3) + DANNY/BRIAN HD 56F (W4)]` Expanded Enemy/Boss/Hero Sheets
-- All 5 major bosses upgraded to `4×4` 16-frame sheets (6-frame walks, guard, roar) in Wave 3; Danny & Brian upgraded to `8×7` 56-frame HD sheets in Wave 4.
-- **Remaining Optional Step:** Upgrade Arin Hanson to 56-frame HD sheet (Batch 2) and optionally expand street grunts from 8f to 16f.
+### 2.1 `[DONE FOR BOSSES (W3) + ALL 3 HEROES HD 56F (W4–W5)]` Expanded Enemy/Boss/Hero Sheets
+- All 5 major bosses upgraded to `4×4` 16-frame sheets (6-frame walks, guard, roar) in Wave 3; Danny & Brian (Wave 4) and Arin Hanson (Wave 5) upgraded to unified `8×7` 56-frame HD sheets.
+- **Remaining Optional Step:** Optionally expand street grunts from 8f to 16f.
 
 ### 2.2 Runtime WebGL Indexed Palette-Swap Shaders for Enemy Variants
 - **Current State:** Enemy palette variants (`tintVariants`) use `MULTIPLY` tinting, which shifts skin tones along with jackets/clothing.
@@ -85,16 +85,18 @@ This document tracks larger, higher-risk, or scope-expanding architectural impro
 ### 4.3 Interactive Destructible Background Set-Pieces
 - **Proposal:** Add stage-anchored destructible background features (shattering storefront neon signs, sliding U-Bahn car doors, breakable Fight Dome pillars).
 
-### 4.4 Implement Future `VerticalRaceScene` & `RoamingBossScene` Mode Scenes
-- **Current State:** `StageRouter.ts`, `StageMode`, `VerticalRaceConfig`, and `RoamingBossArenaConfig` contracts are live in v2.0 alongside playable `HorizontalRaceScene` (`W2-R`).
-- **Proposal:** Implement `VerticalRaceScene` (top-down sky ascent / highway chase) and `RoamingBossScene` (2D X+Y scrolling giant `colossus` boss arena + `CameraDirector2D`) when Worlds 4+ are scheduled.
+### 4.4 `[PARTIAL — VERTICAL RACE DONE IN V2.1 WAVE 5]` `VerticalRaceScene` & `RoamingBossScene` Mode Scenes
+- **Completed in v2.1 Wave 5 (`VerticalRaceScene`):** Playable **`W3-R: RETCON SPIRE ASCENT`** vertical sky-ascent shmup/racer (`src/scenes/VerticalRaceScene.ts`, shared `src/systems/RaceModeHelpers.ts`, `bonusVerticalStage` campaign hook, `spire_ascent` track, `Spire Gatekeeper Golem` mini-boss).
+- **Ready-to-Snap Batch 3: `W3-B: THE RETCON COLOSSUS` (`RoamingBossScene`):**
+  - **Already Landed & Verified in v2.1:** The entire roaming-boss architecture foundation is live and QA-verified — `CameraDirector2D.ts` (zero-alloc 2D X+Y arena camera + soft 2P tether + `piPerf` 1.0× zoom lock), unified `StageBoundsProvider` (`FighterController` & `CameraDirector` parity), `colossus_arena` 16-bar track (`136 BPM`), `colossus_stomp` & `golem_roar` dual-mode SFX, `StageRouter` / `StageClearScene` `roaming_boss` routing & S/A/B/C grading, `qa_asset_harness.py` 2D `floor-*.png` seamless wrap gate, and the Dev Studio Tab 2 minimap + 1:1 Colossus preview slot.
+  - **Only Remaining for Batch 3:** `boss-colossus.png` + `floor-colossus-arena.png` + `RoamingBossScene.ts` (`~55.2 MB` projected total RGBA8 VRAM — comfortably under the `64 MB` Pi Zero 2 W WARN threshold).
 
 ---
 
 ## 5. Audio & Interactive Music
 
-### 5.1 `[DONE — V2.0 WAVE 4]` 16-Bar (256-Step) Soundtrack & Dynamic Combat Intensity
-- Upgraded to the v2.0 Metal Slug Live-Band Web Audio engine (`19` tracks, 16-bar `A-A2-B-C` journeys, 4 persistent DSP buses, `56` dual-mode SFX, clickless `combatIntensity` `0|1|2`).
+### 5.1 `[DONE — V2.0 WAVE 4 + V2.1 WAVE 5 DSP REBUILD]` 16-Bar (256-Step) Soundtrack & Dynamic Combat Intensity
+- Upgraded to the v2.1 Metal Slug Live-Band Web Audio engine (`21` tracks including `spire_ascent` & `colossus_arena`, 16-bar `A-A2-B-C` journeys, `7` persistent shared DSP buses, `60` dual-mode SFX, clickless `combatIntensity` `0|1|2`, `±1.5 dB` Modern ↔ Classic parity).
 
 ### 5.2 Procedural World Weather Ambience Bed & Spatial Combat SFX Panning
 - **Proposal:** Add a subtle filtered pink/brown-noise ambient bed per world (Glasgow rain patter, muffled Berlin club sub-thump, Airship wind whistle) plus stereo hit panning by screen X.
