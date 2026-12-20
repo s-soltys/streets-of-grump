@@ -1408,14 +1408,15 @@ def build_held_weapons(
     v6_cells = extract_cc_grid(v6_keyed, cols=3, rows=2, min_island=24)
 
     # (name, cell_idx, desired_box, t_grip along bottom-left->top-right shaft, contour_lum, contour_rgb)
+    # Sized proportionally to ~87px-tall heroes so hand props (bottles, kunai) never read oversized!
     weapon_specs = [
-        ("cone_bat",     0, 52, 0.17, 150, (68, 36, 22)),
-        ("lead_pipe",    1, 54, 0.16, 145, (42, 48, 64)),
-        ("kunai",        2, 42, 0.25, 138, (42, 48, 66)),  # grips crimson wrap above iron pommel ring!
-        ("club_mate",    3, 34, 0.17, None, None),         # trimmed cleanly to ~34px tall!
-        ("ubahn_baton",  4, 56, 0.14, 165, (24, 54, 82)),  # lanyard trimmed -> full ~52px neon baton!
-        ("hero_sword",   5, 54, 0.17, 136, (40, 52, 78)),  # crisp blue-steel blade contour
-        ("buster_blade", 6, 60, 0.12, 138, (38, 44, 62)),  # full ~62-63px greatsword diagonal!
+        ("cone_bat",     0, 44, 0.17, 150, (68, 36, 22)),
+        ("lead_pipe",    1, 44, 0.16, 145, (42, 48, 64)),
+        ("kunai",        2, 22, 0.25, 138, (42, 48, 66)),  # compact throwing knife (~22px)
+        ("club_mate",    3, 21, 0.17, None, None),         # realistic glass bottle (~21px)
+        ("ubahn_baton",  4, 38, 0.14, 165, (24, 54, 82)),  # lanyard trimmed -> ~38px baton
+        ("hero_sword",   5, 46, 0.17, 136, (40, 52, 78)),  # crisp blue-steel blade contour
+        ("buster_blade", 6, 56, 0.12, 138, (38, 44, 62)),  # largest melee greatsword
     ]
 
     cw, ch = 60, 60
@@ -1474,11 +1475,11 @@ def build_held_weapons(
     #  10: kunai_pack      (thrown_pack, fanned 3 kunai)
     #  11: irnbru_bombs    (thrown_pack, compact fizzy orange bottle-grenade)
     new_held_specs = [
-        (7,  "synth_blaster",   0, "gun",    48, 32, 138, (28, 42, 74)),
-        (8,  "berlin_smg",      1, "gun",    50, 34, 130, (32, 30, 48)),
-        (9,  "arcane_repeater", 2, "gun",    52, 34, 140, (56, 38, 22)),
-        (10, "kunai_pack",      3, "kunai",  46, 46, 138, (42, 48, 66)),
-        (11, "irnbru_bombs",    4, "bottle", 34, 36, 145, (72, 34, 18)),
+        (7,  "synth_blaster",   0, "gun",    34, 22, 138, (28, 42, 74)),
+        (8,  "berlin_smg",      1, "gun",    34, 22, 130, (32, 30, 48)),
+        (9,  "arcane_repeater", 2, "gun",    38, 22, 140, (56, 38, 22)),
+        (10, "kunai_pack",      3, "kunai",  26, 26, 138, (42, 48, 66)),
+        (11, "irnbru_bombs",    4, "bottle", 20, 24, 145, (72, 34, 18)),
     ]
 
     for idx, wname, ci, kind, max_w, max_h, c_lum, c_rgb in new_held_specs:
@@ -1626,8 +1627,8 @@ def build_fx_weapons(src_dirs: Sequence[Path]) -> Path:
         bomb_rot0 = bomb_rot0.crop(bb0)
     bomb0_spr = fit_opaque_sprite(
         bomb_rot0,
-        30,
-        30,
+        22,
+        22,
         alpha_cutoff=135,
         sel_out=True,
         clean_mode="magenta",
@@ -1648,7 +1649,7 @@ def build_fx_weapons(src_dirs: Sequence[Path]) -> Path:
     frames[8] = place_glow_48(fx_v6_cells[6], 44, 44)        # fizz_splash_0
     frames[9] = place_glow_48(fx_v6_cells[7], 46, 46)        # fizz_splash_1
     frames[10] = place_glow_48(fx_v6_cells[2], 42, 42)       # muzzle_arcane
-    frames[11] = place_glow_48(fx_v6_spin_cells[8], 42, 42)  # shuriken_spin
+    frames[11] = place_glow_48(fx_v6_spin_cells[8], 20, 20)  # shuriken_spin (hand-sized throwing star)
 
     sheet = Image.new("RGBA", (6 * cw, 2 * ch), (0, 0, 0, 0))
     for i, fr in enumerate(frames):

@@ -1517,6 +1517,74 @@ def check_world(verbose: bool = False) -> GateResult:
                         f"  [PASS] {path.name:<24} {im.size[0]}x{im.size[1]} chroma=0.00%"
                     )
 
+    # Hand-weapon & projectile scale sanity gate (relative to ~87px-tall hero sprites)
+    held_scale_limits = [
+        (0,  "cone_bat",        48, 48),
+        (1,  "lead_pipe",       48, 48),
+        (2,  "kunai",           26, 26),
+        (3,  "club_mate",       26, 26),
+        (4,  "ubahn_baton",     42, 42),
+        (5,  "hero_sword",      50, 50),
+        (6,  "buster_blade",    56, 58),
+        (7,  "synth_blaster",   38, 26),
+        (8,  "berlin_smg",      38, 26),
+        (9,  "arcane_repeater", 42, 26),
+        (10, "kunai_pack",      30, 30),
+        (11, "irnbru_bombs",    24, 28),
+    ]
+    hw_path = SPRITES_DIR / "held-weapons.png"
+    if hw_path.exists():
+        with Image.open(hw_path) as raw:
+            hw_im = raw.convert("RGBA")
+        if hw_im.size == (720, 60):
+            hw_ok = True
+            for fi, wname, max_w, max_h in held_scale_limits:
+                bb = hw_im.crop((fi * 60, 0, (fi + 1) * 60, 60)).getbbox()
+                if not bb:
+                    continue
+                bw, bh = bb[2] - bb[0], bb[3] - bb[1]
+                if bw > max_w or bh > max_h:
+                    hw_ok = False
+                    res.failures.append(
+                        f"held-weapons.png f{fi} ({wname}): {bw}x{bh} exceeds scale cap {max_w}x{max_h}"
+                    )
+            if hw_ok:
+                res.passed += 1
+                if verbose:
+                    res.infos.append(
+                        "  [PASS] held-weapons scale       12/12 within hero-relative size caps"
+                    )
+
+    fx_scale_limits = [
+        (5,  "brass_casing",  22, 18),
+        (6,  "fizz_bomb_0",   26, 26),
+        (7,  "fizz_bomb_1",   26, 26),
+        (11, "shuriken_spin", 24, 24),
+    ]
+    fx_path = SPRITES_DIR / "fx-weapons.png"
+    if fx_path.exists():
+        with Image.open(fx_path) as raw:
+            fx_im = raw.convert("RGBA")
+        if fx_im.size == (288, 96):
+            fx_ok = True
+            for fi, fname, max_w, max_h in fx_scale_limits:
+                ox, oy = (fi % 6) * 48, (fi // 6) * 48
+                bb = fx_im.crop((ox, oy, ox + 48, oy + 48)).getbbox()
+                if not bb:
+                    continue
+                bw, bh = bb[2] - bb[0], bb[3] - bb[1]
+                if bw > max_w or bh > max_h:
+                    fx_ok = False
+                    res.failures.append(
+                        f"fx-weapons.png f{fi} ({fname}): {bw}x{bh} exceeds scale cap {max_w}x{max_h}"
+                    )
+            if fx_ok:
+                res.passed += 1
+                if verbose:
+                    res.infos.append(
+                        "  [PASS] fx-weapons scale         4/4 projectiles within hero-relative size caps"
+                    )
+
     return res
 
 
