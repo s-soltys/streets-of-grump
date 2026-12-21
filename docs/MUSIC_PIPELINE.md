@@ -37,6 +37,16 @@ music-lab/  src/musicLab/         # Music Lab page: old vs new, seam audition
   bass") rather than name the artist - that is Google's prompting guideline and it also produces
   more faithful results.
 - **Instrumental only.** `globalPrompt` forbids vocals/lyrics; reject any take that has them.
+- **Early-80s synth-score flavor.** `aestheticPrompt` is appended to every cue: minimalist analog-synth
+  film-score traits (hypnotic synth-bass ostinatos, pulsing sequences, ominous synth brass, sparse
+  drum machines, cold nocturnal suspense). Give each cue a different trademark of that style
+  (odd-meter piano ostinato, marching drum-machine snares, bluesy groove, Eastern synth-rock,
+  heartbeat pulse) so the shared flavor does not make the cues sound alike.
+- **16-bit era, not modern hi-fi.** Every cue picks a `chip` preset from `chipPresets`:
+  `genesis` (Mega Drive YM2612 FM voices, crunchy PCM drums, PSG blips - gritty, punchy) or
+  `snes` (Super Nintendo 32 kHz samples, Gaussian-filtered warmth, console echo). The preset adds
+  a chip-specific sentence to the prompt **and** a DSP colour stage in ingest (see below). Use the
+  chip that suits the inspiration, and mix both across the soundtrack for variety.
 
 ## Everyday commands
 
@@ -69,6 +79,12 @@ Cost reference (Dec 2026): `lyria-4` = $0.10 per request (60 s WAV, 48 kHz),
 
 ## What ingest does
 
+0. **Take filter + 16-bit colour** - only takes whose recorded prompt equals the brief's current
+   prompt are considered (editing a brief retires its old takes; `--any-prompt` overrides). Each
+   take then goes through the cue's chip DSP (`chipPresets.<chip>.dsp`, overridable per cue with a
+   `dsp` object): narrower stereo `width`, soft-saturation `drive`, gentle `lowpassHz` roll-off,
+   resampling to the chip's `sampleRateHz` with an undithered `bits` DAC, and a `zohMix` blend of
+   zero-order-hold upsampling for Genesis-style PCM aliasing grit.
 1. **Loop search** - log-band spectral self-similarity over 1.5 s before / 3 s after every candidate
    seam pair; window length limited to `minLoopSec..maxLoopSec`, ignoring the first/last second.
 2. **Seam alignment** - waveform cross-correlation (+-23 ms) so the wrap is phase-aligned, then the
@@ -89,7 +105,7 @@ Per-source gates in `tools/qa_audio_audit.py`:
 
 - All cues: LUFS -14 +-1.2, true peak <= -0.8 dBTP, 0 clips, total <= 13 MiB, <= 768 KiB per cue.
 - `synth` cues keep the original warm-mix spectral gates and the absolute -42 dB seam gate.
-- `lyria` / `file` cues: centroid 450-4500 Hz, 2.5-6.5 kHz <= 22%, harsh/body <= 0 dB, and a
+- `lyria` / `file` cues: centroid 300-4500 Hz (dark drone stings allowed), 2.5-6.5 kHz <= 22%, harsh/body <= 0 dB, and a
   **relative seam gate** - the wrap's click energy must not exceed the 95th percentile of the
   track's own sample-to-sample roughness, and the pre-roll must match the loop tail to < -6 dB.
 

@@ -8,6 +8,7 @@ import { STUDIO_TRACK_MANIFEST, type StudioTrackMeta } from '../audio/trackManif
 
 interface Brief {
   occasion: string;
+  chip?: string;
   inspiration?: string;
   genre?: string;
   bpm: number;
@@ -22,9 +23,13 @@ interface LockEntry {
   score: number;
 }
 
-/** Last commit before the music pipeline: the previous synth MP3s, served from a commit-pinned CDN. */
-const LEGACY_COMMIT = '2b1c133140605a525d9da479dca39b8ab3141eb5';
-const LEGACY_BASE = `https://cdn.jsdelivr.net/gh/s-soltys/streets-of-grump@${LEGACY_COMMIT}/public/assets/audio/`;
+/** Earlier shipped soundtracks, served from commit-pinned CDN URLs so they stay comparable after merges. */
+const PREVIOUS_VERSIONS: Array<{ label: string; title: string; commit: string }> = [
+  { label: 'v2 modern', title: 'Previous Lyria soundtrack (modern hi-fi production)', commit: '38038dc2fa25615eb494a35ea2860f7258968386' },
+  { label: 'v1 synth', title: 'Original in-house FM synth render', commit: '2b1c133140605a525d9da479dca39b8ab3141eb5' }
+];
+const versionUrl = (commit: string, id: string): string =>
+  `https://cdn.jsdelivr.net/gh/s-soltys/streets-of-grump@${commit}/public/assets/audio/${id}.mp3`;
 
 const GROUPS: Array<[string, string[]]> = [
   ['Menus', ['title', 'select']],
@@ -133,9 +138,9 @@ async function playNew(meta: StudioTrackMeta, row: HTMLElement, button: HTMLButt
   });
 }
 
-function playLegacy(id: string, row: HTMLElement, button: HTMLButtonElement, label: string): void {
+function playLegacy(id: string, commit: string, row: HTMLElement, button: HTMLButtonElement, label: string): void {
   stopCurrent();
-  const audio = new Audio(`${LEGACY_BASE}${id}.mp3`);
+  const audio = new Audio(versionUrl(commit, id));
   audio.loop = briefs[id]?.loop !== false;
   void audio.play().catch((err) => {
     nowEl.textContent = `Could not play legacy track: ${String(err)}`;
@@ -143,7 +148,7 @@ function playLegacy(id: string, row: HTMLElement, button: HTMLButtonElement, lab
   row.classList.add('playing');
   button.classList.add('on');
   current = { stop: () => audio.pause(), row, button };
-  nowEl.innerHTML = `<b>${label}</b> - previous synth version`;
+  nowEl.innerHTML = `<b>${label}</b>`;
   trackProgress(row, () => (audio.duration ? audio.currentTime / audio.duration : 0));
 }
 
@@ -172,6 +177,7 @@ function render(): void {
       info.append(title);
       const pills = el('div', 'meta');
       if (brief.inspiration) pills.append(el('span', 'pill insp', `inspired by ${brief.inspiration}`));
+      if (brief.chip) pills.append(el('span', 'pill', brief.chip === 'snes' ? 'SNES-style samples' : 'Genesis-style FM'));
       pills.append(el('span', 'pill', `${meta.bpm} BPM${brief.key ? ` - ${brief.key}` : ''}`));
       pills.append(el('span', 'pill', meta.loop ? `${(meta.loopEndSec - meta.loopStartSec).toFixed(1)} s loop` : `${meta.durationSec.toFixed(1)} s jingle`));
       const lk = lock[id];
@@ -191,10 +197,13 @@ function render(): void {
         bSeam.onclick = () => void playNew(meta, row, bSeam, true, `${label} (seam)`);
         controls.append(bSeam);
       }
-      const bOld = el('button', '', 'Before') as HTMLButtonElement;
-      bOld.type = 'button';
-      bOld.onclick = () => playLegacy(id, row, bOld, `${label} (before)`);
-      controls.append(bOld);
+      for (const v of PREVIOUS_VERSIONS) {
+        const bOld = el('button', '', v.label) as HTMLButtonElement;
+        bOld.type = 'button';
+        bOld.title = v.title;
+        bOld.onclick = () => playLegacy(id, v.commit, row, bOld, `${label} (${v.label})`);
+        controls.append(bOld);
+      }
 
       const progress = el('div', 'progress');
       progress.append(el('i'));

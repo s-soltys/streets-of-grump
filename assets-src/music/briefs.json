@@ -1,5 +1,5 @@
 {
-  "$comment": "Music briefs: the source of truth for every soundtrack cue. Each cue must be unmistakably inspired by its `inspiration` act(s) yet sound different from every other cue (genre, tempo, key, palette). Prompts describe the act's signature sound instead of naming it (Lyria guideline). Edit a brief, then run tools/music/generate_lyria.py --tracks <id> and tools/music/ingest_music.py --tracks <id>. See docs/MUSIC_PIPELINE.md.",
+  "$comment": "Music briefs: the source of truth for every soundtrack cue. Each cue must be unmistakably inspired by its `inspiration` act(s), sound like an early-1990s 16-bit console game (`chip`: genesis = Mega Drive FM, snes = Super Nintendo samples), and differ from every other cue (genre, tempo, key, palette). Overall flavor: early-80s minimalist analog-synth film score (aestheticPrompt) rendered on the chip. Prompts describe the act's signature sound instead of naming it (Lyria guideline). Edit a brief, then run tools/music/generate_lyria.py --tracks <id> and tools/music/ingest_music.py --tracks <id>. See docs/MUSIC_PIPELINE.md.",
   "version": 1,
   "defaults": {
     "source": "lyria",
@@ -14,7 +14,7 @@
     "maxLoopSec": 48,
     "crossfadeMs": 60
   },
-  "globalPrompt": "Instrumental only: no vocals, no singing, no humming, no spoken words, no lyrics. Original video game soundtrack cue for a modern-retro 2D beat 'em up. Punchy, well-mixed production.",
+  "globalPrompt": "Instrumental only: no vocals, no singing, no humming, no spoken words, no lyrics. Authentic early-1990s 16-bit video game console soundtrack for a 2D beat 'em up, as if played by the console's sound chip: no modern production, no realistic live recording, no modern mastering sheen.",
   "loopPrompt": "Keep a steady tempo and a consistent full arrangement from the very first beat: no intro, no build-up, no breakdown, no fade-out, no ending. Designed to loop seamlessly behind gameplay.",
   "jinglePrompt": "One short musical phrase that resolves cleanly, then silence.",
   "tracks": {
@@ -25,7 +25,8 @@
       "bpm": 118,
       "key": "F minor",
       "loop": true,
-      "prompt": "Mid-1980s British hi-NRG synth-pop anthem at 118 BPM in F minor. Dramatic Fairlight-style orchestra hits and sampled brass stabs, a relentless sequenced octave synth bass, crisp drum-machine beat with big claps, cathedral-like choir pad, a cool, aloof synth melody with a hint of melancholy. Grand, stylish and urban: a title screen over a neon city skyline."
+      "prompt": "Hi-NRG synth-pop title anthem at 118 BPM in F minor, crossed with a menacing early-80s synth-score main theme. A relentless sequenced octave FM bass ostinato, sampled orchestra hits and stabbing FM brass, a stark drum-machine beat with big claps, an icy FM choir pad, and a cool, aloof FM lead motif repeated over slowly climbing chords. Grand, dark and stylish: a title screen over a rain-soaked neon city at night.",
+      "chip": "genesis"
     },
     "select": {
       "occasion": "Character select",
@@ -36,7 +37,8 @@
       "loop": true,
       "model": "lyria-3-clip-preview",
       "targetSec": 30,
-      "prompt": "Retro 1980s funk-rock groove at 108 BPM in Bb major. A wordless talkbox-style synth lead playing a catchy hook, popping slap bass, keytar chords, tight funk guitar, gated-reverb snare, glossy synth brass. Fun, cheeky, glam: picking your fighter."
+      "prompt": "Strutting 80s funk-rock groove at 108 BPM in Bb major over a pulsing synth-bass ostinato. A wah-like FM lead imitating a talkbox hook, popping FM slap bass, FM keytar chords, choppy funk guitar samples, gated drum-machine snare, sustained FM synth-brass swells. Cocky and cool: picking your fighter in a back-alley at midnight.",
+      "chip": "genesis"
     },
     "glasgow_street": {
       "occasion": "World 1 - Glasgow streets",
@@ -45,7 +47,8 @@
       "bpm": 140,
       "key": "D major",
       "loop": true,
-      "prompt": "Anthemic mid-1980s Scottish stadium rock at 140 BPM in D major. Chiming, ringing delayed electric guitars, big gated tom-tom drums, pulsing eighth-note bass, soaring synth pads, and a fiery Celtic reel hook on fiddle and tin whistle. Rousing and defiant, a street brawl on rainy Glasgow cobbles."
+      "prompt": "Anthemic 80s Scottish stadium-rock at 140 BPM in D major built on a driving synth-bass sequence. Chiming, echoing sampled guitar arpeggios, big sampled tom-tom fills, a marching drum-machine snare, ominous sustained synth-brass chords, and a fiery Celtic reel hook on sampled fiddle and tin whistle. Rousing and defiant, a street brawl on rainy Glasgow cobbles at night.",
+      "chip": "snes"
     },
     "glasgow_subway": {
       "occasion": "World 1 - Glasgow subway",
@@ -54,7 +57,8 @@
       "bpm": 132,
       "key": "E major",
       "loop": true,
-      "prompt": "Scrappy early-80s Scottish indie at 132 BPM in E major: bright jangly clean guitars and a bouncy melodic bass, driven by simple pounding floor-tom drums, buried under a wall of buzzsaw fuzz and squealing feedback guitar. Metallic train-rattle percussion. Raw, restless, racing through an underground tunnel."
+      "prompt": "Tense early-80s indie meets synth-score chase cue at 132 BPM in E minor: a nervous repeating FM bass ostinato and ticking drum-machine hi-hats, jangly FM guitar plucks, a buzzing distorted FM noise-guitar wall, squealing feedback-like FM tones, clattering metallic percussion. Claustrophobic and restless, racing through an underground tunnel.",
+      "chip": "genesis"
     },
     "berlin_street": {
       "occasion": "World 2 - Berlin streets at night",
@@ -63,7 +67,8 @@
       "bpm": 116,
       "key": "A minor",
       "loop": true,
-      "prompt": "Nocturnal 1980s Euro-disco synth-pop at 116 BPM in A minor. Hypnotic sequenced octave bass, Fairlight-style string and brass stabs, rimshots and handclaps, funky muted guitar, a smoky saxophone phrase, shimmering synth arpeggios. Cool, deadpan, glamorous: streetlights and graffiti after midnight."
+      "prompt": "Nocturnal 80s Euro-disco synth-pop at 116 BPM in A minor fused with a stalking synth-score cue. A hypnotic sequenced octave FM bass, a military drum-machine snare pattern, sampled string and brass stabs, a smoky sampled saxophone phrase, cold sustained synth pads, shimmering PSG arpeggios. Deadpan, glamorous and dangerous: graffiti and streetlights after midnight.",
+      "chip": "genesis"
     },
     "berlin_club": {
       "occasion": "World 2 - Berlin warehouse club",
@@ -72,7 +77,8 @@
       "bpm": 140,
       "key": "F minor",
       "loop": true,
-      "prompt": "Explosive 1990s UK big-beat and rave at 140 BPM in F minor. Heavy chopped breakbeats, a distorted punk guitar riff, a squelching resonant acid 303 line, aggressive rave synth stabs and hoover sounds, sirens, rumbling sub bass. Anarchic, sweaty, strobe-lit warehouse fight."
+      "prompt": "Explosive 90s UK big-beat and rave at 140 BPM in F minor, darkened with a pounding synth-score ostinato. Heavy chopped sampled breakbeats, a distorted FM punk-guitar riff, a squelching acid-style FM bass line, aggressive rave stabs and hoover-like FM sweeps, ominous synth-brass swells, siren blips. Anarchic, sweaty, strobe-lit warehouse fight.",
+      "chip": "genesis"
     },
     "corvid_sanctuary": {
       "occasion": "World 2 - Corvid ritual sanctuary",
@@ -81,7 +87,8 @@
       "bpm": 76,
       "key": "C minor",
       "loop": true,
-      "prompt": "Brooding Finnish cinematic alternative-rock ballad at 76 BPM in C minor. Clean arpeggiated baritone guitar, melancholic piano, swelling strings, deep tolling bell, slow heavy drums, a soaring emotional lead guitar melody. Dark, mysterious and sacred, a hidden sanctuary of ravens."
+      "prompt": "Eerie horror-score ritual at 76 BPM in C minor in 5/4 time: a cold, hypnotic sampled piano ostinato in 5/4 over a low pulsing synth drone, slowly shifting ominous synth pads, a deep tolling bell, sparse heavy drum hits, and a mournful sampled lead-guitar melody with the console's echo. Dark, mysterious and sacred, a hidden sanctuary of ravens.",
+      "chip": "snes"
     },
     "baki_arena": {
       "occasion": "World 2 - underground fight dome",
@@ -90,7 +97,8 @@
       "bpm": 96,
       "key": "D minor (Japanese in scale)",
       "loop": true,
-      "prompt": "Brutal underground fight anthem at 96 BPM: thunderous taiko ensemble and an aggressive plucked shamisen riff in a Japanese in-scale, fused with a heavy big-beat breakbeat, distorted bass and arcade-style war brass blasts. Muscular and gritty, an arena of champions."
+      "prompt": "Brutal underground fight anthem at 96 BPM: 80s synth-rock with Eastern flavor, thunderous sampled taiko drums and an aggressive plucked FM shamisen riff in a Japanese in-scale over a driving synth-bass ostinato, gritty FM power chords, big drum-machine claps and arcade war-brass blasts. Muscular, mystical and gritty, an arena of champions.",
+      "chip": "genesis"
     },
     "yujiro_ogre": {
       "occasion": "World 2 boss - the Ogre",
@@ -99,7 +107,8 @@
       "bpm": 152,
       "key": "E minor",
       "loop": true,
-      "prompt": "Epic 1970s-style hard-rock opera at 152 BPM in E minor. A massive distorted guitar riff doubled by a growling overdriven Hammond organ, thunderous live drums, galloping bass, dueling guitar and organ solo lines. Mythic, overwhelming, a monstrous fighter descends."
+      "prompt": "Epic 70s-style hard-rock opera at 152 BPM in E minor with horror-score menace. A massive distorted FM guitar riff doubled by a growling FM organ, a pounding synth-bass ostinato, thunderous sampled drums, sinister sustained synth-brass chords, dueling FM guitar and organ solo lines. Mythic and overwhelming, a monstrous fighter descends.",
+      "chip": "genesis"
     },
     "rift_highway": {
       "occasion": "Race stage - Rift highway",
@@ -108,7 +117,8 @@
       "bpm": 150,
       "key": "G major",
       "loop": true,
-      "prompt": "Sunny late-80s arcade driving pop-rock at 150 BPM in G major. Bright punchy power-pop guitars, a slap bass groove, sparkling FM electric piano, bold synth brass hook, a screaming melodic guitar lead, big gated drums. Top down, foot on the gas, racing a neon highway."
+      "prompt": "Late-80s arcade driving synth-rock at 150 BPM in G major on a racing eighth-note synth-bass sequence. Bright FM power-pop guitars, FM slap-bass accents, a bold FM brass hook, a screaming melodic FM guitar lead, gated drum-machine snare. Thrilling night drive, foot on the gas down a neon highway.",
+      "chip": "genesis"
     },
     "fantasy_zelda": {
       "occasion": "World 3 - emerald ruins",
@@ -117,7 +127,8 @@
       "bpm": 120,
       "key": "G major",
       "loop": true,
-      "prompt": "Jaunty orchestral fantasy adventure in 6/8 time at 120 BPM in G major. Ocarina and wooden flute melody, pizzicato strings, harp arpeggios, tambourine and hand drums, a warm French horn counter-melody, and a chiming delayed electric guitar shimmer. Bright and curious exploration through overgrown ruins."
+      "prompt": "Fantasy adventure in 6/8 time at 120 BPM in G major with a mysterious synth undercurrent. Sampled ocarina and wooden flute melody, pizzicato string samples, harp arpeggios, a soft pulsing synth-bass ostinato, hand drums, a warm sampled French horn counter-melody, distant synth pads. Curious exploration through overgrown, slightly haunted ruins.",
+      "chip": "snes"
     },
     "fantasy_airship": {
       "occasion": "World 3 - crystal sky airship",
@@ -126,7 +137,8 @@
       "bpm": 156,
       "key": "Eb major",
       "loop": true,
-      "prompt": "Whimsical steampunk sky waltz in 3/4 time at 156 BPM in Eb major. Accordion and glockenspiel melody, oom-pah-pah tuba and snare, sweeping string swells, brass flourishes, ticking clockwork percussion, a glossy pop-rock guitar shimmer. Breezy and soaring, an airship above the clouds."
+      "prompt": "Whimsical steampunk sky waltz in 3/4 time at 156 BPM in Eb major. Sampled accordion and glockenspiel melody, oom-pah-pah tuba and snare samples, a ticking clockwork synth sequence, sweeping sampled string swells, brass flourishes. Breezy and soaring, an airship above the clouds at dusk.",
+      "chip": "snes"
     },
     "spire_ascent": {
       "occasion": "Race stage - spire ascent",
@@ -135,7 +147,8 @@
       "bpm": 164,
       "key": "A major",
       "loop": true,
-      "prompt": "Energetic chiptune and eurobeat hybrid at 164 BPM in A major. Square-wave and pulse-wave lead melody, octave-bouncing synth bass, driving four-on-the-floor drums with snare rolls, sparkling 8-bit arpeggios over modern supersaw chords. Climbing ever higher, fast and joyful."
+      "prompt": "Energetic eurobeat at 164 BPM in A major over a relentless pulsing synth-bass sequence. Square-wave PSG and FM lead melody, octave-bouncing FM bass, driving four-on-the-floor drum-machine beat with snare rolls, sparkling PSG arpeggios, bold synth-brass chords. Climbing ever higher, fast and thrilling.",
+      "chip": "genesis"
     },
     "colossus_arena": {
       "occasion": "Roaming boss - the Colossus",
@@ -144,7 +157,8 @@
       "bpm": 128,
       "key": "D minor",
       "loop": true,
-      "prompt": "Epic orchestral metal in 7/8 time at 128 BPM in D minor. Driving staccato string ostinato, huge horn and trombone melody, down-tuned chugging guitars, booming timpani and taiko, choir-like synth pads, crashing cymbals. Massive and earth-shaking, a titan rising from the rift."
+      "prompt": "Apocalyptic battle cue in 7/8 time at 128 BPM in D minor. A doom-laden repeating synth-bass ostinato, driving staccato sampled strings, huge sampled horns, chugging distorted guitar samples, booming sampled timpani and taiko, an ominous choir pad, crashing cymbals. Massive and earth-shaking, a titan rising from the rift.",
+      "chip": "snes"
     },
     "boss": {
       "occasion": "Stage boss fights",
@@ -153,7 +167,8 @@
       "bpm": 144,
       "key": "C minor",
       "loop": true,
-      "prompt": "Intense 1990s arcade run-and-gun boss music at 144 BPM in C minor. Military snare marches and rolls, punchy brass fanfare riffs, crunchy palm-muted rock guitars, slap bass, orchestral timpani hits, urgent synth strings. Cartoonish, explosive, tanks and chaos."
+      "prompt": "Intense 80s action-movie showdown at 144 BPM in C minor: a relentless sequenced synth-bass ostinato under military drum-machine snare marches and rolls, punchy FM brass riffs, crunchy palm-muted FM rock guitars, sampled timpani hits, urgent FM strings. Gritty and explosive, a siege on a besieged police station.",
+      "chip": "genesis"
     },
     "final_boss": {
       "occasion": "Final boss - the Empress",
@@ -162,7 +177,8 @@
       "bpm": 150,
       "key": "B minor",
       "loop": true,
-      "prompt": "Gothic baroque final battle at 150 BPM in B minor. Fast harpsichord and pipe organ counterpoint like a fugue, dramatic orchestral strings and Fairlight-style orchestra hits, pounding rock drums, heavy distorted guitars, and an over-the-top 80s shred guitar solo line. Grand, theatrical, desperate: the last fight against an empress."
+      "prompt": "Gothic final battle at 150 BPM in B minor with apocalyptic horror-score dread: fast sampled harpsichord and pipe organ counterpoint like a fugue over a heartbeat-like pulsing synth bass, ominous choir pad, dramatic sampled strings and orchestra hits, pounding sampled rock drums, heavy distorted guitar samples, an over-the-top 80s shred-guitar lead. Grand, theatrical and desperate: the last fight against an empress.",
+      "chip": "snes"
     },
     "banter_groove": {
       "occasion": "Story banter scenes",
@@ -173,7 +189,8 @@
       "loop": true,
       "model": "lyria-3-clip-preview",
       "targetSec": 30,
-      "prompt": "Laid-back retro space-funk lounge at 96 BPM in Eb major. Funky clavinet, rubbery synth bass, a wordless talkbox-style synth melody, light jangly indie guitar strums, soft disco hi-hats, playful synth sound effects. Relaxed and humorous, friends trading jokes."
+      "prompt": "Laid-back bluesy synth groove at 96 BPM in Eb major, like a cool 80s synth-score walking cue: a lazy swaggering FM bass riff over a simple drum-machine beat, funky FM clavinet, a wah-like FM lead imitating a wordless talkbox melody, light plucked FM guitar, playful PSG blips. Relaxed and wry, friends trading jokes.",
+      "chip": "genesis"
     },
     "cutscene": {
       "occasion": "Story cutscenes",
@@ -184,7 +201,8 @@
       "loop": true,
       "model": "lyria-3-clip-preview",
       "targetSec": 30,
-      "prompt": "Sparse late-night 1980s sophisti-pop at 74 BPM in D major. Soft glassy Fairlight-style pads, gentle felt piano, fretless bass, a distant drum-machine pulse, warm cello. Intimate, rainy, city lights through a window: storytelling."
+      "prompt": "Sparse late-night 80s synth-score interlude at 74 BPM in D major. A slow repeating synth-arpeggio motif, soft glassy sampled synth pads, gentle sampled piano, fretless bass sample, a distant drum-machine pulse, warm sampled cello, with the console's echo. Intimate, rainy and suspenseful, city lights through a window: storytelling.",
+      "chip": "snes"
     },
     "stage_clear": {
       "occasion": "Stage clear jingle",
@@ -195,7 +213,8 @@
       "loop": false,
       "model": "lyria-3-clip-preview",
       "targetSec": 6,
-      "prompt": "Short triumphant 1980s victory fanfare at 120 BPM in C major: cheesy synth brass, a rising guitar pick-slide, gated snare fill and a saxophone flourish, landing on a bold sustained major chord with a cymbal crash. Stage cleared!"
+      "prompt": "Short triumphant 80s victory sting at 120 BPM in C major: punchy FM synth brass over a pulsing synth bass, a rising FM guitar slide, a gated drum-machine snare fill and a sampled saxophone flourish, landing on a bold sustained major chord with a cymbal crash. Stage cleared!",
+      "chip": "genesis"
     },
     "victory_ending": {
       "occasion": "Ending / credits",
@@ -204,7 +223,8 @@
       "bpm": 132,
       "key": "G major",
       "loop": true,
-      "prompt": "Sunny, euphoric late-1980s pop-rock at 132 BPM in G major. Big bright guitars, rolling piano, punchy gated drums, warm synth pads and a soaring wailing saxophone solo melody, handclaps. Pure joy, credits rolling at a birthday party."
+      "prompt": "Euphoric late-80s pop-rock at 132 BPM in G major on sampled instruments, carried by a pulsing synth-bass sequence. Bright guitar samples, rolling sampled piano, punchy gated drum-machine drums, warm synth-brass pads, a soaring wailing sampled saxophone lead, handclaps. Dawn after a long night, credits rolling at a birthday party.",
+      "chip": "snes"
     },
     "game_over": {
       "occasion": "Game over jingle",
@@ -215,7 +235,33 @@
       "loop": false,
       "model": "lyria-3-clip-preview",
       "targetSec": 7,
-      "prompt": "Short melancholic noir lament at 70 BPM in D minor: a muted trumpet plays a slow descending phrase over brushed drums, upright bass and a soft Rhodes chord, ending on an unresolved minor chord. Defeat."
+      "prompt": "Short bleak horror-score sting at 70 BPM in D minor: a lonely sampled piano plays a slow descending minor motif over a low synth drone and a soft muted synth-brass chord, ending on an unresolved minor chord. Defeat.",
+      "chip": "snes"
     }
-  }
+  },
+  "chipPresets": {
+    "genesis": {
+      "prompt": "Sounds exactly like a Sega Mega Drive / Genesis cartridge soundtrack: Yamaha YM2612 FM synthesis voices (metallic FM slap bass, FM brass, FM electric piano, biting FM lead), crunchy low-bitrate PCM sampled drum kit, sampled orchestra hits, square-wave PSG arpeggios and blips, limited polyphony, gritty, punchy and slightly lo-fi.",
+      "dsp": {
+        "width": 0.75,
+        "drive": 0.18,
+        "lowpassHz": 13000,
+        "sampleRateHz": 26000,
+        "bits": 12,
+        "zohMix": 0.35
+      }
+    },
+    "snes": {
+      "prompt": "Sounds exactly like a Super Nintendo / Super Famicom cartridge soundtrack: low-resolution 32 kHz sampled instruments (sampled strings, brass, flutes, piano, choir pads, slap bass), soft Gaussian-filtered tone, the console's characteristic echo, limited polyphony, warm and slightly muffled.",
+      "dsp": {
+        "width": 0.85,
+        "drive": 0.0,
+        "lowpassHz": 9500,
+        "sampleRateHz": 32000,
+        "bits": 14,
+        "zohMix": 0.0
+      }
+    }
+  },
+  "aestheticPrompt": "Overall style: an early-1980s minimalist analog-synthesizer film score in the manner of low-budget urban action and horror movies - hypnotic repeating synth-bass ostinatos, pulsing eighth-note sequences, ominous sustained synth brass and pads, sparse mechanical drum-machine beats, simple memorable motifs repeated with slowly shifting chords, cold nocturnal city suspense."
 }
