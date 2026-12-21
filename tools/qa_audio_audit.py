@@ -5,14 +5,14 @@ Streets of Grump - Automated Audio & Soundtrack Hard QA Gate (v3.0)
 Verifies ALL 21 tracks against BOTH:
 1. Symbolic Musical Rules (register, density, rests, sustained notes, groove pocket, 0 clashes)
 2. Hard Acoustic MP3 QA Gates (decoded via ffmpeg -> numpy Welch FFT + BS.1770-4 LUFS +
-   4x oversampled True Peak + Seamless Loop-Seam Click Delta + Total Bundle Size <= 6.5 MiB):
-   - Spectral Centroid:       850 - 1650 Hz
+   4x oversampled True Peak + Seamless Loop-Seam Click Delta + Total Bundle Size <= 13 MiB):
+   - Spectral Centroid:       850 - 1650 Hz (synth cues; AI/file cues use SPECTRAL_GATES)
    - 2.5 - 6.5 kHz Energy:    <= 5.5%
    - Harsh / Body Ratio:      <= -10.5 dB
    - Integrated Loudness:     -14.0 +- 1.2 LUFS
    - Digital Clips / Peak:    0 clips, peak <= -0.8 dBTP
    - Loop-Seam Click Delta:   < -42 dB (all 19 looping tracks)
-   - Total MP3 Size:          <= 6.5 MiB
+   - Total MP3 Size:          <= 13 MiB (<= 768 KiB per cue)
 """
 
 from __future__ import annotations
@@ -45,33 +45,29 @@ LUFS_TARGET = -14.0
 LUFS_TOL = 1.2
 TRUE_PEAK_DB_MAX = -0.8
 SEAM_DELTA_DB_MAX = -42.0
-MAX_TOTAL_MIB = 6.5
+# Total budget for all MP3 cues. AI-produced cues (source lyria/file) are longer
+# (up to 48s loops) and encoded at 96 kbps / 44.1 kHz, so the ceiling is higher
+# than the old 6.5 MiB synth-only budget. MP3s are lazy-fetched per cue and never
+# embedded in the standalone build.
+MAX_TOTAL_MIB = 13.0
+MAX_TRACK_KIB = 768.0
+
+# Spectral gates per source. The synth gates were tuned to the warm FM renderer;
+# recorded-style AI cues (real cymbals, brass, distorted guitars) are judged on
+# broad mastering sanity instead: not muddy, not shrill, no ice-pick 2.5-6.5 kHz glare.
+SPECTRAL_GATES = {
+    "synth": {"centroid": (CENTROID_MIN_HZ, CENTROID_MAX_HZ), "harsh_pct": HARSH_PCT_MAX, "harsh_body_db": HARSH_BODY_DB_MAX},
+    "lyria": {"centroid": (450.0, 4500.0), "harsh_pct": 22.0, "harsh_body_db": 0.0},
+    "file": {"centroid": (450.0, 4500.0), "harsh_pct": 22.0, "harsh_body_db": 0.0},
+}
 
 
 def parse_manifest() -> Dict[str, Dict[str, Any]]:
-    src = MANIFEST_TS.read_text(encoding="utf-8")
-    out: Dict[str, Dict[str, Any]] = {}
-    pat = re.compile(
-        r"^\s*([a-z0-9_]+)\s*:\s*\{\s*id:\s*'([^']+)',\s*src:\s*'([^']+)',\s*"
-        r"bpm:\s*(\d+),\s*bars:\s*(\d+),\s*loop:\s*(true|false),\s*"
-        r"loopStartSec:\s*([0-9.]+),\s*loopEndSec:\s*([0-9.]+),\s*"
-        r"durationSec:\s*([0-9.]+),\s*bytes:\s*(\d+)\s*\}",
-        re.M,
-    )
-    for m in pat.finditer(src):
-        tid = m.group(2)
-        out[tid] = {
-            "id": tid,
-            "src": m.group(3),
-            "bpm": int(m.group(4)),
-            "bars": int(m.group(5)),
-            "loop": m.group(6) == "true",
-            "loopStartSec": float(m.group(7)),
-            "loopEndSec": float(m.group(8)),
-            "durationSec": float(m.group(9)),
-            "bytes": int(m.group(10)),
-        }
-    return out
+    """Parse src/audio/trackManifest.ts via the shared music-pipeline reader."""
+    sys.path.insert(0, str(REPO_ROOT / "tools" / "music"))
+    from manifest_io import parse_manifest as _parse  # noqa: E402
+
+    return _parse(MANIFEST_TS)
 
 
 def decode_mp3_pcm(mp3_path: Path) -> np.ndarray:
@@ -316,6 +312,41 @@ import({json.dumps(bundle.as_uri())}).then(({{ TRACKS, MUSIC_TRACK_CATALOG }}) =
     return len(issues) == 0, issues
 
 
+def _roughness(seg: np.ndarray) -> float:
+    d2 = seg[2:] - 2.0 * seg[1:-1] + seg[:-2]
+    return float(np.sqrt(np.mean(d2 ** 2)))
+
+
+def measure_relative_seam_db(stereo: np.ndarray, loop_start_sec: float, loop_end_sec: float) -> Tuple[float, float]:
+    """
+    Seam gate for recorded-style (AI / file) cues, where an absolute click threshold is
+    meaningless (cymbals and MP3 noise already exceed it every few samples).
+
+    Returns (seam_vs_p95_db, preroll_match_db):
+      - seam_vs_p95_db: 2nd-difference "click energy" of the actual wrap junction
+        (loopEnd tail -> loopStart head, +-24 samples) relative to the 95th percentile
+        of the same measure at 3000 random positions inside the loop. <= 0 dB means the
+        wrap is no rougher than the track's own ordinary attacks.
+      - preroll_match_db: RMS difference between the pre-roll and the loop tail relative
+        to the loop level; codec noise sits well below -6 dB, a misaligned loop does not.
+    """
+    st = int(round(loop_start_sec * SR))
+    en = int(round(loop_end_sec * SR))
+    h = 24
+    seam = _roughness(np.concatenate([stereo[en - h : en], stereo[st : st + h]]))
+    rng = np.random.default_rng(1234)
+    pos = rng.integers(st + 4 * h, en - 4 * h, 3000)
+    natural = np.array([_roughness(stereo[p - h : p + h]) for p in pos])
+    p95 = float(np.percentile(natural, 95)) + 1e-12
+    win = 1024
+    tail = stereo[en - win : en]
+    pre = stereo[st - win : st]
+    diff = float(np.sqrt(np.mean((tail - pre) ** 2)))
+    # Reference the loop's overall level: a seam in a near-silent gap must not inflate the ratio.
+    level = float(np.sqrt(np.mean(stereo[st:en] ** 2))) + 1e-12
+    return 20.0 * math.log10(max(1e-12, seam) / p95), 20.0 * math.log10(max(1e-12, diff) / level)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Streets of Grump Audio QA Hard Gate")
     scope = parser.add_mutually_exclusive_group()
@@ -374,18 +405,27 @@ def main() -> int:
         wm = measure_welch(core)
         seam_db = measure_loop_seam_click_db(stereo, meta["loopStartSec"], meta["loopEndSec"]) if meta["loop"] else -99.9
 
+        gates = SPECTRAL_GATES[meta.get("source", "synth")]
         t_fails: List[str] = []
-        if not (CENTROID_MIN_HZ <= wm["centroid_hz"] <= CENTROID_MAX_HZ):
+        if not (gates["centroid"][0] <= wm["centroid_hz"] <= gates["centroid"][1]):
             t_fails.append(f"centroid={wm['centroid_hz']:.0f}Hz")
-        if wm["harsh_pct"] > HARSH_PCT_MAX:
+        if wm["harsh_pct"] > gates["harsh_pct"]:
             t_fails.append(f"2.5-6.5k={wm['harsh_pct']:.2f}%")
-        if wm["harsh_vs_body_db"] > HARSH_BODY_DB_MAX:
+        if wm["harsh_vs_body_db"] > gates["harsh_body_db"]:
             t_fails.append(f"H/B={wm['harsh_vs_body_db']:+.1f}dB")
+        if fsize / 1024.0 > MAX_TRACK_KIB:
+            t_fails.append(f"size={fsize / 1024.0:.0f}KiB>{MAX_TRACK_KIB:.0f}")
         if abs(lufs - LUFS_TARGET) > LUFS_TOL:
             t_fails.append(f"LUFS={lufs:.1f}")
         if clips > 0 or tp_db > TRUE_PEAK_DB_MAX:
             t_fails.append(f"peak={tp_db:+.1f}dBTP(clips={clips})")
-        if meta["loop"] and seam_db >= SEAM_DELTA_DB_MAX:
+        if meta["loop"] and meta.get("source", "synth") != "synth":
+            seam_db, match_db = measure_relative_seam_db(stereo, meta["loopStartSec"], meta["loopEndSec"])
+            if seam_db > 0.0:
+                t_fails.append(f"seam={seam_db:+.1f}dB>p95")
+            if match_db > -6.0:
+                t_fails.append(f"preroll-mismatch={match_db:+.1f}dB")
+        elif meta["loop"] and seam_db >= SEAM_DELTA_DB_MAX:
             t_fails.append(f"seam={seam_db:+.1f}dB")
 
         if t_fails:
@@ -394,7 +434,7 @@ def main() -> int:
         seam_str = f"{seam_db:+6.1f}" if meta["loop"] else "  jingle"
         status = "PASS" if not t_fails else f"FAIL ({', '.join(t_fails)})"
         print(
-            f"{tid:<18} | {meta['durationSec']:4.1f}s | {fsize/1024:4.0f}K | "
+            f"{tid:<18}{meta.get('source', 'synth')[0].upper()}| {meta['durationSec']:4.1f}s | {fsize/1024:4.0f}K | "
             f"{lufs:6.2f} | {tp_db:+5.1f} | {clips:5d} | {wm['centroid_hz']:6.0f}Hz | "
             f"{wm['low_pct']:4.1f}% | {wm['body_pct']:4.1f}% | {wm['harsh_pct']:7.2f}% | "
             f"{wm['harsh_vs_body_db']:+8.1f}dB | {seam_str:>7} | {status}"
@@ -402,6 +442,7 @@ def main() -> int:
         report_rows.append(
             {
                 "id": tid,
+                "source": meta.get("source", "synth"),
                 "durationSec": meta["durationSec"],
                 "bytes": fsize,
                 "lufs": round(lufs, 2),

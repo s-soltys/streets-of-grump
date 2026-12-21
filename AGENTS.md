@@ -40,6 +40,12 @@ Which runs, in order:
 - **Visual Pitch Workflow:** Follow `docs/VISUAL_PITCH_WORKFLOW.md` when resolving Batch 01+ decisions or adding new feature-flagged visual pitches in Dev Studio.
 - **Prerequisites for full `npm run verify`:** Node.js 22, Python 3.12 with `numpy` and `pillow`, `ffmpeg` on `PATH`, and Playwright Chromium headless shell (`npx playwright install chromium --only-shell`).
 
+## Music Pipeline & PR Previews
+
+- **Music:** follow `docs/MUSIC_PIPELINE.md`. `assets-src/music/briefs.json` is the source of truth; ship cues via `tools/music/ingest_music.py` (never hand-edit `src/audio/trackManifest.ts`). Each cue must be unmistakably inspired by its named act(s) (Pet Shop Boys, NSP, TWRP, ...), instrumental only, and clearly different from every other cue in genre/tempo/palette. Audition at `/music-lab/`.
+- **API keys:** only via the `GEMINI_API_KEY` env var of the single command that needs it; never write keys to the repo, logs, or chat.
+- **PR previews:** GitHub Pages serves the `gh-pages` branch. `main` deploys to its root; each same-repo PR deploys to `/pr-preview/pr-<N>/` and is removed when the PR closes. Do not switch Pages back to "GitHub Actions" source or the previews break.
+
 ## Visual Direction & User Steering Preferences
 
 Use these preferences from the user's Batch 01 resolution when designing future pitches or polish passes:

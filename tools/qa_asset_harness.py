@@ -131,7 +131,7 @@ VRAM_HARD_FAIL_MB = 72.0
 MAX_TEXTURE_DIM = 1280
 STANDALONE_WARN_MB = 15.0
 STANDALONE_FAIL_MB = 16.0
-STUDIO_AUDIO_MAX_MIB = 6.5
+STUDIO_AUDIO_MAX_MIB = 13.0  # keep in sync with tools/qa_audio_audit.py MAX_TOTAL_MIB
 
 REQUIRED_V3_SFX = (
     "gun_laser",
@@ -2753,7 +2753,7 @@ def check_integrity(verbose: bool = False) -> GateResult:
     else:
         manifest_src = manifest_path.read_text(encoding="utf-8")
         mpat = re.compile(
-            r"^\s*([a-z0-9_]+)\s*:\s*\{\s*id:\s*'([^']+)',\s*src:\s*'([^']+)'.*?bytes:\s*(\d+)\s*\}",
+            r"^\s*([a-z0-9_]+)\s*:\s*\{\s*id:\s*'([^']+)',\s*src:\s*'([^']+)'.*?bytes:\s*(\d+)(?:,\s*source:\s*'[a-z]+')?\s*\}",
             re.M,
         )
         for m in mpat.finditer(manifest_src):
