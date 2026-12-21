@@ -112,7 +112,14 @@ export function airPose(p: number, start: number, end: number, z: number, vz: nu
   return { frame, x: drive(p, start, end - 0.12, 3) };
 }
 
-export function throwPose(lift: number, p: number, v4: boolean): Pose {
+export function throwPose(lift: number, p: number, v4: boolean, mode: 'back' | 'forward' = 'back'): Pose {
+  if (mode === 'forward') {
+    const frame = lift < 0.34 ? (v4 ? 89 : 16)
+      : lift < 0.78 ? (v4 ? 19 : 16)
+      : lift < 1 ? (v4 ? 91 : 26)
+      : p < 0.68 ? 20 : p < 0.85 ? 54 : 45;
+    return { frame, x: drive(p, 0.44, 0.64, 6) };
+  }
   const frame = lift < 0.34 ? (v4 ? 89 : 16)
     : lift < 1 ? (v4 ? 91 : 26)
     : p < 0.65 ? 26 : p < 0.82 ? 54 : 45;
@@ -120,8 +127,8 @@ export function throwPose(lift: number, p: number, v4: boolean): Pose {
 }
 
 export function tumbleFrame(progress: number): number {
-  const t = clamp(progress) / 0.8;
-  return t >= 1 ? 34 : 30 + Math.floor(t * 4) % 4;
+  const t = clamp(progress);
+  return 30 + Math.min(3, Math.floor(t * 4));
 }
 
 export function fallPose(hero: boolean, z: number, vz: number, bounced: boolean,

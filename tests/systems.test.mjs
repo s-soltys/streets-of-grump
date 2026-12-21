@@ -85,16 +85,27 @@ test('two-player stage baseline survives one matching boss handoff and resets on
   assert.equal(sessionStore.results.stageScore, 0);
 });
 
-test('super cost and readiness agree before and after the Corvid unlock', () => {
+test('super 3-pip cost and readiness agree before and after the Corvid unlock', () => {
   const meter = new SuperMeterSystem();
   sessionStore.startNewCampaign(true, 'danny', 'brian');
-  meter.refill(0, 75);
+  assert.equal(meter.getValue(0), 120);
+  assert.equal(meter.getPips(0), 3);
+  assert.equal(meter.spendQuick(0), true);
+  assert.equal(meter.getValue(0), 80);
+  assert.equal(meter.getPips(0), 2);
+  assert.equal(meter.canSpendQuick(0), true);
+  assert.equal(meter.canSpendSuper(0), false);
   assert.equal(meter.spend(0), false);
+  assert.equal(meter.didCrossQuickReady(39, 40), true);
+  assert.equal(meter.didCrossQuickReady(40, 60), false);
+  meter.refund(0, 10);
+  assert.equal(meter.getValue(0), 90);
   sessionStore.setPhaseEnabled('corvid_awakening', true);
-  assert.equal(meter.didCrossReadyThreshold(74, 75), true);
+  assert.equal(meter.didCrossReadyThreshold(89, 90), true);
+  assert.equal(meter.canSpendSuper(0), true);
   assert.equal(meter.spend(0), true);
   assert.equal(meter.getValue(0), 0);
-  assert.equal(meter.getValue(1), 100);
+  assert.equal(meter.getValue(1), 120);
 });
 
 test('every shared keyboard prompt is a real binding and keyboard sides are disjoint', () => {

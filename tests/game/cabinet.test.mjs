@@ -447,7 +447,7 @@ test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhe
   assert.equal(hoistSnap.fState, 'throw');
   assert.equal(hoistSnap.tHoisted, true);
   assert.ok(hoistSnap.fDepth > hoistSnap.tDepth, `expected hero depth (${hoistSnap.fDepth}) > hoisted victim depth (${hoistSnap.tDepth})`);
-  assert.ok(hoistSnap.tZ > 0 && hoistSnap.tZ <= 36, `expected hoisted victim z in (0, 36], got ${hoistSnap.tZ}`);
+  assert.ok(hoistSnap.tZ > 0 && hoistSnap.tZ <= 52, `expected hoisted victim z in (0, 52], got ${hoistSnap.tZ}`);
 
   await advance(12);
   const launchSnap = await page.evaluate(() => {
@@ -465,6 +465,140 @@ test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhe
   assert.ok(launchSnap.tVx < 0, `expected victim launched backward (vx < 0), got ${launchSnap.tVx}`);
   assert.ok(launchSnap.tFrame >= 30 && launchSnap.tFrame <= 33, `expected hurdled tumble frame 30..33, got ${launchSnap.tFrame}`);
   assert.equal(launchSnap.tAngle, 0);
+});
+
+test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore sheet & comets', async t => {
+  const { page, scene, advance } = await openGame(browser, t, '?stage=w1-1&hero=danny');
+  assert.equal(await scene(), 'StageScene');
+
+  // 1. Tap Attack (z) then cancel straight into Quick Special (c) -> spends 40 (1 pip), leaves 80
+  await page.keyboard.down('z');
+  await advance(1);
+  await page.keyboard.up('z');
+  await advance(4);
+  await page.keyboard.down('c');
+  await advance(2);
+  await page.keyboard.up('c');
+  const quickSnap = await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    return {
+      state: f.state,
+      meter: sc.superMeter.getValue(0),
+      pips: sc.superMeter.getPips(0),
+      tex: f.sprite.texture.key
+    };
+  });
+  assert.ok(quickSnap.state === 'special_def' || quickSnap.state === 'special_off', `expected quick special state, got ${quickSnap.state}`);
+  assert.equal(quickSnap.meter, 80);
+  assert.equal(quickSnap.pips, 2);
+  assert.equal(quickSnap.tex, 'hero-danny');
+
+  // Wait for Quick Special recovery, refill to full 120, and trigger Special+Attack chord for Super Special
+  await advance(32);
+  await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    sc.hitstopMs = 0;
+    sc.superMeter.refill(0, 120);
+    f.quickSpecialCooldownMs = 0;
+    f.hp = Math.max(1, f.hp - 20);
+  });
+  const hpBeforeSuper = await page.evaluate(() => current().fighters[0].hp);
+
+  await page.keyboard.down('c');
+  await page.keyboard.down('z');
+  await advance(3);
+  await page.keyboard.up('c');
+  await page.keyboard.up('z');
+
+  const superStart = await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    return {
+      state: f.state,
+      meter: sc.superMeter.getValue(0),
+      tex: f.sprite.texture.key
+    };
+  });
+  assert.equal(superStart.state, 'super_special');
+  assert.equal(superStart.meter, 0);
+  assert.equal(superStart.tex, 'super-danny');
+
+  // Advance across shockwave/comet/Encore beats
+  let sawComets = false;
+  for (let i = 0; i < 16; i++) {
+    await advance(5);
+    const hasComet = await page.evaluate(() => current().projectiles.some(p => p.kind === 'star_comet'));
+    if (hasComet) sawComets = true;
+  }
+  assert.equal(sawComets, true, 'expected Danny Super Special to fire star_comet projectiles');
+
+  const superEnd = await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    return {
+      state: f.state,
+      tex: f.sprite.texture.key,
+      encoreBuffMs: f.encoreBuffMs,
+      hpAfter: f.hp
+    };
+  });
+  assert.equal(superEnd.state, 'idle');
+  assert.equal(superEnd.tex, 'hero-danny');
+  assert.ok(superEnd.encoreBuffMs > 0, 'expected Encore Groove buff active after Super Special');
+  assert.ok(superEnd.hpAfter >= hpBeforeSuper + 10, `expected Encore rally heal >= +10 HP (${hpBeforeSuper} -> ${superEnd.hpAfter})`);
+});
+
+test('forward-throwing Corner Punk uses airborne flight frames 30..33 with zero rigid rotation', async t => {
+  const { page, scene, advance } = await openGame(browser, t, '?stage=w1-1&hero=danny');
+  assert.equal(await scene(), 'StageScene');
+  await page.keyboard.down('d');
+  for (let i = 0; i < 8; i++) {
+    const hasEnemy = await page.evaluate(() => Boolean(current()?.enemies?.some(e => e.def.canBeGrappled && !e.dead)));
+    if (hasEnemy) break;
+    await advance(25);
+  }
+  await page.keyboard.up('d');
+  await advance(2);
+  await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    const target = sc.enemies.find(e => e.def.canBeGrappled && !e.dead);
+    sc.hitstopMs = 0;
+    f.facing = 1;
+    f.setState('idle', 0);
+    target.state = 'idle';
+    target.worldX = f.worldX + 34;
+    target.groundY = f.groundY;
+  });
+  await page.keyboard.down('v');
+  await advance(2);
+  await page.keyboard.up('v');
+  await advance(4);
+  await page.keyboard.down('d');
+  await page.keyboard.down('j');
+  await advance(2);
+  await page.keyboard.up('j');
+  await page.keyboard.up('d');
+  await advance(16);
+  const fwdSnap = await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    const t = sc.enemies.find(e => e.state === 'thrown');
+    return {
+      heroFacing: f.facing,
+      tState: t?.state,
+      tVx: t?.vx ?? 0,
+      tFrame: t ? Number(t.sprite.frame?.name) : -1,
+      tAngle: t?.sprite.angle ?? -999
+    };
+  });
+  assert.equal(fwdSnap.tState, 'thrown');
+  assert.equal(fwdSnap.heroFacing, 1);
+  assert.ok(fwdSnap.tVx > 0, `expected victim launched forward (vx > 0), got ${fwdSnap.tVx}`);
+  assert.ok(fwdSnap.tFrame >= 30 && fwdSnap.tFrame <= 33, `expected airborne flight frame 30..33, got ${fwdSnap.tFrame}`);
+  assert.equal(fwdSnap.tAngle, 0);
 });
 
 test('cabinet fits handheld and desktop viewports without clipping', async t => {

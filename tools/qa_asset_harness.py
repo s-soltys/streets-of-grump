@@ -1460,6 +1460,63 @@ def check_characters(
                 )
 
     res.metrics["bikers"] = biker_metrics
+
+    # --- Companion Super Special sheets (super-*.png: 960x120 = 8x1 of 120x120) ---
+    super_metrics: Dict[str, Any] = {}
+    for path in sorted(SPRITES_DIR.glob("super-*.png")):
+        with Image.open(path) as raw:
+            im = raw.convert("RGBA")
+        w, h = im.size
+        fw, fh = 120, 120
+        ok = True
+        if w > MAX_TEXTURE_DIM or h > MAX_TEXTURE_DIM:
+            ok = False
+            res.failures.append(f"{path.name}: dimension {w}x{h} exceeds MAX_TEXTURE_DIM {MAX_TEXTURE_DIM}")
+        if w % fw != 0 or h % fh != 0 or (w // fw) * (h // fh) < 8:
+            ok = False
+            res.failures.append(f"{path.name}: expected grid of {fw}x{fh} with >=8 frames, got {w}x{h}")
+            continue
+        cols = w // fw
+        rows = h // fh
+        total_frames = cols * rows
+        empty_frames = []
+        tiny_found = []
+        chroma_total = 0
+        opaque_total = 0
+        for fi in range(total_frames):
+            ox, oy = (fi % cols) * fw, (fi // cols) * fh
+            _, op, _, _, ch, _, t_sizes = extract_frame_mask_and_stats(im, ox, oy, fw, fh)
+            chroma_total += ch
+            opaque_total += op
+            if op == 0:
+                empty_frames.append(fi)
+            for tsz in t_sizes:
+                tiny_found.append((fi, tsz))
+        if empty_frames:
+            ok = False
+            res.failures.append(f"{path.name}: empty frames {empty_frames}")
+        if chroma_total > 0:
+            ok = False
+            pct = chroma_total / max(1, opaque_total) * 100.0
+            res.failures.append(
+                f"{path.name}: chroma-key fringe detected ({chroma_total} px = {pct:.3f}%, must be 0.0%)"
+            )
+        if tiny_found:
+            ok = False
+            sample = ", ".join(f"f{fi}({sz}px)" for fi, sz in tiny_found[:6])
+            res.failures.append(
+                f"{path.name}: {len(tiny_found)} tiny floating stray island(s) <=8px: {sample}"
+            )
+        super_metrics[path.name] = {"dims": f"{w}x{h}", "frames": total_frames, "chroma": chroma_total}
+        if ok:
+            res.passed += 1
+            if verbose:
+                res.infos.append(
+                    f"  [PASS] {path.name:<22} {w}x{h} ({total_frames}f super) chroma=0 islands=0"
+                )
+    if super_metrics:
+        res.metrics["supers"] = super_metrics
+
     return res
 
 

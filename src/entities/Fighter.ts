@@ -133,6 +133,9 @@ export class FighterEntity {
   public hitConnectedThisState = false;
   public swingDurabilityUsed = false;
   public invulnMs = 0;
+  public quickSpecialCooldownMs = 0;
+  public encoreBuffMs = 0;
+  public superPhaseFlags = 0;
   public hitFlashMs = 0;
   public swapCooldownMs = 0;
   public dodgeCooldownMs = 0;
@@ -182,6 +185,8 @@ export class FighterEntity {
   private dodgeDustCount = 0;
   private dodgeAfterimageCount = 0;
   private landingCushionMs = 0;
+  private usingSuperSheet = false;
+  private encoreMoteAccumMs = 0;
   private readonly activeCasings: BrassCasing[] = [];
 
   // Very subtle kinetic squash-and-stretch (productized P05)
@@ -392,7 +397,12 @@ export class FighterEntity {
     this.weaponBlitzBurstFired = false;
     this.slashTrailSpawned = false;
     this.weaponEchoCount = 0;
+    this.superPhaseFlags = 0;
     this.knockdownBounces = 0;
+    if (this.usingSuperSheet && next !== 'super_special' && this.sprite) {
+      this.usingSuperSheet = false;
+      this.sprite.setTexture(this.def.textureKey, HERO_FRAMES.idle[0]);
+    }
     this.dodgeEvadedThisRoll = false;
     this.dodgeDustCount = 0;
     this.dodgeAfterimageCount = 0;
@@ -448,6 +458,7 @@ export class FighterEntity {
       this.state === 'blitz' ||
       this.state === 'special_def' ||
       this.state === 'special_off' ||
+      this.state === 'super_special' ||
       this.state === 'throw' ||
       this.state === 'pickup' ||
       this.state === 'weapon_swing' ||
@@ -521,6 +532,7 @@ export class FighterEntity {
     const prevFacing = this.facing;
 
     this.releaseGrapple();
+    this.usingSuperSheet = false;
     this.fighterId = nextId;
     this.def = FIGHTER_MAP[nextId];
     this.sizeProfile = resolveEntitySize(this.def);
@@ -794,6 +806,7 @@ export class FighterEntity {
       this.state === 'weapon_blitz' ||
       this.state === 'special_def' ||
       this.state === 'special_off' ||
+      this.state === 'super_special' ||
       this.state === 'hurt' ||
       this.state === 'knockdown'
     ) {
@@ -855,7 +868,7 @@ export class FighterEntity {
     if (this.invulnMs > 0 || this.state === 'ko' || this.state === 'knockdown' || this.state === 'victory') {
       return false;
     }
-    if (this.state === 'special_def') return false;
+    if (this.state === 'special_def' || this.state === 'super_special') return false;
 
     this.releaseGrapple();
     this.hp -= dmg;
@@ -927,8 +940,35 @@ export class FighterEntity {
     return true;
   }
 
+  public activateEncoreGroove(durationMs = 6000): number {
+    this.encoreBuffMs = Math.max(this.encoreBuffMs, durationMs);
+    const pState = sessionStore.state.players[this.playerIndex];
+    let activeHealed = 0;
+    for (let i = 0; i < pState.team.length; i++) {
+      const member = pState.team[i];
+      if (member.ko || member.hp <= 0) continue;
+      const before = member.hp;
+      const regen = Math.round(member.pendingRegen);
+      if (regen > 0) {
+        member.hp = Math.min(member.maxHp, member.hp + regen);
+        member.pendingRegen = 0;
+      }
+      if (member.id === this.fighterId && member.hp - before < 10) {
+        member.hp = Math.min(member.maxHp, before + 10);
+      }
+      if (member.id === this.fighterId) {
+        activeHealed = Math.max(0, Math.round(member.hp - before));
+      }
+    }
+    return activeHealed;
+  }
+
+  public getTempoMultiplier(): number {
+    return this.encoreBuffMs > 0 ? 1.15 : 1.0;
+  }
+
   public shouldFireSpecialProjectile(): boolean {
-    if (this.state === 'special_off' && !this.specialProjectileFired && this.stateTimerMs < 240) {
+    if (this.state === 'special_off' && !this.specialProjectileFired && this.stateTimerMs < 205) {
       this.specialProjectileFired = true;
       return true;
     }
@@ -1242,7 +1282,7 @@ export class FighterEntity {
       return motion.rollPose(p, v4);
     } else if (state === 'special_off' || state === 'special_def') {
       const mode = visualFlags.get('specialMotion');
-      if (mode !== 'off') return motion.specialPose(state === 'special_def', p, this.specialProjectileFired, v4, mode);
+      return motion.specialPose(state === 'special_def', p, this.specialProjectileFired, v4, mode === 'off' ? 'cast_sync' : mode);
     } else if (state === 'weapon_swing_1' || state === 'weapon_swing_2' || state === 'weapon_swing_3') {
       if (hit && this.equippedWeapon && this.isV3Hero) {
         const heavy = ITEM_DEFS[this.equippedWeapon].gripArchetype === 'melee_heavy';
@@ -1255,7 +1295,7 @@ export class FighterEntity {
         return motion.airPose(p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.z, this.vz, state === 'weapon_jump', v4);
       }
     } else if (state === 'throw') {
-      return motion.throwPose(1 - this.throwLiftMs / 145, p, v4);
+      return motion.throwPose(1 - this.throwLiftMs / 145, p, v4, this.throwMode);
     } else if (state === 'knockdown' && v4) {
       return motion.fallPose(true, this.z, this.vz, this.knockdownBounces > 0, this.stateTimerMs);
     }
@@ -1274,6 +1314,12 @@ export class FighterEntity {
     }
 
     if (this.invulnMs > 0) this.invulnMs = Math.max(0, this.invulnMs - dtMs);
+    if (this.quickSpecialCooldownMs > 0) {
+      this.quickSpecialCooldownMs = Math.max(0, this.quickSpecialCooldownMs - dtMs);
+    }
+    if (this.encoreBuffMs > 0) {
+      this.encoreBuffMs = Math.max(0, this.encoreBuffMs - dtMs);
+    }
     if (this.swapCooldownMs > 0) this.swapCooldownMs = Math.max(0, this.swapCooldownMs - dtMs);
     if (this.dodgeCooldownMs > 0) this.dodgeCooldownMs = Math.max(0, this.dodgeCooldownMs - dtMs);
     if (this.assistCooldownMs > 0) this.assistCooldownMs = Math.max(0, this.assistCooldownMs - dtMs);
@@ -1724,18 +1770,47 @@ export class FighterEntity {
       if (pose.tilt !== undefined) this.sprite.setAngle(pose.tilt * this.facing);
     }
 
+    let superLiftY = 0;
+    if (this.state === 'super_special') {
+      this.sprite.stop();
+      if (this.fighterId === 'danny' && this.scene.textures.exists('super-danny')) {
+        if (!this.usingSuperSheet || this.sprite.texture.key !== 'super-danny') {
+          this.usingSuperSheet = true;
+          this.sprite.setTexture('super-danny', 0);
+        }
+        const sf =
+          p < 0.14 ? 0
+            : p < 0.28 ? 1
+              : p < 0.42 ? 2
+                : p < 0.54 ? 3
+                  : p < 0.72 ? 4
+                    : p < 0.82 ? 5
+                      : p < 0.90 ? 6 : 7;
+        this.sprite.setFrame(sf);
+        if (p >= 0.24 && p <= 0.48) {
+          superLiftY = -Math.round(Math.sin(((p - 0.24) / 0.24) * Math.PI) * 18);
+        }
+        if (p >= 0.50 && p <= 0.78) {
+          lungeX = this.facing * 8;
+        }
+      } else {
+        const fallback = [19, 25, 53, 24, 47, 28];
+        this.sprite.setFrame(this.pickSeqFrame(fallback, p));
+      }
+    }
+
     const legacyBackFlip = this.state === 'back_attack' && !this.isV2Hero && p >= 0.14 && p <= 0.76;
     const shiftY = this.state === 'jump' || this.state === 'jump_kick'
       ? motion.airShift(this.fighterId, Number(this.sprite.frame.name), this.z, visualFlags.get('airAnchor'))
       : pose?.y ?? 0;
-    const visualY = Math.round(this.groundY - this.z + this.swapEntryOffsetY + shiftY);
+    const visualY = Math.round(this.groundY - this.z + this.swapEntryOffsetY + shiftY + superLiftY);
     this.sprite.setPosition(rx + lungeX, visualY);
     this.sprite.setFlipX(legacyBackFlip ? this.facing === 1 : this.facing === -1);
     this.sprite.setDepth(this.state === 'grapple' || this.state === 'throw' ? this.groundY + 0.35 : this.groundY);
 
     if (this.state === 'dodge' && this.invulnMs > 0) {
       this.sprite.setAlpha(visualFlags.get('rollTrace') === 'clean' ? 1 : 0.88);
-    } else if (this.invulnMs > 0 && this.state !== 'special_def' && this.state !== 'hurt') {
+    } else if (this.invulnMs > 0 && this.state !== 'special_def' && this.state !== 'super_special' && this.state !== 'hurt') {
       this.sprite.setAlpha(Math.floor(this.invulnMs / 55) % 2 === 0 ? 0.55 : 1);
     } else if (this.respawnBlinkMs > 0) {
       this.sprite.setAlpha(Math.floor(this.respawnBlinkMs / 50) % 2 === 0 ? 0.45 : 1);
@@ -1748,6 +1823,7 @@ export class FighterEntity {
       !this.weaponSprite ||
       !this.equippedWeapon ||
       this.state === 'back_attack' ||
+      this.state === 'super_special' ||
       (this.state === 'weapon_throw' && this.weaponThrowFired);
 
     if (!forceHideWeapon && this.weaponSprite && this.equippedWeapon) {
@@ -1876,6 +1952,28 @@ export class FighterEntity {
     } else {
       this.weaponSprite?.setVisible(false);
       this.handClaspSprite?.setVisible(false);
+    }
+
+    // Subtle Encore Groove star motes around boots while buff is active
+    if (this.encoreBuffMs > 0 && this.state !== 'ko') {
+      this.encoreMoteAccumMs += dtMs;
+      if (this.encoreMoteAccumMs >= 130) {
+        this.encoreMoteAccumMs = 0;
+        const mx = rx + Math.round((Math.random() - 0.5) * 32);
+        const my = ry - 2 - Math.round(Math.random() * 10);
+        const col = Math.random() < 0.5 ? 0xffcf44 : 0x48e0f0;
+        const mote = this.scene.add.rectangle(mx, my, 3, 3, col, 0.92).setDepth(this.groundY + 1.1);
+        this.scene.tweens.add({
+          targets: mote,
+          y: my - 18,
+          alpha: 0,
+          duration: 380,
+          ease: 'Quad.easeOut',
+          onComplete: () => mote.destroy()
+        });
+      }
+    } else {
+      this.encoreMoteAccumMs = 0;
     }
 
     // ---- PERSISTENT CORVID SPIRIT AURA (Generic for ALL heroes #1-#6!) ----

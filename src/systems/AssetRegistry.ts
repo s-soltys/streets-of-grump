@@ -29,6 +29,8 @@ import {
   HERO_FRAMES,
   HERO_PORTRAIT_ANIM_SHEET,
   HERO_SHEET,
+  HERO_SUPER_FRAMES,
+  HERO_SUPER_SHEET,
   HERO_V2_FRAMES,
   HERO_V3_FRAMES,
   HERO_V4_FRAMES,
@@ -244,7 +246,13 @@ function buildCoreAssets(): AssetSpec[] {
     ),
     sheetSpec('seagull', 'assets/sprites/seagull.png', SEAGULL_SHEET.frameWidth, SEAGULL_SHEET.frameHeight),
     sheetSpec('corvid', 'assets/sprites/corvid.png', CORVID_SHEET.frameWidth, CORVID_SHEET.frameHeight),
-    sheetSpec('go-arrow', 'assets/sprites/go-arrow.png', GO_ARROW_SHEET.frameWidth, GO_ARROW_SHEET.frameHeight)
+    sheetSpec('go-arrow', 'assets/sprites/go-arrow.png', GO_ARROW_SHEET.frameWidth, GO_ARROW_SHEET.frameHeight),
+    sheetSpec(
+      'super-danny',
+      'assets/sprites/super-danny.png',
+      HERO_SUPER_SHEET.frameWidth,
+      HERO_SUPER_SHEET.frameHeight
+    )
   );
   return specs;
 }
@@ -716,6 +724,8 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
       makeAnim(scene, 'corvid-elder', 'hover', CORVID_ELDER_FRAMES.hover, 6, -1);
     } else if (key === 'corvid-fx') {
       makeAnim(scene, 'corvid-fx', 'burst', [2, 3], 12, 0);
+    } else if (key === 'super-danny') {
+      makeAnim(scene, 'super-danny', 'encore', HERO_SUPER_FRAMES.danny, 10, 0);
     }
   }
 }

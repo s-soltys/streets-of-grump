@@ -38,6 +38,8 @@ export interface FighterControllerContext {
   getProjectiles: () => ProjectileEntity[];
   markSpecialProjectile?: (proj: ProjectileEntity) => void;
   onNeedStar?: (playerIndex: 0 | 1) => void;
+  onNeedSuper?: (playerIndex: 0 | 1) => void;
+  onSuperSpecialStart?: (fighter: FighterEntity) => void;
   isScriptedDefeatTriggered: () => boolean;
   isPlayerDownWaiting: (playerIndex: 0 | 1) => boolean;
   clearPlayerDownWaiting: (playerIndex: 0 | 1) => void;
@@ -68,28 +70,50 @@ export class FighterController {
     return null;
   }
 
-  private tryPaySpecialCost(fighter: FighterEntity, classicHpCost: number): 'super' | 'classic' | false {
-    if (this.ctx.superMeter.isModeEnabled()) {
-      if (!this.ctx.superMeter.spend(fighter.playerIndex)) {
-        fmSynth.sfx('menu_move');
-        this.ctx.onNeedStar?.(fighter.playerIndex);
-        if (true) {
-          this.ctx.spawnPopup('NEED STAR!', fighter.worldX, fighter.groundY - 84, 0x48e0f0);
-        }
-        return false;
-      }
-      return 'super';
-    }
-
-    // Classic SoR2 mode: prevent 1-HP zero-cost invincible special spam!
-    if (fighter.hp <= 1) {
+  private tryPayQuickSpecialCost(fighter: FighterEntity): boolean {
+    if (fighter.quickSpecialCooldownMs > 0) return false;
+    if (!this.ctx.superMeter.spendQuick(fighter.playerIndex)) {
       fmSynth.sfx('menu_move');
+      this.ctx.onNeedStar?.(fighter.playerIndex);
+      this.ctx.spawnPopup('NEED PIP!', fighter.worldX, fighter.groundY - 84, 0x48e0f0);
       return false;
     }
-    const spMult = sessionStore.getTeamModifiers().specialHpCostMultiplier;
-    const cost = Math.max(1, Math.round(classicHpCost * spMult));
-    fighter.hp = Math.max(1, fighter.hp - cost);
-    return 'classic';
+    return true;
+  }
+
+  private triggerSuperSpecial(fighter: FighterEntity, moveX: number, refundQuick = false): boolean {
+    const meter = this.ctx.superMeter;
+    const refundAmt = refundQuick ? meter.getQuickCost() : 0;
+    if (meter.getValue(fighter.playerIndex) + refundAmt < meter.getSuperCost()) {
+      fmSynth.sfx('menu_move');
+      (this.ctx.onNeedSuper ?? this.ctx.onNeedStar)?.(fighter.playerIndex);
+      this.ctx.spawnPopup('NEED MAX STAR!', fighter.worldX, fighter.groundY - 86, 0xffcf44);
+      return false;
+    }
+    if (refundQuick) {
+      meter.refund(fighter.playerIndex, refundAmt);
+    }
+    if (!meter.spendSuper(fighter.playerIndex)) return false;
+
+    this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
+    this.ctx.inputMgr.consumeSpecialAttackChord(fighter.playerIndex);
+    if (moveX !== 0) fighter.facing = moveX > 0 ? 1 : -1;
+    fighter.z = 0;
+    fighter.vz = 0;
+    fighter.vx = 0;
+    fighter.vy = 0;
+    fighter.quickSpecialCooldownMs = 260;
+
+    if (fighter.fighterId === 'danny') {
+      fighter.invulnMs = 1120;
+      fighter.setState('super_special', 1020);
+    } else {
+      fighter.invulnMs = 760;
+      fighter.setState('super_special', 640);
+    }
+    this.ctx.onSuperSpecialStart?.(fighter);
+    this.spawnSpecialCastRipple(fighter);
+    return true;
   }
 
   private findTargetGroundYInCone(fighter: FighterEntity): number | undefined {
@@ -856,15 +880,14 @@ export class FighterController {
   }
 
   private triggerDefensiveSpecial(fighter: FighterEntity): boolean {
-    const paid = this.tryPaySpecialCost(fighter, 8);
-    if (!paid) return false;
+    if (!this.tryPayQuickSpecialCost(fighter)) return false;
     this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
-    fighter.invulnMs = 300;
-    fighter.setState('special_def', 360);
+    fighter.invulnMs = 200;
+    fighter.quickSpecialCooldownMs = 220;
+    fighter.setState('special_def', 300);
     fighter.playAnim('special_def', false);
-    this.ctx.onSpecialSpotlight?.(fighter);
-    fmSynth.sfx(paid === 'super' ? 'super_burst' : 'special');
-    fighter.triggerHitbox(148, 40, fighter.def.damage.specialDef, true, true, {
+    fmSynth.sfx('special');
+    fighter.triggerHitbox(142, 38, fighter.def.damage.specialDef, true, true, {
       activeStartPct: 0.08,
       activeEndPct: 0.78,
       armorDamage: 2,
@@ -881,14 +904,14 @@ export class FighterController {
   }
 
   private triggerOffensiveSpecial(fighter: FighterEntity, moveX: number): boolean {
-    const paid = this.tryPaySpecialCost(fighter, 10);
-    if (!paid) return false;
+    if (!this.tryPayQuickSpecialCost(fighter)) return false;
     this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
     fighter.facing = moveX > 0 ? 1 : -1;
-    fighter.setState('special_off', 420);
+    fighter.invulnMs = Math.max(fighter.invulnMs, 110);
+    fighter.quickSpecialCooldownMs = 220;
+    fighter.setState('special_off', 310);
     fighter.playAnim('special_off', false);
-    this.ctx.onSpecialSpotlight?.(fighter);
-    fmSynth.sfx(paid === 'super' ? 'super_burst' : 'special');
+    fmSynth.sfx('special');
     this.ctx.combat.spawnFx(
       fighter.fighterId === 'danny' ? 'star_burst' : fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke',
       fighter.worldX + fighter.facing * 20,
@@ -897,6 +920,103 @@ export class FighterController {
     );
     this.spawnSpecialCastRipple(fighter);
     return true;
+  }
+
+  private updateSuperSpecialBeats(fighter: FighterEntity, p: number): void {
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const laneOffsets = (dy: number) => this.clampWalkY(fighter.groundY + dy);
+
+    if (fighter.fighterId === 'danny') {
+      if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.44) {
+        fighter.superPhaseFlags |= 1;
+        fighter.triggerHitbox(176, 48, fighter.def.damage.superSpecial, false, true, {
+          activeStartPct: 0.42,
+          activeEndPct: 0.62,
+          armorDamage: 3,
+          canBreakBlock: true,
+          centered: true
+        });
+        this.ctx.combat.spawnFx('star_burst', fighter.worldX, fighter.groundY - 36, false, 0xffcf44, fighter.groundY + 8, 1.35);
+        this.ctx.combat.spawnFx('shock_ring', fighter.worldX, fighter.groundY - 8, false, 0x48e0f0, fighter.groundY + 7, 1.45);
+        this.ctx.scene.cameras.main.shake(140, 0.006);
+      }
+      if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.54) {
+        fighter.superPhaseFlags |= 2;
+        const cometDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * dmgScale));
+        for (const dy of [-26, 26]) {
+          const comet = new ProjectileEntity(
+            this.ctx.scene, 'player', 'star_comet', fighter.playerIndex,
+            fighter.worldX + fighter.facing * 30, laneOffsets(dy), 36, fighter.facing, cometDmg,
+            { speed: 440, armorDamage: 2, canBreakBlock: true, bossDamageMult: 0.72 }
+          );
+          this.ctx.markSpecialProjectile?.(comet);
+          this.ctx.getProjectiles().push(comet);
+        }
+      }
+      if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.62) {
+        fighter.superPhaseFlags |= 4;
+        const cometDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * dmgScale));
+        for (const dy of [-13, 13]) {
+          const comet = new ProjectileEntity(
+            this.ctx.scene, 'player', 'star_comet', fighter.playerIndex,
+            fighter.worldX + fighter.facing * 34, laneOffsets(dy), 40, fighter.facing, cometDmg,
+            { speed: 460, armorDamage: 2, canBreakBlock: true, bossDamageMult: 0.72 }
+          );
+          this.ctx.markSpecialProjectile?.(comet);
+          this.ctx.getProjectiles().push(comet);
+        }
+      }
+      if ((fighter.superPhaseFlags & 8) === 0 && p >= 0.70) {
+        fighter.superPhaseFlags |= 8;
+        const leadDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * 1.25 * dmgScale));
+        const lead = new ProjectileEntity(
+          this.ctx.scene, 'player', 'star_comet', fighter.playerIndex,
+          fighter.worldX + fighter.facing * 38, fighter.groundY, 38, fighter.facing, leadDmg,
+          { speed: 500, armorDamage: 3, canBreakBlock: true, bossDamageMult: 0.78 }
+        );
+        this.ctx.markSpecialProjectile?.(lead);
+        this.ctx.getProjectiles().push(lead);
+        this.ctx.spawnCorvidSurge(fighter, true);
+      }
+      if ((fighter.superPhaseFlags & 16) === 0 && p >= 0.84) {
+        fighter.superPhaseFlags |= 16;
+        const healed = fighter.activateEncoreGroove(6000);
+        const msg = healed > 0 ? `ENCORE! +${healed} HP` : 'ENCORE GROOVE!';
+        this.ctx.spawnPopup(msg, fighter.worldX, fighter.groundY - 98, 0xffcf44);
+        fmSynth.sfx('pickup_score');
+      }
+      return;
+    }
+
+    // Brian & Arin fallback Super Special
+    if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.25) {
+      fighter.superPhaseFlags |= 1;
+      fighter.triggerHitbox(168, 44, fighter.def.damage.superSpecial, true, true, {
+        activeStartPct: 0.22,
+        activeEndPct: 0.56,
+        armorDamage: 3,
+        canBreakBlock: true,
+        centered: true
+      });
+      this.ctx.combat.spawnFx(
+        fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke',
+        fighter.worldX,
+        fighter.groundY - 34
+      );
+    }
+    if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.45) {
+      fighter.superPhaseFlags |= 2;
+      const dmg = Math.max(1, Math.round(fighter.def.damage.specialOff * 1.4 * dmgScale));
+      for (const dy of [-20, 0, 20]) {
+        const sp = new ProjectileEntity(
+          this.ctx.scene, 'player', fighter.def.offProjectileKind, fighter.playerIndex,
+          fighter.worldX + fighter.facing * 32, laneOffsets(dy), 40, fighter.facing, dmg
+        );
+        this.ctx.markSpecialProjectile?.(sp);
+        this.ctx.getProjectiles().push(sp);
+      }
+      this.ctx.spawnCorvidSurge(fighter, true);
+    }
   }
 
   /** Visual Pitch P49: specialCastRipple (bloom_ripple / flash_frame). */
@@ -1188,10 +1308,8 @@ export class FighterController {
       return;
     }
 
-    // Authentic SoR2 Defensive Special combo-breaker escape out of light `hurt` hitstun (works while holding directions!)
-    const canSpecialEscape = this.ctx.superMeter.isModeEnabled()
-      ? this.ctx.superMeter.canSpend(fighter.playerIndex)
-      : fighter.hp > 1;
+    // Authentic SoR2 Quick Defensive Special combo-breaker escape out of light `hurt` hitstun
+    const canSpecialEscape = this.ctx.superMeter.canSpendQuick(fighter.playerIndex);
     if (fighter.state === 'hurt' && inp.justSpecial && canSpecialEscape) {
       this.triggerDefensiveSpecial(fighter);
       return;
@@ -1279,6 +1397,10 @@ export class FighterController {
     if (fighter.state === 'weapon_shoot') {
       fighter.stateTimerMs -= dtMs;
       if (inp.justDodge && this.startDodgeRoll(fighter, inp)) return;
+      if (inp.justSuper) {
+        this.triggerSuperSpecial(fighter, inp.moveX);
+        return;
+      }
       if (inp.justSpecial) {
         if (inp.moveX !== 0) this.triggerOffensiveSpecial(fighter, inp.moveX);
         else this.triggerDefensiveSpecial(fighter);
@@ -1317,6 +1439,44 @@ export class FighterController {
     if (fighter.isAttackLockedState()) {
       fighter.stateTimerMs -= dtMs;
       const p = fighter.getStateProgress();
+
+      // Startup-cancel Quick Special into Super Special if the second button of the chord arrived slightly after
+      if (
+        inp.justSuper &&
+        (fighter.state === 'special_def' || fighter.state === 'special_off') &&
+        fighter.stateElapsedMs <= 70 &&
+        !fighter.hitConnectedThisState
+      ) {
+        if (this.triggerSuperSpecial(fighter, inp.moveX, true)) return;
+      }
+
+      // Combo-cancel normals, weapon swings, and blitzes directly into Super Special or Quick Special
+      const cancellable =
+        fighter.state === 'jab1' ||
+        fighter.state === 'jab2' ||
+        fighter.state === 'finisher' ||
+        fighter.state === 'weapon_swing_1' ||
+        fighter.state === 'weapon_swing_2' ||
+        fighter.state === 'weapon_swing_3' ||
+        fighter.state === 'blitz' ||
+        fighter.state === 'weapon_blitz';
+      if (cancellable && inp.justSuper) {
+        if (this.triggerSuperSpecial(fighter, inp.moveX)) return;
+      }
+      if (cancellable && inp.justSpecial && (p >= 0.2 || fighter.hitConnectedThisState)) {
+        if (inp.moveX !== 0) this.triggerOffensiveSpecial(fighter, inp.moveX);
+        else this.triggerDefensiveSpecial(fighter);
+        return;
+      }
+
+      if (fighter.state === 'super_special') {
+        this.updateSuperSpecialBeats(fighter, p);
+        if (fighter.stateTimerMs <= 0) {
+          fighter.setState('idle', 0);
+          fighter.playAnim('idle', true);
+        }
+        return;
+      }
 
       // Allow snappy attack/dodge cancel out of late weapon pickup flourish (>120ms)
       if (fighter.state === 'pickup' && fighter.weaponFlourishMs > 0 && fighter.stateElapsedMs >= 120) {
@@ -1368,7 +1528,8 @@ export class FighterController {
             fighter.groundY,
             40,
             fighter.facing,
-            Math.max(1, Math.round(fighter.def.damage.specialOff * dmgScale))
+            Math.max(1, Math.round(fighter.def.damage.specialOff * dmgScale)),
+            fighter.def.offProjectileKind === 'star_blast' ? { speed: 420 } : undefined
           );
           this.ctx.markSpecialProjectile?.(spProj);
           this.ctx.getProjectiles().push(spProj);
@@ -1394,7 +1555,7 @@ export class FighterController {
           } else if (fighter.state === 'weapon_swing_2' && fighter.comboQueued && fighter.equippedWeapon) {
             this.startWeaponSwing(fighter, 3);
           } else if (fighter.state === 'jab1' && fighter.comboQueued) {
-            fighter.setState('jab2', 200);
+            fighter.setState('jab2', Math.round(200 / fighter.getTempoMultiplier()));
             fighter.playAnim('jab2', false);
             this.applyComboStepLunge(fighter, 2);
             fmSynth.sfx('punch_light');
@@ -1403,7 +1564,7 @@ export class FighterController {
               activeEndPct: 0.68
             });
           } else if (fighter.state === 'jab2' && fighter.comboQueued) {
-            fighter.setState('finisher', 300);
+            fighter.setState('finisher', Math.round(300 / fighter.getTempoMultiplier()));
             fighter.playAnim('finisher', false);
             this.applyComboStepLunge(fighter, 3);
             fmSynth.sfx('punch_heavy');
@@ -1449,6 +1610,11 @@ export class FighterController {
 
       target.worldX = fighter.worldX + fighter.facing * 38;
       target.groundY = fighter.groundY;
+
+      if (inp.justSuper) {
+        fighter.releaseGrapple();
+        if (this.triggerSuperSpecial(fighter, inp.moveX)) return;
+      }
 
       if (inp.justDodge && fighter.dodgeCooldownMs <= 0) {
         fighter.releaseGrapple();
@@ -1608,6 +1774,11 @@ export class FighterController {
       return;
     }
 
+    if (inp.justSuper) {
+      this.triggerSuperSpecial(fighter, inp.moveX);
+      return;
+    }
+
     if (inp.justSpecial) {
       if (inp.moveX !== 0) {
         this.triggerOffensiveSpecial(fighter, inp.moveX);
@@ -1687,7 +1858,7 @@ export class FighterController {
         return;
       }
 
-      fighter.setState('jab1', 185);
+      fighter.setState('jab1', Math.round(185 / fighter.getTempoMultiplier()));
       fighter.playAnim('jab1', false);
       this.applyComboStepLunge(fighter, 1);
       fmSynth.sfx('punch_light');
@@ -1701,7 +1872,7 @@ export class FighterController {
     // True Sprint Run (Double-tap Left/Right & HOLD -> 1.42x speed, smooth lane steering, zero auto-grapple snag!)
     if (inp.sprinting && inp.sprintDir) {
       fighter.facing = inp.sprintDir;
-      const spdMult = sessionStore.getTeamModifiers().speedMultiplier;
+      const spdMult = sessionStore.getTeamModifiers().speedMultiplier * fighter.getTempoMultiplier();
       fighter.worldX += inp.sprintDir * fighter.def.walkSpeedX * 1.42 * spdMult * dtSec;
       fighter.groundY += inp.moveY * fighter.def.walkSpeedY * 0.85 * spdMult * dtSec;
       if (fighter.state !== 'sprint') {
@@ -1714,7 +1885,7 @@ export class FighterController {
     if (inp.moveX !== 0 || inp.moveY !== 0) {
       if (inp.moveX !== 0) fighter.facing = inp.moveX > 0 ? 1 : -1;
       const len = Math.hypot(inp.moveX, inp.moveY);
-      const spdMult = sessionStore.getTeamModifiers().speedMultiplier;
+      const spdMult = sessionStore.getTeamModifiers().speedMultiplier * fighter.getTempoMultiplier();
       fighter.worldX += (inp.moveX / len) * fighter.def.walkSpeedX * spdMult * dtSec;
       fighter.groundY += (inp.moveY / len) * fighter.def.walkSpeedY * spdMult * dtSec;
       fighter.state = 'walk';
@@ -1823,19 +1994,36 @@ export class FighterController {
     }
     fighter.throwLiftMs = Math.max(0, fighter.throwLiftMs - dtMs);
     const t = 1 - fighter.throwLiftMs / 145;
-    const startX = fighter.worldX + fighter.throwOrigFacing * 34;
-    const peakX =
-      fighter.worldX +
-      (fighter.throwMode === 'forward' ? fighter.throwOrigFacing * 18 : fighter.throwOrigFacing * 10);
-    const hx = Math.round(startX + (peakX - startX) * t);
-    const hz = Math.round(12 + Math.sin(t * Math.PI * 0.5) * 22);
+    let hx: number;
+    let hz: number;
+    let startZ: number;
+    let speedX: number;
+    let vz: number;
+    if (fighter.throwMode === 'back') {
+      const easeT = t * t * (3 - 2 * t);
+      hx = Math.round(fighter.worldX + fighter.throwOrigFacing * (34 - 52 * easeT));
+      hz = Math.round(10 + Math.sin(t * Math.PI * 0.72) * 38);
+      if (t >= 0.72) {
+        fighter.facing = fighter.throwDir;
+      }
+      startZ = 34;
+      speedX = 315;
+      vz = 230;
+    } else {
+      hx = Math.round(fighter.worldX + fighter.throwOrigFacing * (34 - 14 * Math.sin(t * Math.PI) + 8 * t));
+      hz = Math.round(8 + Math.sin(t * Math.PI * 0.65) * 20);
+      fighter.facing = fighter.throwOrigFacing;
+      startZ = 24;
+      speedX = 345;
+      vz = 190;
+    }
     target.setThrowHoistPose(hx, fighter.groundY, hz, fighter.throwOrigFacing === 1 ? -1 : 1);
 
     if (fighter.throwLiftMs <= 0) {
       fighter.throwLaunched = true;
       fighter.throwTarget = null;
-      fighter.facing = fighter.throwDir;
-      this.executeThrowLaunch(fighter, target, fighter.throwDir, fighter.throwMode, fighter.throwDamage, 34);
+      fighter.facing = fighter.throwMode === 'back' ? fighter.throwDir : fighter.throwOrigFacing;
+      this.executeThrowLaunch(fighter, target, fighter.throwDir, fighter.throwMode, fighter.throwDamage, startZ, speedX, vz);
     }
   }
 
@@ -1845,10 +2033,12 @@ export class FighterController {
     throwDir: 1 | -1,
     mode: 'back' | 'forward',
     throwDmg: number,
-    startZ: number
+    startZ: number,
+    speedX = 315,
+    vz = 230
   ): void {
     fmSynth.sfx('punch_heavy');
-    target.launchThrown(throwDir, fighter.playerIndex, throwDmg, { mode, startZ });
+    target.launchThrown(throwDir, fighter.playerIndex, throwDmg, { mode, startZ, speedX, vz });
     this.ctx.combat.spawnFx('hit_heavy', fighter.worldX + throwDir * 22, fighter.groundY - 40, throwDir === -1);
     this.ctx.scene.cameras.main.shake(110, 0.0062);
     this.ctx.combat.showDamageNumber(throwDmg, target.worldX, target.groundY - 56, true);
