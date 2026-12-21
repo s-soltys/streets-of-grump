@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { FONT_SMALL, STAGE_DEPTHS } from '../config/display';
+import { ITEM_FRAME_BOTTOM } from '../data/groundContacts';
 import { ITEM_DEFS } from '../data/items';
+import { ITEMS_SHEET } from '../data/spriteFrames';
 import { playerDevices } from '../systems/PlayerDevices';
 import { playerGlyph } from '../systems/GamepadToast';
 import type { ItemDef, ItemType } from '../types/game';
@@ -28,6 +30,8 @@ export class PickupEntity {
   private glowGfx: Phaser.GameObjects.Graphics | null = null;
   private currentHint: 'PICK' | 'SWAP' | null = null;
   private currentHintLabel = '';
+  /** Sprite origin Y that puts the frame's lowest opaque row exactly on groundY. */
+  private readonly originY: number;
 
   constructor(
     scene: Phaser.Scene,
@@ -56,20 +60,21 @@ export class PickupEntity {
     const sw = 26;
     const sh = 8;
     if (scene.textures.exists('shadow-soft')) {
-      this.shadow = scene.add.image(Math.round(x), Math.round(groundY + 2), 'shadow-soft');
+      this.shadow = scene.add.image(Math.round(x), Math.round(groundY - 1), 'shadow-soft');
       this.shadowBaseScaleX = sw / 64;
       this.shadowBaseScaleY = sh / 24;
       this.shadow.setScale(this.shadowBaseScaleX, this.shadowBaseScaleY);
       this.shadow.setAlpha(0.85);
     } else {
-      this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY + 2), sw, sh, 0x05050a, 0.5);
+      this.shadow = scene.add.ellipse(Math.round(x), Math.round(groundY - 1), sw, sh, 0x05050a, 0.5);
       this.shadowBaseScaleX = 1;
       this.shadowBaseScaleY = 1;
     }
     this.shadow.setDepth(groundY - 2);
 
+    this.originY = (ITEM_FRAME_BOTTOM[this.def.frame] ?? ITEMS_SHEET.frameHeight * 0.9) / ITEMS_SHEET.frameHeight;
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY - this.z), 'items', this.def.frame);
-    this.sprite.setOrigin(0.5, 0.9);
+    this.sprite.setOrigin(0.5, this.originY);
     this.sprite.setDepth(groundY + 0.5);
   }
 
@@ -82,7 +87,7 @@ export class PickupEntity {
     const scene = this.sprite?.scene;
     if (!scene || !this.sprite?.active) return;
     const flash = scene.add.sprite(this.sprite.x, this.sprite.y, 'items', this.def.frame);
-    flash.setOrigin(0.5, 0.9);
+    flash.setOrigin(0.5, this.originY);
     flash.setDepth(this.groundY + 8);
     flash.setTint(0xffffff);
     flash.setTintMode(Phaser.TintModes.FILL);
@@ -199,10 +204,11 @@ export class PickupEntity {
       }
     }
 
-    const bob = this.z === 0 ? Math.round(Math.sin(this.ageMs * 0.006) * 1.5) : 0;
+    // Items rest on the floor; only the 1UP token keeps its deliberate arcade hover (lift only, never sinks).
+    const bob = this.z === 0 && this.def.kind === 'oneup' ? -Math.round(Math.abs(Math.sin(this.ageMs * 0.006)) * 2) : 0;
     const rx = Math.round(this.worldX);
     const ry = Math.round(this.groundY);
-    this.shadow.setPosition(rx, ry + 2);
+    this.shadow.setPosition(rx, ry - 1);
     const shadowScale = Math.max(0.5, 1 - this.z / 160);
     this.shadow.setScale(this.shadowBaseScaleX * shadowScale, this.shadowBaseScaleY * shadowScale);
     this.shadow.setDepth(this.groundY - 2);
@@ -257,9 +263,9 @@ export class PickupEntity {
               : 0xffcf44;
       const pulse = 0.72 + 0.28 * Math.sin(this.ageMs * 0.008);
       g.lineStyle(1.5, col, 0.78 * pulse);
-      g.strokeEllipse(rx, ry + 2, 28 + pulse * 6, 9 + pulse * 2);
+      g.strokeEllipse(rx, ry - 1, 28 + pulse * 6, 9 + pulse * 2);
       g.lineStyle(1, 0xffffff, 0.48 * pulse);
-      g.strokeEllipse(rx, ry + 2, 20, 6);
+      g.strokeEllipse(rx, ry - 1, 20, 6);
       const dy = Math.round(Math.sin(this.ageMs * 0.006) * 2.5);
       g.fillStyle(col, 0.9);
       g.fillTriangle(rx, ry - 32 + dy, rx + 3, ry - 28 + dy, rx - 3, ry - 28 + dy);

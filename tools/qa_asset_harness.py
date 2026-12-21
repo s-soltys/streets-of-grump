@@ -51,6 +51,7 @@ import json
 import math
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
@@ -1616,6 +1617,22 @@ def check_world(verbose: bool = False) -> GateResult:
                     res.infos.append(
                         "  [PASS] fx-weapons scale         4/4 projectiles within hero-relative size caps"
                     )
+
+    # Ground contact: props/pickups must rest on their measured footprint (no floating objects).
+    contact = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "tools" / "measure_ground_contacts.py"), "--check"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    if contact.returncode != 0:
+        res.failures.append(
+            "src/data/groundContacts.ts is stale vs props.png/items.png - run python3 tools/measure_ground_contacts.py"
+        )
+    else:
+        res.passed += 1
+        if verbose:
+            res.infos.append("  [PASS] ground contacts          props + items footprints match groundContacts.ts")
 
     return res
 
