@@ -325,7 +325,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
           </label>
           <span class="studio-subtitle" id="pitch-batch-sub"></span>
         </div>
-        <span class="inspector-summary-pill" id="pitch-summary-pill">0 accept · 0 tweak · 0 reject · 12 undecided</span>
+        <span class="inspector-summary-pill" id="pitch-summary-pill"></span>
       </div>
 
       <div class="pitches-filter-row">
@@ -602,6 +602,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
     splitMode: boolean;
     splitRatio: number;
     playing: boolean;
+    rate: number;
     inView: boolean;
     tSec: number;
     variantDescEl: HTMLElement;
@@ -705,6 +706,13 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
     }
   };
 
+  const syncPlayback = (rt: CardRuntime) => {
+    const play = rt.card.querySelector<HTMLButtonElement>('.pitch-play-btn')!;
+    play.setAttribute('aria-pressed', String(rt.playing));
+    play.setAttribute('aria-label', rt.playing ? 'Pause preview' : 'Play preview');
+    play.textContent = rt.playing ? 'II' : '▶';
+  };
+
   const syncCategoryChips = (pitches: VisualPitchDef[]) => {
     const counts = new Map<PitchCategory, number>();
     for (const p of pitches) {
@@ -755,7 +763,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
 
     const fallbackVf = visualFlags.toQueryString();
     const activeQuery = data.combinedQuery || fallbackVf;
-    playCombinedLink.href = activeQuery ? `../?stage=w1-1&vf=${activeQuery}` : '../?stage=w1-1';
+    playCombinedLink.href = activeQuery ? `../?stage=w1-1&vfMode=preview&vf=${activeQuery}` : '../?stage=w1-1';
     playCombinedLink.textContent = data.combinedQuery
       ? `PLAYTEST COMBINED (${data.accepted.length + data.tweak.length})`
       : 'PLAYTEST COMBINED PICKS';
@@ -823,6 +831,9 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
           <canvas width="320" height="168" aria-label="Animated preview for ${escapeHtml(pitch.title)}"></canvas>
           <div class="pitch-preview-overlay">
             <button type="button" class="pitch-mini-btn pitch-split-btn" aria-pressed="true" title="Toggle Before/After split wipe">SPLIT A/B</button>
+            <button type="button" class="pitch-mini-btn pitch-rate" title="Cycle playback speed" aria-label="Cycle playback speed">1×</button>
+            <button type="button" class="pitch-mini-btn pitch-step" data-step="-1" aria-label="Previous frame" title="Back one frame">−1F</button>
+            <button type="button" class="pitch-mini-btn pitch-step" data-step="1" aria-label="Next frame" title="Advance one frame">+1F</button>
             <button type="button" class="pitch-mini-btn pitch-play-btn" aria-pressed="true" title="Play/Pause preview loop">II</button>
           </div>
           <div class="pitch-loop-track"><div class="pitch-loop-fill"></div></div>
@@ -882,6 +893,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
         splitMode: true,
         splitRatio: 0.5,
         playing: !reducedMotion,
+        rate: 1,
         inView: false,
         tSec: 0.65,
         variantDescEl,
@@ -940,10 +952,25 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
         splitBtn.textContent = rt.splitMode ? 'SPLIT A/B' : 'FULL VIEW';
         drawCardFrame(rt);
       });
+      syncPlayback(rt);
+      const rateBtn = card.querySelector<HTMLButtonElement>('.pitch-rate')!;
+      rateBtn.addEventListener('click', () => {
+        rt.rate = rt.rate === 0.25 ? 1 : rt.rate / 2;
+        rateBtn.textContent = rt.rate + '×';
+        rateBtn.setAttribute('aria-label', 'Cycle playback speed, currently ' + rt.rate + ' times');
+      });
+      card.querySelectorAll<HTMLButtonElement>('.pitch-step').forEach(button => {
+        button.addEventListener('click', () => {
+          rt.playing = false;
+          const frame = Math.round(rt.tSec * 60) + Number(button.dataset.step);
+          rt.tSec = ((frame + LOOP_DURATION_SEC * 60) % (LOOP_DURATION_SEC * 60)) / 60;
+          syncPlayback(rt);
+          drawCardFrame(rt);
+        });
+      });
       playBtn.addEventListener('click', () => {
         rt.playing = !rt.playing;
-        playBtn.setAttribute('aria-pressed', String(rt.playing));
-        playBtn.textContent = rt.playing ? 'II' : '>';
+        syncPlayback(rt);
         ensureLoop();
       });
       sandboxBtn.addEventListener('click', () => openSandbox(pitch));
@@ -990,8 +1017,8 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
 
     for (const rt of cardMap.values()) {
       if (rt.card.hidden || !rt.inView) continue;
-      if (rt.playing && !reducedMotion) {
-        rt.tSec = (rt.tSec + dtSec) % LOOP_DURATION_SEC;
+      if (rt.playing) {
+        rt.tSec = (rt.tSec + dtSec * rt.rate) % LOOP_DURATION_SEC;
       }
       drawCardFrame(rt);
     }
@@ -1089,6 +1116,7 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
     reducedMotion = r;
     for (const rt of cardMap.values()) {
       rt.playing = !r;
+      syncPlayback(rt);
       drawCardFrame(rt);
     }
   });

@@ -213,6 +213,8 @@ export interface WeaponRigInput {
   weaponScale?: number;
   /** Optional extra horizontal recoil pullback px on ranged firing. */
   recoilPx?: number;
+  /** Continuous wrist track, applied before computing the weapon tip. */
+  swingAngleDeg?: number;
 }
 
 export interface WeaponRigTransform {
@@ -503,6 +505,7 @@ export function resolveWeaponRigTransform(
 
   const wx = Math.round(input.anchorX + facing * sockX * scale);
   const wy = Math.round(input.anchorY - sockY * scale);
+  angleDeg = input.swingAngleDeg ?? angleDeg;
   const worldAngleDeg = facing * angleDeg;
 
   // 4. Exact world-space muzzle / weapon tip coordinates (rotated around weapon grip origin!)

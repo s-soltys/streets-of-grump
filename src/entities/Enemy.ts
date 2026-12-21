@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
-import { ENEMY_FRAMES } from '../data/spriteFrames';
+import * as motion from '../systems/CombatMotion';
+import { visualFlags } from '../systems/VisualFlags';
+import { BOSS_V4_FRAMES, BOSS_EXTENDED_FRAMES, ENEMY_EXTENDED_FRAMES, ENEMY_V4_FRAMES, ENEMY_FRAMES } from '../data/spriteFrames';
 import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
 import type { FighterEntity } from './Fighter';
 
@@ -97,6 +99,9 @@ export class EnemyEntity {
   private slamWarningRing: Phaser.GameObjects.Ellipse | null = null;
   private telegraphGlint: Phaser.GameObjects.Graphics | null = null;
   private armorAuraRing: Phaser.GameObjects.Ellipse | null = null;
+  private stridePhase = 0;
+  private strikeDuration = 0;
+  private flightDuration = 0;
   private prevWorldX: number;
   private prevGroundY: number;
 
@@ -712,6 +717,7 @@ export class EnemyEntity {
     this.vz = opts?.vz ?? 235;
     this.z = opts?.startZ ?? 24;
     this.hp = Math.max(0, this.hp - dmg);
+    this.flightDuration = (this.vz + Math.sqrt(this.vz * this.vz + 2 * 930 * this.z)) / 930;
     this.stateTimerMs = 920;
     this.knockedFlat = false;
     this.knockdownBounces = 0;
@@ -1084,6 +1090,8 @@ export class EnemyEntity {
           this.stateTimerMs = 540;
         }
         this.knockedFlat = false;
+        // End the looping tumble before the flat pose takes ownership.
+        if (visualFlags.get('throwDuet') !== 'off' && this.hasThrownTumbleV4Sprites()) this.sprite.stop();
         this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 16, lockMaxX - 16);
@@ -1366,11 +1374,13 @@ export class EnemyEntity {
           } else {
             this.stateTimerMs = 420;
           }
+          this.strikeDuration = this.stateTimerMs;
           this.playAnim('attack2', false);
         } else {
           this.clearSlamWarning();
           this.state = 'attack1';
           this.stateTimerMs = this.def.role === 'boss_baki' ? 320 : this.def.isBoss ? 390 : 360;
+          this.strikeDuration = this.stateTimerMs;
           this.playAnim('attack1', false);
         }
       }
@@ -1595,6 +1605,43 @@ export class EnemyEntity {
     this.groundY += (my / dist) * this.def.walkSpeedY * speedFactor * dtSec;
   }
 
+  private sampleMotion(): motion.Pose | undefined {
+    const total = this.sprite.texture.frameTotal - 1;
+    const boss = this.def.isBoss && !this.def.isMidBoss;
+    if (this.state === 'walk' || this.state === 'enter') {
+      const mode = visualFlags.get('enemyFootwork');
+      if (mode === 'off' || total < 16 || this.def.role === 'boss_jk' || this.def.type === 'blackmage') return;
+      const seq = boss ? (total >= 48 ? BOSS_V4_FRAMES.walk : BOSS_EXTENDED_FRAMES.walk) : ENEMY_EXTENDED_FRAMES.walk;
+      const gait = motion.enemyStride(this.stridePhase, (this.worldX - this.prevWorldX) * this.facing,
+        this.groundY - this.prevGroundY, BOSS_STRIDE_PX[this.def.type] ?? this.sizeProfile.strideCyclePx, seq, mode);
+      this.stridePhase = gait.phase;
+      return { frame: gait.frame, x: 0 };
+    }
+    if (this.state === 'attack1' || this.state === 'attack2') {
+      const mode = visualFlags.get('enemyContact');
+      if (mode === 'off' || total < (boss ? 48 : 24)) return;
+      const seq = (boss ? BOSS_V4_FRAMES : ENEMY_V4_FRAMES)[this.state];
+      const threshold = this.state === 'attack1' ? 200 : this.def.role === 'boss_baki' ? 220 : 240;
+      return motion.enemyStrike(seq, this.stateTimerMs, this.strikeDuration, threshold, mode);
+    }
+    if (boss) return;
+    if (this.state === 'knockdown' && total >= 30 && !this.wallBouncedThisFall) {
+      const mode = visualFlags.get('fallPoses');
+      if (mode !== 'off') return motion.fallPose(false, this.z, this.vz, this.knockdownBounces > 0, this.stateTimerMs, mode);
+    }
+    if (total >= 36) {
+      const mode = visualFlags.get('throwDuet');
+      if (mode === 'off') return;
+      if (this.state === 'grappled' && this.isThrowHoisted) {
+        return { frame: this.z < (mode === 'double_turn' ? 22 : 29) ? 27 : 35, x: 0 };
+      }
+      if (this.state === 'thrown' && !this.wallBouncedThisFall && this.flightDuration > 0) {
+        const progress = (920 - this.stateTimerMs) / (this.flightDuration * 1000);
+        return { frame: motion.tumbleFrame(progress, mode), x: 0 };
+      }
+    }
+  }
+
   private syncVisuals(dtSec: number, walkMinY: number, walkMaxY: number, minX: number, maxX: number): void {
     if (this.dead || !this.sprite?.active || !this.sprite.anims) return;
     // Safety gravity decay prevents any non-aerial state from ever levitating permanently
@@ -1626,6 +1673,11 @@ export class EnemyEntity {
     } else {
       this.sprite.anims.timeScale = 1;
     }
+    const pose = this.sampleMotion();
+    if (pose) {
+      this.sprite.anims.timeScale = 0;
+      this.sprite.setFrame(pose.frame);
+    }
     this.prevWorldX = this.worldX;
     this.prevGroundY = this.groundY;
 
@@ -1645,14 +1697,16 @@ export class EnemyEntity {
             ? Math.round(Math.sin(this.scene.time.now * 0.007) * 2) + 2
             : 0
         : 0;
-    this.sprite.setPosition(rx + this.jitterOffsetX, Math.round(this.groundY - this.z - hover));
+    this.sprite.setPosition(rx + this.jitterOffsetX + (pose?.x ?? 0) * this.facing, Math.round(this.groundY - this.z - hover));
     this.sprite.setFlipX(this.facing === -1);
     this.sprite.setDepth(this.state === 'grappled' ? this.groundY - 0.35 : this.groundY);
 
     // Productized P14 + P29: use hand-drawn 4f hurdled somersault on 36f V4 sheets, rigid spin fallback otherwise
     const isTumbleState =
       this.state === 'knockdown' || this.state === 'thrown' || this.defeatSubPhase === 'normal_fall';
-    if (this.state === 'thrown') {
+    if (pose?.tilt !== undefined) {
+      this.sprite.setAngle(pose.tilt * this.facing);
+    } else if (this.state === 'thrown') {
       this.sprite.setAngle(this.hasThrownTumbleV4Sprites() ? 0 : this.thrownSpinDeg % 360);
     } else if (isTumbleState && this.z > 2 && !this.isThrowHoisted) {
       this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing);

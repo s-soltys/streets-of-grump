@@ -6,7 +6,7 @@
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Batch 01, Batch 02, Batch 03, and Batch 04 are resolved; Batch 05 is active.
+ *  - Batches 05 and 07 are active. Batches 01-04 and 06 are archived.
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -30,7 +30,17 @@ export const VISUAL_FLAG_VARIANTS = {
   rainFloorRipples: ['off', 'subtle_puddles', 'mist_shimmer'],
   heavyHitCameraKick: ['off', 'directional_kick', 'punch_zoom'],
   titleBackdropAlive: ['off', 'neon_breathe', 'spotlight_sweep'],
-  knockdownDustWave: ['off', 'crisp_ring', 'impact_flash']
+  knockdownDustWave: ['off', 'crisp_ring', 'impact_flash'],
+  comboPoses: ['off', 'contact_lock', 'power_hold'],
+  stridePhase: ['off', 'distance_lock', 'plant_hold'],
+  groundTransitions: ['off', 'quick_plant', 'deep_pivot'],
+  rollPhases: ['off', 'travel_roll', 'low_roll'],
+  bladePath: ['off', 'flow_cut', 'weight_cut'],
+  airPoses: ['off', 'arc_match', 'late_tuck'],
+  throwDuet: ['off', 'single_turn', 'double_turn'],
+  fallPoses: ['off', 'breakfall', 'long_fall'],
+  enemyFootwork: ['off', 'backstep', 'shuffle'],
+  enemyContact: ['off', 'strike_sync', 'commit']
 } as const;
 
 export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
@@ -55,7 +65,17 @@ export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {
   rainFloorRipples: 'batch-05',
   heavyHitCameraKick: 'batch-05',
   titleBackdropAlive: 'batch-05',
-  knockdownDustWave: 'batch-05'
+  knockdownDustWave: 'batch-05',
+  comboPoses: 'batch-07',
+  stridePhase: 'batch-07',
+  groundTransitions: 'batch-07',
+  rollPhases: 'batch-07',
+  bladePath: 'batch-07',
+  airPoses: 'batch-07',
+  throwDuet: 'batch-07',
+  fallPoses: 'batch-07',
+  enemyFootwork: 'batch-07',
+  enemyContact: 'batch-07'
 };
 
 export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
@@ -70,7 +90,17 @@ export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
   rainFloorRipples: 'off',
   heavyHitCameraKick: 'off',
   titleBackdropAlive: 'off',
-  knockdownDustWave: 'off'
+  knockdownDustWave: 'off',
+  comboPoses: 'off',
+  stridePhase: 'off',
+  groundTransitions: 'off',
+  rollPhases: 'off',
+  bladePath: 'off',
+  airPoses: 'off',
+  throwDuet: 'off',
+  fallPoses: 'off',
+  enemyFootwork: 'off',
+  enemyContact: 'off'
 };
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {

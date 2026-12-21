@@ -588,3 +588,60 @@ test('on-demand asset streaming loads stage textures on demand and unloads stale
     game.textures.exists('boss-conehead')
   ]), [true, false, false]);
 });
+
+test('arcade step carries the hitbox and the optional contact pose holds through hitstop', async t => {
+  const { page, advance } = await openGame(browser, t, '?stage=w1-1&vfMode=preview&vf=comboPoses:contact_lock');
+  const start = await page.evaluate(() => current().fighters[0].worldX);
+  await page.keyboard.down('f');
+  await advance(2);
+  await page.keyboard.up('f');
+  const result = await page.evaluate(() => {
+    const s = current();
+    const f = s.fighters[0];
+    const hit = f.activeHitbox;
+    const frame = Number(f.sprite.frame.name);
+    const active = f.isHitboxActiveNow();
+    const aligned = hit.x === f.worldX + hit.facing * (hit.reachX * 0.52);
+    s.hitstopMs = 100;
+    step(5);
+    return { frame, active, aligned, held: Number(f.sprite.frame.name), x: f.worldX };
+  });
+  assert.equal(result.frame, 17);
+  assert.equal(result.active, true);
+  assert.equal(result.aligned, true);
+  assert.equal(result.held, 17);
+  assert.ok(result.x > start);
+  await page.evaluate(() => window.postMessage({
+    type: 'sog:set-visual-flags', flags: { comboPoses: 'off' }, replaceAll: true
+  }, location.origin));
+  await page.waitForFunction(() => document.querySelector('#screen-viewport').dataset.vfActive === '');
+  await advance(4);
+  assert.equal(await page.evaluate(() => current().fighters[0].sprite.anims.timeScale), 1);
+});
+
+test('Studio opens Batch 07, steps a paused loop and keeps the previous batches accessible', async t => {
+  const { page } = await openGame(browser, t);
+  await page.goto('https://cabinet.test/studio/index.html');
+  await page.locator('#tab-pitches').click();
+  const select = page.locator('#pitch-batch-select');
+  assert.equal(await select.inputValue(), 'batch-07');
+  assert.equal(await page.locator('.pitch-card').count(), 10);
+  const blade = page.locator('[data-pitch-id="P70"]');
+  await blade.locator('.pitch-rate').click();
+  assert.equal(await blade.locator('.pitch-rate').innerText(), '0.5×');
+  await blade.locator('[data-step="1"]').click();
+  assert.equal(await blade.locator('.pitch-play-btn').getAttribute('aria-pressed'), 'false');
+  const position = () => blade.locator('.pitch-loop-fill').evaluate(el => parseFloat(el.style.width));
+  const now = await position();
+  await blade.locator('[data-step="-1"]').click();
+  assert.ok(Math.abs(((now - await position() + 100) % 100) - 100 / 240) < 0.001);
+  await blade.locator('.pitch-sandbox-btn').click();
+  const iframe = page.frameLocator('#sb-iframe');
+  await iframe.locator('#screen-viewport[data-vf-active="bladePath:flow_cut"]').waitFor();
+  await page.locator('#sb-close').click();
+  await select.selectOption('batch-06');
+  assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 2);
+  assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 10);
+  await select.selectOption('batch-05');
+  assert.equal(await page.locator('.pitch-card').count(), 12);
+});

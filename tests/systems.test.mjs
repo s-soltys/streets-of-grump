@@ -173,7 +173,7 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   assert.equal(sessionStore.results.bestStageGrade, null);
 });
 
-test('visual flags expose Batch 05 pitches, default to off, and reject unknown values', () => {
+test('visual flags expose Batch 05 and 07 pitches, default to off, and reject unknown values', () => {
   const expectedKeys = [
     'perfectEvadeDrama',
     'cutscenePanelMotion',
@@ -186,7 +186,17 @@ test('visual flags expose Batch 05 pitches, default to off, and reject unknown v
     'rainFloorRipples',
     'heavyHitCameraKick',
     'titleBackdropAlive',
-    'knockdownDustWave'
+    'knockdownDustWave',
+    'comboPoses',
+    'stridePhase',
+    'groundTransitions',
+    'rollPhases',
+    'bladePath',
+    'airPoses',
+    'throwDuet',
+    'fallPoses',
+    'enemyFootwork',
+    'enemyContact'
   ];
   assert.deepEqual(VISUAL_FLAG_KEYS, expectedKeys);
   for (const key of expectedKeys) {

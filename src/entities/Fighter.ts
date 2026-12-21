@@ -13,11 +13,14 @@ import {
   HERO_V4_FRAMES
 } from '../data/spriteFrames';
 import {
+  getHeroWeaponRig,
   resolveWeaponRigTransform,
   type WeaponGripArchetype,
   type WeaponRigInput,
   type WeaponRigTransform
 } from '../data/weaponSockets';
+import * as motion from '../systems/CombatMotion';
+import { visualFlags } from '../systems/VisualFlags';
 import { sessionStore } from '../systems/SessionStore';
 import type {
   EntitySizeProfile,
@@ -193,6 +196,10 @@ export class FighterEntity {
   private swapEntryOffsetY = 0;
   private swapEntryDurMs = 120;
 
+  private stridePhase = 0;
+  private lastMotionState: FighterState = 'idle';
+  private plantElapsed = Infinity;
+  private pivoting = false;
   private prevWorldX: number;
   private prevGroundY: number;
   private recentLightHits = 0;
@@ -702,6 +709,7 @@ export class FighterEntity {
     inp.state = this.state;
     inp.frameIdx = frameIdx;
     inp.progress = this.getStateProgress();
+    inp.swingAngleDeg = undefined;
     inp.timeMs = this.scene.time.now;
     inp.facing = this.facing;
     inp.anchorX = Math.round(this.worldX);
@@ -1195,6 +1203,62 @@ export class FighterEntity {
     this.activeCasings.length = write;
   }
 
+  private sampleMotion(p: number, dtMs: number, turned: boolean): motion.Pose | undefined {
+    const { state, isV4Hero: v4, activeHitbox: hit } = this;
+    const wasMoving = this.lastMotionState === 'walk' || this.lastMotionState === 'sprint';
+    const moving = state === 'walk' || state === 'sprint';
+    this.lastMotionState = state;
+    if (!this.isV2Hero) return;
+
+    const plant = visualFlags.get('groundTransitions');
+    if (plant === 'off' || (!moving && state !== 'idle') || this.landingCushionMs > 0) {
+      this.plantElapsed = Infinity;
+    } else if (wasMoving && (state === 'idle' || turned)) {
+      this.plantElapsed = 0;
+      this.pivoting = moving;
+    } else if (this.pivoting !== moving) {
+      this.plantElapsed = Infinity;
+    } else {
+      this.plantElapsed += dtMs;
+    }
+    if (this.plantElapsed < 145) {
+      const transition = motion.plantPose(this.plantElapsed, this.pivoting, plant);
+      if (transition) return transition;
+    }
+
+    if (moving) {
+      const mode = visualFlags.get('stridePhase');
+      if (mode !== 'off') return { frame: motion.strideFrame(this.stridePhase, state === 'sprint', v4, mode), x: 0 };
+    } else if (state === 'jab1' || state === 'jab2' || state === 'finisher') {
+      const mode = visualFlags.get('comboPoses');
+      if (mode !== 'off' && hit) {
+        return motion.comboPose(state, p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.comboQueued, v4, mode);
+      }
+    } else if (state === 'dodge') {
+      const mode = visualFlags.get('rollPhases');
+      if (mode !== 'off') return motion.rollPose(p, v4, mode);
+    } else if (state === 'weapon_swing_1' || state === 'weapon_swing_2' || state === 'weapon_swing_3') {
+      const mode = visualFlags.get('bladePath');
+      if (mode !== 'off' && hit && this.equippedWeapon && this.isV3Hero) {
+        const heavy = ITEM_DEFS[this.equippedWeapon].gripArchetype === 'melee_heavy';
+        const flair = getHeroWeaponRig(this.fighterId).flair;
+        return motion.bladePose(hit.swingStep ?? 1, p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, v4,
+          mode, heavy ? flair.heavyIdleDeg : flair.meleeIdleDeg, heavy);
+      }
+    } else if (state === 'jump_kick' || state === 'weapon_jump') {
+      const mode = visualFlags.get('airPoses');
+      if (mode !== 'off' && hit) {
+        return motion.airPose(p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.z, this.vz, state === 'weapon_jump', v4, mode);
+      }
+    } else if (state === 'throw') {
+      const mode = visualFlags.get('throwDuet');
+      if (mode !== 'off') return motion.throwPose(1 - this.throwLiftMs / 145, p, v4, mode);
+    } else if (state === 'knockdown' && v4) {
+      const mode = visualFlags.get('fallPoses');
+      if (mode !== 'off') return motion.fallPose(true, this.z, this.vz, this.knockdownBounces > 0, this.stateTimerMs, mode);
+    }
+  }
+
   public updateVisuals(dtSec: number, dtMs: number, walkMinY: number, walkMaxY: number, minX: number, maxX: number): void {
     // Bench teammate regen
     const pState = sessionStore.state.players[this.playerIndex];
@@ -1288,6 +1352,7 @@ export class FighterEntity {
     if ((this.state === 'walk' || this.state === 'sprint') && this.prevFacing !== this.facing) {
       this.spawnFootDust(0.45);
     }
+    const turned = this.prevFacing !== this.facing;
     this.prevFacing = this.facing;
 
     // Productized P15: finisher_echo afterimages
@@ -1559,6 +1624,9 @@ export class FighterEntity {
         const baseStride =
           this.fighterId === 'brian' ? 80 : this.fighterId === 'danny' || this.fighterId === 'arin' ? 74 : rawStride;
         const stridePx = baseStride * (this.state === 'sprint' ? 1.45 : 1.0);
+        if (visualFlags.get('stridePhase') !== 'off') {
+          this.stridePhase = motion.advanceStride(this.stridePhase, effSpeed * dtSec, stridePx);
+        }
         const animFrames = this.sprite.anims.currentAnim?.frames.length || HERO_FRAMES.walk.length;
         const baseFps = this.sprite.anims.currentAnim?.frameRate || 15;
         const targetFps = (effSpeed / Math.max(1, stridePx)) * animFrames;
@@ -1647,6 +1715,15 @@ export class FighterEntity {
       lungeX = Math.round(this.facing * (p < 0.32 ? -5 : 10 * easeOutQuart((p - 0.32) / 0.68)));
     }
 
+    const pose = this.sampleMotion(p, dtMs, turned);
+    if (pose) {
+      // The stride pass restores timeScale every tick. Hold this drawing through hitstop.
+      this.sprite.anims.timeScale = 0;
+      this.sprite.setFrame(pose.frame);
+      lungeX = this.facing * pose.x;
+      if (pose.tilt !== undefined) this.sprite.setAngle(pose.tilt * this.facing);
+    }
+
     const legacyBackFlip = this.state === 'back_attack' && !this.isV2Hero && p >= 0.14 && p <= 0.76;
     const visualY = Math.round(this.groundY - this.z + this.swapEntryOffsetY);
     this.sprite.setPosition(rx + lungeX, visualY);
@@ -1682,6 +1759,7 @@ export class FighterEntity {
       inp.state = this.state;
       inp.frameIdx = displayedFrame;
       inp.progress = p;
+      inp.swingAngleDeg = pose?.wrist;
       inp.timeMs = this.scene.time.now;
       inp.facing = this.facing;
       inp.anchorX = rx + lungeX;

@@ -2,7 +2,7 @@
  * Multi-Batch Visual Pitch Registry (Studio-only, excluded from prod/standalone builds).
  *
  * Batch 01 (P01-P12), Batch 02 (P13-P24), Batch 03 (P25-P30), and Batch 04 (P32-P42) are resolved & archived.
- * Batch 05 (P31 + P43-P53) is active. Batch 06 (P54-P65) is resolved.
+ * Batch 05 (P31 + P43-P53) and Batch 07 (P66-P75) are active. Batch 06 is resolved.
  */
 
 import type { VisualFlagKey } from '../systems/VisualFlags';
@@ -83,6 +83,15 @@ export const PITCH_CATEGORY_LABELS: Readonly<Record<PitchCategory, string>> = {
 };
 
 export const PITCH_BATCHES: readonly PitchBatchDef[] = [
+  {
+    id: 'batch-07',
+    number: 7,
+    title: 'Batch 07: Combat in Motion',
+    subtitle: '10 animation studies across the entire fight. Slow the loop or step one frame at a time to compare contact and recovery.',
+    createdAt: '2026-12-21',
+    status: 'active',
+    pitchIds: ['P66', 'P67', 'P68', 'P69', 'P70', 'P71', 'P72', 'P73', 'P74', 'P75']
+  },
   {
     id: 'batch-06',
     number: 6,
@@ -524,6 +533,214 @@ export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
 ];
 
 export const VISUAL_PITCHES: readonly VisualPitchDef[] = [
+  {
+    id: 'P66',
+    batchId: 'batch-07',
+    flagKey: 'comboPoses',
+    title: 'Three strikes, one chain',
+    tagline: 'Make the first active tick look like a hit and carry a queued jab straight into the next windup.',
+    category: 'combat',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'At 24 fps the first jab reaches full extension after 83 ms. Its hitbox opens at 26 ms. The finisher also loses its last drawing.',
+    playtestTip: 'Tap Attack once, then buffer all three hits. Compare the fist at first contact and the shoulders between jabs.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }],
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'contact_lock', label: 'Contact lock', shortLabel: 'CONTACT', description: 'Match extension to each active window. Release the shoulder through a recoil pose, skipping neutral on buffered hits.', recommended: true },
+      { id: 'power_hold', label: 'Power hold', shortLabel: 'POWER', description: 'Drive farther through each contact and hold the extended limb longer before a shorter return.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the selected comboPoses motion and remove its alternate and flag. Preserve combat timings.'
+  },
+  {
+    id: 'P67',
+    batchId: 'batch-07',
+    flagKey: 'stridePhase',
+    title: 'One stride across walk and sprint',
+    tagline: 'Keep the same foot forward as speed changes or a wall stops travel.',
+    category: 'animation',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'Minimum animation speed makes feet cycle at a wall. Switching gait also restarts the lead foot.',
+    playtestTip: 'Walk into the screen edge, then double-tap and hold a direction. Watch the feet when sprint ends.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }],
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'distance_lock', label: 'Distance lock', shortLabel: 'DISTANCE', description: 'Advance the cycle by distance actually travelled. Preserve phase between the ten walk drawings and the sprint cycle.', recommended: true },
+      { id: 'plant_hold', label: 'Plant holds', shortLabel: 'PLANT', description: 'Spend longer on each planted foot and move through the passing poses faster at the same speed.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the selected stridePhase motion and remove its alternate and flag. Preserve combat timings.'
+  },
+  {
+    id: 'P68',
+    batchId: 'batch-07',
+    flagKey: 'groundTransitions',
+    title: 'Brake and pivot',
+    tagline: 'Put weight on the trailing foot before returning to guard or pushing the other way.',
+    category: 'animation',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'Releasing direction immediately replaces the stride with idle. A reversal mirrors an extended leg in one tick.',
+    playtestTip: 'Sprint, release, then reverse while walking. Press Attack during the brake to check that it interrupts immediately.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }],
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'quick_plant', label: 'Quick plant', shortLabel: 'QUICK', description: 'Bridge through a short planted stance with a two-pixel weight transfer.', recommended: true },
+      { id: 'deep_pivot', label: 'Deep pivot', shortLabel: 'DEEP', description: 'Use a deeper knee bend, a longer transfer and a distinct push-off before resuming the stride.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the selected groundTransitions motion and remove its alternate and flag. Preserve combat timings.'
+  },
+  {
+    id: 'P69',
+    batchId: 'batch-07',
+    flagKey: 'rollPhases',
+    title: 'Tuck, roll and stand',
+    tagline: 'Give the tucked body room to rotate and finish with both feet underneath.',
+    category: 'animation',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'Six drawings at 20 fps need 300 ms. The roll ends at 260 ms, so the final plant barely registers.',
+    playtestTip: 'Roll repeatedly in both directions. Compare the last third of each roll and the return to idle.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }],
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'travel_roll', label: 'Travel roll', shortLabel: 'TRAVEL', description: 'Sample the roll by distance along its fast and braking phases, reserving the last stretch for the plant.', recommended: true },
+      { id: 'low_roll', label: 'Low roll', shortLabel: 'LOW', description: 'Compress entry, stay tucked through the midpoint and spring from a lower exit.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the selected rollPhases motion and remove its alternate and flag. Preserve combat timings.'
+  },
+  {
+    id: 'P70',
+    batchId: 'batch-07',
+    flagKey: 'bladePath',
+    title: 'Continuous weapon arcs',
+    tagline: 'Coordinate the wrist, grip, hips and feet across a three-swing sequence.',
+    category: 'combat',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'The current angle changes formula at frame boundaries. The blade can jump backwards while the body continues forward.',
+    playtestTip: 'Swing the sword three times, then try the slower pipe. Follow the tip through the return stroke.',
+    launchQuery: 'stage=w1-1&hero=danny&weapon=hero_sword',
+    altLaunch: [{ label: 'Heavy pipe', query: 'stage=w1-1&hero=danny&weapon=lead_pipe' }],
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'flow_cut', label: 'Flow cut', shortLabel: 'FLOW', description: 'Sweep continuously through the active window with a controlled return to the ready angle.', recommended: true },
+      { id: 'weight_cut', label: 'Weighted cut', shortLabel: 'WEIGHTED', description: 'Delay the wrist behind the hips, then carry a wider overshoot and a heavier return.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts', 'src/data/weaponSockets.ts'],
+    applyHint: 'Keep the selected bladePath motion and remove its alternate and flag. Preserve combat timings.'
+  },
+  {
+    id: 'P71',
+    batchId: 'batch-07',
+    flagKey: 'airPoses',
+    title: 'Takeoff to touchdown',
+    tagline: 'Use the remaining flight to stage a kick, retraction and landing.',
+    category: 'animation',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'The kick animation can finish high in the air or stay extended into landing. Its first contact is earlier than the extended boot.',
+    playtestTip: 'Attack immediately after jumping, then repeat late on the way down. Also try a jump with a sword.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Sword', query: 'stage=w1-1&hero=danny&weapon=hero_sword' }],
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'arc_match', label: 'Arc match', shortLabel: 'ARC', description: 'Extend on the active tick, tuck after recovery and reach for the ground on descent.', recommended: true },
+      { id: 'late_tuck', label: 'Late tuck', shortLabel: 'LATE', description: 'Keep the attack stretched through more of the window and delay preparation for touchdown.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the selected airPoses motion and remove its alternate and flag. Preserve combat timings.'
+  },
+  {
+    id: 'P72',
+    batchId: 'batch-07',
+    flagKey: 'throwDuet',
+    title: 'Paired lift and release',
+    tagline: 'Coordinate both bodies from the clinch through release and the last turn before landing.',
+    category: 'combat',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'The lift jumps to raised hands immediately. A free-running spin can reach the ground head first.',
+    playtestTip: 'Grab a Corner Punk with Throw, then hold a direction and attack. Compare forward and back throws in open space.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'single_turn', label: 'Single turn', shortLabel: 'SINGLE', description: 'Load the legs before lifting. Turn the victim once over the flight and open into the landing pose.', recommended: true },
+      { id: 'double_turn', label: 'Double turn', shortLabel: 'DOUBLE', description: 'Snap into the lift earlier, spin twice and open later for a faster finish.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts', 'src/entities/Enemy.ts'],
+    applyHint: 'Keep the selected throwDuet motion and remove its alternate and flag. Preserve combat timings.'
+  },
+  {
+    id: 'P73',
+    batchId: 'batch-07',
+    flagKey: 'fallPoses',
+    title: 'Flight, contact and rise',
+    tagline: 'Let gravity direct the knockdown on both sides of the fight.',
+    category: 'animation',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'A fixed-rate fall can display a flat body well before contact. The jump from prone to upright skips the weight transfer.',
+    playtestTip: 'Land a finisher on a Corner Punk and take a knockdown as Danny. Watch the first floor contact and last frames before standing.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'breakfall', label: 'Breakfall', shortLabel: 'BREAKFALL', description: 'Match rotation to vertical speed, settle on impact, then use a low brace before returning to guard.', recommended: true },
+      { id: 'long_fall', label: 'Long fall', shortLabel: 'LONG', description: 'Hold the airborne silhouette deeper into descent and keep the grounded pause longer before a quick rise.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts', 'src/entities/Enemy.ts'],
+    applyHint: 'Keep the selected fallPoses motion and remove its alternate and flag. Preserve combat timings.'
+  },
+  {
+    id: 'P74',
+    batchId: 'batch-07',
+    flagKey: 'enemyFootwork',
+    title: 'Backpedals and lane changes',
+    tagline: 'Make retreat, approach and crowd movement read as distinct footwork.',
+    category: 'animation',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'Waiting enemies face their target even when moving away, so their feet play forward during a retreat.',
+    playtestTip: 'Walk toward a waiting pair, then back away. Watch their feet while they adjust lanes and turn at the edge.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Boss', query: 'stage=w1-3&hero=danny&boss=1' }],
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'backstep', label: 'Backstep', shortLabel: 'BACKSTEP', description: 'Reverse the walk cycle on retreats and advance it only with actual movement.', recommended: true },
+      { id: 'shuffle', label: 'Guard shuffle', shortLabel: 'GUARD', description: 'Use short alternating steps when retreating or crossing lanes, with a full stride on approach.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Enemy.ts'],
+    applyHint: 'Keep the selected enemyFootwork motion and remove its alternate and flag. Preserve combat timings.'
+  },
+  {
+    id: 'P75',
+    batchId: 'batch-07',
+    flagKey: 'enemyContact',
+    title: 'Enemy strike choreography',
+    tagline: 'Align enemy hands and feet with the instant damage or a projectile is released.',
+    category: 'combat',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'A Corner Punk extends a fist after 83 ms, but the melee callback fires around 160 ms. Bosses use a different number of drawings.',
+    playtestTip: 'Stand in reach of a Corner Punk, then try the boss. Watch the attacking limb when damage is dealt.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Boss', query: 'stage=w1-3&hero=danny&boss=1' }],
+    variants: [
+      { id: 'off', label: 'Current motion', shortLabel: 'OFF', description: 'Current game timing and poses.' },
+      { id: 'strike_sync', label: 'Strike sync', shortLabel: 'STRIKE', description: 'Build to the actual melee or cast event, extend on that tick and ease back through the recovery drawings.', recommended: true },
+      { id: 'commit', label: 'Committed strike', shortLabel: 'COMMITTED', description: 'Shift more weight into the hit and hold the extension before returning to guard.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Enemy.ts'],
+    applyHint: 'Keep the selected enemyContact motion and remove its alternate and flag. Preserve combat timings.'
+  },
   {
     id: 'P31',
     batchId: 'batch-05',
