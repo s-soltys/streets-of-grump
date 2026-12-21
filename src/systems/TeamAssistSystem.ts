@@ -95,8 +95,7 @@ export class TeamAssistSystem {
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
         if (
-          e.dead ||
-          e.state === 'dying' ||
+          e.isUntouchable() ||
           e.state === 'teleport' ||
           e.state === 'knockdown' ||
           e.state === 'thrown' ||
@@ -278,7 +277,7 @@ export class TeamAssistSystem {
 
     for (let i = 0; i < enemies.length; i++) {
       const en = enemies[i];
-      if (en.dead || en.state === 'dying' || en.state === 'teleport') continue;
+      if (en.isUntouchable() || en.state === 'teleport') continue;
       if (en.state === 'knockdown' && en.wallBounceJuggleWindowMs <= 0) continue;
       const sp = en.sizeProfile;
       if (Math.abs(en.worldX - centerX) <= reachX * 0.5 + sp.hurtboxRadiusX && Math.abs(en.groundY - assist.groundY) <= depthY + sp.hurtboxDepthY * 0.5) {

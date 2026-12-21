@@ -1,6 +1,6 @@
 # Streets of Grump: Rage of the Realms (v3.0 Birthday Edition)
 
-A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 worlds, 9 brawls and 2 races** against **Lord Conehead**, **Baki & Yujiro Hanma**, and satirical final villain **Empress J.K. Scowling**.
+A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 worlds, 9 brawls and 2 races** against **Lord Conehead**, **Baki & Yujiro Hanma**, and satirical final villain **J.K. Rowling**.
 
 [Play locally](#play-locally) · [Couch co-op and controls](#controls) · [Verify a build](#verify-locally) · [Implementation progress](docs/IMPROVEMENT_PLAN.md#implementation-progress)
 
@@ -19,7 +19,7 @@ A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling b
 - **Modern-Retro `480×360` Presentation, 16-Frame Bosses & 9 Animated Portraits:**
   - Crisp `480×360` internal 4:3 arcade canvas (`1.5×` over classic `320×240`, integer scales `2×` to `960×720` / `3×` to `1440×1080` and cleanly downscales via `Scale.FIT` on Raspberry Pi Zero 2 W / GamePi `320×240`).
   - **32-Frame Hero Sheets (`120×120`, `8×4`):** True 8-frame opposite-leg walk cycles locked to velocity (zero foot-skating!), 4-frame breathing idles, multi-frame combos & weapon swings.
-  - **Extended 16-Frame `4×4` Boss Sheets (`BOSS_EXTENDED_FRAMES`):** All 5 main bosses (**Lord Conehead**, **Sven Gatekeeper**, **Baki Hanma**, **Yujiro Hanma**, **Empress J.K. Scowling**) feature velocity-coupled 6-frame opposite-stride walks (`8..13`), bespoke Guard stances (`f14`), and dramatic Battle Roars (`f15` on boss intros, Poise Counter bursts, J.K. Phase 2, and Yujiro `OGRE UNLEASHED!`).
+  - **Extended 16-Frame `4×4` Boss Sheets (`BOSS_EXTENDED_FRAMES`):** All 5 main bosses (**Lord Conehead**, **Sven Gatekeeper**, **Baki Hanma**, **Yujiro Hanma**, **J.K. Rowling**) feature velocity-coupled 6-frame opposite-stride walks (`8..13`), bespoke Guard stances (`f14`), and dramatic Battle Roars (`f15` on boss intros, Poise Counter bursts, J.K. Phase 2, and Yujiro `OGRE UNLEASHED!`).
   - **All 9 Animated Portraits (`288×96`, `3×1`):** All 3 Heroes, all 5 Bosses, and the **Elder Corvid** animate expressively (`neutral`, `talk/blink`, `shout/roar/fury`) across Cutscenes, Boss Warning Strips, Boss HUD bars, Corvid Ritual, and `/studio/`.
   - **Unified Size-Class Profiles (`src/data/entitySizes.ts`):** `standard` (`120×120`), `heavy` (`144×144`), `large_boss` (`160×160`), and future `colossus` (`208×208`) bosses with auto-scaled shadows, hurtboxes, knockback resistance, and super armor.
 - **5-Layer Depth Parallax Stages & Living Atmosphere (`StageParallaxRenderer`):**

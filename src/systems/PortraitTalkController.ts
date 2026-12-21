@@ -18,6 +18,7 @@ export const PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
   'portrait-boss_baki': 'portrait-boss-baki-anim',
   'portrait-boss_yujiro': 'portrait-boss-yujiro-anim',
   'portrait-jk': 'portrait-boss-jk-anim',
+  'portrait-jk-beast': 'portrait-boss-jk-beast-anim',
   'portrait-corvid_elder': 'portrait-corvid-elder-anim'
 };
 

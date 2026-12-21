@@ -85,7 +85,8 @@ export type EnemyType =
   | 'yujiro'
   | 'darknut'
   | 'blackmage'
-  | 'jk';
+  | 'jk'
+  | 'jk_beast';
 
 export type BikerKind = 'glasgow' | 'berlin' | 'fantasy';
 
@@ -314,6 +315,8 @@ export interface EnemyDef {
   isMidBoss?: boolean;
   isFinalBoss?: boolean;
   canBeGrappled: boolean;
+  /** Losing the last hit point mutates this boss into another one instead of defeating it. */
+  nextForm?: EnemyType;
   canBlock?: boolean;
   guardFrame?: number;
   tintVariants?: number[];
@@ -327,7 +330,8 @@ export interface EnemyDef {
     | 'boss_sven'
     | 'boss_baki'
     | 'boss_yujiro'
-    | 'boss_jk';
+    | 'boss_jk'
+    | 'boss_beast';
 }
 
 export interface ItemDef {

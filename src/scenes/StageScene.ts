@@ -270,7 +270,7 @@ export class StageScene extends Phaser.Scene {
     onCastProjectile: (enemy: EnemyEntity, spread?: boolean) => void;
     onBossSlam: (enemy: EnemyEntity, color: number) => void;
     onJkMeteor: (x: number, groundY: number) => void;
-    onJkPhase2: (enemy: EnemyEntity) => void;
+    onNextForm: (enemy: EnemyEntity) => void;
   };
 
   constructor() {
@@ -457,7 +457,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private applySuperHit(fighter: FighterEntity, en: EnemyEntity, dmg: number, knock: boolean, armorDmg: number, sparkCol = 0x48e0f0): void {
-    if (en.dead || en.state === 'dying') return;
+    if (en.isUntouchable()) return;
     const dir = fighter.facing;
     const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
     const effDmg = Math.max(1, Math.round(dmg * dmgScale));
@@ -551,7 +551,7 @@ export class StageScene extends Phaser.Scene {
         if (!this.scene.isActive()) return;
         for (let i = 0; i < this.enemies.length; i++) {
           const en = this.enemies[i];
-          if (en.dead || en.state === 'dying') continue;
+          if (en.isUntouchable()) continue;
           const dx = (en.worldX - fighter.worldX) * dir;
           const dy = Math.abs(en.groundY - fighter.groundY);
           if (dx >= -28 && dx <= 460 && dy <= 70) {
@@ -721,7 +721,7 @@ export class StageScene extends Phaser.Scene {
       this.tweens.add({ targets: ring, scaleX: 0.45, scaleY: 0.5, alpha: 0, duration: 240, delay: r * 35, onComplete: () => ring.destroy() });
     }
     for (const en of this.enemies) {
-      if (en.dead || en.state === 'dying') continue;
+      if (en.isUntouchable()) continue;
       if (Math.hypot(en.worldX - cx, en.groundY - cy) <= 180) {
         en.worldX += (cx - en.worldX) * 0.42;
       }
@@ -876,7 +876,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private handleEnemyDefeatBurst(enemy: EnemyEntity, stage: number): void {
-    const isJk = enemy.def.role === 'boss_jk';
+    const isJk = enemy.def.role === 'boss_beast';
     const ox = Math.round((Math.random() - 0.5) * 32);
     const oy = Math.round(enemy.sizeProfile.hitFxOffsetY + (Math.random() - 0.5) * 26);
     const bx = enemy.worldX + ox;
@@ -904,7 +904,7 @@ export class StageScene extends Phaser.Scene {
 
       // Auto-KO all remaining non-boss minions in sync & wipe enemy projectiles (#169 Sec 1B)
       this.clearEnemyHazardsOnFinalClear();
-      this.bossDirector.dismissBossSplashCard();
+      this.bossDirector.cancelEntrance();
       for (let i = 0; i < this.enemies.length; i++) {
         const en = this.enemies[i];
         if (en !== killedEnemy && !en.dead && en.state !== 'dying') {
@@ -1165,7 +1165,7 @@ export class StageScene extends Phaser.Scene {
         }
       },
       onJkMeteor: (mx, my) => this.bossDirector.spawnJkMeteor(mx, my),
-      onJkPhase2: (en) => this.bossDirector.onJkPhase2(en)
+      onNextForm: (en) => this.bossDirector.onNextForm(en)
     };
   }
 
@@ -1347,7 +1347,7 @@ export class StageScene extends Phaser.Scene {
         const boomDmg = Math.max(1, Math.round(42 * dmgScale));
         for (let i = 0; i < this.enemies.length; i++) {
           const en = this.enemies[i];
-          if (en.dead || en.state === 'dying') continue;
+          if (en.isUntouchable()) continue;
           if (Math.hypot(en.worldX - x, (en.groundY - groundY) * 1.35) <= 115) {
             const res = en.takeDamage(boomDmg, en.worldX >= x ? 1 : -1, true, true, 2);
             this.lastHitEnemy = en;
@@ -2069,7 +2069,7 @@ export class StageScene extends Phaser.Scene {
     // 1. Enemies
     for (let i = 0; i < this.enemies.length; i++) {
       const en = this.enemies[i];
-      if (en.dead || en.state === 'dying' || proj.hitIds.has(en)) continue;
+      if (en.isUntouchable() || proj.hitIds.has(en)) continue;
       const sp = en.sizeProfile;
       if (Math.abs(en.worldX - proj.worldX) <= sp.hurtboxRadiusX + 16 && Math.abs(en.groundY - proj.groundY) <= sp.hurtboxDepthY + 12) {
         proj.hitIds.add(en);
@@ -2193,7 +2193,9 @@ export class StageScene extends Phaser.Scene {
 
   private emitHudSnapshot(): void {
     const snapshot = this.hud.snapshot(
-      this.timeLeft, this.comboCount, this.comboTimerMs, getComboRank(this.comboCount).label, this.lastHitEnemy
+      this.timeLeft, this.comboCount, this.comboTimerMs, getComboRank(this.comboCount).label,
+      // The name banner introduces a boss. Until then the health bar must not give it away.
+      this.bossDirector.isEntranceActive() && !this.bossDirector.bossBanner ? null : this.lastHitEnemy
     );
     this.events.emit('hud:update', snapshot);
   }
@@ -2416,15 +2418,11 @@ export class StageScene extends Phaser.Scene {
     const inp1 = this.inputMgr.poll(0, isCoop, this.time.now);
     const inp2 = isCoop && this.fighters.length > 1 ? this.inputMgr.poll(1, true, this.time.now) : null;
 
-    // Stylized 0.9s Arcade Boss Title Card freeze-frame (skippable on Attack/Start, #169 Sec 3 #1)
-    if (this.bossDirector.isSplashCardActive()) {
-      const skip =
-        inp1.justAttack ||
-        inp1.justStart ||
-        Boolean(inp2 && (inp2.justAttack || inp2.justStart));
-      if (this.bossDirector.updateSplashCard(dtMs, skip)) {
-        this.applyCameraAndShake(dtMs);
-        this.emitHudSnapshot();
+    // Boss entrance: combat holds while the boss walks on and says its line (skip on Attack/Start).
+    if (this.bossDirector.isEntranceActive()) {
+      const skip = inp1.justAttack || inp1.justStart || Boolean(inp2 && (inp2.justAttack || inp2.justStart));
+      if (this.bossDirector.updateEntrance(dtSec, dtMs, skip)) {
+        this.holdForEntrance(dtSec, dtMs);
         return;
       }
     }
@@ -2753,6 +2751,30 @@ export class StageScene extends Phaser.Scene {
     if (isSceneTransitioning(this)) return;
     this.applyCameraAndShake(worldDtMs);
     this.bossDirector.syncCombatMusicIntensity();
+    this.emitHudSnapshot();
+  }
+
+  /** Heroes land and stand, the camera settles, spawns still arrive. Nobody fights. */
+  private holdForEntrance(dtSec: number, dtMs: number): void {
+    const cam = this.cameraDirector;
+    this.fighterXsBuf.length = 0;
+    for (const f of this.fighters) {
+      if (this.playerDownWaiting[f.playerIndex]) continue;
+      this.fighterXsBuf.push(f.worldX);
+      f.vx = 0;
+      f.vy = 0;
+      if (f.z > 0) {
+        f.z = Math.max(0, f.z - 420 * dtSec);
+        f.vz = 0;
+      } else if (f.state !== 'idle' && f.state !== 'ko') {
+        f.setState('idle', 0);
+      }
+      if (f.state === 'idle') f.playAnim('idle', true);
+      f.updateVisuals(dtSec, dtMs, this.stageDef.walkMinY, this.stageDef.walkMaxY, cam.getMinPlayerX(), cam.getMaxPlayerX());
+    }
+    if (this.fighterXsBuf.length === 0 && this.fighters.length > 0) this.fighterXsBuf.push(this.fighters[0].worldX);
+    cam.update(dtMs, this.fighterXsBuf, 1, 0);
+    this.applyCameraAndShake(dtMs);
     this.emitHudSnapshot();
   }
 

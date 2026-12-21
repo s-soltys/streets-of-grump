@@ -21,7 +21,7 @@ import type {
 
 export type { HudSnapshot, HudWeaponSnapshot };
 
-// Red -> Yellow -> Green -> Purple (4th bar for Empress J.K. Scowling!)
+// Red -> Yellow -> Green -> Purple (4th bar for Rowling's second form)
 const ENEMY_BAR_COLORS = [0xe63946, 0xffd633, 0x3be07e, 0xc084fc] as const;
 const MAX_ARMOR_PIPS = 5;
 
@@ -30,7 +30,8 @@ const BOSS_HUD_TO_ANIM: Readonly<Record<string, string>> = {
   'hud-boss_sven': 'portrait-boss-sven-anim',
   'hud-boss_baki': 'portrait-boss-baki-anim',
   'hud-boss_yujiro': 'portrait-boss-yujiro-anim',
-  'hud-jk': 'portrait-boss-jk-anim'
+  'hud-jk': 'portrait-boss-jk-anim',
+  'hud-jk-beast': 'portrait-boss-jk-beast-anim'
 };
 
 interface WeaponBadgeUi {

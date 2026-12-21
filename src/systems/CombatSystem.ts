@@ -400,7 +400,7 @@ export class CombatSystem {
     // 1. Check enemies within variable EntitySizeProfile 2.5D hurtbox
     for (let i = 0; i < enemies.length; i++) {
       const enemy = enemies[i];
-      if (enemy.dead || enemy.state === 'dying' || fighter.hitTargets.has(enemy)) continue;
+      if (enemy.isUntouchable() || fighter.hitTargets.has(enemy)) continue;
       const sp = enemy.sizeProfile;
       const dx = Math.abs(enemy.worldX - hb.x);
       const dy = Math.abs(enemy.groundY - hb.groundY);
@@ -754,7 +754,7 @@ export class CombatSystem {
     let hitAny = false;
     for (let i = 0; i < enemies.length; i++) {
       const en = enemies[i];
-      if (en.dead || en.state === 'dying') continue;
+      if (en.isUntouchable()) continue;
       const sp = en.sizeProfile;
       if (
         Math.abs(en.worldX - gx) <= rx + sp.hurtboxRadiusX * 0.5 &&
@@ -845,7 +845,7 @@ export class CombatSystem {
       if (proj.z <= 64) {
         for (let i = 0; i < enemies.length; i++) {
           const en = enemies[i];
-          if (en.dead || en.state === 'dying') continue;
+          if (en.isUntouchable()) continue;
           const sp = en.sizeProfile;
           if (
             Math.abs(en.worldX - proj.worldX) <= sp.hurtboxRadiusX + 16 &&
@@ -883,7 +883,7 @@ export class CombatSystem {
     // 2. Enemies (+/-18px Z-hitband, anti-cheese boss scaling, Poise Counter & block respect!)
     for (let i = 0; i < enemies.length; i++) {
       const en = enemies[i];
-      if (en.dead || en.state === 'dying' || proj.hitIds.has(en)) continue;
+      if (en.isUntouchable() || proj.hitIds.has(en)) continue;
       const sp = en.sizeProfile;
       if (
         Math.abs(en.worldX - proj.worldX) <= sp.hurtboxRadiusX + 14 &&
@@ -1066,7 +1066,7 @@ export class CombatSystem {
 
     for (let i = 0; i < enemies.length; i++) {
       const enemy = enemies[i];
-      if (enemy.dead || enemy.state === 'dying' || proj.hitIds.has(enemy)) continue;
+      if (enemy.isUntouchable() || proj.hitIds.has(enemy)) continue;
       const sp = enemy.sizeProfile;
       if (Math.abs(enemy.worldX - proj.worldX) <= sp.hurtboxRadiusX + 18 && Math.abs(enemy.groundY - proj.groundY) <= sp.hurtboxDepthY + 14) {
         proj.hitIds.add(enemy);

@@ -108,6 +108,7 @@ const HERO_CORE_PORTRAIT_IDS = ['danny', 'brian', 'arin'] as const;
 
 const STREAMABLE_PORTRAIT_IDS = [
   'jk',
+  'jk-beast',
   'boss_cone',
   'boss_sven',
   'boss_baki',
@@ -121,6 +122,7 @@ const BOSS_ELDER_ANIM_PORTRAITS = [
   'portrait-boss-baki-anim',
   'portrait-boss-yujiro-anim',
   'portrait-boss-jk-anim',
+  'portrait-boss-jk-beast-anim',
   'portrait-corvid-elder-anim'
 ] as const;
 
@@ -316,6 +318,7 @@ function buildStreamableAssets(): Record<string, AssetSpec> {
       RACE_HAZARDS_SHEET.frameHeight
     )
   );
+  add(sheetSpec('mutation-jk', 'assets/sprites/mutation-jk.png', 208, 208));
   add(sheetSpec('vertical-bikes', 'assets/sprites/vertical-bikes.png', 64, 64));
   add(sheetSpec('vertical-hazards', 'assets/sprites/vertical-hazards.png', 96, 96));
 
@@ -332,6 +335,7 @@ const PORTRAIT_ANIM_BY_STATIC: Readonly<Record<string, string>> = {
   'portrait-boss_baki': 'portrait-boss-baki-anim',
   'portrait-boss_yujiro': 'portrait-boss-yujiro-anim',
   'portrait-jk': 'portrait-boss-jk-anim',
+  'portrait-jk-beast': 'portrait-boss-jk-beast-anim',
   'portrait-corvid_elder': 'portrait-corvid-elder-anim'
 };
 
@@ -364,6 +368,10 @@ function addEnemyBundle(keys: Set<string>, enemyType: EnemyType): void {
   pushStreamableKey(keys, def.textureKey);
   if (def.portraitKey) addPortraitBundle(keys, def.portraitKey);
   if (def.hudKey) pushStreamableKey(keys, def.hudKey);
+  if (def.nextForm) {
+    pushStreamableKey(keys, 'mutation-jk');
+    addEnemyBundle(keys, def.nextForm);
+  }
 }
 
 export function getRequiredAssetsForScene(
@@ -655,6 +663,8 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
         makeAnim(scene, key, 'roar', BOSS_EXTENDED_FRAMES.roar, 6, 0);
         makeAnim(scene, key, 'hurt', BOSS_EXTENDED_FRAMES.hurt, 8, 0);
         makeAnim(scene, key, 'knockdown', BOSS_EXTENDED_FRAMES.knockdown, 5, 0);
+        // The beast never guards: its guard slot holds the claw wind-up.
+        if (enemyDef.role === 'boss_beast') makeAnim(scene, key, 'windup', BOSS_EXTENDED_FRAMES.guard, 8, 0);
       } else if (total >= 16) {
         makeAnim(scene, key, 'idle', ENEMY_EXTENDED_FRAMES.idle, 4, -1);
         makeAnim(scene, key, 'walk', ENEMY_EXTENDED_FRAMES.walk, 10, -1);
@@ -679,6 +689,11 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
       makeAnim(scene, key, 'ride', BIKER_FRAMES.ride, 12, -1);
       makeAnim(scene, key, 'attack', BIKER_FRAMES.attack, 8, 0);
       makeAnim(scene, key, 'hurt', BIKER_FRAMES.hurt, 8, 0);
+      continue;
+    }
+
+    if (key === 'mutation-jk') {
+      makeAnim(scene, key, 'mutate', [0, 0, 1, 1, 2, 3, 4, 5, 6, 7], 3.6, 0);
       continue;
     }
 
@@ -740,6 +755,7 @@ const STREAMABLE_ANIM_SUFFIXES = [
   'hurt',
   'knockdown',
   'windup',
+  'mutate',
   'grappled',
   'grappled_hit',
   'thrown_lift',

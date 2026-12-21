@@ -217,6 +217,35 @@ test('boss handoff preserves earlier points and counts a clear once', async t =>
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-progress-v1')).stageBests['w1-3'].clears), 1);
 });
 
+test('boss walks on, talks, then fights, and Rowling mutates into a second fight', async t => {
+  const { page, advance, press } = await openGame(browser, t, '?stage=w3-3&boss=1');
+  const boss = () => page.evaluate(() => {
+    const s = current();
+    const e = s.enemies.find(e => e.def.type.startsWith('jk'));
+    return { type: e?.def.type, state: e?.state, hp: e?.hp, max: e?.maxHp, x: e?.worldX,
+      talking: s.bossDirector.isEntranceActive(), hud: s.hud.snapshot(0, 0, 0, '', null).bossBanner };
+  });
+  await advance(60);
+  const intro = await boss();
+  assert.equal(intro.talking, true);
+  // Nothing can be hit and nobody attacks while people talk.
+  await advance(30);
+  assert.deepEqual([(await boss()).hp, (await boss()).x], [intro.max, intro.x]);
+  for (let i = 0; i < 6 && (await boss()).talking; i++) await press('f', 20);
+  assert.equal((await boss()).talking, false);
+
+  await page.evaluate(() => { current().enemies.find(e => e.def.type === 'jk').takeDamage(9999, 1, true); });
+  await advance(60);
+  const changing = await boss();
+  assert.deepEqual([changing.type, changing.state, changing.hp], ['jk_beast', 'mutate', changing.max]);
+  await page.evaluate(() => { current().enemies.find(e => e.def.type === 'jk_beast').takeDamage(9999, 1, true); });
+  assert.equal((await boss()).hp, changing.max, 'The mutation cannot be interrupted');
+  assert.equal(await page.evaluate(() => current().scene.key), 'StageScene');
+  await advance(260);
+  await page.evaluate(() => { current().enemies.find(e => e.def.type === 'jk_beast').takeDamage(9999, 1, true); });
+  await page.waitForFunction(async () => { await stepAsync(20); return current().scene.key !== 'StageScene'; });
+});
+
 for (const [id, key] of [['w2-r', 'HorizontalRaceScene'], ['w3-r', 'VerticalRaceScene']]) {
   test(id + ' freezes on disconnect and pays each rider once through the fade', async t => {
     const { page, selectCoop, advance, scene } = await openGame(browser, t);

@@ -281,7 +281,6 @@ const W2_1: StageDef = {
   weather: 'berlin_night',
   timeLimit: 99,
   playable: true,
-  preBossCutsceneId: 'berlin_boss_intro',
   props: [
     { type: 'sterni_crate', x: 244, groundY: 228, drop: 'club_mate' },
     { type: 'trash_bin', x: 1120, groundY: 228, drop: 'cassette' },
@@ -864,9 +863,9 @@ const W3_3: StageDef = {
       lockMinX: 1300,
       lockMaxX: 1980,
       isBossWave: true,
-      bossBanner: 'FINAL: J.K. SCOWLING',
+      bossBanner: 'FINAL: J.K. ROWLING',
       spawns: [
-        { type: 'jk', side: 'right', groundY: 284, delayMs: 450, nameOverride: 'J.K. SCOWLING' }
+        { type: 'jk', side: 'right', groundY: 284, delayMs: 450, nameOverride: 'J.K. ROWLING' }
       ],
       midReinforcements: [
         { type: 'darknut', side: 'left', groundY: 254, delayMs: 300 },

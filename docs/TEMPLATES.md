@@ -86,7 +86,7 @@ All spritesheet dimensions, ground shadows, hurtbox radii, Z-depth tolerances, k
 |---|---|---|---|---|---|---|---|---|---|
 | `standard` | `480×480` (`4×4` 16f) | `120×120` | `114` | `82–91 px` | `22 × 16 × 78` | `38×10` | `0.00` | `0` | Corner, Subcrawl, Spati, Raver, ArtGoth, BlackMage (all 16f) |
 | `heavy` | `576×576` (`4×4` 16f) | `144×144` | `136` | `98–106 px` | `30 × 20 × 94` | `50×13` | `0.35` | `1` | Docker, Darknut, Auld Jock, **Baki Hanma** (all 16f) |
-| `large_boss` | `640×640` (`4×4` 16f) | `160×160` | `152` | `120–136 px` | `38 × 26 × 118` | `64×16` | `0.65` | `2` | **Conehead, Sven, Yujiro Hanma, J.K. Scowling** (all 16f) |
+| `large_boss` | `640×640` (`4×4` 16f) | `160×160` | `152` | `120–136 px` | `38 × 26 × 118` | `64×16` | `0.65` | `2` | **Conehead, Sven, Yujiro Hanma, J.K. Rowling** (all 16f) |
 | `colossus` | `832×832` (`4×4` 16f) | `208×208` | `198` | `160–186 px` | `54 × 34 × 156` | `96×22` | `0.90` | `3` | **Future Giant Bosses (Mech / Kaiju / Dragon)** |
 | `biker` | `864×120` (`6×1` 6f) | `144×120` | `114` | `88–92 px` | `34 × 18 × 72` | `68×14` | `0.50` | `1` | **Glasgow E-Biker, U8 Scooter, War-Boar Rider** (all 6f) |
 

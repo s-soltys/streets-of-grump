@@ -6,7 +6,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     title: 'PROLOGUE: GLASGOW 199X',
     panelKey: 'cutscene-intro',
     lines: [
-      { speaker: 'J.K. SCOWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'GLASGOW, BOW TO MY CURSED QUILL! WITH ONE RETCON, YOUR CITY, MUSIC, AND MAGIC TURN GREY!' },
+      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'GLASGOW, BOW TO MY CURSED QUILL! WITH ONE RETCON, YOUR CITY, MUSIC, AND MAGIC TURN GREY!' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'WHOA! SOME WEIRD FORCE JUST BOUND US TOGETHER! WE GOTTA FIGHT OUR WAY OUT OF GLASGOW!' },
       { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '...' },
       { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'IM THE VIDEO GAME BOY, AND WERE CLEARING EVERY STOP ON THE CLOCKWORK! SWAP IN!' }
@@ -49,7 +49,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     title: 'FINNIESTON DOCKS',
     panelKey: 'cutscene-intro',
     lines: [
-      { speaker: 'J.K. SCOWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'PAST THE SUBCRAWL? IMPRESSIVE. UNFORTUNATELY, MY BERLIN RIFT IS ALREADY OPEN!' },
+      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'PAST THE SUBCRAWL? IMPRESSIVE. UNFORTUNATELY, MY BERLIN RIFT IS ALREADY OPEN!' },
       { speaker: 'LORD CONEHEAD', portraitKey: 'portrait-boss_cone', side: 'right', accentColor: 0xf97316, text: 'NAE AMERICAN ROCKSTAR PASSES THIS PIER! FOR THE GLORY OF DUKE STREET!' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'HE ENCHANTED THE STATUE CONE?! BRIAN, HAND ME A TRAFFIC BAT!' }
     ],
@@ -91,7 +91,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     music: 'baki_arena',
     lines: [
       { speaker: 'NARRATOR', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, style: 'baki_narrator', text: 'BENEATH BERLIN, A 17-YEAR-OLD WHO TRAINS AGAINST IMAGINARY 100KG MANTISES BLOCKED THE TRACKS.' },
-      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, text: 'HEH. SCOWLING SAID YOU GUYS ARE STRONG. SHOW ME IF YOU CAN EVEN TOUCH MY SHADOW!' },
+      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, text: 'HEH. ROWLING SAID YOU GUYS ARE STRONG. SHOW ME IF YOU CAN EVEN TOUCH MY SHADOW!' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'UH... ARIN? WHY CAN I HEAR BOSS MUSIC COMING FROM HIS ABS?!' }
     ],
     nextScene: 'StageRouter',
@@ -130,7 +130,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     panelKey: 'cutscene-berlin',
     music: 'banter_groove',
     lines: [
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'THE HANMAS JUST BACKFLIPPED THROUGH THE ROOF AND SCOWLING PORTAL IS CLOSING FAST!' },
+      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'THE HANMAS JUST BACKFLIPPED THROUGH THE ROOF AND ROWLINGS PORTAL IS CLOSING FAST!' },
       { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'HOW ARE WE GONNA CATCH A DIMENSIONAL RIFT ON FOOT?! WAIT -- IS THAT A TURBO U-BAHN SIDECAR BIKE?!' },
       { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (HOTWIRES THE ENGINE WITH ONE KUNAI. HEADLIGHT GLOWS VIOLET.)' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'NINJA BRIAN, DID YOU JUST STEAL A MAGIC BERLIN HOVER-CHOPPER?! YOU ARE A PH.D GENIUS!' },
@@ -139,24 +139,12 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     nextScene: 'StageRouter',
     nextData: { stageId: 'w2-r' }
   },
-  berlin_boss_intro: {
-    id: 'berlin_boss_intro',
-    title: 'THE CONCRETE DOOR',
-    panelKey: 'cutscene-berlin',
-    lines: [
-      { speaker: 'SVEN GATEKEEPER', portraitKey: 'portrait-boss_sven', side: 'right', accentColor: 0x38bdf8, text: 'HEUTE LEIDER NICHT. NOT TONIGHT, FRIENDS.' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'DUDE, WE LITERALLY BROUGHT A NINJA AND A SPANDEX CAPE! CHECK THE GUESTLIST!' },
-      { speaker: 'SVEN GATEKEEPER', portraitKey: 'portrait-boss_sven', side: 'right', accentColor: 0x38bdf8, text: '...CAPES? DEFINITELY NO. GET OUT!' }
-    ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w2-1', startAtBoss: true }
-  },
   fantasy_intro: {
     id: 'fantasy_intro',
     title: 'WORLD 3: THE RIFT',
     panelKey: 'cutscene-fantasy',
     lines: [
-      { speaker: 'J.K. SCOWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'ENOUGH! WELCOME TO MY FANTASY REALM! TRAPPED IN RETRO TROPES FOREVER!' },
+      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'ENOUGH! WELCOME TO MY FANTASY REALM! TRAPPED IN RETRO TROPES FOREVER!' },
       { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WHOA! CLAY POTS, RUINS, AND A SWORD?! I HAVE TRAINED MY WHOLE LIFE FOR THIS!' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'OH NO, AN AIRSHIP! AND IS THAT... A GIANT BUSTER BLADE?! LETS GO!' }
     ],
@@ -170,7 +158,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     music: 'banter_groove',
     lines: [
       { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE SMASHED EVERY CLAY POT IN THOSE RUINS AND NOT ONE HEART PIECE! THANK GOD THERE IS NO WATER TEMPLE!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'SHH! DONT SAY THAT OUT LOUD OR SCOWLING WILL RETCON IN IRON BOOTS! LOOK UP -- A CRYSTAL AIRSHIP!' },
+      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'SHH! DONT SAY THAT OUT LOUD OR ROWLING WILL RETCON IN IRON BOOTS! LOOK UP -- A CRYSTAL AIRSHIP!' },
       { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'OH NO, EVERY THREE STEPS ON AN AIRSHIP IS A RANDOM ENCOUNTER WITH SIX MAGES! MY BLOOD PRESSURE!' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'JUST HARMONIZE WITH MY POWER CHORDS, BUDDY! OOOOOH, FIGHTING ON A BOAT IN THE CLOUDS!' },
       { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (POLISHES BUSTER BLADE WITH TERRIFYING CALM.)' }
@@ -184,7 +172,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     panelKey: 'cutscene-fantasy',
     music: 'banter_groove',
     lines: [
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'WE BEAT THE AIRSHIP CAPTAIN, BUT SCOWLING FLOATING SPIRE IS TEN MILES STRAIGHT UP! NO STAIRS?!' },
+      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'WE BEAT THE AIRSHIP CAPTAIN, BUT ROWLINGS FLOATING SPIRE IS TEN MILES STRAIGHT UP! NO STAIRS?!' },
       { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'OH GREAT, AN OBSIDIAN TOWER WITH ZERO ELEVATORS! WAIT -- ARE THOSE ENCHANTED CRYSTAL SKIFFS?!' },
       { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (IGNITES VERTICAL THRUSTERS WITH ONE DEATH GLARE. ZERO SAFETY BELTS.)' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'DUDE, WERE GOING FULL VERTICAL ARCADE SHOOTER! DODGE PILLARS, HIT WIND PADS, AND GRAB ORBS!' },
@@ -198,7 +186,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     title: 'RETCON SPIRE THRONE',
     panelKey: 'cutscene-fantasy',
     lines: [
-      { speaker: 'J.K. SCOWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'SO, THREE DORKS DEFEATED MY CONE, MY BOUNCER, AND MY SKYSHIP! NOW MEET MY FINAL DRAFT!' },
+      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'SO, THREE DORKS DEFEATED MY CONE, MY BOUNCER, AND MY SKYSHIP! NOW MEET MY FINAL DRAFT!' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'TIME TO SHOW HER THAT FRIENDSHIP, MUSIC, AND A HAPPY BIRTHDAY BEAT ANY RETCON!' },
       { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (SHARPENS EVERY KUNAI.)' }
     ],
@@ -210,7 +198,7 @@ export const CUTSCENES: Record<string, CutsceneDef> = {
     title: 'REALITY RESTORED!',
     panelKey: 'cutscene-fantasy',
     lines: [
-      { speaker: 'J.K. SCOWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'NOOO! MY CURSED QUILL! MY PLOT HOLES! I DEMAND AN UNNECESSARY TWEET CLARIFICATION!' },
+      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'NOOO! MY CURSED QUILL! MY PLOT HOLES! I DEMAND AN UNNECESSARY TWEET CLARIFICATION!' },
       { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE DID IT! NO MORE RETCONS, AND GLASGOW AND BERLIN ARE BACK TO NORMAL!' },
       { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'TIME TO CELEBRATE THE GREATEST BIRTHDAY OF ALL TIME!' }
     ],

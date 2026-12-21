@@ -128,7 +128,7 @@ export class FighterController {
     const enemies = this.ctx.getEnemies();
     for (let i = 0; i < enemies.length; i++) {
       const en = enemies[i];
-      if (en.dead || en.state === 'dying') continue;
+      if (en.isUntouchable()) continue;
       const dx = (en.worldX - fighter.worldX) * fighter.facing;
       const dy = Math.abs(en.groundY - fighter.groundY);
       if (dx > 12 && dx <= 380 && dy <= 42) {
@@ -854,8 +854,7 @@ export class FighterController {
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
       if (
-        !e.dead &&
-        e.state !== 'dying' &&
+        !e.isUntouchable() &&
         e.state !== 'knockdown' &&
         (e.worldX - fighter.worldX) * fighter.facing >= -12 &&
         Math.abs(e.worldX - fighter.worldX) <= 62 + e.sizeProfile.hurtboxRadiusX * 0.5 &&

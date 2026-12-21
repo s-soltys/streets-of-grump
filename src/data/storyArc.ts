@@ -180,7 +180,7 @@ export const STORY_NODES: StoryNodeDef[] = [
     subtitle: 'Lord Conehead Blocks the Exit',
     antagonist: 'Lord Conehead McGrump',
     summary:
-      'Defeat the enchanted Duke-cone guardian at Finnieston Docks to shatter Scowling\'s lockdown and escape toward Berlin.',
+      'Defeat the enchanted Duke-cone guardian at Finnieston Docks to shatter Rowling\'s lockdown and escape toward Berlin.',
     gameplayImpact: 'First multi-bar boss battle with shockwave slam and charge patterns.',
     accentColor: '#3fa9f5',
     studioLaunchQuery: '?stage=w1-3&boss=1',
@@ -270,7 +270,7 @@ export const STORY_NODES: StoryNodeDef[] = [
     subtitle: 'High-Speed Berlin -> Fantasy Chase',
     antagonist: 'Retcon Pursuit Turret & Spell-Bikers',
     summary:
-      'Ninja Brian hotwires a glowing U-Bahn Turbo Hover-Chopper as the trio blasts through Scowling\'s collapsing dimensional rift, leaping laser barriers, hitting Boost Ramps for Golden Star Rings, and blasting the Retcon Pursuit Gunship!',
+      'Ninja Brian hotwires a glowing U-Bahn Turbo Hover-Chopper as the trio blasts through Rowling\'s collapsing dimensional rift, leaping laser barriers, hitting Boost Ramps for Golden Star Rings, and blasting the Retcon Pursuit Gunship!',
     gameplayImpact: 'First multi-mode Horizontal Racing/Shooter stage (gated by bonusRaceStage flag; always playable in Stage Select & Studio).',
     accentColor: '#38bdf8',
     studioLaunchQuery: '?stage=w2-r&corvid=1',
@@ -285,7 +285,7 @@ export const STORY_NODES: StoryNodeDef[] = [
     subtitle: 'Hyrule-Inspired Act',
     antagonist: 'Rupee Darknuts & War-Boars',
     summary:
-      'Empress J.K. Scowling pulls the Corvid-empowered squad into her retro Fantasy Realm. Smash clay pots and swing the Hero\'s Sword.',
+      'J.K. Rowling pulls the Corvid-empowered squad into her retro Fantasy Realm. Smash clay pots and swing the Hero\'s Sword.',
     gameplayImpact: 'Full Corvid-awakened combat against shielding Darknuts and War-Boars.',
     accentColor: '#c084fc',
     studioLaunchQuery: '?stage=w3-1&corvid=1',
@@ -312,10 +312,10 @@ export const STORY_NODES: StoryNodeDef[] = [
     stageId: 'w3-3',
     order: 12,
     title: 'W3-3: Retcon Spire Throne',
-    subtitle: 'Final Boss: J.K. Scowling',
-    antagonist: 'Empress J.K. Scowling',
+    subtitle: 'Final Boss: J.K. Rowling',
+    antagonist: 'J.K. Rowling',
     summary:
-      '2-phase final showdown against J.K. Scowling\'s cursed quill, Retcon Meteors, and teleport strikes -- restoring reality for the Birthday Celebration!',
+      '2-phase final showdown against J.K. Rowling\'s cursed quill, Retcon Meteors, and teleport strikes -- restoring reality for the Birthday Celebration!',
     gameplayImpact: '4-bar final boss leading to grand_ending & Birthday EndingScreen.',
     accentColor: '#c084fc',
     studioLaunchQuery: '?stage=w3-3&boss=1&corvid=1',
@@ -554,7 +554,7 @@ export const CHARACTER_BRIEFS: CharacterBrief[] = [
   },
   {
     id: 'jk',
-    name: 'J.K. SCOWLING',
+    name: 'J.K. ROWLING',
     category: 'boss',
     roleLabel: 'Final Boss (2-Phase)',
     worldTag: 'W3-3 Fantasy Realm',

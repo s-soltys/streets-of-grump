@@ -3,7 +3,7 @@ import type { FighterId, HudBanterPayload } from '../types/game';
 /**
  * In-Stage Mid-Combat & Race Comic Banter Quips (v2.0 — gated by `inStageBanter`).
  *
- * All 52 lines are strictly printable ASCII (32..126), ALL CAPS, <= 46 chars so
+ * All lines are strictly printable ASCII (32..126), ALL CAPS, <= 46 chars so
  * they wrap cleanly inside the 192x50 bottom-right BanterOverlay with zero overflow.
  */
 
@@ -84,12 +84,9 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   { id: 'vr_shield_brian', trigger: 'weapon_pickup', key: 'vr_shield', ...BRIAN, text: '... (ACTIVATES GOLDEN AEGIS. FEELS NOTHING.)', mood: 0 },
   { id: 'vr_shield_danny', trigger: 'weapon_pickup', key: 'vr_shield', ...DANNY, text: 'SHIELD BUBBLE UP! MY HAIR IS NOW INVINCIBLE!', mood: 1 },
 
-  // ---- boss_phase (8) ----
-  { id: 'boss_conehead', trigger: 'boss_phase', key: 'conehead', ...DANNY, text: 'HE HAS A CONE HELM?! AIM FOR THE STRIPES!', mood: 2, priority: true },
-  { id: 'boss_sven', trigger: 'boss_phase', key: 'sven', ...ARIN, text: 'FINE, WE DIDNT WANNA ENTER YOUR CLUB ANYWAY!', mood: 2, priority: true },
-  { id: 'boss_baki', trigger: 'boss_phase', key: 'baki', ...DANNY, text: 'WAIT, WHY IS HE DODGING MY PUNCHES SO FAST?!', mood: 1, priority: true },
-  { id: 'boss_yujiro', trigger: 'boss_phase', key: 'yujiro', ...ARIN, text: 'UH DANNY?! THAT GUY HAS A DEMON ON HIS BACK!', mood: 2, priority: true },
-  { id: 'boss_jk', trigger: 'boss_phase', key: 'jk', ...DANNY, text: 'PHASE TWO?! DODGE THOSE RETCON METEORS!', mood: 2, priority: true },
+  // ---- boss_phase (5) ----
+  { id: 'boss_jk_mutate', trigger: 'boss_phase', key: 'jk_mutate', speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', accentColor: 0xc084fc, text: 'THEN I SHALL CHANGE THE GENRE.', mood: 2, priority: true },
+  { id: 'boss_jk_beast', trigger: 'boss_phase', key: 'jk_beast', ...ARIN, text: 'WHICH HEAD DO I PUNCH?! WHICH HEAD?!', mood: 2, priority: true },
   { id: 'boss_turret', trigger: 'boss_phase', key: 'turret', ...ARIN, text: 'SHOOT THAT FLYING QUILL-TURRET OUTTA THE SKY!', mood: 2, priority: true },
   { id: 'boss_golem', trigger: 'boss_phase', key: 'golem', ...ARIN, text: 'GIANT STONE GOLEM! AIM RIGHT FOR ITS CORE!', mood: 2, priority: true },
   { id: 'vr_golem_p2', trigger: 'boss_phase', key: 'golem_p2', ...BRIAN, text: '... (DODGES EVERY LASER WITHOUT BLINKING.)', mood: 2, priority: true },

@@ -89,7 +89,9 @@ PORTRAIT_ROIS: Dict[str, Tuple[float, float, float, float, float, Tuple[int, int
     "portrait-boss-sven-anim.png": (54.5, 50.5, 12.0, 6.0, 2.2, (42, 44, 67, 57)),
     "portrait-boss-baki-anim.png": (47.0, 58.5, 12.5, 6.5, 2.2, (34, 51, 60, 66)),
     "portrait-boss-yujiro-anim.png": (48.0, 58.0, 14.5, 6.8, 2.2, (33, 50, 63, 66)),
-    "portrait-boss-jk-anim.png": (49.5, 46.5, 9.5, 5.2, 2.2, (39, 41, 60, 52)),
+    "portrait-boss-jk-anim.png": (46.0, 52.5, 16.0, 10.0, 2.4, (30, 42, 62, 64)),
+    # Every head of the abomination talks, so its region covers the whole cluster.
+    "portrait-boss-jk-beast-anim.png": (48.0, 40.0, 46.0, 38.0, 6.0, (2, 2, 94, 78)),
     "portrait-corvid-elder-anim.png": (73.5, 39.0, 20.0, 13.0, 2.4, (53, 25, 94, 53)),
 }
 REQUIRED_PORTRAITS: List[str] = list(PORTRAIT_ROIS.keys())
@@ -118,7 +120,7 @@ WORLD_SPRITE_SPECS: List[Tuple[str, Tuple[int, int], bool, Optional[Tuple[int, i
 VERTICAL_ROAD_ASSETS = {"road-spire-ascent.png"}
 
 # Additional runtime RGBA sprite families audited for 0.0% chroma fringe
-EXTRA_CHROMA_SPRITE_GLOBS = ("biker-*.png", "enemy-*.png", "miniboss-*.png", "corvid-fx.png")
+EXTRA_CHROMA_SPRITE_GLOBS = ("biker-*.png", "enemy-*.png", "miniboss-*.png", "corvid-fx.png", "mutation-*.png")
 
 # Mirror tools/build_standalone.py studio-only exclusions for active runtime VRAM accounting
 STANDALONE_EXCLUDE_REL = {
@@ -1087,14 +1089,16 @@ def check_characters(
 
     res.metrics["heroes"] = hero_metrics
 
-    # --- ALL 5 16f Bosses (8f walk [8..13, 1, 2], hover glide allowed on boss-jk) ---
-    # (cell, head_mode, max_head_x, allow_hover)
+    # --- ALL 16f Bosses (8f walk [8..13, 1, 2]) ---
+    # (cell, head_mode, max_head_x, allow_hover). allow_hover skips the opposite-leg check: both
+    # Rowling forms hide the leg swap (long coat and same-colour trousers, spider limbs).
     boss_expected_specs: Dict[str, Tuple[int, str, float, bool]] = {
         "boss-baki.png": (144, "skull_top", 1.5, False),
         "boss-conehead.png": (160, "cone_orange", 2.5, False),
         "boss-sven.png": (160, "skull_top", 1.5, False),
         "boss-yujiro.png": (160, "skull_top", 1.5, False),
         "boss-jk.png": (160, "jk_face", 1.5, True),
+        "boss-jk-beast.png": (208, "skull_top", 1.5, True),
     }
     for path in boss_paths:
         with Image.open(path) as raw:
@@ -1925,6 +1929,7 @@ def check_stages(verbose: bool = False) -> GateResult:
         ("boss-sven.png", 4, 160, 160, 152, [0, 1, 2, 3, 4, 5]),
         ("boss-yujiro.png", 4, 160, 160, 152, [0, 1, 2, 3, 4, 5]),
         ("boss-jk.png", 4, 160, 160, 152, [0, 1, 2, 3, 4, 5]),
+        ("boss-jk-beast.png", 4, 208, 208, 198, [0, 1, 2, 3, 4, 5]),
     ]
     anchor_drifts: List[str] = []
     for fname, cols, fw, fh, anchor_y, frames in anchor_specs:

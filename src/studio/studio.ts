@@ -381,7 +381,7 @@ const ART_CATALOG: ArtItem[] = [
     badge: '4-FRAME · V3'
   },
   {
-    title: 'J.K. Scowling Animated Strip (4f)',
+    title: 'J.K. Rowling Animated Strip (4f)',
     path: '../assets/art/portrait-boss-jk-anim.png',
     group: 'portraits',
     note: '384×96 · 4×1 pursed scowl / half-open / open-talk / arcane roar (outROI=0.00)',
@@ -404,7 +404,7 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'Elder Corvid Portrait', path: '../assets/art/portrait-corvid_elder.png', group: 'portraits', note: '96×96 · Raven Oracle', alphaBackdrop: true },
   { title: 'Sven Portrait', path: '../assets/art/portrait-boss_sven.png', group: 'portraits', note: '96×96 · Gatekeeper', alphaBackdrop: true },
   { title: 'Lord Conehead Portrait', path: '../assets/art/portrait-boss_cone.png', group: 'portraits', note: '96×96 · W1 Boss', alphaBackdrop: true },
-  { title: 'J.K. Scowling Portrait', path: '../assets/art/portrait-jk.png', group: 'portraits', note: '96×96 · Final Boss', alphaBackdrop: true },
+  { title: 'J.K. Rowling Portrait', path: '../assets/art/portrait-jk.png', group: 'portraits', note: '96×96 · Final Boss', alphaBackdrop: true },
   { title: 'HUD Icon: Danny', path: '../assets/art/hud-danny.png', group: 'portraits', note: '36×36 · HUD badge', alphaBackdrop: true, badge: 'HUD' },
   { title: 'HUD Icon: Brian', path: '../assets/art/hud-brian.png', group: 'portraits', note: '36×36 · HUD badge', alphaBackdrop: true, badge: 'HUD' },
   { title: 'HUD Icon: Arin', path: '../assets/art/hud-arin.png', group: 'portraits', note: '36×36 · HUD badge', alphaBackdrop: true, badge: 'HUD' },
@@ -413,7 +413,7 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'HUD Icon: Elder Corvid', path: '../assets/art/hud-corvid_elder.png', group: 'portraits', note: '36×36 · Sanctuary HUD', alphaBackdrop: true, badge: 'HUD' },
   { title: 'HUD Icon: Sven', path: '../assets/art/hud-boss_sven.png', group: 'portraits', note: '36×36 · Boss HUD', alphaBackdrop: true, badge: 'HUD' },
   { title: 'HUD Icon: Conehead', path: '../assets/art/hud-boss_cone.png', group: 'portraits', note: '36×36 · Boss HUD', alphaBackdrop: true, badge: 'HUD' },
-  { title: 'HUD Icon: J.K. Scowling', path: '../assets/art/hud-jk.png', group: 'portraits', note: '36×36 · Boss HUD', alphaBackdrop: true, badge: 'HUD' },
+  { title: 'HUD Icon: J.K. Rowling', path: '../assets/art/hud-jk.png', group: 'portraits', note: '36×36 · Boss HUD', alphaBackdrop: true, badge: 'HUD' },
 
   // ---- KEY ART & CUTSCENES ----
   { title: 'Title Key Art', path: '../assets/art/title-bg.png', group: 'key', note: '480×360 · Glasgow neon rain' },
@@ -4013,7 +4013,7 @@ function initArtTab(): void {
     {
       id: 'boss-jk',
       portraitKey: 'portrait-jk',
-      name: 'J.K. SCOWLING',
+      name: 'J.K. ROWLING',
       role: 'boss',
       roleBadge: 'FINAL BOSS',
       animPath: '../assets/art/portrait-boss-jk-anim.png',
@@ -4309,7 +4309,7 @@ function initArtTab(): void {
         { label: 'Sven Gatekeeper', trigger: 'portrait', speaker: 'SVEN', portraitKey: 'portrait-boss_sven', portraitId: 'boss-sven', accentHex: '#38bdf8', text: 'HEUTE LEIDER NICHT. NO CAPES ON THE FLOOR.' },
         { label: 'Baki Hanma', trigger: 'portrait', speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', portraitId: 'boss-baki', accentHex: '#ef4444', text: 'SHOW ME IF YOU CAN EVEN TOUCH MY SHADOW!' },
         { label: 'Yujiro Hanma', trigger: 'portrait', speaker: 'YUJIRO HANMA', portraitKey: 'portrait-boss_yujiro', portraitId: 'boss-yujiro', accentHex: '#dc2626', text: 'KUKUKU... MY DEMON BACK WAS STILL ASLEEP!' },
-        { label: 'J.K. Scowling', trigger: 'portrait', speaker: 'J.K. SCOWLING', portraitKey: 'portrait-jk', portraitId: 'boss-jk', accentHex: '#c084fc', text: 'NOW MEET MY FINAL DRAFT! RETCON METEORS!' },
+        { label: 'J.K. Rowling', trigger: 'portrait', speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', portraitId: 'boss-jk', accentHex: '#c084fc', text: 'NOW MEET MY FINAL DRAFT! RETCON METEORS!' },
         { label: 'Elder Corvid', trigger: 'portrait', speaker: 'ELDER CORVID', portraitKey: 'portrait-corvid_elder', portraitId: 'corvid-elder', accentHex: '#a855f7', text: 'WE NEVER FORGET A LOYAL FRIEND OR GIFT!' }
       ];
 
