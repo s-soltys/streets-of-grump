@@ -839,6 +839,8 @@ test('Studio story pitch previews every scene and keeps decisions after a reload
   assert.ok(count >= 20);
   const frames = new Set();
   await page.locator('#sp-play').click();
+  assert.equal(await page.locator('#sp-art').isVisible(), true);
+  await page.locator('#sp-mode').click();
   for (let i = 0; i < count; i++) {
     await stops.nth(i).click();
     assert.ok((await page.locator('#sp-info h3').textContent()).length > 0);
@@ -847,11 +849,9 @@ test('Studio story pitch previews every scene and keeps decisions after a reload
   assert.equal(frames.size, count);
   await stops.nth(0).click();
   await page.locator('#sp-info [data-verdict="accept"]').click();
-  await page.locator('#sp-info [data-choice="unseen"]').click();
   await page.reload();
   await page.locator('#tab-storypitch').click();
   assert.equal(await stops.nth(0).getAttribute('data-verdict'), 'accept');
-  assert.equal(await page.locator('#sp-info [data-choice="unseen"]').getAttribute('aria-pressed'), 'true');
   await page.locator('[data-view="bosses"]').click();
   assert.equal(await page.locator('#sp-style-list [data-style]').count(), 4);
 });

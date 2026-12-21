@@ -9,8 +9,8 @@
 export type StoryActId = 'prologue' | 'berlin' | 'glasgow' | 'realms' | 'finale';
 export type StorySceneKind = 'cutscene' | 'stage' | 'boss' | 'race' | 'open';
 export type StorySpeakerId =
-  | 'danny' | 'brian' | 'arin' | 'jk' | 'sven' | 'baki' | 'yujiro' | 'cone' | 'crow'
-  | 'queen' | 'leeroy' | 'sonic' | 'dorf' | 'lucia' | 'jason' | 'vincent' | 'sign';
+  | 'danny' | 'brian' | 'arin' | 'jk' | 'sven' | 'baki' | 'yujiro' | 'crow'
+  | 'duke' | 'queen' | 'leeroy' | 'sonic' | 'dorf' | 'lucia' | 'jason' | 'girl' | 'sign';
 
 export interface StoryLine {
   who: StorySpeakerId;
@@ -32,6 +32,8 @@ export interface StoryChoice {
 
 export interface StoryQuestion {
   ask: string;
+  /** Id of the choice that settled the question. The tab then shows only that choice. */
+  decided?: string;
   choices: readonly StoryChoice[];
 }
 
@@ -57,9 +59,9 @@ export interface StoryScene {
 export const STORY_ACTS: readonly { id: StoryActId; label: string; note: string }[] = [
   { id: 'prologue', label: 'PROLOGUE', note: 'Tipsy Bear, Berlin' },
   { id: 'berlin', label: 'ACT 1: BERLIN', note: 'Down the U8, one bruise at a time' },
-  { id: 'glasgow', label: 'ACT 2: GLASGOW', note: 'Cones, chips and the way out' },
+  { id: 'glasgow', label: 'ACT 2: GLASGOW', note: 'Rain, chips and the way out' },
   { id: 'realms', label: 'ACT 3: RETCON REALMS', note: 'Five games, zero licences' },
-  { id: 'finale', label: 'ACT 4: OPEN', note: 'Not pitched yet, on purpose' }
+  { id: 'finale', label: 'ACT 4: OPEN', note: 'Ending decided, the act is not' }
 ];
 
 export const STORY_SPEAKERS: Readonly<Record<StorySpeakerId, { name: string; color: string; portrait?: string }>> = {
@@ -70,7 +72,7 @@ export const STORY_SPEAKERS: Readonly<Record<StorySpeakerId, { name: string; col
   sven: { name: 'SVEN', color: '#38bdf8', portrait: 'portrait-boss_sven' },
   baki: { name: 'BAKI HANMA', color: '#ef4444', portrait: 'portrait-boss_baki' },
   yujiro: { name: 'YUJIRO HANMA', color: '#dc2626', portrait: 'portrait-boss_yujiro' },
-  cone: { name: 'LORD CONEHEAD', color: '#f97316', portrait: 'portrait-boss_cone' },
+  duke: { name: 'THE DUKE', color: '#5fb39c' },
   crow: { name: 'ELDER CORVID', color: '#a855f7', portrait: 'portrait-corvid_elder' },
   queen: { name: 'ANITA PILSNER', color: '#f472b6' },
   leeroy: { name: 'LEEROY JENKINS', color: '#facc15' },
@@ -78,7 +80,7 @@ export const STORY_SPEAKERS: Readonly<Record<StorySpeakerId, { name: string; col
   dorf: { name: 'SEPHIGANON', color: '#4ade80' },
   lucia: { name: 'LUCIA', color: '#fb7185' },
   jason: { name: 'JASON', color: '#2dd4bf' },
-  vincent: { name: 'VINCENT (WRONG GAME)', color: '#b91c1c' },
+  girl: { name: 'THE BIRTHDAY GIRL', color: '#ffe08a' },
   sign: { name: 'SIGN', color: '#4ade80' }
 };
 
@@ -104,8 +106,9 @@ export const STORY_SCENES: readonly StoryScene[] = [
     reuse: 'New interior backdrop, drag host, crowd strip. Heroes unchanged.', scale: 'M',
     question: {
       ask: 'How do we show the birthday girl?',
+      decided: 'unseen',
       choices: [
-        { id: 'unseen', label: 'Never fully seen', detail: 'Silhouette, voice and party hat only until the rescue.', recommended: true },
+        { id: 'unseen', label: 'Never visible', detail: 'We only ever see where she was. The last shot shows her outline and teases the sequel.', recommended: true },
         { id: 'portrait', label: 'Real portrait', detail: 'You give me a name and a look, and she gets a proper sprite.' },
         { id: 'playable', label: 'Unlocks as slot #4', detail: 'Unseen now, then joins as a playable hero after the rescue.' }
       ]
@@ -179,6 +182,7 @@ export const STORY_SCENES: readonly StoryScene[] = [
     reuse: 'Existing Sven sprite and portrait. All lines become German. New door set piece.', scale: 'M',
     question: {
       ask: 'What does Sven\'s German look like to players?',
+      decided: 'arin',
       choices: [
         { id: 'arin', label: 'Arin mistranslates', detail: 'German line first, then Arin explains it completely wrong.', recommended: true },
         { id: 'none', label: 'No help at all', detail: 'German only. Funniest for Berliners.' },
@@ -249,6 +253,7 @@ export const STORY_SCENES: readonly StoryScene[] = [
     reuse: 'Both boss sprites and the duo AI. Kotti street layer exists but needs a Berlin repaint (see FIX LIST).', scale: 'M',
     question: {
       ask: 'What happens to the current Underground Fight Dome?',
+      decided: 'move',
       choices: [
         { id: 'move', label: 'Move the fight to Kotti', detail: 'As you described. The dome is retired.', recommended: true },
         { id: 'secret', label: 'Keep the dome as a bonus', detail: 'Kotti is the main fight, the dome a harder optional rematch.' }
@@ -301,29 +306,31 @@ export const STORY_SCENES: readonly StoryScene[] = [
     reuse: 'All Glasgow layers, Four Corners, Goth, Docker, e-bike and seagull stay. Five new enemies.', scale: 'L'
   },
   {
-    id: 'glasgow-conehead', code: '2-2', act: 'glasgow', kind: 'boss',
-    title: 'Cone of Shame', place: 'Royal Exchange Square, on the Duke\'s empty plinth',
-    summary: 'Rowling tells Lord Conehead that the heroes came to take his cone off for good. He takes it exactly as well as you would expect.',
+    id: 'glasgow-duke', code: '2-2', act: 'glasgow', kind: 'boss',
+    title: 'Nobody Mentions It', place: 'Royal Exchange Square, in front of an empty plinth',
+    summary: 'The bronze Duke has climbed down from his plinth, and he is magnificent: noble, tragic, deadly serious. There is a traffic cone on his head. He does not know. Nobody tells him.',
     beats: [
-      'The statue plinth is empty. Hoofbeats.',
-      'Phase 1 on the living bronze horse. Phase 2 on foot, once the horse has had enough of him.',
-      'Win: he realises he was played, and points you to the "secret way out".'
+      'An empty plinth, hoofbeats, and no cone joke at all until he turns to face you.',
+      'Phase 1 on the living bronze horse, phase 2 on foot with a sabre.',
+      'Knock the cone off and the next time he leaves the screen he comes back with another one. It is never explained.',
+      'Beaten, he learns Rowling lied to him, salutes, and shows you the secret way out. The cone falls off. Off screen, someone puts it back.'
     ],
     lines: [
-      { who: 'jk', text: 'THEY SAID THE CONE IS A HEALTH AND SAFETY MATTER, MY LORD.' },
-      { who: 'cone', text: 'NAEBODY. TOUCHES. THE CONE.' },
-      { who: 'arin', text: 'WE NEVER SAID THAT! I LOVE THE CONE! I WANT A CONE!' }
+      { who: 'jk', text: 'THEY HAVE COME TO PUT YOU IN A MUSEUM, YOUR GRACE.' },
+      { who: 'duke', text: 'I HAVE STOOD STILL SINCE 1844. YOU HAVE MY FULL ATTENTION.' },
+      { who: 'danny', text: 'SIR, YOU HAVE A... DOES HE KNOW?' },
+      { who: 'brian', text: '... (SHAKES HIS HEAD. SLOWLY.)' }
     ],
-    hook: 'Cones on the ground are weapons: stack up to three on his halberd to unbalance him.',
-    jokes: ['Every hit puts another small cone somewhere on screen. By the end there are 40', 'The horse has a smaller cone', 'His second health bar is labelled "SPARE CONE"'],
-    reuse: 'Existing boss sprite and portrait. Moves here from the docks. New horse phase and square.', scale: 'M'
+    hook: 'A proper sabre and cavalry duel played completely straight. Cones quietly multiply in the background and work as throwables, but the game never points at them.',
+    jokes: ['No cone in his name, his title or his health bar', 'The horse gets one in phase 2', 'Count the cones at the end: the results screen lists "TRAFFIC MANAGEMENT" with no explanation'],
+    reuse: 'Replaces Lord Conehead, his armour and his horned helmet. Same fight patterns, new bronze sprite and portrait.', scale: 'L'
   },
   {
     id: 'brexit-tunnel', code: '2-3', act: 'glasgow', kind: 'race',
     title: 'The Brexit', place: 'Secret transport tunnel, exit only',
     summary: 'The emergency exit sign in the Subway says BREXIT. It is the only way out, it takes far longer than promised, and nobody can explain where it goes.',
     beats: [
-      'Conehead opens a hidden platform. The orange subway carriage becomes your race bike.',
+      'The Duke opens a hidden platform. The orange subway carriage becomes your race bike.',
       'Three lanes: GOODS, PEOPLE and VIBES. All three have a queue.',
       'The tunnel ends in mid-air above a cliff, where Rowling is waiting.'
     ],
@@ -360,6 +367,7 @@ export const STORY_SCENES: readonly StoryScene[] = [
     reuse: 'Quill bolt and meteor logic from the current final boss. New sprite and ritual effect.', scale: 'L',
     question: {
       ask: 'Which everyday look for Rowling?',
+      decided: 'coat',
       choices: [
         { id: 'coat', label: 'Tailored navy coat', detail: 'Smart author at a press event. Reads well at sprite size.', recommended: true },
         { id: 'tweed', label: 'Tweed and takeaway coffee', detail: 'Writing-in-a-cafe look. Funnier, less imposing.' },
@@ -455,6 +463,7 @@ export const STORY_SCENES: readonly StoryScene[] = [
     reuse: 'Bounce logic from wall-bounce. New sprite and arena.', scale: 'M',
     question: {
       ask: 'Who is the Sonic boss?',
+      decided: 'ugly',
       choices: [
         { id: 'ugly', label: 'Ugly Sonic', detail: 'A retcon victim, so he fits Rowling\'s theme. My favourite.', recommended: true },
         { id: 'egg', label: 'Dr. Eggs Benedict', detail: 'Classic doctor in a hovering brunch machine. Safe, readable, good fight.' },
@@ -518,7 +527,7 @@ export const STORY_SCENES: readonly StoryScene[] = [
       { who: 'lucia', text: 'WHO ARE THESE CLOWNS?' },
       { who: 'jason', text: 'NO IDEA. BUT THE COPS HATE THEM MORE THAN US. KEEP THEM.' },
       { who: 'arin', text: 'WE WAITED THIRTEEN YEARS TO MEET YOU!' },
-      { who: 'vincent', text: 'EXCUSE ME. IS THIS MIDGAR?' }
+      { who: 'lucia', text: 'JASON, THE ONE IN THE CAPE IS DRIVING.' }
     ],
     foes: [
       { name: 'FLORIDA MAN', gag: 'Headline generator', move: 'Throws an alligator. It comes back.' },
@@ -531,11 +540,10 @@ export const STORY_SCENES: readonly StoryScene[] = [
     jokes: ['Every enemy defeat gets a fake "FLORIDA MAN..." headline', 'Radio station: "NON-STOP POP-UPS"', 'Pay-and-spray turns Ninja Brian pink for the rest of the level'],
     reuse: 'Race scene for the chase. New layers, car and enemies.', scale: 'L',
     question: {
-      ask: 'You said "Lucia and Vincent". GTA 6\'s leads are Lucia and Jason. How do we play it?',
+      ask: 'Who are the GTA leads?',
+      decided: 'jason',
       choices: [
-        { id: 'gag', label: 'Jason, plus Vincent as a gag', detail: 'Vincent from Final Fantasy VII climbs out of the boot, in the wrong game.', recommended: true },
-        { id: 'jason', label: 'Just Lucia and Jason', detail: 'Straight cameo.' },
-        { id: 'vincent', label: 'Everyone calls him Vincent', detail: 'He corrects them every time. Nobody listens.' }
+        { id: 'jason', label: 'Lucia and Jason', detail: 'Straight cameo, no Vincent gag.' }
       ]
     }
   },
@@ -563,6 +571,7 @@ export const STORY_SCENES: readonly StoryScene[] = [
     reuse: 'Crystal Airship layers, mages and Rowling fight logic.', scale: 'L',
     question: {
       ask: 'Where do the airships go in the order?',
+      decided: 'last',
       choices: [
         { id: 'last', label: 'Last, after GTA', detail: 'WoW, Sonic, FF x Zelda, GTA, airships. Rowling\'s return closes the act.', recommended: true },
         { id: 'mid', label: 'Right after Sonic', detail: 'WoW, Sonic, airships, then FF x Zelda and GTA. She shows up mid-act.' }
@@ -571,17 +580,22 @@ export const STORY_SCENES: readonly StoryScene[] = [
   },
   {
     id: 'act4-open', code: '4-X', act: 'finale', kind: 'open',
-    title: 'The Final Draft', place: 'To be written',
-    summary: 'Left open, as you asked. The seeds are planted: her late shadow in 2-4, the ink on her arm in 3-8, and the party that is still waiting at Tipsy Bear.',
+    title: 'The Final Draft', place: 'Ending decided, road there still open',
+    summary: 'The last shot is settled: the party is back on, the door of Tipsy Bear opens, and the birthday girl stands there as an outline in the light. We never see her face. Then the sequel tease.',
     beats: [
-      'Rowling mutates into the abomination.',
-      'Rescue, and the party picks up on the exact beat where the music stopped.',
-      'The current Retcon Spire and its race can be reused here or retired.'
+      'Rowling mutates into the abomination. How that act plays is still to be written.',
+      'The music picks up on the exact beat where it stopped in 0-1. The candles relight, right to left.',
+      'The door opens. Only her outline, party hat on, glass raised. She speaks one line.',
+      'Behind her a second portal opens. Cut to black: "THE BIRTHDAY GIRL WILL RETURN".'
     ],
-    lines: [{ who: 'brian', text: '... (IS SAVING THE LAST SLICE OF CAKE FOR HER.)' }],
-    hook: 'Until this is decided, the current Spire race and final fight stay as the ending.',
-    jokes: ['Final scene returns to the empty chair. It is not empty.'],
-    reuse: 'Retcon Spire, throne layers and ending scene.', scale: 'L'
+    lines: [
+      { who: 'girl', text: 'SORRY I AM LATE. YOU WILL NOT BELIEVE THE QUEUE.' },
+      { who: 'danny', text: 'WAIT. WHAT IS THAT BEHIND YOU?' },
+      { who: 'girl', text: 'OH. THAT IS FOR THE SEQUEL.' }
+    ],
+    hook: 'Until the last act is written, the current Spire race and final fight stay in place before this ending.',
+    jokes: ['She did bring the drinks. One round, five worlds, not a drop spilled', 'Ninja Brian has saved her the last slice of cake'],
+    reuse: 'Tipsy Bear backdrop from the prologue, throne layers, ending scene.', scale: 'M'
   }
 ];
 
@@ -601,10 +615,10 @@ export const ENTRANCE_STYLES: readonly EntranceStyleDef[] = [
   { id: 'today', label: 'TODAY', durationMs: 3600, detail: 'Siren, camera pan, name card and a second warning banner all start on the same frame. The banner unfolds from a thin strip and shows the name again; the only spoken line comes after 2.9 seconds, mid-fight.' },
   { id: 'walkon', label: 'A: WALK ON, TALK, FIGHT', durationMs: 5200, recommended: true, detail: 'One thing at a time. Lights dim, the boss walks in, one or two lines, the name lands once, fight. Skippable with any button.' },
   { id: 'card', label: 'B: ONE STRONG CARD', durationMs: 2600, detail: 'Keep the diagonal card, drop the second banner and put the line inside the card. Fastest option.' },
-  { id: 'signature', label: 'C: SIGNATURE ENTRANCE', durationMs: 5200, detail: 'A, plus a unique gag for each boss: Sven opens a steel door, Baki cuts the lights, Yujiro cracks the floor, Conehead drops from above with a rain of cones.' }
+  { id: 'signature', label: 'C: SIGNATURE ENTRANCE', durationMs: 5200, detail: 'A, plus a unique gag for each boss: Sven opens a steel door, Baki cuts the lights, Yujiro cracks the floor, the Duke steps down from his plinth.' }
 ];
 
-export type EntranceBossId = 'sven' | 'baki' | 'yujiro' | 'cone';
+export type EntranceBossId = 'sven' | 'baki' | 'yujiro' | 'duke';
 
 export const ENTRANCE_BOSSES: readonly {
   id: EntranceBossId; name: string; epithet: string; gag: string; lines: readonly [StoryLine, StoryLine];
@@ -612,7 +626,7 @@ export const ENTRANCE_BOSSES: readonly {
   { id: 'sven', name: 'SVEN', epithet: 'GUARDIAN OF THE DOOR', gag: 'Steel door slides open, red strobe behind him', lines: [{ who: 'sven', text: 'HEUTE LEIDER NICHT.' }, { who: 'danny', text: 'WE ARE ON THE LIST!' }] },
   { id: 'baki', name: 'BAKI HANMA', epithet: 'SON OF OGRE', gag: 'Lights cut out, he is suddenly standing there', lines: [{ who: 'baki', text: 'HOLD ON TO THE POLE.' }, { who: 'arin', text: 'WE HAVE A VALID TICKET!' }] },
   { id: 'yujiro', name: 'YUJIRO HANMA', epithet: 'THE OGRE', gag: 'The floor cracks before he is even on screen', lines: [{ who: 'yujiro', text: 'SON. MOVE.' }, { who: 'danny', text: 'YOUR DAD CAME?!' }] },
-  { id: 'cone', name: 'LORD CONEHEAD', epithet: 'DUKE OF THE CLYDE', gag: 'Drops from above in a rain of cones', lines: [{ who: 'cone', text: 'NAEBODY. TOUCHES. THE CONE.' }, { who: 'arin', text: 'I LOVE THE CONE!' }] }
+  { id: 'duke', name: 'THE DUKE', epithet: 'STANDING STILL SINCE 1844', gag: 'He steps down from the plinth. Nobody mentions the cone', lines: [{ who: 'duke', text: 'YOU HAVE MY FULL ATTENTION.' }, { who: 'danny', text: 'SIR, YOU HAVE A... DOES HE KNOW?' }] }
 ];
 
 // ------------------------------------------------------------------ ART FIX LIST

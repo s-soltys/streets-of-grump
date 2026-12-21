@@ -97,7 +97,7 @@ export function initStoryPitchTab(opts: StoryPitchInitOpts): void {
     <div class="sp-head">
       <div>
         <h2 class="section-heading">STORY PITCH: THE BIRTHDAY HEIST</h2>
-        <p class="studio-subtitle">Click through the whole game, scene by scene. Moving previews are rough staging; new characters are placeholders until concept art exists.</p>
+        <p class="studio-subtitle">Click through the whole game, scene by scene. Concept art shows the target look; moving previews are rough staging.</p>
       </div>
       <div class="sp-export">
         <span id="sp-summary" class="studio-subtitle" aria-live="polite"></span>
@@ -260,6 +260,15 @@ export function initStoryPitchTab(opts: StoryPitchInitOpts): void {
     }
   };
 
+  const questionHtml = (s: StoryScene, d: Decision): string => {
+    const q = s.question;
+    if (!q) return '';
+    const settled = q.choices.find((c) => c.id === q.decided);
+    if (settled) return `<div class="sp-question"><h4>DECIDED: ${esc(settled.label)}</h4><p>${esc(settled.detail)}</p></div>`;
+    return `<div class="sp-question"><h4>${esc(q.ask)}</h4><div class="sp-choices" data-question="${s.id}">${q.choices.map((c) => `
+        <button type="button" class="sp-choice${d.choice === c.id ? ' is-active' : ''}" aria-pressed="${d.choice === c.id}" data-choice="${c.id}"><strong>${esc(c.label)}${c.recommended ? ' <em>MY PICK</em>' : ''}</strong><span>${esc(c.detail)}</span></button>`).join('')}</div></div>`;
+  };
+
   const renderInfo = (): void => {
     const s = STORY_SCENES[index];
     const d = get(s.id);
@@ -271,9 +280,8 @@ export function initStoryPitchTab(opts: StoryPitchInitOpts): void {
       <h3>${esc(s.title)}</h3>
       <p class="sp-place">${esc(s.place)}</p>
       <p>${esc(s.summary)}</p>
-      ${s.question ? `<div class="sp-question"><h4>${esc(s.question.ask)}</h4><div class="sp-choices" data-question="${s.id}">${s.question.choices.map((c) => `
-        <button type="button" class="sp-choice${d.choice === c.id ? ' is-active' : ''}" aria-pressed="${d.choice === c.id}" data-choice="${c.id}"><strong>${esc(c.label)}${c.recommended ? ' <em>MY PICK</em>' : ''}</strong><span>${esc(c.detail)}</span></button>`).join('')}</div></div>` : ''}
-      ${looks ? `<img class="sp-lineup" src="${looks}" alt="Three everyday looks for Rowling" loading="lazy" />` : ''}
+      ${s.question ? questionHtml(s, d) : ''}
+      ${looks ? `<img class="sp-lineup" src="${looks}" alt="Rowling reference sheet: front, walk, quill lunge, laugh" loading="lazy" />` : ''}
       ${decisionRow(s.id, 'What would you change?')}
       <h4>WHAT HAPPENS</h4>${list(s.beats)}
       <h4>WHAT MAKES IT PLAY DIFFERENTLY</h4><p>${esc(s.hook)}</p>

@@ -26,7 +26,7 @@ function img(path: string): HTMLImageElement | null {
 
 const CELL: Record<string, readonly [number, number, number]> = {
   'hero-danny': [120, 120, 114], 'hero-brian': [120, 120, 114], 'hero-arin': [120, 120, 114],
-  'boss-sven': [160, 160, 152], 'boss-yujiro': [160, 160, 152], 'boss-conehead': [160, 160, 152],
+  'boss-sven': [160, 160, 152], 'boss-yujiro': [160, 160, 152],
   'boss-baki': [144, 144, 136], 'miniboss-jock': [144, 144, 136], 'enemy-darknut': [144, 144, 136],
   'enemy-docker': [144, 144, 136], 'biker-berlin': [144, 120, 114], 'biker-fantasy': [144, 120, 114],
   corvid: [48, 36, 34], seagull: [48, 36, 34]
@@ -330,6 +330,18 @@ function bot(kind: 'bug' | 'wasp' | 'crab', t: number): (p: Pen) => void {
       p(-20, -24, 8, 8, '#7c2d12'); p(13, -24, 8, 8, '#7c2d12'); p(-7, -29, 14, 6, '#fff'); p(-5, -24, 10, 4, '#fff');
     }
   };
+}
+
+function duke(p: Pen): void {
+  p(-5, -20, 11, 14, '#2c5a50'); p(-8, -40, 17, 21, '#4d9484'); p(-8, -40, 5, 21, '#356e61'); p(-13, -38, 6, 26, '#2c5a50');
+  p(-10, -41, 7, 4, '#a7c9a0'); p(5, -41, 7, 4, '#a7c9a0'); p(-5, -53, 11, 12, '#66b09c'); p(2, -48, 2, 2, '#14101c'); p(5, -47, 2, 3, '#66b09c');
+  p(9, -36, 9, 4, '#4d9484'); p(17, -37, 4, 5, '#66b09c'); p(19, -60, 2, 24, '#cfe8dc');
+  p(-6, -55, 11, 2, '#c2410c'); p(-4, -59, 7, 4, '#f97316'); p(-3, -62, 5, 3, '#ffffff'); p(-2, -66, 3, 4, '#f97316');
+}
+
+function dukeOnFoot(p: Pen): void {
+  p(-6, -10, 5, 10, '#2c5a50'); p(2, -10, 5, 10, '#356e61');
+  duke((x, y, w, h, col) => p(x, y - 3, w, h, col));
 }
 
 function gator(p: Pen): void {
@@ -748,7 +760,7 @@ const SCENES: Record<string, SceneDraw> = {
     sprite(c, 'seagull', Math.floor(t * 8) % 3, 470 - ((t * 60) % 540), 96 + Math.sin(t * 2) * 10, { flip: true, k: 1.6 });
     rain(c, t);
   },
-  'glasgow-conehead': (c, t) => {
+  'glasgow-duke': (c, t) => {
     layer(c, 'sky-glasgow-night', 0); layer(c, 'far-glasgow-skyline', 48, 300);
     rect(c, 90, 40, 300, 174, '#8a8672'); poly(c, [80, 44, 240, 4, 400, 44], '#a39e88');
     for (let i = 0; i < 8; i++) { rect(c, 102 + i * 36, 50, 18, 164, '#c9c3aa'); rect(c, 102 + i * 36, 50, 5, 164, '#e8e2c8'); }
@@ -762,7 +774,7 @@ const SCENES: Record<string, SceneDraw> = {
     const x = 540 - q * 640;
     const hop = Math.abs(Math.sin(t * 9)) * 9;
     puppet(c, x, 312 - hop, (p) => { const l = Math.round(Math.sin(t * 9) * 5); p(-26, -30, 46, 16, '#3f7f70'); p(-26, -30, 46, 4, '#66b09c'); p(13, -40, 10, 14, '#3f7f70'); p(17, -46, 10, 10, '#3f7f70'); p(12, -46, 6, 14, '#2c5a50'); p(20, -48, 9, 9, '#4d9484'); p(27, -44, 9, 6, '#4d9484'); p(25, -46, 2, 2, '#ffde59'); p(-32, -30, 7, 18, '#2c5a50'); p(-22 - l, -14, 5, 14, '#356e61'); p(-12 + l, -14, 5, 14, '#2c5a50'); p(6 - l, -14, 5, 14, '#356e61'); p(14 + l, -14, 5, 14, '#2c5a50'); p(20, -51, 8, 3, '#f97316'); p(22, -55, 4, 4, '#fff'); p(23, -59, 2, 4, '#f97316'); }, { flip: true });
-    sprite(c, 'boss-conehead', 0, x + 6, 272 - hop, { flip: true });
+    puppet(c, x + 4, 268 - hop + 26, duke, { flip: true });
     const duck = x > 40 && x < 250;
     heroes(c, t, [88, 158, 224], duck ? 296 - 30 * Math.sin(((250 - x) / 210) * Math.PI) : 316, duck ? 'jump' : 'idle');
     rain(c, t);
@@ -1012,7 +1024,7 @@ const BOSS_KEY: Record<EntranceBossId, { key: string; stage: 'club' | 'train' | 
   sven: { key: 'boss-sven', stage: 'club', accent: '#38bdf8', portrait: 'art/portrait-boss-sven-anim' },
   baki: { key: 'boss-baki', stage: 'train', accent: '#f59e0b', portrait: 'art/portrait-boss-baki-anim' },
   yujiro: { key: 'boss-yujiro', stage: 'kotti', accent: '#ef4444', portrait: 'art/portrait-boss-yujiro-anim' },
-  cone: { key: 'boss-conehead', stage: 'square', accent: '#f97316', portrait: 'art/portrait-boss-conehead-anim' }
+  duke: { key: '', stage: 'square', accent: '#5fb39c', portrait: '' }
 };
 
 const ease = (v: number): number => { const q = Math.max(0, Math.min(1, v)); return 1 - (1 - q) ** 3; };
@@ -1030,6 +1042,16 @@ function text(c: Ctx, s: string, x: number, y: number, size: number, color: stri
 
 function portraitTile(c: Ctx, path: string, frame: number, x: number, y: number, s: number, border: string): void {
   rect(c, x - 2, y - 2, s + 4, s + 4, border);
+  if (!path) {
+    c.save();
+    c.beginPath();
+    c.rect(x, y, s, s);
+    c.clip();
+    rect(c, x, y, s, s, '#1c2a3a');
+    puppet(c, x + s / 2, y + s * 2.05, duke, { k: s / 56 });
+    c.restore();
+    return;
+  }
   const im = img(path);
   if (im) c.drawImage(im, frame * 96, 0, 96, 96, x, y, s, s);
 }
@@ -1069,7 +1091,7 @@ export function drawBossEntrance(c: Ctx, bossId: EntranceBossId, style: Entrance
   let door = 0;
   if (signature && bossId === 'sven') { door = ease(span(ms, 200, 800)); bx = 360; ink = ms < 1150 ? '#0b0b14' : undefined; bossVisible = ms > 350; by = 300 + ease(span(ms, 800, 1200)) * 12; }
   if (signature && bossId === 'baki') { bx = 340; bossVisible = ms > 900; }
-  if (signature && bossId === 'cone') { bx = 350; by = 312 - (1 - span(ms, 500, 950)) * 330; }
+  if (signature && bossId === 'duke') { bx = 392 - ease(span(ms, 600, 1100)) * 40; by = 250 + span(ms, 700, 1050) * 62; ink = undefined; }
   if (staged && !signature && ms < 1150) ink = '#0b0b14';
 
   if (door > 0) {
@@ -1087,11 +1109,12 @@ export function drawBossEntrance(c: Ctx, bossId: EntranceBossId, style: Entrance
     const q = span(ms, 150, 1100);
     c.strokeStyle = '#05060e'; c.lineWidth = 3; c.beginPath(); c.moveTo(480, 312); for (let i = 1; i <= Math.floor(q * 10); i++) c.lineTo(480 - i * 26, 312 + (i % 2 ? -7 : 8)); c.stroke();
   }
+  if (signature && bossId === 'duke') { rect(c, 360, 250, 74, 56, '#6b6a72'); rect(c, 354, 244, 86, 8, '#8d8c96'); }
   if (bossVisible) {
     if (by > 280) shadow(c, bx, 312, 64);
-    sprite(c, cfg.key, lineA ? (Math.floor(ms / 160) % 2 ? 0 : 5) : Math.floor(ms / 160) % 2 && enter < 1 && bossId !== 'cone' ? 1 : 0, bx, by, { flip: true, ink });
+    if (bossId === 'duke') puppet(c, bx, by + 6, dukeOnFoot, { flip: true, ink });
+    else sprite(c, cfg.key, lineA ? (Math.floor(ms / 160) % 2 ? 0 : 5) : Math.floor(ms / 160) % 2 && enter < 1 ? 1 : 0, bx, by, { flip: true, ink });
   }
-  if (signature && bossId === 'cone' && ms > 450) for (let i = 0; i < 12; i++) { const fy = Math.min(326 + (i % 4) * 7, (ms - 450 - i * 40) * 0.8); if (fy > 0) poly(c, [220 + i * 22 - 6, fy, 220 + i * 22, fy - 16, 220 + i * 22 + 6, fy], i % 3 ? '#f97316' : '#fff'); }
   c.restore();
 
   if (style === 'today') {
