@@ -188,15 +188,6 @@ test('visual flags expose Batch 05 and 07 pitches, default to off, and reject un
     'titleBackdropAlive',
     'knockdownDustWave',
     'comboPoses',
-    'stridePhase',
-    'groundTransitions',
-    'rollPhases',
-    'bladePath',
-    'airPoses',
-    'throwDuet',
-    'fallPoses',
-    'enemyFootwork',
-    'enemyContact'
   ];
   assert.deepEqual(VISUAL_FLAG_KEYS, expectedKeys);
   for (const key of expectedKeys) {

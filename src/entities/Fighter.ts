@@ -1210,8 +1210,7 @@ export class FighterEntity {
     this.lastMotionState = state;
     if (!this.isV2Hero) return;
 
-    const plant = visualFlags.get('groundTransitions');
-    if (plant === 'off' || (!moving && state !== 'idle') || this.landingCushionMs > 0) {
+    if ((!moving && state !== 'idle') || this.landingCushionMs > 0) {
       this.plantElapsed = Infinity;
     } else if (wasMoving && (state === 'idle' || turned)) {
       this.plantElapsed = 0;
@@ -1221,41 +1220,35 @@ export class FighterEntity {
     } else {
       this.plantElapsed += dtMs;
     }
-    if (this.plantElapsed < 145) {
-      const transition = motion.plantPose(this.plantElapsed, this.pivoting, plant);
+    if (this.plantElapsed < 90) {
+      const transition = motion.plantPose(this.plantElapsed, this.pivoting);
       if (transition) return transition;
     }
 
     if (moving) {
-      const mode = visualFlags.get('stridePhase');
-      if (mode !== 'off') return { frame: motion.strideFrame(this.stridePhase, state === 'sprint', v4, mode), x: 0 };
+      return { frame: motion.strideFrame(this.stridePhase, state === 'sprint', v4), x: 0 };
     } else if (state === 'jab1' || state === 'jab2' || state === 'finisher') {
       const mode = visualFlags.get('comboPoses');
       if (mode !== 'off' && hit) {
         return motion.comboPose(state, p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.comboQueued, v4, mode);
       }
     } else if (state === 'dodge') {
-      const mode = visualFlags.get('rollPhases');
-      if (mode !== 'off') return motion.rollPose(p, v4, mode);
+      return motion.rollPose(p, v4);
     } else if (state === 'weapon_swing_1' || state === 'weapon_swing_2' || state === 'weapon_swing_3') {
-      const mode = visualFlags.get('bladePath');
-      if (mode !== 'off' && hit && this.equippedWeapon && this.isV3Hero) {
+      if (hit && this.equippedWeapon && this.isV3Hero) {
         const heavy = ITEM_DEFS[this.equippedWeapon].gripArchetype === 'melee_heavy';
         const flair = getHeroWeaponRig(this.fighterId).flair;
         return motion.bladePose(hit.swingStep ?? 1, p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, v4,
-          mode, heavy ? flair.heavyIdleDeg : flair.meleeIdleDeg, heavy);
+          heavy ? flair.heavyIdleDeg : flair.meleeIdleDeg, heavy);
       }
     } else if (state === 'jump_kick' || state === 'weapon_jump') {
-      const mode = visualFlags.get('airPoses');
-      if (mode !== 'off' && hit) {
-        return motion.airPose(p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.z, this.vz, state === 'weapon_jump', v4, mode);
+      if (hit) {
+        return motion.airPose(p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.z, this.vz, state === 'weapon_jump', v4);
       }
     } else if (state === 'throw') {
-      const mode = visualFlags.get('throwDuet');
-      if (mode !== 'off') return motion.throwPose(1 - this.throwLiftMs / 145, p, v4, mode);
+      return motion.throwPose(1 - this.throwLiftMs / 145, p, v4);
     } else if (state === 'knockdown' && v4) {
-      const mode = visualFlags.get('fallPoses');
-      if (mode !== 'off') return motion.fallPose(true, this.z, this.vz, this.knockdownBounces > 0, this.stateTimerMs, mode);
+      return motion.fallPose(true, this.z, this.vz, this.knockdownBounces > 0, this.stateTimerMs);
     }
   }
 
@@ -1624,9 +1617,7 @@ export class FighterEntity {
         const baseStride =
           this.fighterId === 'brian' ? 80 : this.fighterId === 'danny' || this.fighterId === 'arin' ? 74 : rawStride;
         const stridePx = baseStride * (this.state === 'sprint' ? 1.45 : 1.0);
-        if (visualFlags.get('stridePhase') !== 'off') {
-          this.stridePhase = motion.advanceStride(this.stridePhase, effSpeed * dtSec, stridePx);
-        }
+        this.stridePhase = motion.advanceStride(this.stridePhase, effSpeed * dtSec, stridePx);
         const animFrames = this.sprite.anims.currentAnim?.frames.length || HERO_FRAMES.walk.length;
         const baseFps = this.sprite.anims.currentAnim?.frameRate || 15;
         const targetFps = (effSpeed / Math.max(1, stridePx)) * animFrames;

@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
 import * as motion from '../systems/CombatMotion';
-import { visualFlags } from '../systems/VisualFlags';
 import { BOSS_V4_FRAMES, BOSS_EXTENDED_FRAMES, ENEMY_EXTENDED_FRAMES, ENEMY_V4_FRAMES, ENEMY_FRAMES } from '../data/spriteFrames';
 import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
 import type { FighterEntity } from './Fighter';
@@ -1091,7 +1090,7 @@ export class EnemyEntity {
         }
         this.knockedFlat = false;
         // End the looping tumble before the flat pose takes ownership.
-        if (visualFlags.get('throwDuet') !== 'off' && this.hasThrownTumbleV4Sprites()) this.sprite.stop();
+        if (this.hasThrownTumbleV4Sprites()) this.sprite.stop();
         this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 16, lockMaxX - 16);
@@ -1609,35 +1608,30 @@ export class EnemyEntity {
     const total = this.sprite.texture.frameTotal - 1;
     const boss = this.def.isBoss && !this.def.isMidBoss;
     if (this.state === 'walk' || this.state === 'enter') {
-      const mode = visualFlags.get('enemyFootwork');
-      if (mode === 'off' || total < 16 || this.def.role === 'boss_jk' || this.def.type === 'blackmage') return;
+      if (total < 16 || this.def.role === 'boss_jk' || this.def.type === 'blackmage') return;
       const seq = boss ? (total >= 48 ? BOSS_V4_FRAMES.walk : BOSS_EXTENDED_FRAMES.walk) : ENEMY_EXTENDED_FRAMES.walk;
       const gait = motion.enemyStride(this.stridePhase, (this.worldX - this.prevWorldX) * this.facing,
-        this.groundY - this.prevGroundY, BOSS_STRIDE_PX[this.def.type] ?? this.sizeProfile.strideCyclePx, seq, mode);
+        this.groundY - this.prevGroundY, BOSS_STRIDE_PX[this.def.type] ?? this.sizeProfile.strideCyclePx, seq);
       this.stridePhase = gait.phase;
       return { frame: gait.frame, x: 0 };
     }
     if (this.state === 'attack1' || this.state === 'attack2') {
-      const mode = visualFlags.get('enemyContact');
-      if (mode === 'off' || total < (boss ? 48 : 24)) return;
+      if (total < (boss ? 48 : 24)) return;
       const seq = (boss ? BOSS_V4_FRAMES : ENEMY_V4_FRAMES)[this.state];
       const threshold = this.state === 'attack1' ? 200 : this.def.role === 'boss_baki' ? 220 : 240;
-      return motion.enemyStrike(seq, this.stateTimerMs, this.strikeDuration, threshold, mode);
+      return motion.enemyStrike(seq, this.stateTimerMs, this.strikeDuration, threshold);
     }
     if (boss) return;
     if (this.state === 'knockdown' && total >= 30 && !this.wallBouncedThisFall) {
-      const mode = visualFlags.get('fallPoses');
-      if (mode !== 'off') return motion.fallPose(false, this.z, this.vz, this.knockdownBounces > 0, this.stateTimerMs, mode);
+      return motion.fallPose(false, this.z, this.vz, this.knockdownBounces > 0, this.stateTimerMs);
     }
     if (total >= 36) {
-      const mode = visualFlags.get('throwDuet');
-      if (mode === 'off') return;
       if (this.state === 'grappled' && this.isThrowHoisted) {
-        return { frame: this.z < (mode === 'double_turn' ? 22 : 29) ? 27 : 35, x: 0 };
+        return { frame: this.z < 29 ? 27 : 35, x: 0 };
       }
       if (this.state === 'thrown' && !this.wallBouncedThisFall && this.flightDuration > 0) {
         const progress = (920 - this.stateTimerMs) / (this.flightDuration * 1000);
-        return { frame: motion.tumbleFrame(progress, mode), x: 0 };
+        return { frame: motion.tumbleFrame(progress), x: 0 };
       }
     }
   }

@@ -5,9 +5,7 @@
  * game sprites and art for crisp Before/After Split-Wipe comparisons.
  */
 
-import { getWeaponTiming, ITEM_DEFS } from '../data/items';
-import { ENEMY_V4_FRAMES, HERO_V4_FRAMES } from '../data/spriteFrames';
-import { resolveWeaponRigTransform } from '../data/weaponSockets';
+import { HERO_V4_FRAMES } from '../data/spriteFrames';
 import * as motion from '../systems/CombatMotion';
 import { VISUAL_FLAG_BATCHES, type VisualFlagKey } from '../systems/VisualFlags';
 
@@ -15,7 +13,6 @@ const CELL = 120;
 const DANNY_COLS = 10;
 const CORNER_COLS = 6;
 
-const heldImg = new Image();
 const dannyImg = new Image();
 const brianImg = new Image();
 const cornerImg = new Image();
@@ -30,7 +27,6 @@ let assetsStarted = false;
 export function ensurePreviewAssetsLoaded(): void {
   if (assetsStarted) return;
   assetsStarted = true;
-  heldImg.src = '../assets/sprites/held-weapons.png';
   dannyImg.src = '../assets/sprites/hero-danny.png';
   brianImg.src = '../assets/sprites/hero-brian.png';
   cornerImg.src = '../assets/sprites/enemy-corner.png';
@@ -101,169 +97,40 @@ function drawCross(ctx: CanvasRenderingContext2D, x: number, y: number, col = '#
   ctx.fillRect(Math.round(x) - 3, Math.round(y) - 3, 6, 6);
 }
 
-const swordTiming = getWeaponTiming('hero_sword');
-const sword = ITEM_DEFS.hero_sword;
-const wield = [swordTiming.swing1Ms, swordTiming.swing2Ms, swordTiming.swing3Ms];
 const combo = [185, 200, 300];
 const attackNames = ['jab1', 'jab2', 'finisher'] as const;
-const swingNames = ['weapon_swing_1', 'weapon_swing_2', 'weapon_swing_3'] as const;
-
 // Reconstruct the unmodified clips at their registered rates. The proposed side
 // samples the game's motion functions directly, including when seeking backwards.
 function clip(seq: readonly number[], ms: number, fps: number): number {
   return seq[Math.min(seq.length - 1, Math.floor(ms * fps / 1000))];
 }
 
-function motionPreview(ctx: CanvasRenderingContext2D, key: VisualFlagKey, mode: string,
-  seconds: number, cx: number, ground: number): void {
-  const enabled = mode !== 'off';
-  const loop = (seconds % 4) * 1000;
-  const ms = loop % 2000;
-  const dir = loop < 2000 ? 1 : -1;
-  const hero = (frame: number, x: number, z = 0, facing: 1 | -1 = dir, angle = 0, offset = 0) => {
-    drawShadow(ctx, x, ground, z);
-    drawCell(ctx, dannyImg, DANNY_COLS, frame, x + offset * facing, ground, z, facing, angle * facing);
-  };
-  const enemy = (frame: number, x: number, z = 0, offset = 0, y = ground) => {
-    drawShadow(ctx, x, y, z);
-    drawCell(ctx, cornerImg, CORNER_COLS, frame, x - offset, y, z, -1);
-  };
-
-  if (key === 'comboPoses' || key === 'bladePath') {
-    const armed = key === 'bladePath';
-    const durations = armed ? wield : combo;
-    let elapsed = ms - 230;
-    let i = 0;
-    let x = cx - dir * 22;
-    // Integrate the same exponential step decay as P55 at 60 Hz.
-    for (; i < 3 && elapsed >= 0; i++) {
-      const ticks = Math.min(durations[i], elapsed) * 0.06;
-      const decay = Math.pow(0.015, 1 / 60);
-      x += dir * [65, 95, 145][i] / 60 * (1 - decay ** ticks) / (1 - decay);
-      if (elapsed < durations[i]) break;
-      elapsed -= durations[i];
-    }
-    let frame = armed ? 56 : 8;
-    let offset = 0;
-    let angle: number | undefined;
-    let state: string = 'idle';
-    let p = 0;
-    if (i < 3 && elapsed >= 0) {
-      p = elapsed / durations[i];
-      if (armed) {
-        const name = swingNames[i];
-        state = name;
-        const start = [0.22, 0.24, 0.32][i];
-        const pose = enabled ? motion.bladePose(i + 1, p, start, [0.58, 0.6, 0.66][i], true, mode, -16, false) : undefined;
-        const seq = HERO_V4_FRAMES[name];
-        frame = pose?.frame ?? seq[Math.floor(p * seq.length)];
-        const t = (p - (i === 2 ? 0.32 : 0.24)) / (i === 2 ? 0.68 : 0.76);
-        offset = pose?.x ?? Math.round(t < 0 ? [-3, -2, -5][i] : i === 2 ? 10 * (1 - (1 - t) ** 4) : (5 + i * 2) * (1 - 2 ** (-10 * t)));
-        angle = pose?.wrist;
-      } else {
-        const name = attackNames[i];
-        const pose = enabled ? motion.comboPose(name, p, [0.14, 0.16, 0.24][i], [0.66, 0.68, 0.7][i], i < 2, true, mode) : undefined;
-        frame = pose?.frame ?? clip(HERO_V4_FRAMES[name], elapsed, [24, 22, 20][i]);
-        offset = pose?.x ?? (i === 2 ? 7 : 4);
-      }
-    }
-    hero(frame, x, 0, dir, 0, offset);
-    if (armed && heldImg.naturalWidth) {
-      const rig = resolveWeaponRigTransform({ heroId: 'danny', state, frameIdx: frame, progress: p,
-        timeMs: loop, facing: dir, anchorX: Math.round(x) + dir * offset, anchorY: ground, swingAngleDeg: angle });
-      ctx.save();
-      ctx.translate(rig.x, rig.y);
-      ctx.rotate(rig.worldAngleDeg * Math.PI / 180);
-      ctx.scale(dir, 1);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(heldImg, sword.heldFrame! * 60, 0, 60, 60, -12, -48, 60, 60);
-      ctx.restore();
-    }
-  } else if (key === 'stridePhase') {
-    const walk = Math.min(ms, 620) * 0.142;
-    const run = Math.min(640, Math.max(0, ms - 620)) * 0.142 * 1.42;
-    const sprint = ms >= 620;
-    const phase = motion.advanceStride(walk / 74, run, 74 * 1.45);
-    const baseline = sprint ? (run / (74 * 1.45) + Math.max(0, ms - 1260) * 0.65 * 15 / 8000) : walk / 74;
-    // A tracking camera keeps both feet inside the wipe. Curb seams show
-    // when travel stops while the player is still holding the direction.
-    const travel = Math.round(dir * (walk + run));
-    ctx.fillStyle = '#090e20';
-    for (let x = -300; x < 640; x += 74) ctx.fillRect(x - travel, ground - 38, 2, 26);
-    hero(motion.strideFrame(enabled ? phase : baseline % 1, sprint, true, mode), cx);
-  } else if (key === 'groundTransitions') {
-    const stop = ms >= 1200;
-    const pivot = ms >= 600;
-    const t = stop ? ms - 1200 : pivot ? ms - 600 : ms;
-    const pose = enabled && pivot ? motion.plantPose(t, !stop, mode) : undefined;
-    const x = cx + dir * (Math.max(0, 600 - Math.abs(ms - 600)) * 0.142 - 42);
-    hero(pose?.frame ?? (stop ? 8 : motion.strideFrame((ms * 0.142 / 74) % 1, false, true, 'off')),
-      x, 0, pivot ? (dir === 1 ? -1 : 1) : dir, 0, pose?.x);
-  } else if (key === 'rollPhases') {
-    const t = (loop % 1000) - 330;
-    const facing = loop % 2000 < 1000 ? 1 : -1;
-    const p = Math.min(1, Math.max(0, t / 260));
-    const distance = 0.26 * 275 * (Math.min(p, 0.65) + Math.max(0, p - 0.65) * 0.55);
-    const pose = enabled ? motion.rollPose(p, true, mode) : undefined;
-    const frame = t < 0 || p >= 1 ? 8 : pose?.frame ?? clip(HERO_V4_FRAMES.dodge, t, 20);
-    hero(frame, cx + facing * (distance - 30), 0, facing, 0, pose?.x);
-  } else if (key === 'airPoses') {
-    const t = Math.max(0, ms - 200);
-    const z = Math.max(0, 0.368 * t - 0.0005175 * t * t);
-    const vz = 368 - 1.035 * t;
-    const elapsed = t - (dir === 1 ? 120 : 470);
-    const pose = enabled && elapsed >= 0 && z > 0
-      ? motion.airPose(Math.min(1, elapsed / 320), 0.12, 0.82, z, vz, false, true, mode) : undefined;
-    const frame = z <= 0 ? (t > 710 && t < 766 ? 32 : 8) : elapsed >= 0
-      ? pose?.frame ?? clip(HERO_V4_FRAMES.jump_kick, elapsed, 16)
-      : t < 55 ? 32 : vz > 165 ? 11 : vz > 65 ? 70 : vz >= -65 ? 33 : 71;
-    hero(frame, cx, z, dir, 0, pose?.x);
-  } else if (key === 'throwDuet') {
-    const t = ms - 250;
-    const lift = Math.min(1, Math.max(0, t / 145));
-    const p = Math.max(0, t / 380);
-    const pose = enabled && t >= 0 && p < 1 ? motion.throwPose(lift, p, true, mode) : undefined;
-    const hx = cx - 25 - Math.max(0, Math.min(1, (t - 180) / 550)) * 65;
-    const flight = (t - 145) / 1000;
-    const duration = (235 + Math.sqrt(235 ** 2 + 2 * 930 * 34)) / 930;
-    const z = t < 0 ? 0 : flight < 0 ? 12 + Math.sin(lift * Math.PI / 2) * 22
-      : Math.max(0, 34 + 235 * flight - 465 * flight ** 2);
-    const lifting = enabled ? z < (mode === 'double_turn' ? 22 : 29) : t < 83;
-    const ef = t < 0 ? 24 : flight < 0 ? (lifting ? 27 : 35)
-      : flight >= duration ? 7 : enabled ? motion.tumbleFrame(flight / duration, mode) : 30 + Math.floor(flight * 15) % 4;
-    enemy(ef, hx + (t < 0 ? 38 : 34 - lift * 16) + Math.max(0, Math.min(duration, flight)) * 305, z);
-    const frame = t < 0 ? 89 : p >= 1 ? 8 : pose?.frame ?? (p < 0.38 ? 91 : p < 0.68 ? 26 : p < 0.88 ? 54 : 45);
-    hero(frame, hx, 0, 1, 0, pose?.x);
-  } else if (key === 'fallPoses') {
-    const t = ms - 220;
-    const bounce = t >= 448;
-    const seconds = (bounce ? t - 448 : t) / 1000;
-    const speed = bounce ? 112 : 232;
-    const z = Math.max(0, speed * seconds - 517.5 * seconds ** 2);
-    const vz = speed - 1035 * seconds;
-    const pose = enabled ? motion.fallPose(true, z, vz, bounce, 860 - t, mode) : undefined;
-    const active = t >= 0 && t < 860;
-    hero(active ? pose?.frame ?? clip(HERO_V4_FRAMES.knockdown, t, 10) : 8,
-      cx + dir * (26 - 52 * Math.min(1, Math.max(0, t / 660))), z, dir,
-      active ? pose?.tilt ?? (z > 2 ? Math.min(12, Math.max(-14, -vz * 0.055)) : 0) : 0);
-  } else if (key === 'enemyFootwork') {
-    const dx = Math.min(ms, 1000) * 0.05;
-    const dy = Math.max(0, ms - 1000) * 0.028;
-    const sign = dir === 1 ? -1 : 1;
-    const x = cx + sign * (25 - dx);
-    const seq = ENEMY_V4_FRAMES.walk;
-    const phase = dir === 1 ? 0 : motion.advanceStride(0, -50 + 28 * 1.35, 66);
-    const retreat = motion.enemyStride(phase, sign * dx, 0, 66, seq, mode);
-    const gait = dy > 0 ? motion.enemyStride(retreat.phase, 0, dir * dy, 66, seq, mode) : retreat;
-    enemy(enabled ? gait.frame : seq[Math.floor(loop * 0.00605) % 8], x, 0, 0, ground - 15 + dir * (dy - 14));
-  } else if (key === 'enemyContact') {
-    const t = (loop % 1000) - 310;
-    const seq = ENEMY_V4_FRAMES.attack1;
-    const pose = enabled ? motion.enemyStrike(seq, 360 - t, 360, 200, mode) : undefined;
-    const active = t >= 0 && t < 360;
-    hero(t > 160 && t < 340 ? 15 : 8, cx - 32, 0, 1);
-    enemy(active ? pose?.frame ?? clip(seq, t, 12) : 0, cx + 14, 0, active ? pose?.x : 0);
+function comboPreview(ctx: CanvasRenderingContext2D, mode: string, seconds: number, cx: number, ground: number): void {
+  const dir = seconds % 4 < 2 ? 1 : -1;
+  const ms = (seconds % 2) * 1000;
+  const durations = combo;
+  let elapsed = ms - 230;
+  let i = 0;
+  let x = cx - dir * 22;
+  // Integrate the same exponential step decay as P55 at 60 Hz.
+  for (; i < 3 && elapsed >= 0; i++) {
+    const ticks = Math.min(durations[i], elapsed) * 0.06;
+    const decay = Math.pow(0.015, 1 / 60);
+    x += dir * [65, 95, 145][i] / 60 * (1 - decay ** ticks) / (1 - decay);
+    if (elapsed < durations[i]) break;
+    elapsed -= durations[i];
   }
+  let frame = 8;
+  let offset = 0;
+  if (i < 3 && elapsed >= 0) {
+    const p = elapsed / durations[i];
+    const name = attackNames[i];
+    const pose = mode !== 'off' ? motion.comboPose(name, p, [0.14, 0.16, 0.24][i], [0.66, 0.68, 0.7][i], i < 2, true, mode) : undefined;
+    frame = pose?.frame ?? clip(HERO_V4_FRAMES[name], elapsed, [24, 22, 20][i]);
+    offset = pose?.x ?? (i === 2 ? 7 : 4);
+  }
+  drawShadow(ctx, x, ground);
+  drawCell(ctx, dannyImg, DANNY_COLS, frame, x + offset * dir, ground, 0, dir);
 }
 
 export function renderPitchPreviewFrame(
@@ -281,7 +148,7 @@ export function renderPitchPreviewFrame(
 
   drawStreet(ctx, w, h, groundY);
   if (VISUAL_FLAG_BATCHES[flagKey] === 'batch-07') {
-    motionPreview(ctx, flagKey, variant, tSec, cx, groundY);
+    comboPreview(ctx, variant, tSec, cx, groundY);
     return;
   }
 

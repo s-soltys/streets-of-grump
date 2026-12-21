@@ -46,45 +46,40 @@ export function advanceStride(phase: number, distance: number, stride: number): 
   return next - Math.floor(next);
 }
 
-export function strideFrame(phase: number, sprint: boolean, v4: boolean, mode: string): number {
+export function strideFrame(phase: number, sprint: boolean, v4: boolean): number {
   const seq = (v4 ? HERO_V4_FRAMES : HERO_V2_FRAMES)[sprint ? 'sprint' : 'walk'];
-  // Slow around the two support poses without changing the length of a cycle.
-  const t = mode === 'plant_hold' ? phase - 0.055 * Math.sin(phase * 4 * Math.PI) : phase;
-  return seq[Math.floor(t * seq.length) % seq.length];
+  return seq[Math.floor(phase * seq.length) % seq.length];
 }
 
-export function plantPose(elapsed: number, reversing: boolean, mode: string): Pose | undefined {
-  const deep = mode === 'deep_pivot';
-  const t = elapsed / (deep ? 145 : 90);
+export function plantPose(elapsed: number, reversing: boolean): Pose | undefined {
+  const t = elapsed / 90;
   if (t >= 1) return;
-  const frame = t < 0.42 ? (deep ? 32 : 3) : reversing ? 4 : 16;
-  return { frame, x: Math.round((reversing ? -1 : 1) * (deep ? 4 : 2) * (1 - ease(t))) };
+  const frame = t < 0.42 ? 3 : reversing ? 4 : 16;
+  return { frame, x: Math.round((reversing ? -1 : 1) * 2 * (1 - ease(t))) };
 }
 
-export function rollPose(p: number, v4: boolean, mode: string): Pose {
-  const low = mode === 'low_roll';
+export function rollPose(p: number, v4: boolean): Pose {
   // Mirror the speed drop to 55% at 65% of the roll.
   const t = (Math.min(p, 0.65) + Math.max(0, p - 0.65) * 0.55) / 0.8425;
-  const frame = t < (low ? 0.12 : 0.21) ? 40
-    : v4 && t < (low ? 0.34 : 0.38) ? 68
-    : t < (low ? 0.62 : 0.54) ? 41
-    : v4 && t < (low ? 0.78 : 0.69) ? 69
-    : t < (low ? 0.93 : 0.84) ? 42 : 43;
-  return { frame, x: Math.round((low ? -3 : -1) * Math.sin(2 * Math.PI * t)) };
+  const frame = t < 0.21 ? 40
+    : v4 && t < 0.38 ? 68
+    : t < 0.54 ? 41
+    : v4 && t < 0.69 ? 69
+    : t < 0.84 ? 42 : 43;
+  return { frame, x: Math.round(-Math.sin(2 * Math.PI * t)) };
 }
 
 export function bladePose(step: number, p: number, start: number, end: number, v4: boolean,
-  mode: string, readyAngle: number, heavy: boolean): Pose {
-  const weight = mode === 'weight_cut';
+  readyAngle: number, heavy: boolean): Pose {
   const reverse = step === 2;
   const final = step === 3;
   const wind = reverse ? 80 : final ? -116 : -80;
-  const peak = (reverse ? -1 : 1) * ((final ? 90 : 68) + (weight ? 16 : 0));
+  const peak = (reverse ? -1 : 1) * ((final ? 90 : 68) + 16);
   // The source blade points up at 45 degrees. Face the edge forward at
   // contact even on a short swing, then carry it beyond the target.
-  const windEnd = start * (weight ? 0.43 : 0.28);
-  const contactAngle = reverse ? 48 : weight ? 18 : 32;
-  const peakAt = end + (weight ? 0.09 : -0.02);
+  const windEnd = start * 0.43;
+  const contactAngle = reverse ? 48 : 18;
+  const peakAt = end + 0.09;
   const angle = p < windEnd ? readyAngle + (wind - readyAngle) * ease(p / windEnd)
     : p < start ? wind + (contactAngle - wind) * ease((p - windEnd) / (start - windEnd))
     : p < peakAt ? contactAngle + (peak - contactAngle) * ease((p - start) / (peakAt - start))
@@ -100,46 +95,42 @@ export function bladePose(step: number, p: number, start: number, end: number, v
     frame = heavy ? 57 : 56;
   }
   const x = drive(p, (start + end) / 2, end, final ? 10 : 6)
-    - Math.round((weight ? 5 : 3) * Math.sin(Math.PI * clamp(p / start)));
+    - Math.round(5 * Math.sin(Math.PI * clamp(p / start)));
   return { frame, x, wrist: angle };
 }
 
 export function airPose(p: number, start: number, end: number, z: number, vz: number,
-  armed: boolean, v4: boolean, mode: string): Pose {
-  const late = mode === 'late_tuck';
-  const landing = vz < 0 && z < (late ? 7 : 16);
+  armed: boolean, v4: boolean): Pose {
+  const landing = vz < 0 && z < 16;
   const u = (p - start) / (end - start);
   const frame = landing && u > 1 ? 12
     : u < 0 ? (armed ? 22 : v4 ? 72 : 33)
-    : u <= (late ? 1 : 0.8) ? (armed ? 23 : 13)
+    : u <= 0.8 ? (armed ? 23 : 13)
     : u <= 1 ? (armed ? 46 : v4 ? 73 : 13)
     : vz > -100 ? 33 : v4 ? 71 : 12;
-  return { frame, x: drive(p, start, late ? end : end - 0.12, late ? 5 : 3) };
+  return { frame, x: drive(p, start, end - 0.12, 3) };
 }
 
-export function throwPose(lift: number, p: number, v4: boolean, mode: string): Pose {
-  const fast = mode === 'double_turn';
-  const frame = lift < (fast ? 0.18 : 0.34) ? (v4 ? 89 : 16)
+export function throwPose(lift: number, p: number, v4: boolean): Pose {
+  const frame = lift < 0.34 ? (v4 ? 89 : 16)
     : lift < 1 ? (v4 ? 91 : 26)
-    : p < (fast ? 0.55 : 0.65) ? 26 : p < 0.82 ? 54 : 45;
-  return { frame, x: drive(p, 0.46, 0.52, fast ? 6 : 4) };
+    : p < 0.65 ? 26 : p < 0.82 ? 54 : 45;
+  return { frame, x: drive(p, 0.46, 0.52, 4) };
 }
 
-export function tumbleFrame(progress: number, mode: string): number {
-  const twice = mode === 'double_turn';
-  const t = clamp(progress) / (twice ? 0.91 : 0.8);
-  return t >= 1 ? 34 : 30 + Math.floor(t * (twice ? 8 : 4)) % 4;
+export function tumbleFrame(progress: number): number {
+  const t = clamp(progress) / 0.8;
+  return t >= 1 ? 34 : 30 + Math.floor(t * 4) % 4;
 }
 
 export function fallPose(hero: boolean, z: number, vz: number, bounced: boolean,
-  remainingMs: number, mode: string): Pose {
-  const late = mode === 'long_fall';
+  remainingMs: number): Pose {
   const flat = hero ? 27 : 7;
   if (z > 0 && !bounced) {
-    const frame = hero ? (vz > (late ? -35 : 60) ? 78 : 79) : 23;
-    return { frame, x: 0, tilt: Math.round((ease((110 - vz) / 300) - 0.5) * (late ? 24 : 12)) };
+    const frame = hero ? (vz > 60 ? 78 : 79) : 23;
+    return { frame, x: 0, tilt: Math.round((ease((110 - vz) / 300) - 0.5) * 12) };
   }
-  const rise = late ? 90 : 155;
+  const rise = 155;
   if (z <= 0 && remainingMs < rise) {
     const low = remainingMs > rise * 0.42;
     return { frame: hero ? (low ? 14 : 32) : (low ? 26 : 2), x: 0, tilt: 0 };
@@ -147,27 +138,23 @@ export function fallPose(hero: boolean, z: number, vz: number, bounced: boolean,
   return { frame: flat, x: 0, tilt: 0 };
 }
 
-export function enemyStride(phase: number, dx: number, dy: number, stride: number, seq: readonly number[],
-  mode: string): { phase: number; frame: number } {
-  const shuffle = mode === 'shuffle' && (dx < 0 || Math.abs(dy) > Math.abs(dx));
+export function enemyStride(phase: number, dx: number, dy: number, stride: number, seq: readonly number[]): { phase: number; frame: number } {
   const distance = Math.hypot(dx, dy * 1.35) * (dx < 0 && Math.abs(dx) > Math.abs(dy) ? -1 : 1);
-  phase = advanceStride(phase, distance, stride * (shuffle ? 0.68 : 1));
-  const index = shuffle ? Math.round((0.5 + 0.22 * Math.sin(phase * Math.PI * 2)) * (seq.length - 1))
-    : Math.floor(phase * seq.length);
+  phase = advanceStride(phase, distance, stride);
+  const index = Math.floor(phase * seq.length);
   return { phase, frame: seq[index] };
 }
 
 // Countdown thresholds match the melee/cast callbacks, including Baki's shorter recovery.
 export function enemyStrike(seq: readonly number[], remaining: number, duration: number,
-  threshold: number, mode: string): Pose {
-  const committed = mode === 'commit';
+  threshold: number): Pose {
   const contact = seq.length === 6 ? 3 : 1;
   const before = remaining >= threshold;
   const t = clamp((duration - remaining) / (duration - threshold));
   const u = clamp(1 - remaining / threshold);
-  const hold = committed ? 0.55 : 0.32;
+  const hold = 0.32;
   const index = before ? Math.min(contact - 1, Math.floor(t * contact))
     : contact + Math.ceil(clamp((u - hold) / (1 - hold)) * (seq.length - contact - 1));
-  const x = (committed ? 6 : 3) * (before ? ease(t) : 1 - ease((u - hold) / (1 - hold)));
+  const x = 3 * (before ? ease(t) : 1 - ease((u - hold) / (1 - hold)));
   return { frame: seq[index], x: Math.round(x) };
 }

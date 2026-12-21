@@ -33,7 +33,10 @@ test('each Batch 07 variant animates a distinct four-second preview with valid s
   const batch = motion.PITCH_BATCHES.find(b => b.status === 'active');
   assert.equal(batch.id, 'batch-07');
   const pitches = motion.getPitchesForBatch(batch.id);
-  assert.equal(pitches.length, 10);
+  assert.equal(pitches.length, 1);
+  const shipped = motion.getResolvedForBatch('batch-07');
+  assert.equal(shipped.length, 9);
+  for (const r of shipped) assert.equal(motion.isVisualFlagKey(r.flagKey), false);
   assert.deepEqual(pitches.map(p => p.id), batch.pitchIds);
   const frames = [];
   const ctx = {
@@ -79,18 +82,14 @@ test('contact frames respect the simulation clock and both hero sheet sizes', ()
         for (let i = 0; i <= 60; i++) assert.ok(sample(i / 60).frame < (v4 ? 100 : 64));
       }
     }
-    for (const mode of ['low_roll', 'travel_roll']) {
-      assert.equal(motion.rollPose(.97, v4, mode).frame, 43);
-    }
-    for (const mode of ['arc_match', 'late_tuck']) {
-      assert.equal(motion.airPose(.12, .12, .82, 20, 200, false, v4, mode).frame, 13);
-      assert.equal(motion.airPose(1, .12, .82, 3, -300, false, v4, mode).frame, 12);
-    }
+    assert.equal(motion.rollPose(.97, v4).frame, 43);
+    assert.equal(motion.airPose(.12, .12, .82, 20, 200, false, v4).frame, 13);
+    assert.equal(motion.airPose(1, .12, .82, 3, -300, false, v4).frame, 12);
   }
   for (const sheet of [motion.BOSS_V4_FRAMES, motion.ENEMY_V4_FRAMES]) {
-    assert.notEqual(motion.enemyStrike(sheet.attack1, 200, 360, 200, 'strike_sync').frame, 4);
-    assert.equal(motion.enemyStrike(sheet.attack1, 199, 360, 200, 'strike_sync').frame, 4);
-    assert.equal(motion.enemyStrike(sheet.attack2, 219, 380, 220, 'commit').frame, 5);
+    assert.notEqual(motion.enemyStrike(sheet.attack1, 200, 360, 200).frame, 4);
+    assert.equal(motion.enemyStrike(sheet.attack1, 199, 360, 200).frame, 4);
+    assert.equal(motion.enemyStrike(sheet.attack2, 219, 380, 220).frame, 5);
   }
 });
 
@@ -102,34 +101,32 @@ test('gait depends on travel across frame rates, freezes at a wall and reverses 
     assert.equal(motion.advanceStride(phase, 0, 74), phase);
   }
   const seq = motion.ENEMY_V4_FRAMES.walk;
-  const retreat = motion.enemyStride(0, -8, 0, 66, seq, 'backstep');
+  const retreat = motion.enemyStride(0, -8, 0, 66, seq);
   assert.equal(retreat.frame, seq.at(-1));
-  assert.equal(motion.enemyStride(retreat.phase, 8, 0, 66, seq, 'backstep').frame, seq[0]);
+  assert.equal(motion.enemyStride(retreat.phase, 8, 0, 66, seq).frame, seq[0]);
 });
 
 test('weapon rotation is continuous across drawing changes and mirrors around the actual grip', () => {
   for (const id of ['danny', 'brian', 'arin']) {
     const rig = motion.getHeroWeaponRig(id);
-    for (const mode of ['flow_cut', 'weight_cut']) {
-      for (const step of [1, 2, 3]) {
-        let previous = rig.flair.meleeIdleDeg;
-        for (let i = 0; i <= 1000; i++) {
-          const pose = motion.bladePose(step, i / 1000, [.22, .24, .32][step - 1], [.58, .6, .66][step - 1],
-            id === 'danny', mode, rig.flair.meleeIdleDeg, false);
-          assert.ok(Math.abs(pose.wrist - previous) < 3);
-          previous = pose.wrist;
-          const socket = rig.byFrame[pose.frame];
-          assert.ok(socket, id + ' frame ' + pose.frame);
-          for (const facing of [-1, 1]) {
-            const out = motion.resolveWeaponRigTransform({ heroId: id, state: 'weapon_swing_' + step, frameIdx: pose.frame,
-              progress: i / 1000, facing, anchorX: 100, anchorY: 100, swingAngleDeg: pose.wrist });
-            assert.equal(out.x, 100 + facing * socket.x);
-            assert.equal(out.y, 100 - socket.y);
-            assert.equal(out.worldAngleDeg, facing * pose.wrist);
-          }
+    for (const step of [1, 2, 3]) {
+      let previous = rig.flair.meleeIdleDeg;
+      for (let i = 0; i <= 1000; i++) {
+        const pose = motion.bladePose(step, i / 1000, [.22, .24, .32][step - 1], [.58, .6, .66][step - 1],
+          id === 'danny', rig.flair.meleeIdleDeg, false);
+        assert.ok(Math.abs(pose.wrist - previous) < 3);
+        previous = pose.wrist;
+        const socket = rig.byFrame[pose.frame];
+        assert.ok(socket, id + ' frame ' + pose.frame);
+        for (const facing of [-1, 1]) {
+          const out = motion.resolveWeaponRigTransform({ heroId: id, state: 'weapon_swing_' + step, frameIdx: pose.frame,
+            progress: i / 1000, facing, anchorX: 100, anchorY: 100, swingAngleDeg: pose.wrist });
+          assert.equal(out.x, 100 + facing * socket.x);
+          assert.equal(out.y, 100 - socket.y);
+          assert.equal(out.worldAngleDeg, facing * pose.wrist);
         }
-        assert.equal(previous, rig.flair.meleeIdleDeg);
       }
+      assert.equal(previous, rig.flair.meleeIdleDeg);
     }
   }
 });
