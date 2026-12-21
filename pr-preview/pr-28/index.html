@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Streets of Grump: Rage of the Realms</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b0c12'/%3E%3Cpolygon points='8,1 10,6 15,6 11,9 13,14 8,11 3,14 5,9 1,6 6,6' fill='%23ffcf44'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="A modern-retro 480x360 Streets of Rage-style beat 'em up starring Danny Sexbang, Ninja Brian, and Arin Hanson across Glasgow, Berlin, and the Fantasy Realm."
+    />
+    <style>
+      /* Compact V3.0 dialog & footer polish so all 4 cards + BACK TO STREETS fit cleanly at 1000x780 */
+      .footer-hint {
+        font-size: clamp(0.58rem, 0.52rem + 0.14dvw, 0.69rem);
+        letter-spacing: 0.03em;
+        line-height: 1.25;
+      }
+      .footer-hint .sep {
+        margin: 0 0.4rem;
+      }
+      dialog#controls-dialog:modal {
+        width: min(94dvw, 830px);
+        max-height: 92dvh;
+        overflow-y: auto;
+      }
+      #controls-dialog .dialog-frame {
+        padding: 0.65rem 0.85rem;
+        gap: 0.55rem;
+      }
+      #controls-dialog .dialog-header {
+        padding-bottom: 0.4rem;
+      }
+      #controls-dialog .dialog-header h1 {
+        font-size: clamp(0.95rem, 0.85rem + 0.4dvw, 1.12rem);
+      }
+      #controls-dialog .controls-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+      }
+      @media (max-width: 640px) {
+        #controls-dialog .controls-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      #controls-dialog .control-card {
+        padding: 0.5rem 0.65rem;
+      }
+      #controls-dialog .control-card h2 {
+        margin: 0 0 0.3rem;
+        font-size: 0.74rem;
+      }
+      #controls-dialog .control-card dl {
+        gap: 0.22rem;
+      }
+      #controls-dialog .control-card dl > div {
+        gap: 0.45rem;
+        font-size: 0.68rem;
+        line-height: 1.25;
+      }
+      #controls-dialog .dialog-footer {
+        padding-top: 0.45rem;
+      }
+    </style>
+    <script type="module" crossorigin src="./assets/main-C1PWNxV8.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/trackManifest-S5ShSnPR.js">
+    <link rel="modulepreload" crossorigin href="./assets/weaponSockets-C8-88VDN.js">
+    <link rel="stylesheet" crossorigin href="./assets/main-DQ9aLcwf.css">
+  </head>
+  <body>
+    <main class="cabinet-shell">
+      <header class="cabinet-bar cabinet-bar--top" aria-label="Arcade cabinet header">
+        <div class="cabinet-brand">
+          <span class="brand-led" aria-hidden="true"></span>
+          <span class="brand-text">STREETS OF GRUMP</span>
+          <span class="brand-sub" id="cabinet-world-label">V3.0: BIRTHDAY EDITION</span>
+        </div>
+        <div class="cabinet-actions" role="group" aria-label="Display and audio controls">
+          <button
+            id="btn-scanlines"
+            type="button"
+            class="arcade-btn"
+            aria-pressed="true"
+            title="Toggle modern-retro bloom"
+          >
+            BLOOM: ON
+          </button>
+          <button
+            id="btn-vdp"
+            type="button"
+            class="arcade-btn"
+            aria-pressed="true"
+            title="Toggle classic 9-bit Sega Genesis VDP palette quantization"
+          >
+            9-BIT: ON
+          </button>
+          <button
+            id="btn-mute"
+            type="button"
+            class="arcade-btn"
+            aria-pressed="false"
+            title="Toggle music and sound effects"
+          >
+            AUDIO: ON
+          </button>
+          <button
+            id="btn-fullscreen"
+            type="button"
+            class="arcade-btn"
+            title="Toggle fullscreen"
+          >
+            FULL
+          </button>
+          <a
+            id="btn-studio"
+            href="./studio/"
+            class="arcade-btn"
+            style="text-decoration: none;"
+            title="Open Dev Content Studio (characters, parallax stages, music, story arc, feature flags)"
+          >
+            STUDIO
+          </a>
+          <button
+            id="btn-controls"
+            type="button"
+            class="arcade-btn arcade-btn--accent"
+            command="show-modal"
+            commandfor="controls-dialog"
+          >
+            MOVES
+          </button>
+        </div>
+      </header>
+
+      <section class="screen-bezel" aria-label="Game screen">
+        <div class="screen-viewport" id="screen-viewport">
+          <div id="game-container"></div>
+          <div id="controller-notice" role="status" hidden></div>
+          <div class="crt-overlay" id="crt-overlay" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <footer class="cabinet-bar cabinet-bar--bottom">
+        <p class="footer-hint"></p>
+      </footer>
+    </main>
+
+    <dialog id="controls-dialog" aria-labelledby="controls-title" closedby="any">
+      <div class="dialog-frame">
+        <header class="dialog-header">
+          <h1 id="controls-title">MOVES &amp; CONTROLS · V3.0</h1>
+          <form method="dialog">
+            <button type="submit" value="close" class="arcade-btn" autofocus>CLOSE</button>
+          </form>
+        </header>
+
+        <div class="controls-grid">
+          <section class="control-card">
+            <h2>1P KEYBOARD</h2>
+            <dl>
+              <div><dt>Move / Sprint</dt><dd>WASD or Arrows (2x Fwd Hold: Sprint)</dd></div>
+              <div><dt>Hit / Shoot / Pick</dt><dd>Z, J or F (Hold: Auto-Fire in Races)</dd></div>
+              <div><dt>Jump / Vault</dt><dd>X, K or G (Vault Lightning in W3-R)</dd></div>
+              <div><dt>Special / Turbo</dt><dd>C, L or H (<span data-super-cost>Star meter</span> / Race Turbo)</dd></div>
+              <div><dt>Dodge Roll</dt><dd>Shift, B, or 2x Up / Down</dd></div>
+              <div data-assist><dt>Tag Assist</dt><dd>E (Summon Partner · 8s CD)</dd></div>
+              <div><dt>Throw / Back-Hit</dt><dd>V, I, T or Hit+Jump (Unarmed Back-Hit)</dd></div>
+              <div><dt>Swap / Pause</dt><dd>Q, U, R, Tab (Swap) · Esc (Pause)</dd></div>
+            </dl>
+          </section>
+
+          <section class="control-card">
+            <h2>2P CO-OP KEYS</h2>
+            <dl data-player-keys="1">
+              <div><dt>P1 Actions</dt><dd></dd></div>
+              <div><dt>P1 Defense</dt><dd></dd></div>
+              <div><dt>P1 Extras</dt><dd></dd></div>
+            </dl>
+            <dl data-player-keys="2">
+              <div><dt>P2 Actions</dt><dd></dd></div>
+              <div><dt>P2 Defense</dt><dd></dd></div>
+              <div><dt>P2 Extras</dt><dd></dd></div>
+            </dl>
+          </section>
+
+          <section class="control-card">
+            <h2>GAMEPAD / GAMEPI</h2>
+            <dl>
+              <div><dt>Move / Sprint</dt><dd>D-Pad or Left Stick (2x Fwd: Sprint)</dd></div>
+              <div><dt>Hit / Shoot / Pick</dt><dd>X / West (or B)</dd></div>
+              <div><dt>Jump / Vault</dt><dd>A / South</dd></div>
+              <div><dt>Special / Turbo</dt><dd>Y / North</dd></div>
+              <div><dt>Dodge / Assist</dt><dd>RT or 2x U/D (Roll)<span data-assist> · LT or LB+Hit (Assist)</span></dd></div>
+              <div><dt>Throw / Swap</dt><dd>RB Throw (or Hit+Jump) · LB Swap</dd></div>
+              <div><dt>Start / Pause</dt><dd>Start Button (In-Game Controls Card)</dd></div>
+            </dl>
+          </section>
+
+          <section class="control-card">
+            <h2>V3.0 WEAPONS, COMBAT &amp; RACES</h2>
+            <dl>
+              <div><dt>Shooting Weapons</dt><dd>Synth Blaster, Berlin SMG &amp; Arcane Repeater: Hit fires!</dd></div>
+              <div><dt>Multi-Throw Packs</dt><dd>Kunai Pack &amp; Irn-Bru Bombs: Hit throws · V/RB hurls melee!</dd></div>
+              <div><dt>Super &amp; Roll</dt><dd><span data-super-cost>Star meter</span> for Specials · Roll gives i-frames + EVADE</dd></div>
+              <div><dt>Juggle &amp; Grapple</dt><dd>Wall-bounce foes for +300 · Walk in unarmed for knees/throw</dd></div>
+              <div><dt>W2-R: Rift Highway</dt><dd>Jump Barriers, hit Boost Ramps for Rings &amp; Turbo Ram!</dd></div>
+              <div><dt>W3-R: Spire Ascent</dt><dd>Vertical skyway: dodge pillars, Vault lightning &amp; Spread Orbs!</dd></div>
+            </dl>
+          </section>
+        </div>
+
+        <footer class="dialog-footer">
+          <form method="dialog">
+            <button type="submit" value="close" class="arcade-btn arcade-btn--accent">
+              BACK TO STREETS
+            </button>
+          </form>
+        </footer>
+      </div>
+    </dialog>
+
+  </body>
+</html>
