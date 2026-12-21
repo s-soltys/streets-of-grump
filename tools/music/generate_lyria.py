@@ -57,6 +57,10 @@ def build_prompt(briefs: Dict[str, Any], b: Dict[str, Any]) -> str:
     else:
         parts.append(briefs.get("jinglePrompt", ""))
         parts.append(f"The phrase lasts about {int(b.get('targetSec', 6))} seconds.")
+    parts.append(briefs.get("aestheticPrompt", ""))
+    chip = b.get("chip")
+    if chip:
+        parts.append(briefs.get("chipPresets", {}).get(chip, {}).get("prompt", ""))
     parts.append(briefs.get("globalPrompt", ""))
     return " ".join(p for p in parts if p)
 

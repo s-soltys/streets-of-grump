@@ -55,10 +55,11 @@ MAX_TRACK_KIB = 768.0
 # Spectral gates per source. The synth gates were tuned to the warm FM renderer;
 # recorded-style AI cues (real cymbals, brass, distorted guitars) are judged on
 # broad mastering sanity instead: not muddy, not shrill, no ice-pick 2.5-6.5 kHz glare.
+# The 300 Hz floor admits deliberately dark drone/piano stings (e.g. the synth-score game-over cue).
 SPECTRAL_GATES = {
     "synth": {"centroid": (CENTROID_MIN_HZ, CENTROID_MAX_HZ), "harsh_pct": HARSH_PCT_MAX, "harsh_body_db": HARSH_BODY_DB_MAX},
-    "lyria": {"centroid": (450.0, 4500.0), "harsh_pct": 22.0, "harsh_body_db": 0.0},
-    "file": {"centroid": (450.0, 4500.0), "harsh_pct": 22.0, "harsh_body_db": 0.0},
+    "lyria": {"centroid": (300.0, 4500.0), "harsh_pct": 22.0, "harsh_body_db": 0.0},
+    "file": {"centroid": (300.0, 4500.0), "harsh_pct": 22.0, "harsh_body_db": 0.0},
 }
 
 

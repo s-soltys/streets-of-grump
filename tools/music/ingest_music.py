@@ -42,6 +42,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from manifest_io import emit_manifest, parse_manifest  # noqa: E402
+from generate_lyria import build_prompt  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MUSIC_SRC = REPO_ROOT / "assets-src" / "music"
@@ -262,6 +263,78 @@ def cut_jingle(stereo: np.ndarray, target_sec: float) -> Tuple[np.ndarray, bool]
     return out, natural
 
 
+# ------------------------------------------------------------- 16-bit era color
+
+def _fft_resample(x: np.ndarray, n_out: int) -> np.ndarray:
+    """Band-limited resample of a (N, 2) signal to n_out samples (whole-signal FFT)."""
+    spec = np.fft.rfft(x, axis=0)
+    k = n_out // 2 + 1
+    out_spec = np.zeros((k, x.shape[1]), dtype=complex)
+    m = min(k, spec.shape[0])
+    out_spec[:m] = spec[:m]
+    return np.fft.irfft(out_spec, n=n_out, axis=0) * (n_out / len(x))
+
+
+def retro_color(stereo: np.ndarray, preset: Optional[Dict[str, Any]]) -> np.ndarray:
+    """
+    Push a hi-fi take toward a 16-bit console sound (applied before loop search).
+
+    preset keys (all optional):
+      width        stereo width (side gain), consoles mixed narrow
+      drive        0..1 soft saturation (FM/DAC grit)
+      lowpassHz    gentle 2nd-order roll-off (SNES Gaussian interpolation warmth)
+      sampleRateHz playback rate of the "sound chip" (removes modern air)
+      bits         DAC resolution at that rate (no dither, on purpose)
+      zohMix       0..1 blend of zero-order-hold upsampling (Genesis PCM aliasing grit)
+    """
+    if not preset:
+        return stereo
+    x = stereo.copy()
+    width = float(preset.get("width", 1.0))
+    if width != 1.0:
+        mid = 0.5 * (x[:, 0] + x[:, 1])
+        side = 0.5 * (x[:, 0] - x[:, 1]) * width
+        x = np.stack([mid + side, mid - side], axis=1)
+    drive = float(preset.get("drive", 0.0))
+    if drive > 0:
+        g = 1.0 + 3.0 * drive
+        x = np.tanh(g * x) / math.tanh(g)
+    lp = float(preset.get("lowpassHz", 0.0))
+    if lp > 0:
+        spec = np.fft.rfft(x, axis=0)
+        f = np.fft.rfftfreq(len(x), 1.0 / SR)
+        spec *= (1.0 / np.sqrt(1.0 + (f / lp) ** 4))[:, None]
+        x = np.fft.irfft(spec, n=len(x), axis=0)
+    chip_sr = float(preset.get("sampleRateHz", 0.0))
+    if 0 < chip_sr < SR:
+        n_low = int(round(len(x) * chip_sr / SR))
+        low = _fft_resample(x, n_low)
+        bits = int(preset.get("bits", 16))
+        if bits < 16:
+            q = float(2 ** (bits - 1))
+            low = np.round(np.clip(low, -1.0, 1.0) * q) / q
+        smooth = _fft_resample(low, len(x))
+        z = float(preset.get("zohMix", 0.0))
+        if z > 0:
+            idx = np.minimum((np.arange(len(x)) * (chip_sr / SR)).astype(np.int64), n_low - 1)
+            x = (1.0 - z) * smooth + z * low[idx]
+        else:
+            x = smooth
+    return x
+
+
+def resolve_chip(brief: Dict[str, Any], briefs: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    chip = brief.get("chip")
+    if not chip:
+        return None
+    presets = briefs.get("chipPresets", {})
+    if chip not in presets:
+        raise KeyError(f"{brief['id']}: unknown chip preset {chip!r}")
+    merged = dict(presets[chip].get("dsp", {}))
+    merged.update(brief.get("dsp", {}))
+    return merged
+
+
 # ---------------------------------------------------------------- loudness/peak
 
 def limiter(stereo: np.ndarray, ceil_db: float, block: int = 64, look_blocks: int = 4, release_ms: float = 120.0) -> np.ndarray:
@@ -308,7 +381,7 @@ def master(signal: np.ndarray, lufs_target: float, tp_db: float, cyclic: bool, m
 # --------------------------------------------------------------------- analysis
 
 def analyse_take(take: Dict[str, Any], brief: Dict[str, Any]) -> Dict[str, Any]:
-    stereo = decode(take["path"])
+    stereo = retro_color(decode(take["path"]), brief.get("_dsp"))
     if brief.get("loop", True):
         s, e, score = find_loop(stereo, float(brief["minLoopSec"]), float(brief["maxLoopSec"]))
         return {"stereo": stereo, "start": s, "end": e, "score": score}
@@ -318,13 +391,19 @@ def analyse_take(take: Dict[str, Any], brief: Dict[str, Any]) -> Dict[str, Any]:
 
 def ingest_track(tid: str, brief: Dict[str, Any], lock: Dict[str, Any], take_pin: Optional[int], list_only: bool) -> Optional[Dict[str, Any]]:
     takes = list_takes(tid, brief)
+    if brief.get("source") == "lyria" and not brief.get("_anyPrompt"):
+        # Only takes generated from the brief as it stands now: editing a prompt retires old takes.
+        want = brief["_prompt"]
+        takes = [t for t in takes if t["sidecar"].get("prompt") == want]
     if not takes:
-        print(f"[SKIP] {tid}: no raw takes (run tools/music/generate_lyria.py --tracks {tid})")
+        print(f"[SKIP] {tid}: no raw takes for the current brief (run tools/music/generate_lyria.py --tracks {tid})")
         return None
-    pin = take_pin or brief.get("take") or (lock.get(tid, {}).get("take") if not list_only else None)
+    explicit = take_pin or brief.get("take")
+    pin = explicit or (lock.get(tid, {}).get("take") if not list_only else None)
     candidates = [t for t in takes if t["take"] == pin] if pin else takes
     if pin and not candidates:
-        print(f"[WARN] {tid}: pinned take {pin} not in cache, auto-selecting")
+        if explicit:
+            print(f"[WARN] {tid}: pinned take {pin} is not a take of the current brief, auto-selecting")
         candidates = takes
     analysed = []
     for t in candidates:
@@ -396,6 +475,7 @@ def ingest_track(tid: str, brief: Dict[str, Any], lock: Dict[str, Any], take_pin
         "score": round(a["score"], 4),
         "lufs": round(lufs, 2),
         "bytes": entry["bytes"],
+        "chip": brief.get("chip", ""),
         "inspiration": brief.get("inspiration", ""),
         "genre": brief.get("genre", ""),
     }
@@ -412,6 +492,7 @@ def main() -> int:
     ap.add_argument("--take", type=int, help="Pin a take number (requires exactly one --tracks id)")
     ap.add_argument("--reselect", action="store_true", help="Ignore lock-file pins and auto-pick again")
     ap.add_argument("--list", action="store_true", help="Score every cached take, write nothing")
+    ap.add_argument("--any-prompt", action="store_true", help="Also consider takes generated from older prompts")
     args = ap.parse_args()
 
     briefs = load_json(BRIEFS, None)
@@ -423,6 +504,9 @@ def main() -> int:
     manifest = parse_manifest()
     for tid in ids:
         brief = resolve_brief(briefs, tid)
+        brief["_dsp"] = resolve_chip(brief, briefs)
+        brief["_prompt"] = build_prompt(briefs, brief)
+        brief["_anyPrompt"] = args.any_prompt
         entry = ingest_track(tid, brief, lock, args.take, args.list)
         if entry:
             manifest[tid] = entry
