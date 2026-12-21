@@ -39,6 +39,7 @@ export type FighterState =
   | 'blitz'
   | 'special_def'
   | 'special_off'
+  | 'super_special'
   | 'grapple'
   | 'throw'
   | 'hurt'
@@ -58,6 +59,7 @@ export type FighterState =
 export type ProjectileOwner = 'player' | 'enemy';
 export type ProjectileKind =
   | 'star_blast'
+  | 'star_comet'
   | 'death_glare'
   | 'chin_wave'
   | 'retcon_bolt'
@@ -271,12 +273,15 @@ export interface FighterDef {
     blitz: number;
     specialDef: number;
     specialOff: number;
+    superSpecial: number;
     knee: number;
     throwDmg: number;
     tagBurst: number;
   };
   specialDefName: string;
   specialOffName: string;
+  superName: string;
+  superTextureKey?: string;
   blitzName: string;
   offProjectileKind: 'star_blast' | 'death_glare' | 'chin_wave';
   tagQuips: string[];
@@ -840,6 +845,7 @@ export interface PlayerInputState {
   justJump: boolean;
   special: boolean;
   justSpecial: boolean;
+  justSuper?: boolean;
   swap: boolean;
   justSwap: boolean;
   throwBtn?: boolean;

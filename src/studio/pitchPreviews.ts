@@ -21,7 +21,6 @@ const CELL = 120;
 const DANNY_COLS = 10;
 const HERO_V3_COLS = 8;
 const CORNER_COLS = 6;
-const ENEMY_EXT_COLS = 4;
 const BOSS_EXT_COLS = 4;
 const PROPS_COLS = 17;
 const FX_COLS = 6;
@@ -427,7 +426,7 @@ function renderBatch08Preview(
       if (boss) {
         drawCell(ctx, bossImg, BOSS_EXT_COLS, pose.frame, fx - pose.x, groundY, 0, -1, 0, 1, 160, 160, 152);
       } else {
-        drawCell(ctx, subcrawlImg, ENEMY_EXT_COLS, pose.frame, fx - pose.x, groundY, 0, -1);
+        drawCell(ctx, subcrawlImg, CORNER_COLS, pose.frame, fx - pose.x, groundY, 0, -1);
       }
       if (remaining < threshold && remaining > threshold - 90) {
         drawCross(ctx, cx - 12, groundY - 40, '#ffcf44', 8);
@@ -435,7 +434,7 @@ function renderBatch08Preview(
     } else if (boss) {
       drawCell(ctx, bossImg, BOSS_EXT_COLS, 0, fx, groundY, 0, -1, 0, 1, 160, 160, 152);
     } else {
-      drawCell(ctx, subcrawlImg, ENEMY_EXT_COLS, 0, fx, groundY, 0, -1);
+      drawCell(ctx, subcrawlImg, CORNER_COLS, 0, fx, groundY, 0, -1);
     }
     return;
   }

@@ -372,7 +372,10 @@ export class CombatSystem {
 
     const weaponDef = fighter.equippedWeapon ? ITEM_DEFS[fighter.equippedWeapon] : null;
     const isWeaponAttack = Boolean(hb.isWeapon) || fighter.isWeaponAttackState();
-    const isSpecialAttack = fighter.state === 'special_def' || fighter.state === 'special_off';
+    const isSpecialAttack =
+      fighter.state === 'special_def' ||
+      fighter.state === 'special_off' ||
+      fighter.state === 'super_special';
     const weaponProfile = weaponDef?.weaponProfile;
     const weaponTiming = fighter.equippedWeapon ? getWeaponTiming(fighter.equippedWeapon) : null;
 
@@ -388,6 +391,7 @@ export class CombatSystem {
       fighter.state === 'weapon_blitz' ||
       fighter.state === 'finisher' ||
       fighter.state === 'special_def' ||
+      fighter.state === 'super_special' ||
       fighter.state === 'weapon_swing_3' ||
       (isWeaponAttack &&
         (weaponProfile?.weaponClass === 'heavy' ||
@@ -682,7 +686,7 @@ export class CombatSystem {
     if (!settingsStore.get().friendlyFire) return false;
     const hb = attacker.activeHitbox;
     if (!hb || !attacker.isHitboxActiveNow() || attacker.hitTargets.has(partner)) return false;
-    if (attacker.state === 'special_def') return false;
+    if (attacker.state === 'special_def' || attacker.state === 'super_special') return false;
     if (partner.state === 'ko' || partner.state === 'knockdown' || partner.invulnMs > 0) return false;
 
     const dx = Math.abs(partner.worldX - hb.x);

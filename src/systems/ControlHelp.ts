@@ -13,7 +13,7 @@ export function controlHelp() {
       : pad ? 'D-PAD / STICK (2X FWD: SPRINT)' : 'WASD / ARROWS (2X FWD: SPRINT)'],
     ['HIT / SHOOT / PICK', binding('attack', ' (HOLD FOR AUTO-FIRE)')],
     ['JUMP / VAULT', binding('jump', ' (VAULT LIGHTNING IN W3-R)')],
-    ['SPECIAL / TURBO', binding('special', ' (STAR METER / RACE TURBO)')],
+    ['SPECIAL / SUPER', binding('special', ' (1 PIP) / +HIT (SUPER)')],
     ['DODGE ROLL', binding('dodge', ' OR 2X UP/DOWN')],
     ['TAG ASSIST', binding('assist', ' (SUMMON PARTNER)')],
     ['THROW / BACK-HIT', binding('throw', ' OR HIT+JUMP')],
@@ -23,7 +23,7 @@ export function controlHelp() {
   return {
     header: coop ? pair(i => playerDevices.label(i)) : pad ? '[GAMEPAD / GAMEPI]' : '[KEYBOARD]',
     rows,
-    special: 'STAR METER: COMBOS CHARGE SPECIALS WITH ZERO HP COST!',
+    special: '3-PIP STAR GAUGE: QUICK SPECIAL (1 PIP) & SUPER (3 PIPS)!',
     hint: coop ? 'DOWN? HIT TO REJOIN. START PAUSES FOR BOTH.' : '2P CO-OP: P1 WASD+F/G/H   P2 ARROWS+J/K/L'
   };
 }

@@ -364,13 +364,74 @@ export class StageScene extends Phaser.Scene {
   private addSuperMeter(playerIndex: 0 | 1, amountOrKind: number | SuperGainKind): void {
     const prev = this.superMeter.getValue(playerIndex);
     const next = this.superMeter.add(playerIndex, amountOrKind);
-    if (this.superMeter.isModeEnabled() && this.superMeter.didCrossReadyThreshold(prev, next)) {
-      const f = this.fighters[playerIndex];
+    if (!this.superMeter.isModeEnabled()) return;
+    const f = this.fighters[playerIndex];
+    if (this.superMeter.didCrossReadyThreshold(prev, next)) {
       if (f && !this.playerDownWaiting[playerIndex]) {
         fmSynth.sfx('pickup_score');
-        this.popups.show('STAR READY!', f.worldX, f.groundY - 94, 0xffcf44);
+        this.popups.show('SUPER READY!', f.worldX, f.groundY - 94, 0xffcf44);
+      }
+    } else if (this.superMeter.didCrossQuickReady(prev, next)) {
+      if (f && !this.playerDownWaiting[playerIndex]) {
+        fmSynth.sfx('menu_select');
       }
     }
+  }
+
+  private spawnSuperSpecialDrama(fighter: FighterEntity): void {
+    const accent = fighter.def.accentColor;
+    const dur = 420;
+    this.applyHitstop(95);
+    this.triggerHitZoom(1.045, 220);
+    this.addShake(3.2, 180);
+    fmSynth.sfx(fighter.fighterId === 'danny' ? 'super_danny' : 'super_burst');
+
+    const veil = this.add
+      .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x05060e, 0.52)
+      .setScrollFactor(0)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 1.4);
+    this.tweens.add({
+      targets: veil,
+      alpha: 0,
+      duration: dur,
+      ease: 'Quad.easeOut',
+      onComplete: () => veil.destroy()
+    });
+
+    const sx = Math.round(fighter.worldX);
+    const outerCol = this.add
+      .rectangle(sx, CENTER_Y, 56, GAME_HEIGHT, accent, 0.22)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 1.5);
+    const innerCol = this.add
+      .rectangle(sx, CENTER_Y, 24, GAME_HEIGHT, 0xffcf44, 0.3)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 1.6);
+    this.tweens.add({
+      targets: [outerCol, innerCol],
+      scaleX: 0.2,
+      alpha: 0,
+      duration: dur + 120,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        outerCol.destroy();
+        innerCol.destroy();
+      }
+    });
+
+    const ring = this.add
+      .ellipse(sx, Math.round(fighter.groundY - 4), 40, 14, 0xffcf44, 0.16)
+      .setStrokeStyle(2, 0xffcf44, 0.9)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 1.7);
+    this.tweens.add({
+      targets: ring,
+      scaleX: 2.8,
+      scaleY: 2.4,
+      alpha: 0,
+      duration: dur,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy()
+    });
+
+    this.popups.show(`${fighter.def.superName}!`, fighter.worldX, fighter.groundY - 98, 0xffcf44);
   }
 
   private addShake(intensity: number, durationMs: number): void {
@@ -858,7 +919,7 @@ export class StageScene extends Phaser.Scene {
   public create(): void {
     this.inputMgr = new InputManager(this);
     this.superMeter = new SuperMeterSystem();
-    this.superMeter.reset(100);
+    this.superMeter.reset();
     this.fighters = [];
     this.enemies = [];
     this.bikers = [];
@@ -1114,6 +1175,10 @@ export class StageScene extends Phaser.Scene {
       onNeedStar: (pIdx) => {
         this.needStarPulseMs[pIdx] = 650;
       },
+      onNeedSuper: (pIdx) => {
+        this.needStarPulseMs[pIdx] = 650;
+      },
+      onSuperSpecialStart: (f) => this.spawnSuperSpecialDrama(f),
       isScriptedDefeatTriggered: () => this.bossDirector.scriptedDefeatTriggered,
       isPlayerDownWaiting: (pIdx) => this.playerDownWaiting[pIdx],
       clearPlayerDownWaiting: (pIdx) => {
@@ -1874,7 +1939,8 @@ export class StageScene extends Phaser.Scene {
 
   private resolveSpecialProjectile(proj: ProjectileEntity): void {
     const grantMeter = !this.noSuperMeterProjectiles.has(proj);
-    const armorDmg = this.lightArmorProjectiles.has(proj) ? 1 : 2;
+    const isComet = proj.kind === 'star_comet';
+    const armorDmg = this.lightArmorProjectiles.has(proj) ? 1 : isComet ? proj.armorDamage : 2;
 
     // 1. Enemies
     for (let i = 0; i < this.enemies.length; i++) {
@@ -1883,7 +1949,11 @@ export class StageScene extends Phaser.Scene {
       const sp = en.sizeProfile;
       if (Math.abs(en.worldX - proj.worldX) <= sp.hurtboxRadiusX + 16 && Math.abs(en.groundY - proj.groundY) <= sp.hurtboxDepthY + 12) {
         proj.hitIds.add(en);
-        const res = en.takeDamage(proj.damage, proj.facing, true, true, armorDmg);
+        const effDmg = isComet
+          ? Math.max(1, Math.round(proj.damage * (en.def.isBoss ? proj.bossDamageMult : 1.0)))
+          : proj.damage;
+        const knock = isComet ? en.hp - effDmg <= 0 || Math.abs(proj.groundY - (this.fighters[proj.playerIndex]?.groundY ?? proj.groundY)) <= 4 : true;
+        const res = en.takeDamage(effDmg, proj.facing, knock, true, armorDmg);
         if (!this.hitstopVictims.includes(en)) this.hitstopVictims.push(en);
         const fxY = en.groundY + sp.hitFxOffsetY;
         const popY = en.groundY - sp.popupOffsetY;
@@ -1917,7 +1987,7 @@ export class StageScene extends Phaser.Scene {
         }
         this.applyHitstop(48);
         this.addShake(2.2, 100);
-        this.combat.showDamageNumber(proj.damage, en.worldX, fxY - 12, proj.kind !== 'corvid_swoop');
+        this.combat.showDamageNumber(effDmg, en.worldX, fxY - 12, proj.kind !== 'corvid_swoop');
         this.registerComboHit(proj.playerIndex, grantMeter);
         this.lastHitEnemy = en;
         this.bossDirector.checkBossTriggers(en);

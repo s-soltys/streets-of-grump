@@ -87,7 +87,8 @@ export class ProjectileEntity {
     this.z = z;
     this.facing = facing;
     this.damage = damage;
-    this.piercing = kind === 'death_glare' || kind === 'chin_wave' || kind === 'corvid_swoop';
+    this.piercing =
+      kind === 'death_glare' || kind === 'chin_wave' || kind === 'corvid_swoop' || kind === 'star_comet';
     this.weaponType = thrownOpts?.weaponType;
     this.targetGroundY = thrownOpts?.targetGroundY;
     this.slashColor = thrownOpts?.slashColor;
@@ -173,9 +174,20 @@ export class ProjectileEntity {
       this.sfxHit = thrownOpts?.sfxHit ?? 'prop_glass_smash';
     } else if (kind === 'star_blast') {
       frame = FX_FRAMES.star_burst[1];
-      speed = 345;
+      speed = thrownOpts?.speed ?? 380;
       life = 860;
       tint = 0xffe46b;
+    } else if (kind === 'star_comet') {
+      frame = FX_FRAMES.star_burst[1];
+      speed = thrownOpts?.speed ?? 440;
+      life = 920;
+      scaleX = 1.25;
+      scaleY = 0.88;
+      tint = 0xffcf44;
+      this.bossDamageMult = thrownOpts?.bossDamageMult ?? 0.72;
+      this.armorDamage = thrownOpts?.armorDamage ?? 2;
+      this.canBreakBlock = thrownOpts?.canBreakBlock ?? true;
+      this.slashColor = thrownOpts?.slashColor ?? 0xffcf44;
     } else if (kind === 'death_glare') {
       frame = FX_FRAMES.death_glare[0];
       speed = 480;
@@ -318,6 +330,8 @@ export class ProjectileEntity {
       }
     } else if (this.useSpinSprite) {
       this.sprite.angle += this.facing * 980 * dtSec;
+    } else if (this.kind === 'star_comet') {
+      this.sprite.angle += this.facing * 560 * dtSec;
     } else if (this.kind === 'star_blast' || this.kind === 'retcon_bolt') {
       this.sprite.angle += this.facing * 420 * dtSec;
     }

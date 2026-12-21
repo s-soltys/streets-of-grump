@@ -1,25 +1,28 @@
 import { sessionStore } from './SessionStore';
 
 /**
- * Pure TypeScript Star Super Meter System.
+ * Pure TypeScript 3-Segment Star Super Meter System.
  *
- * - Per-player 0..100 charge (starts each stage at 100 = 1 Star ready).
+ * - Per-player 0..120 charge (3 equal pips of 40; starts each stage full at 120).
+ * - Quick Special costs 1 pip (40) for frequent crowd control and combo cancels.
+ * - Super Special costs 3 pips (120, or 90 with `corvid_awakening`) for a unique
+ *   invulnerable showstopper per hero.
  * - Fills on combat hits, heavy cleaves, wall juggles, armor breaks, just-evades,
  *   combo tier-ups, score pickups, and taking light damage.
- * - Specials spend meter (100, or 75 with `corvid_awakening`) instead of draining HP.
  */
 
-export const SUPER_METER_MAX = 100;
-export const SUPER_COST_BASE = 100;
-export const SUPER_COST_CORVID = 75;
+export const SUPER_METER_MAX = 120;
+export const QUICK_SPECIAL_COST = 40;
+export const SUPER_COST_BASE = 120;
+export const SUPER_COST_CORVID = 90;
 
 export const SUPER_GAIN = {
-  lightHit: 5,
-  heavyHit: 9,
-  specialEvent: 15, // wall juggle, dismount, armor break, just-evade
-  damageTaken: 10,
-  comboTier: 12,
-  scorePickup: 20
+  lightHit: 7,
+  heavyHit: 12,
+  specialEvent: 18, // wall juggle, dismount, armor break, just-evade
+  damageTaken: 12,
+  comboTier: 16,
+  scorePickup: 24
 } as const;
 
 export type SuperGainKind = keyof typeof SUPER_GAIN;
@@ -37,12 +40,29 @@ export class SuperMeterSystem {
     this.meters[playerIndex] = Math.max(0, Math.min(SUPER_METER_MAX, Math.round(value)));
   }
 
+  public refund(playerIndex: 0 | 1, amount: number): void {
+    if (amount <= 0) return;
+    this.meters[playerIndex] = Math.min(SUPER_METER_MAX, this.meters[playerIndex] + Math.round(amount));
+  }
+
   public isModeEnabled(): boolean {
     return true;
   }
 
-  public getCost(): number {
+  public getQuickCost(): number {
+    return QUICK_SPECIAL_COST;
+  }
+
+  public getSuperCost(): number {
     return sessionStore.hasPhase('corvid_awakening') ? SUPER_COST_CORVID : SUPER_COST_BASE;
+  }
+
+  public getCost(): number {
+    return this.getSuperCost();
+  }
+
+  public getPips(playerIndex: 0 | 1): number {
+    return Math.floor(this.meters[playerIndex] / QUICK_SPECIAL_COST);
   }
 
   public getValue(playerIndex: 0 | 1): number {
@@ -53,12 +73,25 @@ export class SuperMeterSystem {
     return Math.max(0, Math.min(1, this.meters[playerIndex] / SUPER_METER_MAX));
   }
 
+  public canSpendQuick(playerIndex: 0 | 1): boolean {
+    return this.meters[playerIndex] >= this.getQuickCost();
+  }
+
+  public canSpendSuper(playerIndex: 0 | 1): boolean {
+    return this.meters[playerIndex] >= this.getSuperCost();
+  }
+
   public canSpend(playerIndex: 0 | 1): boolean {
-    return this.meters[playerIndex] >= this.getCost();
+    return this.canSpendSuper(playerIndex);
+  }
+
+  public didCrossQuickReady(prevValue: number, nextValue: number): boolean {
+    const quick = this.getQuickCost();
+    return prevValue < quick && nextValue >= quick;
   }
 
   public didCrossReadyThreshold(prevValue: number, nextValue: number): boolean {
-    const cost = this.getCost();
+    const cost = this.getSuperCost();
     return prevValue < cost && nextValue >= cost;
   }
 
@@ -69,10 +102,21 @@ export class SuperMeterSystem {
     return this.meters[playerIndex];
   }
 
-  public spend(playerIndex: 0 | 1): boolean {
-    const cost = this.getCost();
+  public spendQuick(playerIndex: 0 | 1): boolean {
+    const cost = this.getQuickCost();
     if (this.meters[playerIndex] < cost) return false;
     this.meters[playerIndex] = Math.max(0, this.meters[playerIndex] - cost);
     return true;
+  }
+
+  public spendSuper(playerIndex: 0 | 1): boolean {
+    const cost = this.getSuperCost();
+    if (this.meters[playerIndex] < cost) return false;
+    this.meters[playerIndex] = Math.max(0, this.meters[playerIndex] - cost);
+    return true;
+  }
+
+  public spend(playerIndex: 0 | 1): boolean {
+    return this.spendSuper(playerIndex);
   }
 }

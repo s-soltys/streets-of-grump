@@ -64,6 +64,7 @@ export type SfxName =
   | 'back_attack'
   | 'assist_call'
   | 'super_burst'
+  | 'super_danny'
   | 'bike_turbo'
   | 'rift_laser'
   | 'ramp_jump'
@@ -93,6 +94,7 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'back_attack', label: 'Back Attack', category: 'Combat' },
   { id: 'assist_call', label: 'Team Assist', category: 'Combat' },
   { id: 'super_burst', label: 'Star Super Burst', category: 'Combat' },
+  { id: 'super_danny', label: 'Unicorn Wizard Encore', category: 'Combat' },
   { id: 'sword_slash', label: 'Sword Slash', category: 'Weapons' },
   { id: 'weapon_swing_blunt', label: 'Blunt Swing', category: 'Weapons' },
   { id: 'weapon_cleave', label: 'Heavy Cleave', category: 'Weapons' },
@@ -1228,6 +1230,46 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
           playFmVoice(sc, hz, 0.30, 'sawtooth', 2.0, hz * 1.2, 0.16, t + idx * 0.02);
         });
         playNoiseSweep(sc, 4200, 1800, 0.18, 'highpass', 0.16, t, 0.9);
+      }
+      break;
+    }
+
+    case 'super_danny': {
+      // Unicorn Wizard Encore: glam-rock power-chord fanfare + shimmering star arpeggio + sub punch
+      const chord = ['E4', 'G#4', 'B4', 'E5'];
+      const arp = ['E5', 'G#5', 'B5', 'E6'];
+      if (m) {
+        playSubImpact(sc, 195, 32, 0.42, 0.58, t, 0.24);
+        chord.forEach((n, idx) => {
+          const hz = hzOf(n);
+          playFmVoice(
+            sc,
+            hz,
+            0.52,
+            idx < 2 ? 'sawtooth' : 'triangle',
+            2.0,
+            hz * 1.15,
+            0.16,
+            t + idx * 0.022,
+            hz * 1.005,
+            0.40,
+            { type: 'lowpass', f0: 1200, f1: 6200, q: 1.6 }
+          );
+        });
+        arp.forEach((n, idx) => {
+          const hz = hzOf(n);
+          playFmVoice(sc, hz, 0.22, 'triangle', 3.0, hz * 0.5, 0.12, t + 0.14 + idx * 0.055, hz * 1.02, 0.34);
+        });
+        playNoiseSweep(sc, 6200, 2200, 0.28, 'highpass', 0.18, t + 0.02, 0.9, 0.36);
+      } else {
+        playSubImpact(sc, 180, 38, 0.34, 0.48, t);
+        ['E4', 'B4', 'E5'].forEach((n, idx) => {
+          const hz = hzOf(n);
+          playFmVoice(sc, hz, 0.34, 'sawtooth', 2.0, hz * 1.1, 0.16, t + idx * 0.025);
+        });
+        arp.forEach((n, idx) => {
+          playToneSweep(sc, hzOf(n), hzOf(n) * 1.02, 0.12, 'triangle', 0.14, t + 0.12 + idx * 0.05);
+        });
       }
       break;
     }

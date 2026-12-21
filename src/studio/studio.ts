@@ -41,6 +41,8 @@ import {
   HERO_HD_SHEET,
   HERO_PORTRAIT_ANIM_SHEET,
   HERO_SHEET,
+  HERO_SUPER_FRAMES,
+  HERO_SUPER_SHEET,
   HERO_V2_FRAMES,
   HERO_V3_FRAMES,
   HERO_V3_SHEET,
@@ -876,7 +878,7 @@ const ENEMY_V4_36_STUDIO_ANIMS: Record<string, readonly number[]> = {
 const ENEMY_V4_36_STUDIO_LABELS: Record<string, string> = {
   ...ENEMY_V4_30_STUDIO_LABELS,
   thrown_lift: 'thrown_lift 2f',
-  thrown_spin: 'thrown_tumble 4f',
+  thrown_spin: 'thrown_flight 4f',
   thrown_rebound: 'thrown_rebound'
 };
 
@@ -1088,6 +1090,34 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
 }
 
 const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
+  {
+    id: 'super-danny',
+    name: 'DANNY · UNICORN WIZARD ENCORE',
+    category: 'hero',
+    roleLabel: '8-Frame Super Special Sheet',
+    worldTag: 'Super Special · 8×1 Sheet',
+    textureKey: 'super-danny',
+    frameWidth: HERO_SUPER_SHEET.frameWidth,
+    frameHeight: HERO_SUPER_SHEET.frameHeight,
+    footAnchorY: HERO_SUPER_SHEET.footAnchorY,
+    cols: HERO_SUPER_SHEET.cols,
+    rows: HERO_SUPER_SHEET.rows,
+    targetHeightPx: 88,
+    sizeBadgeKind: 'standard',
+    sizeBadgeLabel: `SUPER · ${HERO_SUPER_SHEET.frameWidth}×${HERO_SUPER_SHEET.frameHeight} · 8F`,
+    paletteHex: ['#1a72d6', '#c62430', '#eeb238', '#703c22', '#48e0f0'],
+    appearanceBrief:
+      'Companion 8-frame Super Special sheet for Danny Sexbang (Unicorn Wizard Encore): glam coil, rising power, airborne cape leap, forward dive windup, twin-palm blast release, wide strum crescendo, landing cushion, and raised-fist encore flourish.',
+    promptAnchor:
+      'Modern-retro 32-bit arcade pixel art Danny Sexbang Super Special animation sheet, pure character art on transparent background',
+    defaultAnim: 'encore',
+    animations: {
+      encore: HERO_SUPER_FRAMES.danny
+    },
+    animLabels: {
+      encore: 'encore 8f'
+    }
+  },
   {
     id: 'corvid-sanctuary',
     name: 'SANCTUARY RAVEN (16F)',

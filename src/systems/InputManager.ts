@@ -24,6 +24,7 @@ interface PrevButtons {
   lastDownTapAt: number;
   lastAttackAt: number;
   lastJumpAt: number;
+  lastSpecialAt: number;
   lastSwapAt: number;
   blitzDir: 1 | -1 | 0;
   blitzWindowUntilMs: number;
@@ -50,6 +51,7 @@ interface HitstopLatch {
   justAttack: boolean;
   justJump: boolean;
   justSpecial: boolean;
+  justSuper: boolean;
   justSwap: boolean;
   justThrow: boolean;
   justDodge: boolean;
@@ -62,6 +64,7 @@ interface HitstopLatch {
   justBlitzLeft: boolean;
   justBlitzRight: boolean;
   chordReady: boolean;
+  specialAttackChord: boolean;
   swapAttackChord: boolean;
   swapAttackChordFromSwap: boolean;
   justRb: boolean;
@@ -84,6 +87,7 @@ function makeEmptyInputState(): PlayerInputState {
     justJump: false,
     special: false,
     justSpecial: false,
+    justSuper: false,
     swap: false,
     justSwap: false,
     throwBtn: false,
@@ -111,6 +115,7 @@ function makeEmptyLatch(): HitstopLatch {
     justAttack: false,
     justJump: false,
     justSpecial: false,
+    justSuper: false,
     justSwap: false,
     justThrow: false,
     justDodge: false,
@@ -123,6 +128,7 @@ function makeEmptyLatch(): HitstopLatch {
     justBlitzLeft: false,
     justBlitzRight: false,
     chordReady: false,
+    specialAttackChord: false,
     swapAttackChord: false,
     swapAttackChordFromSwap: false,
     justRb: false
@@ -133,6 +139,7 @@ export class InputManager {
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
   private prev: [PrevButtons, PrevButtons];
   private chordReady: [boolean, boolean] = [false, false];
+  private specialAttackChordReady: [boolean, boolean] = [false, false];
   private swapAttackChordReady: [boolean, boolean] = [false, false];
   private swapAttackChordFromSwap: [boolean, boolean] = [false, false];
   private justRbPressed: [boolean, boolean] = [false, false];
@@ -208,6 +215,7 @@ export class InputManager {
       lastDownTapAt: -9999,
       lastAttackAt: -9999,
       lastJumpAt: -9999,
+      lastSpecialAt: -9999,
       lastSwapAt: -9999,
       blitzDir: 0,
       blitzWindowUntilMs: -9999,
@@ -276,6 +284,7 @@ export class InputManager {
     l.justAttack = false;
     l.justJump = false;
     l.justSpecial = false;
+    l.justSuper = false;
     l.justSwap = false;
     l.justThrow = false;
     l.justDodge = false;
@@ -288,6 +297,7 @@ export class InputManager {
     l.justBlitzLeft = false;
     l.justBlitzRight = false;
     l.chordReady = false;
+    l.specialAttackChord = false;
     l.swapAttackChord = false;
     l.swapAttackChordFromSwap = false;
     l.justRb = false;
@@ -325,9 +335,10 @@ export class InputManager {
     const justRight = right && !p.right;
     const justUp = up && !p.up;
     const justDown = down && !p.down;
-    const justAttack = attack && !p.attack;
+    let justAttack = attack && !p.attack;
     const justJump = jump && !p.jump;
-    const justSpecial = special && !p.special;
+    let justSpecial = special && !p.special;
+    let justSuper = false;
     let justSwap = swap && !p.swap;
     const justThrow = throwBtn && !p.throwBtn;
     const justDodgeBtn = dodge && !p.dodge;
@@ -432,19 +443,33 @@ export class InputManager {
 
     if (justAttack) p.lastAttackAt = nowMs;
     if (justJump) p.lastJumpAt = nowMs;
+    if (justSpecial) p.lastSpecialAt = nowMs;
     if (justSwap) p.lastSwapAt = nowMs;
+
+    // 60ms universal Special + Attack chord -> Super Special (3 pips)
+    const specialAttackChord =
+      (justSpecial && justAttack) ||
+      (justSpecial && attack && nowMs - p.lastAttackAt <= CHORD_WINDOW_MS) ||
+      (justAttack && special && nowMs - p.lastSpecialAt <= CHORD_WINDOW_MS);
+    this.specialAttackChordReady[playerIndex] = specialAttackChord;
+    if (specialAttackChord) {
+      justSuper = true;
+      justSpecial = false;
+      justAttack = false;
+    }
 
     // 60ms universal 4-button chord (Attack + Jump): Weapon Throw when armed, Unarmed Back-Attack when unarmed!
     const attackJumpChord =
-      (justAttack && jump && nowMs - p.lastJumpAt <= CHORD_WINDOW_MS) ||
-      (justJump && attack && nowMs - p.lastAttackAt <= CHORD_WINDOW_MS) ||
-      (justAttack && justJump);
+      !specialAttackChord &&
+      ((justAttack && jump && nowMs - p.lastJumpAt <= CHORD_WINDOW_MS) ||
+        (justJump && attack && nowMs - p.lastAttackAt <= CHORD_WINDOW_MS) ||
+        (justAttack && justJump));
     this.chordReady[playerIndex] = attackJumpChord;
 
     // 60ms Swap + Attack chord (LB + Attack on 4-button handhelds / keyboards) -> Tag Assist Strike
     // Track whether justSwap was pressed so FighterController cleanly falls back to Hero Swap if Assist is on cooldown!
     const swapAttackChord =
-      true &&
+      !specialAttackChord &&
       ((justSwap && justAttack) ||
         (justSwap && attack && nowMs - p.lastAttackAt <= CHORD_WINDOW_MS) ||
         (justAttack && swap && nowMs - p.lastSwapAt <= CHORD_WINDOW_MS));
@@ -467,6 +492,7 @@ export class InputManager {
     out.justJump = justJump;
     out.special = special;
     out.justSpecial = justSpecial;
+    out.justSuper = justSuper;
     out.swap = swap;
     out.justSwap = justSwap;
     out.throwBtn = throwBtn;
@@ -514,6 +540,7 @@ export class InputManager {
     if (out.justAttack) l.justAttack = true;
     if (out.justJump) l.justJump = true;
     if (out.justSpecial) l.justSpecial = true;
+    if (out.justSuper) l.justSuper = true;
     if (out.justSwap) l.justSwap = true;
     if (out.justThrow) l.justThrow = true;
     if (out.justDodge) {
@@ -528,6 +555,7 @@ export class InputManager {
     if (out.justBlitzLeft) l.justBlitzLeft = true;
     if (out.justBlitzRight) l.justBlitzRight = true;
     if (this.chordReady[playerIndex]) l.chordReady = true;
+    if (this.specialAttackChordReady[playerIndex]) l.specialAttackChord = true;
     if (this.swapAttackChordReady[playerIndex]) l.swapAttackChord = true;
     if (this.swapAttackChordFromSwap[playerIndex]) l.swapAttackChordFromSwap = true;
     if (this.justRbPressed[playerIndex]) l.justRb = true;
@@ -542,6 +570,11 @@ export class InputManager {
     if (l.justAttack) out.justAttack = true;
     if (l.justJump) out.justJump = true;
     if (l.justSpecial) out.justSpecial = true;
+    if (l.justSuper) {
+      out.justSuper = true;
+      out.justSpecial = false;
+      out.justAttack = false;
+    }
     if (l.justSwap) out.justSwap = true;
     if (l.justThrow) out.justThrow = true;
     if (l.justDodge && !out.justDodge) {
@@ -556,6 +589,7 @@ export class InputManager {
     if (l.justBlitzLeft) out.justBlitzLeft = true;
     if (l.justBlitzRight) out.justBlitzRight = true;
     if (l.chordReady) this.chordReady[playerIndex] = true;
+    if (l.specialAttackChord) this.specialAttackChordReady[playerIndex] = true;
     if (l.swapAttackChord) {
       this.swapAttackChordReady[playerIndex] = true;
       if (l.swapAttackChordFromSwap) this.swapAttackChordFromSwap[playerIndex] = true;
@@ -599,6 +633,17 @@ export class InputManager {
     this.chordReady[playerIndex] = false;
     this.prev[playerIndex].lastAttackAt = -9999;
     this.prev[playerIndex].lastJumpAt = -9999;
+  }
+
+  /** True on the tick a player triggers the 60ms Special + Attack chord (Super Special). */
+  public isSpecialAttackChord(playerIndex: 0 | 1): boolean {
+    return this.specialAttackChordReady[playerIndex];
+  }
+
+  public consumeSpecialAttackChord(playerIndex: 0 | 1): void {
+    this.specialAttackChordReady[playerIndex] = false;
+    this.prev[playerIndex].lastSpecialAt = -9999;
+    this.prev[playerIndex].lastAttackAt = -9999;
   }
 
   /** True when Swap + Attack chord fired this tick (LB + Attack Assist on 4-button gamepads). */

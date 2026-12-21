@@ -1,4 +1,4 @@
-import { SUPER_COST_CORVID, SUPER_METER_MAX } from '../systems/SuperMeterSystem';
+import { QUICK_SPECIAL_COST, SUPER_COST_CORVID, SUPER_METER_MAX } from '../systems/SuperMeterSystem';
 import Phaser from 'phaser';
 import { CENTER_X, FONT_MED, FONT_SMALL, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
@@ -89,6 +89,8 @@ export class HudScene extends Phaser.Scene {
   private p1SuperBack!: Phaser.GameObjects.Rectangle;
   private p1SuperFill!: Phaser.GameObjects.Rectangle;
   private p1SuperNotch!: Phaser.GameObjects.Rectangle;
+  private p1SuperDiv1!: Phaser.GameObjects.Rectangle;
+  private p1SuperDiv2!: Phaser.GameObjects.Rectangle;
   private p1SuperBadgeBg!: Phaser.GameObjects.Rectangle;
   private p1SuperBadgeTxt!: Phaser.GameObjects.BitmapText;
   private p1BenchBars: BenchBarUi[] = [];
@@ -111,6 +113,8 @@ export class HudScene extends Phaser.Scene {
   private p2SuperBack!: Phaser.GameObjects.Rectangle;
   private p2SuperFill!: Phaser.GameObjects.Rectangle;
   private p2SuperNotch!: Phaser.GameObjects.Rectangle;
+  private p2SuperDiv1!: Phaser.GameObjects.Rectangle;
+  private p2SuperDiv2!: Phaser.GameObjects.Rectangle;
   private p2SuperBadgeBg!: Phaser.GameObjects.Rectangle;
   private p2SuperBadgeTxt!: Phaser.GameObjects.BitmapText;
   private p2BenchBars: BenchBarUi[] = [];
@@ -208,7 +212,7 @@ export class HudScene extends Phaser.Scene {
   private lastP1SuperW = -1;
   private lastP1SuperColor = -1;
   private lastP1SuperBorder = -1;
-  private lastP1SuperFull: boolean | null = null;
+  private lastP1SuperTier: number = -1;
   private lastP2Name = '';
   private lastP2Lives = -1;
   private lastP2Score = -1;
@@ -220,7 +224,7 @@ export class HudScene extends Phaser.Scene {
   private lastP2SuperW = -1;
   private lastP2SuperColor = -1;
   private lastP2SuperBorder = -1;
-  private lastP2SuperFull: boolean | null = null;
+  private lastP2SuperTier: number = -1;
   private lastEnemyName = '';
   private lastEnemyHasPortrait: boolean | null = null;
   private lastEnemyRoar: boolean | null = null;
@@ -286,7 +290,7 @@ export class HudScene extends Phaser.Scene {
     this.lastP1SuperW = -1;
     this.lastP1SuperColor = -1;
     this.lastP1SuperBorder = -1;
-    this.lastP1SuperFull = null;
+    this.lastP1SuperTier = -1;
     this.lastP2Name = '';
     this.lastP2Lives = -1;
     this.lastP2Score = -1;
@@ -298,7 +302,7 @@ export class HudScene extends Phaser.Scene {
     this.lastP2SuperW = -1;
     this.lastP2SuperColor = -1;
     this.lastP2SuperBorder = -1;
-    this.lastP2SuperFull = null;
+    this.lastP2SuperTier = -1;
     this.lastEnemyName = '';
     this.lastEnemyHasPortrait = null;
     this.lastEnemyRoar = null;
@@ -351,13 +355,15 @@ export class HudScene extends Phaser.Scene {
       .setStrokeStyle(1, 0x2f3a5c)
       .setVisible(false);
     this.p1SuperFill = this.add.rectangle(55, 39, 138, 4, 0x48e0f0).setOrigin(0, 0.5).setVisible(false);
+    this.p1SuperDiv1 = this.add.rectangle(55 + 46, 39, 1, 4, 0x05060e, 0.95).setVisible(false);
+    this.p1SuperDiv2 = this.add.rectangle(55 + 92, 39, 1, 4, 0x05060e, 0.95).setVisible(false);
     this.p1SuperNotch = this.add.rectangle(Math.round(55 + 138 * SUPER_COST_CORVID / SUPER_METER_MAX), 39, 2, 6, 0xfacc15).setVisible(false);
     this.p1SuperBadgeBg = this.add
-      .rectangle(204, 39, 18, 9, 0x261a08, 0.95)
+      .rectangle(206, 39, 22, 9, 0x261a08, 0.95)
       .setStrokeStyle(1, 0xffcf44)
       .setVisible(false);
     this.p1SuperBadgeTxt = this.add
-      .bitmapText(204, 39, FONT_SMALL, 'SP', 8)
+      .bitmapText(206, 39, FONT_SMALL, 'SP', 8)
       .setOrigin(0.5)
       .setTint(0xffcf44)
       .setVisible(false);
@@ -406,15 +412,17 @@ export class HudScene extends Phaser.Scene {
       .setStrokeStyle(1, 0x2f3a5c)
       .setVisible(false);
     this.p2SuperFill = this.add.rectangle(GAME_WIDTH - 193, 39, 138, 4, 0x48e0f0).setOrigin(0, 0.5).setVisible(false);
+    this.p2SuperDiv1 = this.add.rectangle(GAME_WIDTH - 193 + 46, 39, 1, 4, 0x05060e, 0.95).setVisible(false);
+    this.p2SuperDiv2 = this.add.rectangle(GAME_WIDTH - 193 + 92, 39, 1, 4, 0x05060e, 0.95).setVisible(false);
     this.p2SuperNotch = this.add
       .rectangle(Math.round(GAME_WIDTH - 193 + 138 * SUPER_COST_CORVID / SUPER_METER_MAX), 39, 2, 6, 0xfacc15)
       .setVisible(false);
     this.p2SuperBadgeBg = this.add
-      .rectangle(GAME_WIDTH - 204, 39, 18, 9, 0x261a08, 0.95)
+      .rectangle(GAME_WIDTH - 206, 39, 22, 9, 0x261a08, 0.95)
       .setStrokeStyle(1, 0xffcf44)
       .setVisible(false);
     this.p2SuperBadgeTxt = this.add
-      .bitmapText(GAME_WIDTH - 204, 39, FONT_SMALL, 'SP', 8)
+      .bitmapText(GAME_WIDTH - 206, 39, FONT_SMALL, 'SP', 8)
       .setOrigin(0.5)
       .setTint(0xffcf44)
       .setVisible(false);
@@ -437,6 +445,8 @@ export class HudScene extends Phaser.Scene {
       this.p2HpFill,
       this.p2SuperBack,
       this.p2SuperFill,
+      this.p2SuperDiv1,
+      this.p2SuperDiv2,
       this.p2SuperNotch,
       this.p2SuperBadgeBg,
       this.p2SuperBadgeTxt,
@@ -653,19 +663,23 @@ export class HudScene extends Phaser.Scene {
 
     this.p1SuperBack?.setVisible(showSuper);
     this.p1SuperFill?.setVisible(showSuper);
+    this.p1SuperDiv1?.setVisible(showSuper);
+    this.p1SuperDiv2?.setVisible(showSuper);
     this.p1SuperNotch?.setVisible(showNotch);
     if (!showSuper) {
       this.p1SuperBadgeBg?.setVisible(false);
       this.p1SuperBadgeTxt?.setVisible(false);
-      this.lastP1SuperFull = false;
+      this.lastP1SuperTier = 0;
     }
     this.p2SuperBack?.setVisible(showSuper);
     this.p2SuperFill?.setVisible(showSuper);
+    this.p2SuperDiv1?.setVisible(showSuper);
+    this.p2SuperDiv2?.setVisible(showSuper);
     this.p2SuperNotch?.setVisible(showNotch);
     if (!showSuper) {
       this.p2SuperBadgeBg?.setVisible(false);
       this.p2SuperBadgeTxt?.setVisible(false);
-      this.lastP2SuperFull = false;
+      this.lastP2SuperTier = 0;
     }
 
     this.p1AssistLbl?.setVisible(showAssist);
@@ -1189,14 +1203,18 @@ export class HudScene extends Phaser.Scene {
       const s1 = Math.max(0, Math.min(1, snap.p1SuperMeter ?? 1));
       const s1W = Math.round(138 * s1);
       const s1Full = s1 >= superThreshold;
+      const s1Quick = s1 >= QUICK_SPECIAL_COST / SUPER_METER_MAX;
+      const s1Tier = s1Full ? 2 : s1Quick ? 1 : 0;
       const warnPulse = Boolean(snap.p1NeedStarPulse);
       const warnBlink = warnPulse && Math.floor(now / 90) % 2 === 0;
       const s1Color = warnPulse
         ? (warnBlink ? 0xff4444 : 0x48e0f0)
         : s1Full
           ? (Math.floor(now / 220) % 2 === 0 ? 0xffcf44 : 0xfff3a8)
-          : 0x48e0f0;
-      const s1Border = warnPulse ? (warnBlink ? 0xff4444 : 0x48e0f0) : s1Full ? 0xffcf44 : 0x2f3a5c;
+          : s1Quick
+            ? 0x48e0f0
+            : 0x287494;
+      const s1Border = warnPulse ? (warnBlink ? 0xff4444 : 0x48e0f0) : s1Full ? 0xffcf44 : s1Quick ? 0x48e0f0 : 0x2f3a5c;
       if (this.lastP1SuperW !== s1W) {
         this.lastP1SuperW = s1W;
         this.p1SuperFill.width = s1W;
@@ -1209,10 +1227,18 @@ export class HudScene extends Phaser.Scene {
         this.lastP1SuperBorder = s1Border;
         this.p1SuperBack.setStrokeStyle(1, s1Border);
       }
-      if (this.lastP1SuperFull !== s1Full) {
-        this.lastP1SuperFull = s1Full;
-        this.p1SuperBadgeBg.setVisible(s1Full);
-        this.p1SuperBadgeTxt.setVisible(s1Full);
+      if (this.lastP1SuperTier !== s1Tier) {
+        this.lastP1SuperTier = s1Tier;
+        if (s1Tier === 0) {
+          this.p1SuperBadgeBg.setVisible(false);
+          this.p1SuperBadgeTxt.setVisible(false);
+        } else if (s1Tier === 1) {
+          this.p1SuperBadgeBg.setVisible(true).setFillStyle(0x081c28, 0.95).setStrokeStyle(1, 0x48e0f0);
+          this.p1SuperBadgeTxt.setVisible(true).setText('SP').setTint(0x48e0f0);
+        } else {
+          this.p1SuperBadgeBg.setVisible(true).setFillStyle(0x261a08, 0.95).setStrokeStyle(1, 0xffcf44);
+          this.p1SuperBadgeTxt.setVisible(true).setText('MAX').setTint(0xffcf44);
+        }
       }
     }
 
@@ -1295,14 +1321,18 @@ export class HudScene extends Phaser.Scene {
         const s2 = Math.max(0, Math.min(1, snap.p2SuperMeter ?? 1));
         const s2W = Math.round(138 * s2);
         const s2Full = s2 >= superThreshold;
+        const s2Quick = s2 >= QUICK_SPECIAL_COST / SUPER_METER_MAX;
+        const s2Tier = s2Full ? 2 : s2Quick ? 1 : 0;
         const warnPulse = Boolean(snap.p2NeedStarPulse);
         const warnBlink = warnPulse && Math.floor(now / 90) % 2 === 0;
         const s2Color = warnPulse
           ? (warnBlink ? 0xff4444 : 0x48e0f0)
           : s2Full
             ? (Math.floor(now / 220) % 2 === 0 ? 0xffcf44 : 0xfff3a8)
-            : 0x48e0f0;
-        const s2Border = warnPulse ? (warnBlink ? 0xff4444 : 0x48e0f0) : s2Full ? 0xffcf44 : 0x2f3a5c;
+            : s2Quick
+              ? 0x48e0f0
+              : 0x287494;
+        const s2Border = warnPulse ? (warnBlink ? 0xff4444 : 0x48e0f0) : s2Full ? 0xffcf44 : s2Quick ? 0x48e0f0 : 0x2f3a5c;
         if (this.lastP2SuperW !== s2W) {
           this.lastP2SuperW = s2W;
           this.p2SuperFill.width = s2W;
@@ -1315,10 +1345,18 @@ export class HudScene extends Phaser.Scene {
           this.lastP2SuperBorder = s2Border;
           this.p2SuperBack.setStrokeStyle(1, s2Border);
         }
-        if (this.lastP2SuperFull !== s2Full) {
-          this.lastP2SuperFull = s2Full;
-          this.p2SuperBadgeBg.setVisible(s2Full);
-          this.p2SuperBadgeTxt.setVisible(s2Full);
+        if (this.lastP2SuperTier !== s2Tier) {
+          this.lastP2SuperTier = s2Tier;
+          if (s2Tier === 0) {
+            this.p2SuperBadgeBg.setVisible(false);
+            this.p2SuperBadgeTxt.setVisible(false);
+          } else if (s2Tier === 1) {
+            this.p2SuperBadgeBg.setVisible(true).setFillStyle(0x081c28, 0.95).setStrokeStyle(1, 0x48e0f0);
+            this.p2SuperBadgeTxt.setVisible(true).setText('SP').setTint(0x48e0f0);
+          } else {
+            this.p2SuperBadgeBg.setVisible(true).setFillStyle(0x261a08, 0.95).setStrokeStyle(1, 0xffcf44);
+            this.p2SuperBadgeTxt.setVisible(true).setText('MAX').setTint(0xffcf44);
+          }
         }
       }
 

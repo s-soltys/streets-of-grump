@@ -64,9 +64,8 @@ function createMockCtx(frames) {
     createLinearGradient() { return grad(); },
     drawImage(img, x, y, w, h) {
       const src = img.src ?? '';
-      const [width, height] = src.includes('enemy-corner') ? [720, 720]
-        : src.includes('enemy-subcrawl') ? [480, 480]
-          : src.includes('boss-conehead') ? [640, 640]
+      const [width, height] = src.includes('enemy-corner') || src.includes('enemy-subcrawl') ? [720, 720]
+        : src.includes('boss-conehead') ? [640, 640]
             : src.includes('hero-brian') || src.includes('hero-arin') ? [960, 960]
               : src.includes('props.png') ? [1224, 96]
                 : src.includes('fx.png') ? [432, 360]
@@ -210,6 +209,31 @@ test('Batch 08 combat foley clips are finite, bounded, deterministic, and distin
       assert.ok(Math.abs(b[b.length - 1]) < 0.01, `${name}:${m2} tail click`);
     }
   }
+});
+
+test('throwPose differentiates back suplex and forward heave, tumbleFrame stays in 30..33', () => {
+  for (const v4 of [false, true]) {
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      const back = motion.throwPose(t, t, v4, 'back');
+      const fwd = motion.throwPose(t, t, v4, 'forward');
+      const maxF = v4 ? 100 : 64;
+      assert.ok(back.frame >= 0 && back.frame < maxF);
+      assert.ok(fwd.frame >= 0 && fwd.frame < maxF);
+      assert.ok(Number.isFinite(back.x) && Number.isFinite(fwd.x));
+    }
+  }
+  assert.ok(motion.throwPose(1, 0.5, true, 'forward').x >= motion.throwPose(1, 0.5, true, 'back').x);
+  assert.equal(motion.throwPose(1, 0.5, true, 'forward').frame, 20);
+  assert.equal(motion.throwPose(1, 0.5, true, 'back').frame, 26);
+  for (let i = 0; i <= 40; i++) {
+    const f = motion.tumbleFrame(i / 40);
+    assert.ok(f >= 30 && f <= 33, `tumbleFrame out of range: ${f}`);
+  }
+  assert.equal(motion.tumbleFrame(0), 30);
+  assert.equal(motion.tumbleFrame(0.3), 31);
+  assert.equal(motion.tumbleFrame(0.6), 32);
+  assert.equal(motion.tumbleFrame(1), 33);
 });
 
 test('contact frames respect the simulation clock and both hero sheet sizes', () => {

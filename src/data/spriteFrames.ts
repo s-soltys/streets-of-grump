@@ -289,6 +289,19 @@ export const HERO_V4_SHEET = {
   totalFrames: 100
 } as const;
 
+export const HERO_SUPER_SHEET = {
+  frameWidth: 120,
+  frameHeight: 120,
+  footAnchorY: 114,
+  cols: 8,
+  rows: 1,
+  totalFrames: 8
+} as const;
+
+export const HERO_SUPER_FRAMES = {
+  danny: [0, 1, 2, 3, 4, 5, 6, 7]
+} as const;
+
 export const HERO_V4_FRAMES = {
   walk: [0, 1, 2, 3, 4, 5, 6, 7, 29, 30],
   idle: [8, 9, 64, 10, 65, 31],

@@ -135,7 +135,6 @@ export class EnemyEntity {
   private grappleStrugglePhase = 0;
   private grappleBreakMs = 0;
   private thrownEchoAccumMs = 0;
-  private thrownSpinDeg = 0;
 
   public dead = false;
   private knockedFlat = false;
@@ -659,7 +658,7 @@ export class EnemyEntity {
       this.playAnim('thrown_lift', true);
     } else {
       this.sprite.stop();
-      this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+      this.sprite.setFrame(ENEMY_FRAMES.hurt[0]);
     }
   }
 
@@ -708,7 +707,6 @@ export class EnemyEntity {
     this.grappledHitMs = 0;
     this.jitterOffsetX = 0;
     this.thrownEchoAccumMs = 0;
-    this.thrownSpinDeg = 0;
     this.state = 'thrown';
     this.throwOwner = ownerIndex;
     this.throwHitSet.clear();
@@ -728,7 +726,7 @@ export class EnemyEntity {
     if (this.hasGrappleV4Sprites()) {
       this.playAnim('thrown_spin', true);
     } else {
-      this.playAnim('knockdown', false);
+      this.playAnim('hurt', false);
     }
   }
 
@@ -1051,7 +1049,6 @@ export class EnemyEntity {
       this.z += this.vz * dtSec;
       this.vz -= 930 * dtSec;
       this.thrownEchoAccumMs += dtMs;
-      this.thrownSpinDeg += dtSec * 360 * (this.vx >= 0 ? 1 : -1);
       if (this.thrownEchoAccumMs >= 48) {
         this.thrownEchoAccumMs = 0;
         const echo = this.scene.add.sprite(
@@ -1634,9 +1631,14 @@ export class EnemyEntity {
       if (this.state === 'grappled' && this.isThrowHoisted) {
         return { frame: this.z < 29 ? 27 : 35, x: 0 };
       }
-      if (this.state === 'thrown' && !this.wallBouncedThisFall && this.flightDuration > 0) {
-        const progress = (920 - this.stateTimerMs) / (this.flightDuration * 1000);
-        return { frame: motion.tumbleFrame(progress), x: 0 };
+      if (this.state === 'thrown') {
+        if (!this.wallBouncedThisFall && this.flightDuration > 0) {
+          const progress = (920 - this.stateTimerMs) / (this.flightDuration * 1000);
+          return { frame: motion.tumbleFrame(progress), x: 0 };
+        }
+        if (this.wallBouncedThisFall) {
+          return { frame: this.vz > 60 ? 34 : 23, x: 0 };
+        }
       }
     }
   }
@@ -1706,7 +1708,11 @@ export class EnemyEntity {
     if (pose?.tilt !== undefined) {
       this.sprite.setAngle(pose.tilt * this.facing);
     } else if (this.state === 'thrown') {
-      this.sprite.setAngle(this.hasThrownTumbleV4Sprites() ? 0 : this.thrownSpinDeg % 360);
+      if (this.hasThrownTumbleV4Sprites()) {
+        this.sprite.setAngle(0);
+      } else {
+        this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.08, -22, 22) * this.facing);
+      }
     } else if (isTumbleState && this.z > 2 && !this.isThrowHoisted) {
       this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing);
     } else if (this.sprite.angle !== 0) {
