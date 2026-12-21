@@ -21,7 +21,6 @@ import {
   type WeaponRigTransform
 } from '../data/weaponSockets';
 import * as motion from '../systems/CombatMotion';
-import { visualFlags } from '../systems/VisualFlags';
 import { sessionStore } from '../systems/SessionStore';
 import type {
   EntitySizeProfile,
@@ -194,7 +193,6 @@ export class FighterEntity {
   private chargeRing: Phaser.GameObjects.Ellipse | null = null;
   private encoreRing: Phaser.GameObjects.Ellipse | null = null;
   private chargeCueAccumMs = 0;
-  private capeFlowAccumMs = 0;
   private underfootPowerPips: Phaser.GameObjects.Rectangle[] = [];
   private underfootEncoreBar: Phaser.GameObjects.Rectangle | null = null;
   private readonly activeCasings: BrassCasing[] = [];
@@ -1266,9 +1264,8 @@ export class FighterEntity {
     if (moving) {
       return { frame: motion.strideFrame(this.stridePhase, state === 'sprint', v4), x: 0 };
     } else if (state === 'jab1' || state === 'jab2' || state === 'finisher') {
-      const mode = visualFlags.get('comboPoses');
-      if (mode !== 'off' && hit) {
-        return motion.comboPose(state, p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.comboQueued, v4, mode);
+      if (hit) {
+        return motion.comboPose(state, p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.comboQueued, v4);
       }
     } else if (state === 'dodge') {
       return motion.shoulderRoll(p, this.fighterId);
@@ -1952,42 +1949,27 @@ export class FighterEntity {
         .setAlpha(0.45 + chargeT * 0.5)
         .setDepth(this.groundY - 0.72);
 
-      const cueMode = visualFlags.get('superChargeCue');
-      if (cueMode !== 'off') {
-        this.chargeCueAccumMs += dtMs;
-        if (this.chargeCueAccumMs >= 36) {
-          this.chargeCueAccumMs = 0;
-          if (cueMode === 'converge_ring') {
-            for (let i = 0; i < 6; i++) {
-              const ang = (i / 6) * Math.PI * 2 + this.scene.time.now * 0.01;
-              const sx = Math.round(rx + Math.cos(ang) * (36 - chargeT * 10));
-              const sy = Math.round(ry - 34 + Math.sin(ang) * (28 - chargeT * 8));
-              const spark = this.scene.add
-                .rectangle(sx, sy, 4, 2, i % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.95)
-                .setBlendMode(Phaser.BlendModes.ADD)
-                .setDepth(this.groundY + 2);
-              this.scene.tweens.add({
-                targets: spark,
-                x: rx,
-                y: ry - 34,
-                alpha: 0,
-                duration: 120,
-                ease: 'Quad.easeIn',
-                onComplete: () => spark.destroy()
-              });
-            }
-          } else if (cueMode === 'pillar_build') {
-            const col = this.scene.add
-              .rectangle(rx, ry - 48, 12 + Math.round(chargeT * 26), 96, chargeT > 0.65 ? 0xffcf44 : 0x48e0f0, 0.24)
-              .setBlendMode(Phaser.BlendModes.ADD)
-              .setDepth(this.groundY - 0.65);
-            this.scene.tweens.add({
-              targets: col,
-              alpha: 0,
-              duration: 90,
-              onComplete: () => col.destroy()
-            });
-          }
+      // Productized P92: converge_ring 6 converging gold/cyan sparks while holding Special
+      this.chargeCueAccumMs += dtMs;
+      if (this.chargeCueAccumMs >= 36) {
+        this.chargeCueAccumMs = 0;
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + this.scene.time.now * 0.01;
+          const sx = Math.round(rx + Math.cos(ang) * (36 - chargeT * 10));
+          const sy = Math.round(ry - 34 + Math.sin(ang) * (28 - chargeT * 8));
+          const spark = this.scene.add
+            .rectangle(sx, sy, 4, 2, i % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.95)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(this.groundY + 2);
+          this.scene.tweens.add({
+            targets: spark,
+            x: rx,
+            y: ry - 34,
+            alpha: 0,
+            duration: 120,
+            ease: 'Quad.easeIn',
+            onComplete: () => spark.destroy()
+          });
         }
       }
     } else if (this.chargeRing) {
@@ -1995,46 +1977,8 @@ export class FighterEntity {
       this.chargeCueAccumMs = 0;
     }
 
-    // Batch 09 P94: heroCapeFlow velocity ribbons & peak attack rim glint
-    const capeMode = visualFlags.get('heroCapeFlow');
-    if (capeMode === 'velocity_echo' && (this.state === 'sprint' || this.state === 'jump_kick' || this.state === 'blitz' || this.state === 'weapon_blitz')) {
-      this.capeFlowAccumMs += dtMs;
-      if (this.capeFlowAccumMs >= 42) {
-        this.capeFlowAccumMs = 0;
-        const rib = this.scene.add
-          .rectangle(rx - this.facing * 12, visualY - 38, 18, 8, this.def.accentColor, 0.42)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(this.groundY - 0.45);
-        this.scene.tweens.add({
-          targets: rib,
-          scaleX: 0.2,
-          x: rib.x - this.facing * 16,
-          alpha: 0,
-          duration: 140,
-          onComplete: () => rib.destroy()
-        });
-      }
-    } else if (capeMode === 'hero_rim' && (this.state === 'finisher' || this.state === 'blitz' || this.state === 'weapon_swing_3') && p >= 0.28 && p <= 0.42) {
-      this.capeFlowAccumMs += dtMs;
-      if (this.capeFlowAccumMs >= 60) {
-        this.capeFlowAccumMs = 0;
-        const rim = this.scene.add.sprite(this.sprite.x, this.sprite.y, this.sprite.texture.key, this.sprite.frame?.name ?? 0);
-        rim.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
-        rim.setFlipX(this.sprite.flipX);
-        rim.setScale(this.sprite.scaleX * 1.03, this.sprite.scaleY * 1.03);
-        rim.setTint(0xffffff);
-        rim.setBlendMode(Phaser.BlendModes.ADD);
-        rim.setAlpha(0.32);
-        rim.setDepth(this.groundY + 0.5);
-        this.scene.tweens.add({ targets: rim, alpha: 0, duration: 70, onComplete: () => rim.destroy() });
-      }
-    } else {
-      this.capeFlowAccumMs = 0;
-    }
-
-    // Visibly super-powered Encore Groove ground halo, silhouette afterimages & star motes (+ P91 superAuraStyle)
+    // Productized P91: star_sovereign Encore Groove halo, 0.50-alpha echoes & 4 orbiting diamond stars
     if (this.encoreBuffMs > 0 && this.state !== 'ko') {
-      const auraStyle = visualFlags.get('superAuraStyle');
       if (!this.encoreRing) {
         this.encoreRing = this.scene.add
           .ellipse(rx, ry + 2, 54, 16, 0xffcf44, 0.2)
@@ -2056,7 +2000,7 @@ export class FighterEntity {
         eg.setFlipX(this.sprite.flipX);
         eg.setScale(this.sprite.scaleX, this.sprite.scaleY);
         eg.setTint(Math.floor(this.scene.time.now / 90) % 2 === 0 ? 0xffcf44 : 0x48e0f0);
-        eg.setAlpha(auraStyle === 'star_sovereign' ? 0.5 : 0.42);
+        eg.setAlpha(0.5);
         eg.setDepth(this.groundY - 0.52);
         this.scene.tweens.add({ targets: eg, alpha: 0, duration: 145, onComplete: () => eg.destroy() });
       }
@@ -2076,22 +2020,14 @@ export class FighterEntity {
           ease: 'Quad.easeOut',
           onComplete: () => mote.destroy()
         });
-        if (auraStyle === 'star_sovereign') {
-          for (let s = 0; s < 4; s++) {
-            const ang = et * 0.9 + s * (Math.PI * 0.5);
-            const st = this.scene.add
-              .rectangle(Math.round(rx + Math.cos(ang) * 26), Math.round(visualY - 46 + Math.sin(ang) * 14), 4, 4, s % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.92)
-              .setAngle(45)
-              .setBlendMode(Phaser.BlendModes.ADD)
-              .setDepth(this.groundY + 1.3);
-            this.scene.tweens.add({ targets: st, alpha: 0, scale: 0.4, duration: 120, onComplete: () => st.destroy() });
-          }
-        } else if (auraStyle === 'flame_stride' && (this.state === 'walk' || this.state === 'sprint')) {
-          const streak = this.scene.add
-            .rectangle(rx - this.facing * 10, ry, 18, 4, 0xffcf44, 0.85)
+        for (let s = 0; s < 4; s++) {
+          const ang = et * 0.9 + s * (Math.PI * 0.5);
+          const st = this.scene.add
+            .rectangle(Math.round(rx + Math.cos(ang) * 26), Math.round(visualY - 46 + Math.sin(ang) * 14), 4, 4, s % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.92)
+            .setAngle(45)
             .setBlendMode(Phaser.BlendModes.ADD)
-            .setDepth(this.groundY - 0.35);
-          this.scene.tweens.add({ targets: streak, scaleX: 0.2, y: ry - 10, alpha: 0, duration: 220, onComplete: () => streak.destroy() });
+            .setDepth(this.groundY + 1.3);
+          this.scene.tweens.add({ targets: st, alpha: 0, scale: 0.4, duration: 120, onComplete: () => st.destroy() });
         }
       }
     } else {
@@ -2100,8 +2036,8 @@ export class FighterEntity {
       if (this.encoreRing) this.encoreRing.setVisible(false);
     }
 
-    // Batch 09 P102: compact_crest underfoot hero 3-pip micro-meter / Encore bar
-    const showUnderfootPower = visualFlags.get('heroPowerHud') === 'compact_crest' && this.state !== 'ko';
+    // Productized P102: compact_crest underfoot hero 3-pip micro-meter / Encore bar
+    const showUnderfootPower = this.state !== 'ko';
     if (!showUnderfootPower) {
       for (let i = 0; i < this.underfootPowerPips.length; i++) {
         this.underfootPowerPips[i].setVisible(false);

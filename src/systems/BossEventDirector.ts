@@ -9,7 +9,6 @@ import type { CameraDirector } from './CameraDirector';
 import type { CombatSystem } from './CombatSystem';
 import { settingsStore } from './SettingsStore';
 import { transitionToScene } from './SceneTransition';
-import { visualFlags } from './VisualFlags';
 
 /**
  * Modular Boss Choreography, Duo Coordination, Arcade Splash Cards & Dynamic Intensity Director (v3.0).
@@ -88,9 +87,6 @@ export class BossEventDirector {
 
   // Stylized 0.9s Arcade Boss Title Card / Splash Freeze-Frame (#169 Sec 3 #1)
   private splashContainer: Phaser.GameObjects.Container | null = null;
-  private splashPortrait: Phaser.GameObjects.Image | null = null;
-  private splashPortBaseX = 104;
-  private splashPortBaseY = 186;
   private splashRemainingMs = 0;
   private splashElapsedMs = 0;
   private readonly splashTweens: Phaser.Tweens.Tween[] = [];
@@ -137,18 +133,6 @@ export class BossEventDirector {
     if (!this.isSplashCardActive()) return false;
     this.splashElapsedMs += dtMs;
     this.splashRemainingMs -= dtMs;
-    // Visual Pitch P45: bossSplashDrama (roar_shake)
-    if (
-      visualFlags.get('bossSplashDrama') === 'roar_shake' &&
-      this.splashPortrait?.active &&
-      this.splashElapsedMs >= 150
-    ) {
-      const ox = Math.sin(this.splashElapsedMs * 0.11) * 1.5;
-      const oy = Math.cos(this.splashElapsedMs * 0.17) * 1.2;
-      const pulse = 1 + 0.04 * Math.sin(this.splashElapsedMs * 0.024);
-      this.splashPortrait.setPosition(Math.round(this.splashPortBaseX + ox), Math.round(this.splashPortBaseY + oy));
-      this.splashPortrait.setDisplaySize(Math.round(96 * pulse), Math.round(96 * pulse));
-    }
     if ((skipPressed && this.splashElapsedMs >= 140) || this.splashRemainingMs <= 0) {
       this.dismissBossSplashCard();
       return false;
@@ -163,7 +147,6 @@ export class BossEventDirector {
       this.splashTweens[i].stop();
     }
     this.splashTweens.length = 0;
-    this.splashPortrait = null;
     if (this.splashContainer) {
       if (this.splashContainer.active) this.splashContainer.destroy();
       this.splashContainer = null;
@@ -213,25 +196,23 @@ export class BossEventDirector {
     ribbon.fillStyle(0xffffff, 0.12);
     ribbon.fillRect(40, 184, GAME_WIDTH - 80, 2);
 
-    // Visual Pitch P45: bossSplashDrama (diagonal_cut)
-    if (visualFlags.get('bossSplashDrama') === 'diagonal_cut') {
-      ribbon.fillStyle(0x05060e, 0.96);
-      ribbon.beginPath();
-      ribbon.moveTo(26, 98);
-      ribbon.lineTo(188, 98);
-      ribbon.lineTo(156, 276);
-      ribbon.lineTo(-8, 276);
-      ribbon.closePath();
-      ribbon.fillPath();
-      ribbon.fillStyle(accent, 0.85);
-      ribbon.beginPath();
-      ribbon.moveTo(188, 98);
-      ribbon.lineTo(198, 98);
-      ribbon.lineTo(166, 276);
-      ribbon.lineTo(156, 276);
-      ribbon.closePath();
-      ribbon.fillPath();
-    }
+    // Productized P45: angled #05060e panel cut & accent speed stripe behind portrait
+    ribbon.fillStyle(0x05060e, 0.96);
+    ribbon.beginPath();
+    ribbon.moveTo(26, 98);
+    ribbon.lineTo(188, 98);
+    ribbon.lineTo(156, 276);
+    ribbon.lineTo(-8, 276);
+    ribbon.closePath();
+    ribbon.fillPath();
+    ribbon.fillStyle(accent, 0.85);
+    ribbon.beginPath();
+    ribbon.moveTo(188, 98);
+    ribbon.lineTo(198, 98);
+    ribbon.lineTo(166, 276);
+    ribbon.lineTo(156, 276);
+    ribbon.closePath();
+    ribbon.fillPath();
 
     // 96x96 Boss Portrait locked on f3 dramatic battle-roar frame
     const portX = 104;
@@ -312,9 +293,6 @@ export class BossEventDirector {
     );
 
     this.splashContainer = container;
-    this.splashPortrait = portrait;
-    this.splashPortBaseX = portX;
-    this.splashPortBaseY = portY;
     this.splashRemainingMs = 900;
     this.splashElapsedMs = 0;
   }

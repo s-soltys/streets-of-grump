@@ -13,7 +13,6 @@ import type { PropEntity } from '../entities/Prop';
 import type { SeagullEntity } from '../entities/SeagullEntity';
 import type { ItemType, WeaponType } from '../types/game';
 import { sessionStore } from './SessionStore';
-import { visualFlags } from './VisualFlags';
 
 export interface CombatCallbacks {
   onHitstop: (ms: number) => void;
@@ -536,47 +535,6 @@ export class CombatSystem {
             sp.hitFlashScale
           );
           this.spawnImpactSparks(fxX, fxY, hitDir, slashColor ?? 0xffffff, isHeavyStep ? 6 : 4);
-          const bloomMode = visualFlags.get('weaponImpactBloom');
-          if (bloomMode === 'blade_flare') {
-            const fl = this.scene.add
-              .rectangle(Math.round(fxX), Math.round(fxY), 38, 4, slashColor ?? 0x48e0f0, 0.92)
-              .setAngle(hitDir * -18)
-              .setBlendMode(Phaser.BlendModes.ADD)
-              .setDepth(enemy.groundY + 11);
-            const core = this.scene.add
-              .rectangle(Math.round(fxX), Math.round(fxY), 28, 2, 0xffffff, 0.98)
-              .setAngle(hitDir * -18)
-              .setBlendMode(Phaser.BlendModes.ADD)
-              .setDepth(enemy.groundY + 11.1);
-            this.scene.tweens.add({
-              targets: [fl, core],
-              scaleX: 1.5,
-              scaleY: 0.2,
-              alpha: 0,
-              duration: 135,
-              onComplete: () => {
-                fl.destroy();
-                core.destroy();
-              }
-            });
-          } else if (bloomMode === 'steel_sparks') {
-            for (let s = 0; s < 5; s++) {
-              const spk = this.scene.add
-                .rectangle(Math.round(fxX), Math.round(fxY), 4, 2, s % 2 === 0 ? 0xffffff : 0xffcf44, 0.96)
-                .setBlendMode(Phaser.BlendModes.ADD)
-                .setDepth(enemy.groundY + 11);
-              const dx = hitDir * (14 + s * 7);
-              this.scene.tweens.add({
-                targets: spk,
-                x: Math.round(fxX + dx),
-                y: Math.round(enemy.groundY + 1),
-                alpha: 0,
-                duration: 240 + s * 20,
-                ease: 'Quad.easeIn',
-                onComplete: () => spk.destroy()
-              });
-            }
-          }
           if (isHeavyStep || res.killed) {
             this.spawnImpactBurst(fxX, fxY, hitDir, slashColor ?? 0xffcf44, isHeavyStep || res.killed);
           }
@@ -630,37 +588,14 @@ export class CombatSystem {
         this.cb.onComboHit(fighter.playerIndex, !isSpecialAttack);
 
         if (res.killed) {
-          const cutMode = visualFlags.get('finisherZoomCut');
-          if (cutMode !== 'off' && (hb.heavy || hb.swingStep === 3 || fighter.state === 'finisher')) {
-            if (cutMode === 'snap_zoom') {
-              this.maybeHitZoom(1.035, 110);
-              const veil = this.scene.add
-                .rectangle(240, 180, 480, 360, 0x05060e, 0.18)
-                .setScrollFactor(0)
-                .setDepth(STAGE_DEPTHS.ROAD_FX + 1.3);
-              this.scene.tweens.add({ targets: veil, alpha: 0, duration: 110, onComplete: () => veil.destroy() });
-            } else if (cutMode === 'ko_freeze_cut') {
-              const slash = this.scene.add
-                .rectangle(Math.round(enemy.worldX), Math.round(fxY), 84, 3, 0xffcf44, 0.96)
-                .setAngle(hitDir * -32)
-                .setBlendMode(Phaser.BlendModes.ADD)
-                .setDepth(enemy.groundY + 14);
-              const inner = this.scene.add
-                .rectangle(Math.round(enemy.worldX), Math.round(fxY), 68, 1.5, 0xffffff, 1)
-                .setAngle(hitDir * -32)
-                .setBlendMode(Phaser.BlendModes.ADD)
-                .setDepth(enemy.groundY + 14.1);
-              this.scene.tweens.add({
-                targets: [slash, inner],
-                scaleX: 1.4,
-                alpha: 0,
-                duration: 120,
-                onComplete: () => {
-                  slash.destroy();
-                  inner.destroy();
-                }
-              });
-            }
+          // Productized P99 (tweaked slight): subtle 1.018x snap zoom & gentle dark flash on heavy KOs
+          if (hb.heavy || hb.swingStep === 3 || fighter.state === 'finisher') {
+            this.maybeHitZoom(1.018, 95);
+            const veil = this.scene.add
+              .rectangle(240, 180, 480, 360, 0x05060e, 0.1)
+              .setScrollFactor(0)
+              .setDepth(STAGE_DEPTHS.ROAD_FX + 1.3);
+            this.scene.tweens.add({ targets: veil, alpha: 0, duration: 90, onComplete: () => veil.destroy() });
           }
           this.awardScoreAndCheck1Up(fighter.playerIndex, enemy.def.scoreValue, fighter.worldX, fighter.groundY - 96);
           if (enemy.def.isBoss) {
@@ -1279,10 +1214,8 @@ export class CombatSystem {
     }
   }
 
-  /** Visual Pitch P47: guardClashSparks (shield_clash / knock_wave). */
+  /** Productized P47: shield_clash (cyan/white X clash & 8 angular gold armor-break shards). */
   private spawnGuardClash(x: number, y: number, dir: 1 | -1, isBreak: boolean, depth: number): void {
-    const mode = visualFlags.get('guardClashSparks');
-    if (mode === 'off') return;
     const rx = Math.round(x);
     const ry = Math.round(y);
     if (!isBreak) {
@@ -1325,9 +1258,6 @@ export class CombatSystem {
         ease: 'Quad.easeOut',
         onComplete: () => shard.destroy()
       });
-    }
-    if (mode === 'knock_wave') {
-      this.spawnFx('shock_ring', rx, ry, false, 0xffcf44, depth + 0.2, 1.18);
     }
   }
 }

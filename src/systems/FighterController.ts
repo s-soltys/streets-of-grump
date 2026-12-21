@@ -40,7 +40,12 @@ export interface FighterControllerContext {
   onNeedStar?: (playerIndex: 0 | 1) => void;
   onNeedSuper?: (playerIndex: 0 | 1) => void;
   onSuperSpecialStart?: (fighter: FighterEntity) => void;
-  onSuperBeam?: (fighter: FighterEntity, mode: string) => void;
+  onSuperBeam?: (fighter: FighterEntity) => void;
+  onHeroCustomSuper?: (
+    fighter: FighterEntity,
+    kind: 'brian_shadow_eclipse' | 'brian_shuriken_vortex' | 'arin_rage_quake' | 'arin_grump_cyclone'
+  ) => void;
+  onTagSwapChain?: (fighter: FighterEntity, fromX: number, fromY: number) => void;
   isScriptedDefeatTriggered: () => boolean;
   isPlayerDownWaiting: (playerIndex: 0 | 1) => boolean;
   clearPlayerDownWaiting: (playerIndex: 0 | 1) => void;
@@ -928,7 +933,6 @@ export class FighterController {
     const laneOffsets = (dy: number) => this.clampWalkY(fighter.groundY + dy);
 
     if (fighter.fighterId === 'danny') {
-      const blastStyle = visualFlags.get('superBlastStyle');
       if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.44) {
         fighter.superPhaseFlags |= 1;
         fighter.triggerHitbox(190, 56, fighter.def.damage.superSpecial + 4, false, true, {
@@ -938,7 +942,7 @@ export class FighterController {
           canBreakBlock: true,
           centered: true
         });
-        this.ctx.onSuperBeam?.(fighter, blastStyle);
+        this.ctx.onSuperBeam?.(fighter);
         this.ctx.combat.spawnFx('star_burst', fighter.worldX, fighter.groundY - 36, false, 0xffcf44, fighter.groundY + 8, 1.55);
         this.ctx.combat.spawnFx('shock_ring', fighter.worldX, fighter.groundY - 8, false, 0x48e0f0, fighter.groundY + 7, 1.65);
         this.ctx.scene.cameras.main.shake(220, 0.0085);
@@ -991,7 +995,53 @@ export class FighterController {
       return;
     }
 
-    // Brian & Arin fallback Super Special
+    // Batch 10 P103 (brianSuperStyle) & P104 (arinSuperStyle)
+    if (fighter.fighterId === 'brian') {
+      const bMode = visualFlags.get('brianSuperStyle');
+      if (bMode !== 'off') {
+        if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.25) {
+          fighter.superPhaseFlags |= 1;
+          this.ctx.onHeroCustomSuper?.(fighter, bMode === 'shadow_eclipse' ? 'brian_shadow_eclipse' : 'brian_shuriken_vortex');
+        }
+        if (bMode === 'shadow_eclipse' && (fighter.superPhaseFlags & 2) === 0 && p >= 0.55) {
+          fighter.superPhaseFlags |= 2;
+          const dmg = Math.max(1, Math.round(fighter.def.damage.specialOff * 1.35 * dmgScale));
+          for (const dy of [-32, -16, 0, 16, 32]) {
+            const sp = new ProjectileEntity(
+              this.ctx.scene, 'player', fighter.def.offProjectileKind, fighter.playerIndex,
+              fighter.worldX + fighter.facing * 28, laneOffsets(dy), 38, fighter.facing, dmg
+            );
+            this.ctx.markSpecialProjectile?.(sp);
+            this.ctx.getProjectiles().push(sp);
+          }
+          this.ctx.spawnCorvidSurge(fighter, true);
+        }
+        if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.8) {
+          fighter.superPhaseFlags |= 4;
+          fighter.activateEncoreGroove(6000);
+          this.ctx.spawnPopup('SUPER POWER!', fighter.worldX, fighter.groundY - 98, 0xffcf44);
+          fmSynth.sfx('pickup_score');
+        }
+        return;
+      }
+    } else if (fighter.fighterId === 'arin') {
+      const aMode = visualFlags.get('arinSuperStyle');
+      if (aMode !== 'off') {
+        if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.28) {
+          fighter.superPhaseFlags |= 1;
+          this.ctx.onHeroCustomSuper?.(fighter, aMode === 'rage_quake' ? 'arin_rage_quake' : 'arin_grump_cyclone');
+        }
+        if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.8) {
+          fighter.superPhaseFlags |= 4;
+          fighter.activateEncoreGroove(6000);
+          this.ctx.spawnPopup('SUPER POWER!', fighter.worldX, fighter.groundY - 98, 0xffcf44);
+          fmSynth.sfx('pickup_score');
+        }
+        return;
+      }
+    }
+
+    // Brian & Arin default Super Special
     if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.25) {
       fighter.superPhaseFlags |= 1;
       fighter.triggerHitbox(168, 44, fighter.def.damage.superSpecial, true, true, {
@@ -1009,7 +1059,7 @@ export class FighterController {
     }
     if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.45) {
       fighter.superPhaseFlags |= 2;
-      this.ctx.onSuperBeam?.(fighter, visualFlags.get('superBlastStyle'));
+      this.ctx.onSuperBeam?.(fighter);
       const dmg = Math.max(1, Math.round(fighter.def.damage.specialOff * 1.4 * dmgScale));
       for (const dy of [-20, 0, 20]) {
         const sp = new ProjectileEntity(
@@ -1029,57 +1079,43 @@ export class FighterController {
     }
   }
 
-  /** Visual Pitch P49: specialCastRipple (bloom_ripple / flash_frame). */
+  /** Productized P49: bloom_ripple concentric additive rings & 6 radial sparks. */
   private spawnSpecialCastRipple(fighter: FighterEntity): void {
-    const mode = visualFlags.get('specialCastRipple');
-    if (mode === 'off') return;
     const sc = this.ctx.scene;
     const rx = Math.round(fighter.worldX);
     const ry = Math.round(fighter.groundY - 30);
     const col = fighter.def.accentColor;
-    if (mode === 'bloom_ripple') {
-      for (let i = 0; i < 2; i++) {
-        const ring = sc.add
-          .ellipse(rx, ry, 28 + i * 14, 18 + i * 10, 0x000000, 0)
-          .setStrokeStyle(2, i === 0 ? 0xffffff : col, 0.9)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(fighter.groundY + 7 + i * 0.2);
-        sc.tweens.add({
-          targets: ring,
-          scaleX: 2.6 + i * 0.55,
-          scaleY: 2.2 + i * 0.45,
-          alpha: 0,
-          duration: 280,
-          delay: i * 45,
-          ease: 'Quad.easeOut',
-          onComplete: () => ring.destroy()
-        });
-      }
-      for (let s = 0; s < 6; s++) {
-        const ang = (s / 6) * Math.PI * 2;
-        const sp = sc.add
-          .rectangle(rx, ry, 4, 2, s % 2 === 0 ? col : 0xffffff, 0.95)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(fighter.groundY + 8);
-        sc.tweens.add({
-          targets: sp,
-          x: Math.round(rx + Math.cos(ang) * 44),
-          y: Math.round(ry + Math.sin(ang) * 32),
-          alpha: 0,
-          duration: 240,
-          ease: 'Quad.easeOut',
-          onComplete: () => sp.destroy()
-        });
-      }
-    } else if (mode === 'flash_frame') {
-      const dim = sc.add
-        .rectangle(rx, ry, 480, 360, 0x05060e, 0.24)
-        .setDepth(fighter.groundY - 0.9);
+    for (let i = 0; i < 2; i++) {
+      const ring = sc.add
+        .ellipse(rx, ry, 28 + i * 14, 18 + i * 10, 0x000000, 0)
+        .setStrokeStyle(2, i === 0 ? 0xffffff : col, 0.9)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(fighter.groundY + 7 + i * 0.2);
       sc.tweens.add({
-        targets: dim,
+        targets: ring,
+        scaleX: 2.6 + i * 0.55,
+        scaleY: 2.2 + i * 0.45,
         alpha: 0,
-        duration: 75,
-        onComplete: () => dim.destroy()
+        duration: 280,
+        delay: i * 45,
+        ease: 'Quad.easeOut',
+        onComplete: () => ring.destroy()
+      });
+    }
+    for (let s = 0; s < 6; s++) {
+      const ang = (s / 6) * Math.PI * 2;
+      const sp = sc.add
+        .rectangle(rx, ry, 4, 2, s % 2 === 0 ? col : 0xffffff, 0.95)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(fighter.groundY + 8);
+      sc.tweens.add({
+        targets: sp,
+        x: Math.round(rx + Math.cos(ang) * 44),
+        y: Math.round(ry + Math.sin(ang) * 32),
+        alpha: 0,
+        duration: 240,
+        ease: 'Quad.easeOut',
+        onComplete: () => sp.destroy()
       });
     }
   }
@@ -1122,7 +1158,11 @@ export class FighterController {
       }
     }
 
+    const wasMidCombo = fighter.hitConnectedThisState;
     fighter.swapTo(next);
+    if (wasMidCombo && visualFlags.get('coopLinkCue') === 'swap_tether') {
+      this.ctx.onTagSwapChain?.(fighter, oldX, oldY);
+    }
     fmSynth.sfx('swap');
 
     // Hero-accent vertical Tag Flash Beam (32x110, 180ms ease-out) + incoming squash-pop (1.08 -> 1.0)!
@@ -1224,45 +1264,26 @@ export class FighterController {
     pk.destroy();
   }
 
-  /** Visual Pitch P48: healPickupAura (emerald_rise / soft_glow). */
+  /** Productized P48: emerald_rise 6 pixel-snapped restorative motes. */
   private spawnHealPickupAura(fighter: FighterEntity, isOneUp: boolean): void {
-    const mode = visualFlags.get('healPickupAura');
-    if (mode === 'off') return;
     const sc = this.ctx.scene;
     const rx = Math.round(fighter.worldX);
     const ry = Math.round(fighter.groundY);
     const baseCol = isOneUp ? 0xffcf44 : 0x3be07e;
-    if (mode === 'emerald_rise') {
-      for (let i = 0; i < 6; i++) {
-        const px = rx + Math.round((i - 2.5) * 7 + (Math.random() - 0.5) * 4);
-        const py = ry - 8 - Math.round(Math.random() * 14);
-        const mote = sc.add
-          .rectangle(px, py, 3, 3, i % 2 === 0 ? baseCol : 0xffffff, 0.95)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(fighter.groundY + 5);
-        sc.tweens.add({
-          targets: mote,
-          y: py - 28 - Math.round(Math.random() * 16),
-          alpha: 0,
-          duration: 420,
-          ease: 'Quad.easeOut',
-          onComplete: () => mote.destroy()
-        });
-      }
-    } else if (mode === 'soft_glow') {
-      const ring = sc.add
-        .ellipse(rx, ry + 1, 28, 10, baseCol, 0.18)
-        .setStrokeStyle(2, baseCol, 0.85)
+    for (let i = 0; i < 6; i++) {
+      const px = rx + Math.round((i - 2.5) * 7 + (Math.random() - 0.5) * 4);
+      const py = ry - 8 - Math.round(Math.random() * 14);
+      const mote = sc.add
+        .rectangle(px, py, 3, 3, i % 2 === 0 ? baseCol : 0xffffff, 0.95)
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(fighter.groundY - 0.5);
+        .setDepth(fighter.groundY + 5);
       sc.tweens.add({
-        targets: ring,
-        scaleX: 72 / 28,
-        scaleY: 26 / 10,
+        targets: mote,
+        y: py - 28 - Math.round(Math.random() * 16),
         alpha: 0,
-        duration: 340,
+        duration: 420,
         ease: 'Quad.easeOut',
-        onComplete: () => ring.destroy()
+        onComplete: () => mote.destroy()
       });
     }
   }

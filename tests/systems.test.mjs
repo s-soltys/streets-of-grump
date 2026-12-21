@@ -184,35 +184,20 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   assert.equal(sessionStore.results.bestStageGrade, null);
 });
 
-test('visual flags expose Batch 05, 07 and 09 pitches, default to off, and reject unknown values', () => {
+test('visual flags expose Batch 10 pitches, default to off, and reject archived or unknown values', () => {
   const expectedKeys = [
-    'perfectEvadeDrama',
-    'cutscenePanelMotion',
-    'stageClearRankSlam',
-    'bossSplashDrama',
-    'assistCallFlash',
-    'guardClashSparks',
-    'healPickupAura',
-    'specialCastRipple',
-    'rainFloorRipples',
-    'heavyHitCameraKick',
-    'titleBackdropAlive',
-    'knockdownDustWave',
-    'comboPoses',
-    'superCinema',
-    'superBlastStyle',
-    'superAuraStyle',
-    'superChargeCue',
-    'throwImpactSpec',
-    'heroCapeFlow',
-    'bossPhaseSurge',
-    'weaponImpactBloom',
-    'neonHorizonPulse',
-    'ambientStageLife',
-    'finisherZoomCut',
-    'superAudioDrama',
-    'enemyPowerDisplay',
-    'heroPowerHud'
+    'brianSuperStyle',
+    'arinSuperStyle',
+    'charSelectPolish',
+    'worldMapLive',
+    'comboStyleShift',
+    'enemySpawnEntry',
+    'coopLinkCue',
+    'bossArenaMood',
+    'pickupBeaconPolish',
+    'raceTurboFeel',
+    'bossDefeatFinale',
+    'bossVoiceAudio'
   ];
   assert.deepEqual(VISUAL_FLAG_KEYS, expectedKeys);
   for (const key of expectedKeys) {
@@ -222,37 +207,39 @@ test('visual flags expose Batch 05, 07 and 09 pitches, default to off, and rejec
   assert.equal(visualFlags.toQueryString(), '');
 
   const parsed = parseVisualFlags({
-    perfectEvadeDrama: 'time_snap',
-    stageClearRankSlam: 'stamp_slam',
-    bossSplashDrama: 'bogus_value',
-    propBreakSpectacle: 'material_burst',
-    rollAxis: 'shoulder',
-    specialMotion: 'cast_sync',
-    bodyFoley: 'cinema'
+    brianSuperStyle: 'shadow_eclipse',
+    comboStyleShift: 'rank_glow',
+    bossArenaMood: 'bogus_value',
+    rainFloorRipples: 'subtle_puddles',
+    comboPoses: 'contact_lock',
+    superCinema: 'time_eclipse',
+    enemyPowerDisplay: 'top_compact',
+    throwImpactSpec: 'bowling_shock'
   });
-  assert.equal(parsed.perfectEvadeDrama, 'time_snap');
-  assert.equal(parsed.stageClearRankSlam, 'stamp_slam');
-  assert.equal(parsed.bossSplashDrama, 'off');
-  assert.equal('propBreakSpectacle' in parsed, false);
-  assert.equal('rollAxis' in parsed, false);
-  assert.equal('specialMotion' in parsed, false);
-  assert.equal('bodyFoley' in parsed, false);
+  assert.equal(parsed.brianSuperStyle, 'shadow_eclipse');
+  assert.equal(parsed.comboStyleShift, 'rank_glow');
+  assert.equal(parsed.bossArenaMood, 'off');
+  assert.equal('rainFloorRipples' in parsed, false);
+  assert.equal('comboPoses' in parsed, false);
+  assert.equal('superCinema' in parsed, false);
+  assert.equal('enemyPowerDisplay' in parsed, false);
+  assert.equal('throwImpactSpec' in parsed, false);
 
-  const q = parseVisualFlagQuery('guardClashSparks:shield_clash,rainFloorRipples:subtle_puddles,foo:bar');
+  const q = parseVisualFlagQuery('coopLinkCue:swap_tether,bossVoiceAudio:sub_roar,foo:bar');
   assert.deepEqual(q, {
-    guardClashSparks: 'shield_clash',
-    rainFloorRipples: 'subtle_puddles'
+    coopLinkCue: 'swap_tether',
+    bossVoiceAudio: 'sub_roar'
   });
   assert.equal(
     serializeVisualFlagQuery(q),
-    'guardClashSparks:shield_clash,rainFloorRipples:subtle_puddles'
+    'coopLinkCue:swap_tether,bossVoiceAudio:sub_roar'
   );
 
   const events = [];
   const off = visualFlags.subscribe(state => events.push(state));
-  visualFlags.setMany({ titleBackdropAlive: 'neon_breathe' }, { persist: false });
+  visualFlags.setMany({ pickupBeaconPolish: 'gentle_bob' }, { persist: false });
   assert.equal(visualFlags.getActiveCount(), 1);
-  assert.equal(visualFlags.toQueryString(), 'titleBackdropAlive:neon_breathe');
+  assert.equal(visualFlags.toQueryString(), 'pickupBeaconPolish:gentle_bob');
   visualFlags.resetAll();
   off();
   assert.equal(visualFlags.getActiveCount(), 0);

@@ -66,13 +66,15 @@ function createMockCtx(frames) {
       const src = img.src ?? '';
       const [width, height] = src.includes('super-danny') ? [960, 120]
         : src.includes('portrait-') ? [384, 96]
-          : src.includes('enemy-corner') || src.includes('enemy-subcrawl') ? [720, 720]
-            : src.includes('boss-conehead') ? [640, 640]
-              : src.includes('hero-brian') || src.includes('hero-arin') ? [960, 960]
-                : src.includes('props.png') ? [1224, 96]
-                  : src.includes('fx.png') ? [432, 360]
-                    : src.includes('held-weapons') ? [720, 60]
-                      : [1200, 1200];
+          : src.includes('items.png') ? [648, 36]
+            : src.includes('world-map-bg') ? [480, 360]
+              : src.includes('enemy-corner') || src.includes('enemy-subcrawl') ? [720, 720]
+                : src.includes('boss-conehead') ? [640, 640]
+                  : src.includes('hero-brian') || src.includes('hero-arin') ? [960, 960]
+                    : src.includes('props.png') ? [1224, 96]
+                      : src.includes('fx.png') ? [432, 360]
+                        : src.includes('held-weapons') ? [720, 60]
+                          : [1200, 1200];
       assert.ok(x >= 0 && y >= 0 && x + w <= width && y + h <= height, `${src} rect ${x},${y},${w},${h} > ${width}x${height}`);
       frames.push(src, x, y, w, h);
     }
@@ -107,14 +109,27 @@ function assertBatchPreviews(batchId, expectedCount) {
   }
 }
 
-test('each Batch 09 and remaining Batch 07 variant animates a distinct four-second preview with valid source cells', () => {
+test('each Batch 10 variant animates a distinct four-second preview and Batches 05/07/09 are archived', () => {
   const firstActive = motion.PITCH_BATCHES.find(b => b.status === 'active');
-  assert.equal(firstActive.id, 'batch-09');
-  assertBatchPreviews('batch-09', 14);
-  assertBatchPreviews('batch-07', 1);
+  assert.equal(firstActive.id, 'batch-10');
+  assertBatchPreviews('batch-10', 12);
+
+  const resolved09 = motion.getResolvedForBatch('batch-09');
+  assert.equal(resolved09.length, 14);
+  assert.equal(resolved09.filter(r => r.outcome === 'productized').length, 9);
+  assert.equal(resolved09.filter(r => r.outcome === 'rejected').length, 5);
+  for (const r of resolved09) assert.equal(motion.isVisualFlagKey(r.flagKey), false);
+
   const shipped07 = motion.getResolvedForBatch('batch-07');
-  assert.equal(shipped07.length, 9);
+  assert.equal(shipped07.length, 10);
+  assert.equal(shipped07.filter(r => r.outcome === 'productized').length, 10);
   for (const r of shipped07) assert.equal(motion.isVisualFlagKey(r.flagKey), false);
+
+  const resolved05 = motion.getResolvedForBatch('batch-05');
+  assert.equal(resolved05.length, 12);
+  assert.equal(resolved05.filter(r => r.outcome === 'productized').length, 12);
+  for (const r of resolved05) assert.equal(motion.isVisualFlagKey(r.flagKey), false);
+
   const resolved08 = motion.getResolvedForBatch('batch-08');
   assert.equal(resolved08.length, 13);
   assert.equal(resolved08.filter(r => r.outcome === 'productized').length, 12);
@@ -205,15 +220,13 @@ test('throwPose differentiates back suplex and forward heave, tumbleFrame stays 
 
 test('contact frames respect the simulation clock and both hero sheet sizes', () => {
   for (const v4 of [true, false]) {
-    for (const mode of ['contact_lock', 'power_hold']) {
-      for (const [state, start, end, frame] of [['jab1', .14, .66, 17], ['jab2', .16, .68, 18], ['finisher', .24, .7, 20]]) {
-        const sample = t => motion.comboPose(state, t, start, end, true, v4, mode);
-        assert.notEqual(sample(start - .001).frame, frame);
-        assert.equal(sample(start).frame, frame);
-        assert.notEqual(sample(.97).frame, 8);
-        assert.equal(sample(1).x, 0);
-        for (let i = 0; i <= 60; i++) assert.ok(sample(i / 60).frame < (v4 ? 100 : 64));
-      }
+    for (const [state, start, end, frame] of [['jab1', .14, .66, 17], ['jab2', .16, .68, 18], ['finisher', .24, .7, 20]]) {
+      const sample = t => motion.comboPose(state, t, start, end, true, v4);
+      assert.notEqual(sample(start - .001).frame, frame);
+      assert.equal(sample(start).frame, frame);
+      assert.notEqual(sample(.97).frame, 8);
+      assert.equal(sample(1).x, 0);
+      for (let i = 0; i <= 60; i++) assert.ok(sample(i / 60).frame < (v4 ? 100 : 64));
     }
     assert.equal(motion.rollPose(.97, v4).frame, 43);
     assert.equal(motion.airPose(.12, .12, .82, 20, 200, false, v4).frame, 13);

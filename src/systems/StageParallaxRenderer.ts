@@ -155,10 +155,8 @@ export class StageParallaxRenderer {
   private fgTile: Phaser.GameObjects.TileSprite | null = null;
   private roadLightPools: Array<{ obj: Phaser.GameObjects.Ellipse; offsetX: number; periodX: number; color: number }> = [];
   private rainRipples: Array<{ obj: Phaser.GameObjects.Ellipse; baseX: number; baseY: number; phase: number; speed: number }> = [];
-  private mistSheens: Array<{ obj: Phaser.GameObjects.Rectangle; offsetX: number; baseY: number; periodX: number; phase: number }> = [];
   private storefrontGlows: Array<{ obj: Phaser.GameObjects.Rectangle; offsetX: number; baseY: number; periodX: number; phase: number }> = [];
-  private skylineBeacons: Array<{ obj: Phaser.GameObjects.Rectangle; baseX: number; baseY: number; phase: number }> = [];
-  private driftParticles: Array<{ obj: Phaser.GameObjects.Rectangle; x: number; y: number; vx: number; vy: number; phase: number; isEmber: boolean }> = [];
+  private bossEdgeBeams: Phaser.GameObjects.Rectangle[] = [];
   private readonly isWetPreset: boolean;
 
   private curbShadows: Array<{ obj: Phaser.GameObjects.Rectangle; baseY: number }> = [];
@@ -358,15 +356,14 @@ export class StageParallaxRenderer {
       this.managedObjects.push(pool);
     }
 
-    // Visual Pitch P50: rainFloorRipples (pooled on wet/rain presets only)
+    // Productized P50: subtle_puddles pooled on wet/rain presets only
     if (this.isWetPreset) {
       for (let i = 0; i < 5; i++) {
         const rip = this.scene.add
           .ellipse(0, 238 + i * 22, 16, 6, 0x000000, 0)
           .setStrokeStyle(1, i % 2 === 0 ? 0x48e0f0 : 0xffffff, 0.45)
           .setScrollFactor(0)
-          .setDepth(STAGE_DEPTHS.ROAD_FX + 0.4)
-          .setVisible(false);
+          .setDepth(STAGE_DEPTHS.ROAD_FX + 0.4);
         this.rainRipples.push({
           obj: rip,
           baseX: 64 + i * 86,
@@ -375,33 +372,17 @@ export class StageParallaxRenderer {
           speed: 0.72 + (i % 3) * 0.16
         });
         this.managedObjects.push(rip);
-
-        const sheen = this.scene.add
-          .rectangle(0, 246 + i * 20, 26, 1, i % 2 === 0 ? 0x48e0f0 : 0xffcf44, 0.24)
-          .setScrollFactor(0)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(STAGE_DEPTHS.ROAD_FX + 0.45)
-          .setVisible(false);
-        this.mistSheens.push({
-          obj: sheen,
-          offsetX: 52 + i * 140,
-          baseY: 246 + i * 20,
-          periodX: 680,
-          phase: i * 1.3
-        });
-        this.managedObjects.push(sheen);
       }
     }
 
-    // Batch 09 P97: neonHorizonPulse pooled storefront glows & skyline beacons
+    // Productized P97: storefront_glow pooled additive neon washes
     const glowColors = [0x48e0f0, 0xffcf44, 0xf472b6, 0x48e0f0];
     for (let i = 0; i < 4; i++) {
       const glow = this.scene.add
         .rectangle(0, 168 + (i % 2) * 14, 38, 24, glowColors[i], 0.16)
         .setScrollFactor(0)
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(STAGE_DEPTHS.MIDGROUND + 0.5)
-        .setVisible(false);
+        .setDepth(STAGE_DEPTHS.MIDGROUND + 0.5);
       this.storefrontGlows.push({
         obj: glow,
         offsetX: 70 + i * 170,
@@ -410,56 +391,18 @@ export class StageParallaxRenderer {
         phase: i * 1.45
       });
       this.managedObjects.push(glow);
-
-      const beacon = this.scene.add
-        .rectangle(0, 96 + (i % 3) * 18, 4, 4, i % 2 === 0 ? 0xe63946 : 0x48e0f0, 0.9)
-        .setScrollFactor(0)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(STAGE_DEPTHS.FAR_LANDMARK + 0.5)
-        .setVisible(false);
-      this.skylineBeacons.push({
-        obj: beacon,
-        baseX: 88 + i * 136,
-        baseY: 96 + (i % 3) * 18,
-        phase: i * 0.9
-      });
-      this.managedObjects.push(beacon);
     }
 
-    // Batch 09 P98: ambientStageLife pooled city wisps & rising embers
-    for (let i = 0; i < 3; i++) {
-      const wisp = this.scene.add
-        .rectangle(90 + i * 150, 148 + i * 24, 8, 2, i % 2 === 0 ? 0x9be2ff : 0xf4f1e6, 0.36)
-        .setScrollFactor(0)
-        .setDepth(STAGE_DEPTHS.MIDGROUND + 0.7)
-        .setVisible(false);
-      this.driftParticles.push({
-        obj: wisp,
-        x: 90 + i * 150,
-        y: 148 + i * 24,
-        vx: 26 + i * 9,
-        vy: 0,
-        phase: i * 1.7,
-        isEmber: false
-      });
-      this.managedObjects.push(wisp);
-
-      const ember = this.scene.add
-        .rectangle(64 + i * 148, 206 - i * 16, 2, 2, i % 2 === 0 ? 0xffcf44 : 0xf97316, 0.85)
+    // Batch 10 P110: bossArenaMood perimeter edge beams
+    for (let i = 0; i < 2; i++) {
+      const beam = this.scene.add
+        .rectangle(i === 0 ? 18 : GAME_WIDTH - 18, GAME_HEIGHT * 0.5, 34, GAME_HEIGHT, i === 0 ? 0xffcf44 : 0xe63946, 0.12)
         .setScrollFactor(0)
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(STAGE_DEPTHS.MIDGROUND + 0.7)
+        .setDepth(STAGE_DEPTHS.MIDGROUND + 0.6)
         .setVisible(false);
-      this.driftParticles.push({
-        obj: ember,
-        x: 64 + i * 148,
-        y: 206 - i * 16,
-        vx: 8 + i * 4,
-        vy: -(18 + i * 6),
-        phase: i * 2.1,
-        isEmber: true
-      });
-      this.managedObjects.push(ember);
+      this.bossEdgeBeams.push(beam);
+      this.managedObjects.push(beam);
     }
   }
 
@@ -1129,7 +1072,7 @@ export class StageParallaxRenderer {
     }
   }
 
-  public update(dtMs: number, scrollX: number, isLocked: boolean, shakeOy = 0, laneNorm = 0): void {
+  public update(dtMs: number, scrollX: number, isLocked: boolean, shakeOy = 0, laneNorm = 0, isBossLock = false): void {
     const dtSec = dtMs / 1000;
     const progress = Phaser.Math.Clamp(scrollX / Math.max(1, this.stageLength - GAME_WIDTH), 0, 1);
     this.elapsedSec += dtSec;
@@ -1187,13 +1130,22 @@ export class StageParallaxRenderer {
       this.midTile.y = this.midBaseY - worldShakeY + midShiftY;
     }
 
-    // Productized P17: slight progressive 3-stop RGB tinting preserving base spec.tint
+    // Productized P17: slight progressive 3-stop RGB tinting (+ Batch 10 P110 bossArenaMood eclipse_tint)
+    const bossMood = isBossLock ? visualFlags.get('bossArenaMood') : 'off';
     const skyBase = this.visuals.sky.tint ?? 0xffffff;
     const farBase = this.visuals.farLandmark.tint ?? 0xffffff;
     const midBase = this.visuals.midground.tint ?? 0xffffff;
-    this.skyTile?.setTint(lerpRgb(skyBase, sampleThreeStop(this.journeyStops.sky, progress), 0.32));
-    this.farTile?.setTint(lerpRgb(farBase, sampleThreeStop(this.journeyStops.far, progress), 0.32));
-    this.midTile?.setTint(lerpRgb(midBase, sampleThreeStop(this.journeyStops.mid, progress), 0.26));
+    let skyTint = lerpRgb(skyBase, sampleThreeStop(this.journeyStops.sky, progress), 0.32);
+    let farTint = lerpRgb(farBase, sampleThreeStop(this.journeyStops.far, progress), 0.32);
+    let midTint = lerpRgb(midBase, sampleThreeStop(this.journeyStops.mid, progress), 0.26);
+    if (bossMood === 'eclipse_tint') {
+      skyTint = lerpRgb(skyTint, 0x5c3048, 0.36);
+      farTint = lerpRgb(farTint, 0x5c3048, 0.36);
+      midTint = lerpRgb(midTint, 0x6e3a52, 0.36);
+    }
+    this.skyTile?.setTint(skyTint);
+    this.farTile?.setTint(farTint);
+    this.midTile?.setTint(midTint);
 
     if (this.roadTile) {
       this.roadTile.tilePositionX = Math.round(scrollX * this.visuals.road.scrollFactorX);
@@ -1212,79 +1164,33 @@ export class StageParallaxRenderer {
       p.obj.y = (i % 2 === 0 ? 268 : 296) - worldShakeY;
     }
 
-    // Visual Pitch P50: rainFloorRipples
+    // Productized P50: rainFloorRipples (subtle_puddles)
     if (this.isWetPreset && this.rainRipples.length > 0) {
-      const rippleMode = visualFlags.get('rainFloorRipples');
-      const showRings = rippleMode === 'subtle_puddles';
-      const showSheen = rippleMode === 'mist_shimmer';
       for (let i = 0; i < this.rainRipples.length; i++) {
         const r = this.rainRipples[i];
-        r.obj.setVisible(showRings);
-        if (showRings) {
-          const cycle = (this.elapsedSec * r.speed + r.phase) % 1;
-          const wrapX = (((r.baseX - scrollX) % 520) + 520) % 520 - 20;
-          r.obj.setPosition(Math.round(wrapX), r.baseY - worldShakeY);
-          r.obj.setScale(0.35 + cycle * 1.15, 0.35 + cycle * 0.9);
-          r.obj.setAlpha((1 - cycle) * 0.52);
-        }
-        const sh = this.mistSheens[i];
-        sh.obj.setVisible(showSheen);
-        if (showSheen) {
-          const sx = (((sh.offsetX - scrollX + Math.sin(this.elapsedSec * 1.1 + sh.phase) * 14) % sh.periodX) + sh.periodX) % sh.periodX - 40;
-          sh.obj.setPosition(Math.round(sx), sh.baseY - worldShakeY);
-          sh.obj.setAlpha(0.12 + 0.16 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 2.8 + sh.phase)));
-        }
+        const cycle = (this.elapsedSec * r.speed + r.phase) % 1;
+        const wrapX = (((r.baseX - scrollX) % 520) + 520) % 520 - 20;
+        r.obj.setPosition(Math.round(wrapX), r.baseY - worldShakeY);
+        r.obj.setScale(0.35 + cycle * 1.15, 0.35 + cycle * 0.9);
+        r.obj.setAlpha((1 - cycle) * 0.52);
       }
     }
 
-    // Batch 09 P97: neonHorizonPulse
-    const horizonMode = visualFlags.get('neonHorizonPulse');
-    const showStorefront = horizonMode === 'storefront_glow';
-    const showBeacons = horizonMode === 'skyline_strobe';
+    // Productized P97: storefront_glow
     for (let i = 0; i < this.storefrontGlows.length; i++) {
       const g = this.storefrontGlows[i];
-      g.obj.setVisible(showStorefront);
-      if (showStorefront) {
-        const gx = (((g.offsetX - scrollX * 0.62) % g.periodX) + g.periodX) % g.periodX - 40;
-        g.obj.setPosition(Math.round(gx), g.baseY - worldShakeY + midShiftY);
-        g.obj.setAlpha(0.1 + 0.14 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 2.6 + g.phase)));
-      }
-    }
-    for (let i = 0; i < this.skylineBeacons.length; i++) {
-      const b = this.skylineBeacons[i];
-      b.obj.setVisible(showBeacons);
-      if (showBeacons) {
-        const bx = (((b.baseX - scrollX * 0.32) % 544) + 544) % 544 - 20;
-        const pulse = Math.sin(this.elapsedSec * 4.5 + b.phase);
-        b.obj.setPosition(Math.round(bx), b.baseY - Math.round(shakeOy * 0.5) + farShiftY);
-        b.obj.setAlpha(pulse > 0.45 ? 0.92 : 0.14);
-      }
+      const gx = (((g.offsetX - scrollX * 0.62) % g.periodX) + g.periodX) % g.periodX - 40;
+      g.obj.setPosition(Math.round(gx), g.baseY - worldShakeY + midShiftY);
+      g.obj.setAlpha(0.1 + 0.14 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 2.6 + g.phase)));
     }
 
-    // Batch 09 P98: ambientStageLife
-    const lifeMode = visualFlags.get('ambientStageLife');
-    const showWisps = lifeMode === 'city_drift';
-    const showEmbers = lifeMode === 'ember_motes';
-    for (let i = 0; i < this.driftParticles.length; i++) {
-      const dp = this.driftParticles[i];
-      const vis = dp.isEmber ? showEmbers : showWisps;
-      dp.obj.setVisible(vis);
-      if (vis) {
-        dp.x += dp.vx * dtSec;
-        dp.y += dp.vy * dtSec;
-        if (dp.isEmber) {
-          if (dp.y < 146) {
-            dp.y = 216;
-            dp.x = (dp.x + 83) % (GAME_WIDTH + 20);
-          }
-          if (dp.x > GAME_WIDTH + 12) dp.x = -12;
-          dp.obj.setPosition(Math.round(dp.x + Math.sin(this.elapsedSec * 3.1 + dp.phase) * 4), Math.round(dp.y - worldShakeY));
-          dp.obj.setAlpha(0.45 + 0.45 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 5.2 + dp.phase)));
-        } else {
-          if (dp.x > GAME_WIDTH + 16) dp.x = -16;
-          dp.obj.setPosition(Math.round(dp.x), Math.round(dp.y + Math.sin(this.elapsedSec * 1.9 + dp.phase) * 5 - worldShakeY));
-          dp.obj.setAlpha(0.24 + 0.18 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 2.4 + dp.phase)));
-        }
+    // Batch 10 P110: bossArenaMood spotlight_lock perimeter edge beams
+    const showEdgeBeams = bossMood === 'spotlight_lock';
+    for (let i = 0; i < this.bossEdgeBeams.length; i++) {
+      const b = this.bossEdgeBeams[i];
+      b.setVisible(showEdgeBeams);
+      if (showEdgeBeams) {
+        b.setAlpha(0.09 + 0.07 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 3.1 + i * 1.4)));
       }
     }
 
@@ -1499,10 +1405,8 @@ export class StageParallaxRenderer {
     this.subwaySweepParts = [];
     this.roadLightPools = [];
     this.rainRipples = [];
-    this.mistSheens = [];
     this.storefrontGlows = [];
-    this.skylineBeacons = [];
-    this.driftParticles = [];
+    this.bossEdgeBeams = [];
     this.skyTile = null;
     this.farTile = null;
     this.midDynamicTrain = null;

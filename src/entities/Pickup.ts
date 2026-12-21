@@ -6,6 +6,7 @@ import { ITEM_DEFS } from '../data/items';
 import { ITEMS_SHEET } from '../data/spriteFrames';
 import { playerDevices } from '../systems/PlayerDevices';
 import { playerGlyph } from '../systems/GamepadToast';
+import { visualFlags } from '../systems/VisualFlags';
 import type { ItemDef, ItemType } from '../types/game';
 
 export class PickupEntity {
@@ -28,6 +29,7 @@ export class PickupEntity {
   private bouncedOnce = false;
   private hintText: Phaser.GameObjects.BitmapText | null = null;
   private glowGfx: Phaser.GameObjects.Graphics | null = null;
+  private shineRect: Phaser.GameObjects.Rectangle | null = null;
   private currentHint: 'PICK' | 'SWAP' | null = null;
   private currentHintLabel = '';
   /** Sprite origin Y that puts the frame's lowest opaque row exactly on groundY. */
@@ -204,16 +206,37 @@ export class PickupEntity {
       }
     }
 
-    // Items rest on the floor; only the 1UP token keeps its deliberate arcade hover (lift only, never sinks).
-    const bob = this.z === 0 && this.def.kind === 'oneup' ? -Math.round(Math.abs(Math.sin(this.ageMs * 0.006)) * 2) : 0;
+    // Items rest on the floor; 1UP always hovers, Batch 10 P111 gentle_bob adds soft hover on consumables.
+    const beaconMode = visualFlags.get('pickupBeaconPolish');
+    const gentleBob = this.z === 0 && (this.def.kind === 'oneup' || (beaconMode === 'gentle_bob' && this.def.kind !== 'weapon'));
+    const bob = gentleBob ? -Math.round(Math.abs(Math.sin(this.ageMs * 0.006)) * 2) : 0;
     const rx = Math.round(this.worldX);
     const ry = Math.round(this.groundY);
     this.shadow.setPosition(rx, ry - 1);
-    const shadowScale = Math.max(0.5, 1 - this.z / 160);
+    const shadowScale = Math.max(0.5, 1 - this.z / 160) * (gentleBob && bob < 0 ? 0.92 : 1);
     this.shadow.setScale(this.shadowBaseScaleX * shadowScale, this.shadowBaseScaleY * shadowScale);
     this.shadow.setDepth(this.groundY - 2);
     this.sprite.setPosition(rx, Math.round(this.groundY - this.z + bob));
     this.sprite.setDepth(this.groundY + 0.5);
+
+    if (beaconMode === 'shine_sweep' && this.z === 0) {
+      const cyc = this.ageMs % 2200;
+      if (cyc < 140) {
+        if (!this.shineRect) {
+          this.shineRect = this.sprite.scene.add
+            .rectangle(rx, ry - 12, 3, 18, 0xffffff, 0.85)
+            .setAngle(22)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(this.groundY + 0.9);
+        }
+        const t = cyc / 140;
+        this.shineRect.setVisible(true).setPosition(Math.round(rx - 10 + t * 20), Math.round(ry - 12)).setAlpha(0.85 * Math.sin(t * Math.PI));
+      } else if (this.shineRect) {
+        this.shineRect.setVisible(false);
+      }
+    } else if (this.shineRect) {
+      this.shineRect.setVisible(false);
+    }
 
     if (this.hintText && this.hintText.visible) {
       const hintBob = Math.round(Math.sin(this.ageMs * 0.01) * 2);
@@ -305,5 +328,7 @@ export class PickupEntity {
     this.hintText = null;
     this.glowGfx?.destroy();
     this.glowGfx = null;
+    this.shineRect?.destroy();
+    this.shineRect = null;
   }
 }

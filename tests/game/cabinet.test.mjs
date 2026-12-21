@@ -336,14 +336,14 @@ test('Normal reaches the ending through all 11 stages on shared keys', t => play
 test('Normal reaches the ending through all 11 stages on simulated gamepads', t => playCampaign(t, true));
 
 test('session visual flag overrides stay temporary and help reflects productized controls', async t => {
-  const { page } = await openGame(browser, t, '?vfMode=preview&vf=rainFloorRipples:subtle_puddles');
+  const { page } = await openGame(browser, t, '?vfMode=preview&vf=bossArenaMood:eclipse_tint');
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'true');
   await page.locator('#btn-scanlines').click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
   assert.equal(saved.crt, false);
   assert.equal(saved.vdpQuantize, true);
   assert.equal(await page.evaluate(() => localStorage.getItem('streets-of-grump-visual-flags-v1')), null);
-  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), 'rainFloorRipples:subtle_puddles');
+  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), 'bossArenaMood:eclipse_tint');
   assert.equal(await page.locator('#screen-viewport').evaluate(el => el.classList.contains('bloom-off')), true);
   await page.locator('#btn-vdp').click();
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'false');
@@ -770,8 +770,8 @@ test('on-demand asset streaming loads stage textures on demand and unloads stale
   ]), [true, false, false]);
 });
 
-test('arcade step carries the hitbox and the optional contact pose holds through hitstop', async t => {
-  const { page, advance } = await openGame(browser, t, '?stage=w1-1&vfMode=preview&vf=comboPoses:contact_lock');
+test('arcade step carries the hitbox and productized contact pose holds through hitstop', async t => {
+  const { page, advance } = await openGame(browser, t, '?stage=w1-1&vfMode=preview');
   const start = await page.evaluate(() => current().fighters[0].worldX);
   await page.keyboard.down('f');
   await advance(2);
@@ -792,22 +792,23 @@ test('arcade step carries the hitbox and the optional contact pose holds through
   assert.equal(result.aligned, true);
   assert.equal(result.held, 17);
   assert.ok(result.x > start);
-  await page.evaluate(() => window.postMessage({
-    type: 'sog:set-visual-flags', flags: { comboPoses: 'off' }, replaceAll: true
-  }, location.origin));
-  await page.waitForFunction(() => document.querySelector('#screen-viewport').dataset.vfActive === '');
-  await advance(4);
-  assert.equal(await page.evaluate(() => current().fighters[0].sprite.anims.timeScale), 1);
+  await advance(16);
+  const after = await page.evaluate(() => {
+    const f = current().fighters[0];
+    return { state: f.state, timeScale: f.sprite.anims.timeScale };
+  });
+  assert.equal(after.state, 'idle');
+  assert.equal(after.timeScale, 1);
 });
 
-test('Studio opens Batch 09 with audition controls, steps a paused loop and keeps previous batches accessible', async t => {
+test('Studio opens Batch 10 with audition controls, steps a paused loop and keeps archived batches accessible', async t => {
   const { page } = await openGame(browser, t);
   await page.goto('https://cabinet.test/studio/index.html');
   await page.locator('#tab-pitches').click();
   const select = page.locator('#pitch-batch-select');
-  assert.equal(await select.inputValue(), 'batch-09');
-  assert.equal(await page.locator('.pitch-card').count(), 14);
-  const pitch = page.locator('[data-pitch-id="P89"]');
+  assert.equal(await select.inputValue(), 'batch-10');
+  assert.equal(await page.locator('.pitch-card').count(), 12);
+  const pitch = page.locator('[data-pitch-id="P103"]');
   await pitch.locator('.pitch-rate').click();
   assert.equal(await pitch.locator('.pitch-rate').innerText(), '0.5×');
   await pitch.locator('[data-step="1"]').click();
@@ -816,28 +817,27 @@ test('Studio opens Batch 09 with audition controls, steps a paused loop and keep
   const now = await position();
   await pitch.locator('[data-step="-1"]').click();
   assert.ok(Math.abs(((now - await position() + 100) % 100) - 100 / 240) < 0.001);
-  await page.locator('[data-pitch-id="P100"] .pitch-audition-ab').click();
+  await page.locator('[data-pitch-id="P114"] .pitch-audition-ab').click();
   await pitch.locator('.pitch-sandbox-btn').click();
-  let iframe = page.frameLocator('#sb-iframe');
-  await iframe.locator('#screen-viewport[data-vf-active="superCinema:time_eclipse"]').waitFor();
+  const iframe = page.frameLocator('#sb-iframe');
+  await iframe.locator('#screen-viewport[data-vf-active="brianSuperStyle:shadow_eclipse"]').waitFor();
   await page.locator('#sb-close').click();
+  await select.selectOption('batch-09');
+  assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 9);
+  assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 5);
   await select.selectOption('batch-08');
   assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 12);
   assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 1);
   await select.selectOption('batch-07');
-  assert.equal(await page.locator('.pitch-card').count(), 1);
-  await page.locator('[data-pitch-id="P66"] .pitch-sandbox-btn').click();
-  iframe = page.frameLocator('#sb-iframe');
-  await iframe.locator('#screen-viewport[data-vf-active="comboPoses:contact_lock"]').waitFor();
-  await page.locator('#sb-close').click();
+  assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 10);
   await select.selectOption('batch-06');
   assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 2);
   assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 10);
   await select.selectOption('batch-05');
-  assert.equal(await page.locator('.pitch-card').count(), 12);
+  assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 12);
 });
 
-test('productized Batch 08 roll runs without flags and Batch 09 power HUD toggles cleanly', async t => {
+test('productized Batch 08/09 defaults run without flags and Batch 10 flags toggle cleanly', async t => {
   const { page, advance } = await openGame(browser, t, '?stage=w1-1&hero=brian&vfMode=preview');
   await page.keyboard.down('b');
   await advance(1);
@@ -845,12 +845,18 @@ test('productized Batch 08 roll runs without flags and Batch 09 power HUD toggle
   await advance(6);
   const tuck = await page.evaluate(() => {
     const f = current().fighters[0];
+    const h = game.scene.keys.HudScene;
     return {
       state: f.state,
       frame: Number(f.sprite.frame.name),
       angle: f.sprite.angle,
       alpha: f.sprite.alpha,
-      hasPlumeTex: game.textures.exists('combat-footPlumes')
+      hasPlumeTex: game.textures.exists('combat-footPlumes'),
+      hasLegacyEnemy: Boolean(h.enemyContainer),
+      hasLegacySuper: Boolean(h.p1SuperBack),
+      crestVisible: h.p1PowerUi.crestGems[0].visible,
+      compactW: h.compactEnemyPanel.width,
+      compactH: h.compactEnemyPanel.height
     };
   });
   assert.equal(tuck.state, 'dodge');
@@ -858,32 +864,27 @@ test('productized Batch 08 roll runs without flags and Batch 09 power HUD toggle
   assert.notEqual(tuck.angle, 0);
   assert.equal(tuck.alpha, 1);
   assert.equal(tuck.hasPlumeTex, true);
+  assert.equal(tuck.hasLegacyEnemy, false);
+  assert.equal(tuck.hasLegacySuper, false);
+  assert.equal(tuck.crestVisible, true);
+  assert.ok(tuck.compactW <= 150 && tuck.compactH <= 32, `unexpected 1P enemy bar ${tuck.compactW}x${tuck.compactH}`);
 
   await page.evaluate(() => window.postMessage({
     type: 'sog:set-visual-flags',
     flags: {
-      superCinema: 'time_eclipse',
-      superBlastStyle: 'nova_storm',
-      enemyPowerDisplay: 'underfoot_clean',
-      heroPowerHud: 'power_gauge'
+      comboStyleShift: 'compact_ticker',
+      bossArenaMood: 'eclipse_tint'
     },
     replaceAll: true
   }, location.origin));
   await page.waitForFunction(() =>
-    document.querySelector('#screen-viewport').dataset.vfActive.includes('heroPowerHud:power_gauge')
+    document.querySelector('#screen-viewport').dataset.vfActive.includes('comboStyleShift:compact_ticker')
   );
   await advance(3);
-  const hudOn = await page.evaluate(() => {
-    const h = game.scene.keys.HudScene;
-    return {
-      legacyEnemyVisible: h.enemyContainer.visible,
-      powerCellVisible: h.p1PowerUi.cellBgs[0].visible,
-      legacySuperVisible: h.p1SuperBack.visible
-    };
-  });
-  assert.equal(hudOn.legacyEnemyVisible, false);
-  assert.equal(hudOn.powerCellVisible, true);
-  assert.equal(hudOn.legacySuperVisible, false);
+  const activeFlags = await page.evaluate(() =>
+    document.querySelector('#screen-viewport').dataset.vfActive
+  );
+  assert.match(activeFlags, /bossArenaMood:eclipse_tint/);
 
   await page.evaluate(() => window.postMessage({
     type: 'sog:set-visual-flags',
@@ -892,15 +893,5 @@ test('productized Batch 08 roll runs without flags and Batch 09 power HUD toggle
   }, location.origin));
   await page.waitForFunction(() => document.querySelector('#screen-viewport').dataset.vfActive === '');
   await advance(2);
-  const hudOff = await page.evaluate(() => {
-    const h = game.scene.keys.HudScene;
-    return {
-      powerCellVisible: h.p1PowerUi.cellBgs[0].visible,
-      legacySuperVisible: h.p1SuperBack.visible,
-      compactVisible: h.compactEnemyContainer.visible
-    };
-  });
-  assert.equal(hudOff.powerCellVisible, false);
-  assert.equal(hudOff.legacySuperVisible, true);
-  assert.equal(hudOff.compactVisible, false);
+  assert.equal(await page.evaluate(() => document.querySelector('#screen-viewport').dataset.vfActive), '');
 });

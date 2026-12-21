@@ -21,24 +21,23 @@ function drive(p: number, contact: number, release: number, reach: number): numb
 }
 
 export function comboPose(state: 'jab1' | 'jab2' | 'finisher', p: number, start: number, end: number,
-  queued: boolean, v4: boolean, mode: string): Pose {
-  const power = mode === 'power_hold';
+  queued: boolean, v4: boolean): Pose {
   const heavy = state === 'finisher';
   const second = state === 'jab2';
   const u = (p - start) / (end - start);
-  const reach = (heavy ? 7 : 4) + (power ? 2 : 0);
+  const reach = heavy ? 7 : 4;
   let frame: number;
   if (u < 0) {
     if (heavy) frame = p < start * 0.52 ? 19 : v4 ? 82 : 44;
     else frame = p < start * 0.48 ? (second ? 49 : 16) : second ? 50 : 48;
-  } else if (u < (power ? 0.84 : 0.54) || (!v4 && u < 1)) {
+  } else if (u < 0.54 || (!v4 && u < 1)) {
     frame = heavy ? 20 : second ? 18 : 17;
   } else if (u < 1) {
     frame = heavy ? 83 : second ? 81 : 80;
   } else {
     frame = p > 0.91 && !queued ? 8 : heavy ? 45 : 49;
   }
-  return { frame, x: drive(p, start + 0.08, power ? end : end - 0.13, reach) };
+  return { frame, x: drive(p, start + 0.08, end - 0.13, reach) };
 }
 
 // Integrate distance, not elapsed time. The signed phase also supports a retreat.

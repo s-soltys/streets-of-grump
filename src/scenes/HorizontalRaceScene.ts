@@ -43,6 +43,7 @@ import {
   type RaceProjectileShape
 } from '../systems/RaceWeaponPatterns';
 import { sessionStore } from '../systems/SessionStore';
+import { visualFlags } from '../systems/VisualFlags';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
@@ -348,6 +349,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private riftOverlayRect!: Phaser.GameObjects.Rectangle;
   private lastRiftOverlayColor = 0x7c3aed;
   private speedLines: SpeedLine[] = [];
+  private turboVignetteRects: Phaser.GameObjects.Rectangle[] = [];
+  private turboTrailAccumMs = 0;
   private sparks: SparkParticle[] = [];
 
   // Entities
@@ -672,6 +675,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.enemies.length = 0;
     this.projectiles.length = 0;
     this.speedLines.length = 0;
+    this.turboVignetteRects.length = 0;
+    this.turboTrailAccumMs = 0;
     this.sparks.length = 0;
     this.roadFallbackDashes.length = 0;
     this.hitSetPool.length = 0;
@@ -847,6 +852,23 @@ export class HorizontalRaceScene extends Phaser.Scene {
         speedMult: 1.4 + Math.random() * 0.8,
         baseLen: len
       });
+    }
+
+    for (let i = 0; i < this.turboVignetteRects.length; i++) {
+      this.turboVignetteRects[i].destroy();
+    }
+    this.turboVignetteRects.length = 0;
+    for (let i = 0; i < 6; i++) {
+      const topSide = i < 3;
+      const laneIdx = i % 3;
+      const y = topSide ? 193 + laneIdx * 5 : 347 + laneIdx * 5;
+      const col = i % 2 === 0 ? 0x48e0f0 : 0xffcf44;
+      const rect = this.add
+        .rectangle((laneIdx * 168 + 80) % GAME_WIDTH, y, 48, 2, col, 0.88)
+        .setDepth(STAGE_DEPTHS.FOREGROUND + 1)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setVisible(false);
+      this.turboVignetteRects.push(rect);
     }
   }
 
@@ -2435,6 +2457,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
     // 6. Update World Layers & Entities
     this.updateParallaxAndSpeedlines(dtSec, this.scrollSpeedPx);
+    this.updateRaceTurboFeel(dtSec, dtMs, anyTurbo);
     this.updateLaneWarnings(dtMs);
 
     if (this.bikes[0]) this.updatePlayerBike(this.bikes[0], inp1, dtSec, dtMs);
@@ -2485,6 +2508,48 @@ export class HorizontalRaceScene extends Phaser.Scene {
       if (sl.rect.x < -sl.rect.width) {
         sl.rect.x = GAME_WIDTH + Math.random() * 48;
       }
+    }
+  }
+
+  private updateRaceTurboFeel(dtSec: number, dtMs: number, anyTurbo: boolean): void {
+    const mode = visualFlags.get('raceTurboFeel');
+    const showVignette = mode === 'speed_vignette' && anyTurbo;
+    for (let i = 0; i < this.turboVignetteRects.length; i++) {
+      const r = this.turboVignetteRects[i];
+      r.setVisible(showVignette);
+      if (showVignette) {
+        r.x -= this.scrollSpeedPx * (2.6 + (i % 3) * 0.35) * dtSec;
+        if (r.x < -56) {
+          r.x = GAME_WIDTH + 32 + (i % 3) * 28;
+        }
+      }
+    }
+
+    if (mode === 'boost_trails' && anyTurbo) {
+      this.turboTrailAccumMs += dtMs;
+      if (this.turboTrailAccumMs >= 35) {
+        this.turboTrailAccumMs = 0;
+        for (let i = 0; i < this.bikes.length; i++) {
+          const b = this.bikes[i];
+          if (b.downWaiting || b.turboActiveMs <= 0) continue;
+          const col = i % 2 === 0 ? 0x48e0f0 : 0xffcf44;
+          const ribbon = this.add
+            .rectangle(b.x - 24, b.y - 8, 22, 4, col, 0.85)
+            .setDepth(b.y - 1)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          this.trackTween({
+            targets: ribbon,
+            x: ribbon.x - 46,
+            alpha: 0,
+            duration: 160,
+            onComplete: () => {
+              if (ribbon.active) ribbon.destroy();
+            }
+          });
+        }
+      }
+    } else {
+      this.turboTrailAccumMs = 0;
     }
   }
 

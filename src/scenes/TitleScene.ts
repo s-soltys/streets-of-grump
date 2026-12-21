@@ -19,7 +19,6 @@ import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
-import { visualFlags } from '../systems/VisualFlags';
 
 type SubMode = 'main' | 'stage' | 'scores' | 'options' | 'controls';
 
@@ -63,8 +62,6 @@ export class TitleScene extends Phaser.Scene {
   private menuBg!: Phaser.GameObjects.Rectangle;
   private menuActiveBar: Phaser.GameObjects.Rectangle | null = null;
   private neonHorizonGlow: Phaser.GameObjects.Rectangle | null = null;
-  private sweepBeamLeft: Phaser.GameObjects.Triangle | null = null;
-  private sweepBeamRight: Phaser.GameObjects.Triangle | null = null;
   private titleElapsedSec = 0;
   private promptPill!: Phaser.GameObjects.Rectangle;
   private panelContainer!: Phaser.GameObjects.Container;
@@ -108,8 +105,6 @@ export class TitleScene extends Phaser.Scene {
     this.subRows = [];
     this.menuActiveBar = null;
     this.neonHorizonGlow = null;
-    this.sweepBeamLeft = null;
-    this.sweepBeamRight = null;
     this.titleElapsedSec = 0;
 
     if (this.cameras?.main) {
@@ -152,24 +147,11 @@ export class TitleScene extends Phaser.Scene {
     });
 
     this.add.image(CENTER_X, CENTER_Y, 'title-bg').setDisplaySize(GAME_WIDTH, GAME_HEIGHT).setDepth(0);
-    // Visual Pitch P52: titleBackdropAlive
+    // Productized P52: neon_breathe cyan horizon wash
     this.neonHorizonGlow = this.add
       .rectangle(CENTER_X, 154, GAME_WIDTH, 28, 0x48e0f0, 0.12)
       .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(1)
-      .setVisible(false);
-    this.sweepBeamLeft = this.add
-      .triangle(96, 0, 0, 0, -48, 360, 48, 360, 0xffcf44, 0.08)
-      .setOrigin(0.5, 0)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(4)
-      .setVisible(false);
-    this.sweepBeamRight = this.add
-      .triangle(GAME_WIDTH - 96, 0, 0, 0, -48, 360, 48, 360, 0x48e0f0, 0.08)
-      .setOrigin(0.5, 0)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(4)
-      .setVisible(false);
+      .setDepth(1);
 
     // Pooled rain streaks dynamically gated by enhancedAtmosphere + piPerformanceMode
     for (let i = 0; i < 34; i++) {
@@ -308,7 +290,7 @@ export class TitleScene extends Phaser.Scene {
 
   private setMainMenuVisible(visible: boolean): void {
     this.menuBg?.setVisible(visible);
-    this.menuActiveBar?.setVisible(visible && visualFlags.get('titleBackdropAlive') === 'neon_breathe');
+    this.menuActiveBar?.setVisible(visible);
     this.cursorSprite?.setVisible(visible);
     this.promptPill?.setVisible(visible);
     this.promptText?.setVisible(visible);
@@ -822,24 +804,10 @@ export class TitleScene extends Phaser.Scene {
   public update(_time: number, delta: number): void {
     const dt = Math.min(delta, 50) / 1000;
     this.titleElapsedSec += dt;
-    const backdropMode = visualFlags.get('titleBackdropAlive');
-    const isBreathe = backdropMode === 'neon_breathe';
-    const isSweep = backdropMode === 'spotlight_sweep';
     if (this.neonHorizonGlow) {
-      this.neonHorizonGlow.setVisible(isBreathe);
-      if (isBreathe) {
-        this.neonHorizonGlow.setAlpha(0.08 + 0.08 * (0.5 + 0.5 * Math.sin(this.titleElapsedSec * 1.9)));
-      }
+      this.neonHorizonGlow.setAlpha(0.08 + 0.08 * (0.5 + 0.5 * Math.sin(this.titleElapsedSec * 1.9)));
     }
-    this.menuActiveBar?.setVisible(isBreathe && this.subMode === 'main');
-    if (this.sweepBeamLeft && this.sweepBeamRight) {
-      this.sweepBeamLeft.setVisible(isSweep);
-      this.sweepBeamRight.setVisible(isSweep);
-      if (isSweep) {
-        this.sweepBeamLeft.setAngle(-14 + Math.sin(this.titleElapsedSec * 0.72) * 14);
-        this.sweepBeamRight.setAngle(14 - Math.sin(this.titleElapsedSec * 0.68 + 0.9) * 14);
-      }
-    }
+    this.menuActiveBar?.setVisible(this.subMode === 'main');
     const showAtmo = true;
     const piPerf = false;
     if (showAtmo) {

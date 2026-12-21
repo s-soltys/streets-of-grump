@@ -19,6 +19,7 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
+import { visualFlags } from '../systems/VisualFlags';
 import { launchStage } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
@@ -61,6 +62,9 @@ export class CharacterSelectScene extends Phaser.Scene {
   private detailContainer!: Phaser.GameObjects.Container;
   private previewSprite!: Phaser.GameObjects.Sprite;
   private previewSpriteP2: Phaser.GameObjects.Sprite | null = null;
+  private spotlightCone: Phaser.GameObjects.Rectangle | null = null;
+  private previewCard: Phaser.GameObjects.Rectangle | null = null;
+  private selectElapsedSec = 0;
   private prevX = [0, 0];
 
   constructor() {
@@ -174,6 +178,12 @@ export class CharacterSelectScene extends Phaser.Scene {
     // Right hero preview card (aligns symmetrically with portraits + synergy plaque: y=56..264)
     const card = this.add.rectangle(398, 160, 140, 208, 0x0b0d18, 0.94).setDepth(2);
     card.setStrokeStyle(2, 0x4b5882);
+    this.previewCard = card;
+    this.spotlightCone = this.add
+      .rectangle(398, 118, 86, 118, 0xffcf44, 0.14)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(8)
+      .setVisible(false);
 
     const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
     if (this.twoPlayer) {
@@ -346,6 +356,11 @@ export class CharacterSelectScene extends Phaser.Scene {
         frame.setStrokeStyle(2, 0x4b5882);
       }
     });
+    const rosterMode = visualFlags.get('charSelectPolish') === 'roster_preview';
+    this.slotPortraits.forEach((sp, i) => {
+      const focused = i === this.p1Idx || (this.twoPlayer && i === this.p2Idx);
+      sp.img.setAlpha(rosterMode && !focused ? 0.62 : 1);
+    });
 
     const p1Color = this.p1Locked ? 0x3be07e : 0xffcf44;
     this.p1Badge.setPosition(GRID_START_X + this.p1Idx * GRID_STEP_X - 34, PORTRAIT_ROW_Y - 41);
@@ -477,6 +492,25 @@ export class CharacterSelectScene extends Phaser.Scene {
   }
 
   public update(_time: number, delta: number): void {
+    this.selectElapsedSec += Math.min(delta, 50) / 1000;
+    const csMode = visualFlags.get('charSelectPolish');
+    const isSpot = csMode === 'stage_spotlight';
+    if (this.spotlightCone) {
+      this.spotlightCone.setVisible(isSpot);
+      if (isSpot) {
+        const def = FIGHTER_MAP[PLAYABLE_IDS[this.p1Idx]];
+        this.spotlightCone.setFillStyle(def.accentColor, 0.1 + 0.08 * (0.5 + 0.5 * Math.sin(this.selectElapsedSec * 3.2)));
+      }
+    }
+    if (this.previewCard) {
+      this.previewCard.setStrokeStyle(2, isSpot ? (Math.sin(this.selectElapsedSec * 4) > 0 ? 0xffcf44 : 0x48e0f0) : 0x4b5882);
+    }
+    const rosterMode = csMode === 'roster_preview';
+    this.slotPortraits.forEach((sp, i) => {
+      const focused = i === this.p1Idx || (this.twoPlayer && i === this.p2Idx);
+      sp.img.setAlpha(rosterMode && !focused ? 0.62 : 1);
+      sp.img.setScale(rosterMode && focused ? 1 + 0.04 * Math.sin(this.selectElapsedSec * 5) : 1);
+    });
     this.refreshPortraitFrames();
 
     if (this.confirmTimerMs >= 0) {

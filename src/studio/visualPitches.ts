@@ -41,10 +41,10 @@ interface AuditionCue {
 }
 
 const PITCH_AUDITION_CUES: Partial<Record<VisualFlagKey, readonly AuditionCue[]>> = {
-  superAudioDrama: [
-    { label: 'DANNY SUPER', seq: [{ sfx: 'super_danny', delay: 0 }] },
-    { label: 'STAR BURST', seq: [{ sfx: 'super_burst', delay: 0 }] },
-    { label: 'CHARGE -> SUPER', seq: [{ sfx: 'menu_select', delay: 0 }, { sfx: 'super_danny', delay: 0.24 }] }
+  bossVoiceAudio: [
+    { label: 'BOSS WARNING', seq: [{ sfx: 'boss_warning', delay: 0 }] },
+    { label: 'ARMOR BREAK', seq: [{ sfx: 'armor_break', delay: 0 }] },
+    { label: 'WARN -> SHATTER', seq: [{ sfx: 'boss_warning', delay: 0 }, { sfx: 'armor_break', delay: 0.55 }] }
   ]
 };
 
