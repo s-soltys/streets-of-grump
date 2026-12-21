@@ -732,34 +732,6 @@ export class FighterController {
     fighter.vx = dir * baseSpeed * spdMult;
     fighter.vy = 0;
 
-    // Visual Pitch P63: blitzMomentumFeel launch streaks & dust
-    if (visualFlags.get('blitzMomentumFeel') !== 'off') {
-      const lx = Math.round(fighter.worldX - dir * 12);
-      const ly = Math.round(fighter.groundY - 12);
-      const s1 = this.ctx.scene.add
-        .rectangle(lx, ly, 20, 2, fighter.def.accentColor, 0.9)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(fighter.groundY + 1);
-      const s2 = this.ctx.scene.add
-        .rectangle(lx - dir * 4, ly - 7, 16, 2, 0xffffff, 0.88)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(fighter.groundY + 1);
-      const dust = this.ctx.scene.add
-        .rectangle(lx, Math.round(fighter.groundY - 2), 8, 3, 0xdbe4f5, 0.72)
-        .setDepth(fighter.groundY - 0.3);
-      this.ctx.scene.tweens.add({
-        targets: [s1, s2, dust],
-        x: `-=${dir * 16}`,
-        alpha: 0,
-        duration: 160,
-        onComplete: () => {
-          s1.destroy();
-          s2.destroy();
-          dust.destroy();
-        }
-      });
-    }
-
     if (fighter.equippedWeapon) {
       const wDef = ITEM_DEFS[fighter.equippedWeapon];
       const arch = wDef.gripArchetype ?? 'melee_light';
@@ -1165,10 +1137,7 @@ export class FighterController {
     }
   }
 
-  /** Visual Pitch P55: comboStepLunge forward momentum & subtle lane align. */
   private applyComboStepLunge(fighter: FighterEntity, step: 1 | 2 | 3): void {
-    const mode = visualFlags.get('comboStepLunge');
-    if (mode === 'off') return;
     fighter.vx = fighter.facing * (step === 1 ? 65 : step === 2 ? 95 : 145);
     if (step === 3) {
       const puff = this.ctx.scene.add
@@ -1181,28 +1150,6 @@ export class FighterController {
         duration: 150,
         onComplete: () => puff.destroy()
       });
-    }
-    if (mode === 'magnetic_track' && step >= 2) {
-      const enemies = this.ctx.getEnemies();
-      let bestDy: number | null = null;
-      let bestDist = Infinity;
-      for (let i = 0; i < enemies.length; i++) {
-        const e = enemies[i];
-        if (e.dead || e.state === 'dying' || e.state === 'knockdown' || e.state === 'thrown') continue;
-        const dx = (e.worldX - fighter.worldX) * fighter.facing;
-        const dy = e.groundY - fighter.groundY;
-        if (dx > 0 && dx <= 74 && Math.abs(dy) <= 28) {
-          const d = dx + Math.abs(dy);
-          if (d < bestDist) {
-            bestDist = d;
-            bestDy = dy;
-          }
-        }
-      }
-      if (bestDy !== null && Math.abs(bestDy) > 1) {
-        const stepY = Math.max(-10, Math.min(10, bestDy));
-        fighter.groundY = this.clampWalkY(fighter.groundY + stepY);
-      }
     }
   }
 
@@ -1251,20 +1198,6 @@ export class FighterController {
     }
 
     if (fighter.state === 'hurt' || fighter.state === 'knockdown') {
-      // Visual Pitch P64: hurtRecoveryFeel quick knockdown tech roll
-      if (
-        fighter.state === 'knockdown' &&
-        visualFlags.get('hurtRecoveryFeel') !== 'off' &&
-        (inp.justJump || inp.justDodge) &&
-        ((fighter.z <= 12 && fighter.vz <= 120) ||
-          (fighter.knockdownLandedAtMs > 0 && fighter.knockdownLandedAtMs <= 220))
-      ) {
-        const dir: 1 | -1 = inp.moveX !== 0 ? (inp.moveX > 0 ? 1 : -1) : fighter.facing === 1 ? -1 : 1;
-        fighter.performQuickTechRoll(dir);
-        fmSynth.sfx('dodge_roll');
-        this.ctx.spawnPopup('TECH!', fighter.worldX, fighter.groundY - 76, 0x48e0f0);
-        return;
-      }
       this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
       fighter.stateTimerMs -= dtMs;
       if (fighter.stateTimerMs <= 0 && fighter.z <= 0) {
@@ -1325,67 +1258,6 @@ export class FighterController {
 
     // Active Tactical Dodge / Evade Roll countdown (with instant Just-Evade Attack/Jump counter cancel!)
     if (fighter.state === 'dodge') {
-      if (fighter.dodgeEvadedThisRoll && inp.justAttack && visualFlags.get('dodgeCounterStrike') !== 'off') {
-        const mode = visualFlags.get('dodgeCounterStrike');
-        const enemies = this.ctx.getEnemies();
-        let bestEnemy: EnemyEntity | null = null;
-        let bestD = Infinity;
-        for (let i = 0; i < enemies.length; i++) {
-          const e = enemies[i];
-          if (e.dead || e.state === 'dying') continue;
-          const dx = Math.abs(e.worldX - fighter.worldX);
-          const dy = Math.abs(e.groundY - fighter.groundY);
-          if (dx <= 135 && dy <= 42) {
-            const d = dx + dy * 1.4;
-            if (d < bestD) {
-              bestD = d;
-              bestEnemy = e;
-            }
-          }
-        }
-        if (bestEnemy) fighter.facing = bestEnemy.worldX >= fighter.worldX ? 1 : -1;
-        fighter.invulnMs = Math.max(fighter.invulnMs, 160);
-        fighter.vy = 0;
-        const dmg = Math.round(fighter.def.damage.finisher * 1.35);
-        if (mode === 'blink_backstab') {
-          for (let g = 0; g < 2; g++) {
-            const echo = this.ctx.scene.add
-              .sprite(
-                Math.round(fighter.worldX - fighter.facing * (10 + g * 12)),
-                Math.round(fighter.groundY - fighter.z),
-                fighter.def.textureKey,
-                fighter.sprite.frame?.name ?? HERO_FRAMES.blitz[0]
-              )
-              .setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight)
-              .setFlipX(fighter.facing === -1)
-              .setScale(fighter.sprite.scaleX, fighter.sprite.scaleY)
-              .setTint(0x48e0f0)
-              .setBlendMode(Phaser.BlendModes.ADD)
-              .setAlpha(0.65 - g * 0.18)
-              .setDepth(fighter.groundY - 0.4);
-            this.ctx.scene.tweens.add({ targets: echo, alpha: 0, duration: 190, onComplete: () => echo.destroy() });
-          }
-          fighter.setState('blitz', 250);
-          fighter.counterStrikeActive = true;
-          fighter.vx = fighter.facing * 210;
-          fighter.playAnim('blitz', false);
-        } else {
-          fighter.setState('finisher', 260);
-          fighter.counterStrikeActive = true;
-          fighter.vx = fighter.facing * 140;
-          fighter.playAnim('finisher', false);
-        }
-        fighter.triggerHitbox(76, 28, dmg, true, true, {
-          activeStartPct: 0.12,
-          activeEndPct: 0.78,
-          armorDamage: 2,
-          canBreakBlock: true
-        });
-        this.ctx.combat.spawnImpactSparks(fighter.worldX + fighter.facing * 14, fighter.groundY - 38, fighter.facing, 0x48e0f0, 6, true);
-        fmSynth.sfx('punch_heavy');
-        this.ctx.spawnPopup('COUNTER!', fighter.worldX, fighter.groundY - 86, 0x48e0f0);
-        return;
-      }
       if (fighter.dodgeEvadedThisRoll && (inp.justAttack || inp.justJump)) {
         fighter.vx = 0;
         fighter.vy = 0;
@@ -1460,29 +1332,6 @@ export class FighterController {
           return;
         }
       } else {
-        // Visual Pitch P63: blitzMomentumFeel hit-cancel into dodge/special/chase-jump
-        if (
-          (fighter.state === 'blitz' || fighter.state === 'weapon_blitz') &&
-          fighter.hitConnectedThisState &&
-          p >= 0.75 &&
-          visualFlags.get('blitzMomentumFeel') !== 'off'
-        ) {
-          if (inp.justDodge && this.startDodgeRoll(fighter, inp)) return;
-          if (inp.justSpecial) {
-            if (inp.moveX !== 0) this.triggerOffensiveSpecial(fighter, inp.moveX);
-            else this.triggerDefensiveSpecial(fighter);
-            return;
-          }
-          if (inp.justJump && visualFlags.get('blitzMomentumFeel') === 'chain_cancel') {
-            fighter.vx = fighter.facing * fighter.def.walkSpeedX * 1.25;
-            fighter.vz = fighter.def.jumpVelocity;
-            fighter.setState('jump', 0);
-            fighter.playAnim('jump', false);
-            fmSynth.sfx('jump');
-            return;
-          }
-        }
-
         // Responsive SoR4/TMNT Dodge cancel out of late light-jab / weapon-swing recovery (earlier at p>=0.50 on hit!)
         if (
           inp.justDodge &&

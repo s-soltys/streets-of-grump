@@ -2217,13 +2217,12 @@ export class StageScene extends Phaser.Scene {
         this.inputMgr.pollDuringHitstop(this.fighters[i].playerIndex, isCoop, this.time.now);
       }
       if (this.hitstopMs > 0 && this.hitstopVictims.length > 0) {
-        const phase = Math.floor(this.hitstopMs / 18) % 2 === 0 ? 1 : -1;
+        const jx = Math.floor(this.hitstopMs / 18) % 2 === 0 ? 2 : -2;
         for (let i = 0; i < this.hitstopVictims.length; i++) {
           const v = this.hitstopVictims[i];
           if (!v.dead) {
-            const jx = phase * v.getHitstopJitterAmp();
             v.jitterOffsetX = jx;
-            v.sprite.x = Math.round(v.worldX + jx);
+            v.sprite.x = Math.round(v.worldX) + jx;
           }
         }
       } else {
@@ -2451,11 +2450,6 @@ export class StageScene extends Phaser.Scene {
     }
 
     // Lightweight pairwise soft separation prevents same-side spawns from stacking on 1 pixel!
-    const sepActive = visualFlags.get('crowdSeparationPolish') !== 'off';
-    const sepDistX = sepActive ? 34 : 22;
-    const sepDistY = sepActive ? 18 : 14;
-    const sepPushX = sepActive ? 58 : 28;
-    const sepPushY = sepActive ? 32 : 18;
     for (let i = 0; i < this.enemies.length; i++) {
       const a = this.enemies[i];
       if (a.def.isBoss || (a.state !== 'walk' && a.state !== 'idle')) continue;
@@ -2464,9 +2458,9 @@ export class StageScene extends Phaser.Scene {
         if (b.def.isBoss || (b.state !== 'walk' && b.state !== 'idle')) continue;
         const dx = b.worldX - a.worldX;
         const dy = b.groundY - a.groundY;
-        if (Math.abs(dx) < sepDistX && Math.abs(dy) < sepDistY) {
-          const pushX = (dx >= 0 ? 1 : -1) * sepPushX * dtSec;
-          const pushY = (dy >= 0 ? 1 : -1) * sepPushY * dtSec;
+        if (Math.abs(dx) < 34 && Math.abs(dy) < 18) {
+          const pushX = (dx >= 0 ? 1 : -1) * 58 * dtSec;
+          const pushY = (dy >= 0 ? 1 : -1) * 32 * dtSec;
           a.worldX -= pushX;
           b.worldX += pushX;
           a.groundY -= pushY;

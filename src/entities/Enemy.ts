@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
 import { ENEMY_FRAMES } from '../data/spriteFrames';
-import { visualFlags } from '../systems/VisualFlags';
 import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
 import type { FighterEntity } from './Fighter';
 
@@ -31,8 +30,6 @@ export interface EnemyHitResult {
   armorBroken?: boolean;
   poiseCounter?: boolean;
   wallJuggle?: boolean;
-  counterHit?: boolean;
-  otgHit?: boolean;
 }
 
 type PlannedEnemyMove = 'attack1' | 'attack2' | 'charge' | 'slam' | 'guard' | 'teleport' | 'jk_meteor';
@@ -134,12 +131,6 @@ export class EnemyEntity {
   private grappleBreakMs = 0;
   private thrownEchoAccumMs = 0;
   private thrownSpinDeg = 0;
-  private otgPopUsed = false;
-  private hitRecoilTiltMs = 0;
-  private hitRecoilSign = 1;
-  private hitFlashTier: 'light' | 'heavy' | 'ko' = 'light';
-  private windupSparkFired = false;
-  private pendingScatterOnRecover = false;
 
   public dead = false;
   private knockedFlat = false;
@@ -399,12 +390,6 @@ export class EnemyEntity {
     this.armorAuraRing.setDepth(this.groundY - 0.85);
   }
 
-  /** Visual Pitch P56: hitstop jitter amplitude scaled by impact tier when enabled. */
-  public getHitstopJitterAmp(): number {
-    if (visualFlags.get('enemyHitFlashPolish') === 'off') return 2;
-    return this.hitFlashTier === 'light' ? 1.5 : 3;
-  }
-
   public takeDamage(
     dmg: number,
     dirFrom: 1 | -1,
@@ -414,48 +399,13 @@ export class EnemyEntity {
   ): EnemyHitResult {
     if (this.dead || this.state === 'dying' || this.state === 'teleport') return { killed: false, blocked: false };
 
-    const otgMode = visualFlags.get('otgGroundBounce');
     const inWallJuggleWindow =
       this.state === 'knockdown' &&
       this.wallBounceJuggleWindowMs > 0 &&
       this.wallJuggleCount < 2 &&
       (!this.knockedFlat || this.otgGraceMs > 0);
     if (this.state === 'knockdown' && !inWallJuggleWindow) {
-      const canOtgPop =
-        otgMode !== 'off' &&
-        !this.otgPopUsed &&
-        !this.def.isBoss &&
-        this.sizeProfile.sizeClass !== 'colossus' &&
-        (otgMode === 'single_otg_pop'
-          ? knockdown || armorDmg >= 2
-          : !this.knockedFlat || this.otgGraceMs > 0);
-      if (!canOtgPop) {
-        return { killed: false, blocked: false };
-      }
-      this.otgPopUsed = true;
-      const otgDmg = Math.max(1, Math.round(dmg * 0.65));
-      const floorHp = this.scriptedInvincibleFloor > 0 ? Math.ceil(this.maxHp * this.scriptedInvincibleFloor) : 0;
-      this.hp = Math.max(floorHp, this.hp - otgDmg);
-      this.triggerSquash(0.89, 1.11, 105);
-      if (this.hp <= 0) {
-        this.enterDyingState(dirFrom);
-        return { killed: true, blocked: false, otgHit: true };
-      }
-      this.state = 'knockdown';
-      this.stateTimerMs = 720;
-      this.wallBounceJuggleWindowMs = 460;
-      this.facing = dirFrom === 1 ? -1 : 1;
-      this.vx = dirFrom * 88;
-      this.vz = 175;
-      this.z = Math.max(this.z, 8);
-      this.knockedFlat = false;
-      this.knockdownBounces = 1;
-      this.hitFlashTier = 'heavy';
-      this.hitFlashMs = 95;
-      this.sprite.setTint(0xffffff);
-      this.sprite.setTintMode(Phaser.TintModes.FILL);
-      this.playAnim('knockdown', false);
-      return { killed: false, blocked: false, otgHit: true };
+      return { killed: false, blocked: false };
     }
 
     // Shield/forearm block behavior on heavy enemies & bosses (break with jump-strike/blitz/weapon/throw/flank!)
@@ -466,37 +416,14 @@ export class EnemyEntity {
       return { killed: false, blocked: true };
     }
 
-    const counterMode = visualFlags.get('counterHitPunish');
-    const wasCounter =
-      counterMode !== 'off' &&
-      !this.isSuperArmorActive() &&
-      (this.state === 'windup' || this.state === 'charge' || this.state === 'attack1' || this.state === 'attack2');
-
-    let effDmg = inWallJuggleWindow && this.wallJuggleCount >= 1 ? Math.max(1, Math.round(dmg * 0.85)) : dmg;
-    if (wasCounter) {
-      effDmg = Math.max(1, Math.round(effDmg * 1.2));
-    }
+    const effDmg = inWallJuggleWindow && this.wallJuggleCount >= 1 ? Math.max(1, Math.round(dmg * 0.85)) : dmg;
     const floorHp = this.scriptedInvincibleFloor > 0 ? Math.ceil(this.maxHp * this.scriptedInvincibleFloor) : 0;
     this.hp = Math.max(floorHp, this.hp - effDmg);
     this.triggerSquash(0.87, 1.12, 115);
 
-    const flashMode = visualFlags.get('enemyHitFlashPolish');
-    if (flashMode !== 'off') {
-      this.hitFlashTier = knockdown || armorDmg >= 2 ? 'heavy' : 'light';
-      if (this.hitFlashTier === 'heavy') {
-        this.hitRecoilTiltMs = 135;
-        this.hitRecoilSign = -dirFrom;
-      }
-    }
-
     if (this.hp <= 0) {
       this.enterDyingState(dirFrom);
-      return {
-        killed: true,
-        blocked: false,
-        wallJuggle: inWallJuggleWindow || undefined,
-        counterHit: wasCounter || undefined
-      };
+      return { killed: true, blocked: false, wallJuggle: inWallJuggleWindow || undefined };
     }
 
     // Crisp SoR4 corner Wall-Bounce Juggle follow-up pop (max 2 pops per knockdown!)
@@ -589,31 +516,13 @@ export class EnemyEntity {
 
     this.clearSlamWarning();
     this.clearTelegraphGlint();
-    this.hitFlashMs = flashMode !== 'off' ? (this.hitFlashTier === 'heavy' ? 115 : 75) : 100;
+    this.hitFlashMs = 100;
     this.sprite.setTint(0xffffff);
     this.sprite.setTintMode(Phaser.TintModes.FILL);
     this.attackHitDone = true;
 
     const resist = this.sizeProfile.knockbackResist;
     const canBeKnockedDown = knockdown && !this.def.isBoss && this.sizeProfile.sizeClass !== 'colossus';
-
-    if (wasCounter && counterMode === 'launcher_counter' && !this.def.isBoss && this.sizeProfile.sizeClass !== 'colossus') {
-      this.state = 'knockdown';
-      this.stateTimerMs = 820;
-      this.facing = dirFrom === 1 ? -1 : 1;
-      this.vx = dirFrom * 92;
-      this.vz = 185;
-      this.z = Math.max(this.z, 8);
-      this.knockedFlat = false;
-      this.knockdownBounces = 0;
-      this.wallBouncedThisFall = false;
-      this.wallBounceJuggleWindowMs = 520;
-      this.wallJuggleCount = 0;
-      this.otgGraceMs = 0;
-      this.otgPopUsed = false;
-      this.playAnim('knockdown', false);
-      return { killed: false, blocked: false, counterHit: true };
-    }
 
     if (canBeKnockedDown) {
       this.state = 'knockdown';
@@ -628,20 +537,19 @@ export class EnemyEntity {
       this.wallBounceJuggleWindowMs = 0;
       this.wallJuggleCount = 0;
       this.otgGraceMs = 0;
-      this.otgPopUsed = false;
       this.playAnim('knockdown', false);
     } else if (knockdown && (this.def.isBoss || this.sizeProfile.sizeClass === 'colossus')) {
       this.state = 'hurt';
-      this.stateTimerMs = (this.sizeProfile.sizeClass === 'colossus' ? 170 : 210) + (wasCounter ? 120 : 0);
+      this.stateTimerMs = this.sizeProfile.sizeClass === 'colossus' ? 170 : 210;
       this.vx = dirFrom * Math.max(18, Math.round(88 * (1 - resist)));
       this.playAnim('hurt', false);
     } else {
       this.state = 'hurt';
-      this.stateTimerMs = (this.sizeProfile.sizeClass === 'colossus' ? 140 : 230) + (wasCounter ? 120 : 0);
+      this.stateTimerMs = this.sizeProfile.sizeClass === 'colossus' ? 140 : 230;
       this.vx = dirFrom * Math.max(12, Math.round(54 * (1 - resist)));
       this.playAnim('hurt', false);
     }
-    return { killed: false, blocked: false, counterHit: wasCounter || undefined };
+    return { killed: false, blocked: false };
   }
 
   private enterDyingState(dirFrom: 1 | -1): void {
@@ -661,16 +569,9 @@ export class EnemyEntity {
     this.defeatElapsedMs = 0;
     this.defeatBurstStage = 0;
     this.normalShudderMs = 0;
-    if (visualFlags.get('enemyHitFlashPolish') === 'ko_silhouette') {
-      this.hitFlashTier = 'ko';
-      this.hitFlashMs = 135;
-      this.sprite.setTint(0xe63946);
-      this.sprite.setTintMode(Phaser.TintModes.FILL);
-    } else {
-      this.hitFlashMs = 110;
-      this.sprite.setTint(0xffffff);
-      this.sprite.setTintMode(Phaser.TintModes.FILL);
-    }
+    this.hitFlashMs = 110;
+    this.sprite.setTint(0xffffff);
+    this.sprite.setTintMode(Phaser.TintModes.FILL);
 
     if (this.def.isBoss) {
       // Phase 1: Dramatic stagger-recoil + rapid shudder + 3 staggered bursts (0..750ms) -> Phase 2 collapse (750..1550ms)
@@ -818,7 +719,6 @@ export class EnemyEntity {
     this.wallBounceJuggleWindowMs = 0;
     this.wallJuggleCount = 0;
     this.otgGraceMs = 0;
-    this.otgPopUsed = false;
     if (this.hasGrappleV4Sprites()) {
       this.playAnim('thrown_spin', true);
     } else {
@@ -930,22 +830,10 @@ export class EnemyEntity {
 
     if (this.hitFlashMs > 0) {
       this.hitFlashMs -= realDtMs;
-      const flashMode = visualFlags.get('enemyHitFlashPolish');
       if (this.hitFlashMs <= 0) {
         if (this.baseTint !== 0xffffff) this.sprite.setTint(this.baseTint);
         else this.sprite.clearTint();
         this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
-      } else if (flashMode !== 'off') {
-        if (this.hitFlashTier === 'ko' && this.hitFlashMs <= 75) {
-          this.sprite.setTint(0xffffff);
-          this.sprite.setTintMode(Phaser.TintModes.FILL);
-        } else if (this.hitFlashTier === 'heavy' && this.hitFlashMs <= 60) {
-          this.sprite.setTint(0xffcf44);
-          this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
-        } else if (this.hitFlashTier === 'light' && this.hitFlashMs <= 35) {
-          this.sprite.setTint(0xdbeafe);
-          this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
-        }
       } else if (this.hitFlashMs <= 55) {
         this.sprite.setTint(0xffb48a);
         this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
@@ -1070,9 +958,7 @@ export class EnemyEntity {
           this.z = 0;
           if (!this.knockedFlat && this.knockdownBounces === 0) {
             this.knockdownBounces = 1;
-            const bounceJuggle = visualFlags.get('otgGroundBounce') === 'bounce_juggle';
-            this.vz = bounceJuggle ? 148 : 104;
-            if (bounceJuggle) this.otgGraceMs = 260;
+            this.vz = 104;
             this.vx *= 0.42;
             if (this.sprite.texture.frameTotal - 1 >= 24) this.playAnim('knockdown', true);
             else this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
@@ -1222,9 +1108,7 @@ export class EnemyEntity {
           this.z = 0;
           if (!this.knockedFlat && this.knockdownBounces === 0) {
             this.knockdownBounces = 1;
-            const bounceJuggle = visualFlags.get('otgGroundBounce') === 'bounce_juggle';
-            this.vz = bounceJuggle ? 148 : 104;
-            if (bounceJuggle) this.otgGraceMs = 260;
+            this.vz = 104;
             this.vx *= 0.42;
             if (this.sprite.texture.frameTotal - 1 >= 24) this.playAnim('knockdown', true);
             else this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
@@ -1264,11 +1148,7 @@ export class EnemyEntity {
         this.wallBounceJuggleWindowMs = 0;
         this.wallJuggleCount = 0;
         this.otgGraceMs = 0;
-        this.otgPopUsed = false;
         this.getUpRiseMs = 160;
-        if (visualFlags.get('crowdSeparationPolish') === 'cinematic_ring') {
-          this.pendingScatterOnRecover = true;
-        }
         this.playAnim('idle', true);
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 16, lockMaxX - 16);
@@ -1392,42 +1272,8 @@ export class EnemyEntity {
             ? 0xe9c4ff
             : 0xffe4a8;
 
-      const teleMode = visualFlags.get('enemyTelegraphPolish');
-      if (teleMode === 'crisp_eye_spark' && !this.windupSparkFired) {
-        this.windupSparkFired = true;
-        const sx = Math.round(this.worldX + this.facing * 10);
-        const sy = Math.round(this.groundY - this.sizeProfile.targetHeightPx * 0.78);
-        const bar = this.scene.add
-          .rectangle(sx, sy, 18, 2, 0xe63946, 0.96)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(this.groundY + 6);
-        const core = this.scene.add
-          .rectangle(sx, sy, 6, 6, 0xffffff, 0.98)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(this.groundY + 6.1);
-        this.scene.tweens.add({
-          targets: [bar, core],
-          scaleX: 1.5,
-          alpha: 0,
-          duration: 110,
-          onComplete: () => {
-            bar.destroy();
-            core.destroy();
-          }
-        });
-      }
-
       if (this.hitFlashMs <= 0) {
-        if (teleMode === 'coil_and_rim' && this.stateTimerMs <= 140) {
-          if (Math.floor(this.stateTimerMs / 45) % 2 === 0) {
-            this.sprite.setTint(0xffcf44);
-            this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
-          } else {
-            if (this.baseTint !== 0xffffff) this.sprite.setTint(this.baseTint);
-            else this.sprite.clearTint();
-            this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
-          }
-        } else if (Math.floor(this.stateTimerMs / 65) % 2 === 0) {
+        if (Math.floor(this.stateTimerMs / 65) % 2 === 0) {
           this.sprite.setTint(multiplyPulse);
           this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
         } else {
@@ -1658,20 +1504,11 @@ export class EnemyEntity {
 
     // Tactical flank slot pacing (persistent flankSign flips only at arena edges to eliminate magnet oscillation!)
     this.facing = dx >= 0 ? 1 : -1;
-    const sepMode = visualFlags.get('crowdSeparationPolish');
-    if (this.pendingScatterOnRecover) {
-      this.pendingScatterOnRecover = false;
-      if (sepMode === 'cinematic_ring') {
-        this.flankSign = this.flankSign === 1 ? -1 : 1;
-      }
-    }
     if (!canTakeAttackSlot && !this.def.isBoss) {
-      const waitDist = sepMode === 'cinematic_ring' ? 112 : sepMode === 'crisp_spacing' ? 96 : 132;
-      const spreadY = sepMode !== 'off' ? 30 : 24;
-      if (this.flankSign === -1 && target.worldX - waitDist < lockMinX + 36) this.flankSign = 1;
-      else if (this.flankSign === 1 && target.worldX + waitDist > lockMaxX - 36) this.flankSign = -1;
+      if (this.flankSign === -1 && target.worldX - 96 < lockMinX + 36) this.flankSign = 1;
+      else if (this.flankSign === 1 && target.worldX + 96 > lockMaxX - 36) this.flankSign = -1;
       const waitSide = this.flankSign;
-      this.moveToward(target.worldX + waitSide * waitDist, target.groundY + (waitSide === 1 ? spreadY : -spreadY), 0.62, dtSec);
+      this.moveToward(target.worldX + waitSide * 96, target.groundY + (waitSide === 1 ? 30 : -30), 0.62, dtSec);
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 18, lockMaxX - 18);
       return;
     }
@@ -1699,7 +1536,6 @@ export class EnemyEntity {
     if (this.attackCooldownMs <= 0 && (inMelee || inSpellRange || inChargeRange)) {
       this.plannedMove = this.chooseNextMove(absX, inMelee, inSpellRange, inChargeRange);
       this.state = 'windup';
-      this.windupSparkFired = false;
       const isHard = this.difficulty === 'hard';
       // Fair readable windup windows (#163 Sec 3B #3): slam 460/390, charge 360/300, grunt melee 240/200!
       if (this.plannedMove === 'slam') {
@@ -1813,20 +1649,13 @@ export class EnemyEntity {
     this.sprite.setFlipX(this.facing === -1);
     this.sprite.setDepth(this.state === 'grappled' ? this.groundY - 0.35 : this.groundY);
 
-    // Productized P14 + P29 + Batch 06 P56/P61 tilt & recoil pass
-    if (this.hitRecoilTiltMs > 0) {
-      this.hitRecoilTiltMs = Math.max(0, this.hitRecoilTiltMs - dtSec * 1000);
-    }
+    // Productized P14 + P29: use hand-drawn 4f hurdled somersault on 36f V4 sheets, rigid spin fallback otherwise
     const isTumbleState =
       this.state === 'knockdown' || this.state === 'thrown' || this.defeatSubPhase === 'normal_fall';
     if (this.state === 'thrown') {
       this.sprite.setAngle(this.hasThrownTumbleV4Sprites() ? 0 : this.thrownSpinDeg % 360);
     } else if (isTumbleState && this.z > 2 && !this.isThrowHoisted) {
       this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing);
-    } else if (this.hitRecoilTiltMs > 0 && visualFlags.get('enemyHitFlashPolish') !== 'off') {
-      this.sprite.setAngle(this.hitRecoilSign * 7 * (this.hitRecoilTiltMs / 135));
-    } else if (this.state === 'windup' && visualFlags.get('enemyTelegraphPolish') !== 'off') {
-      this.sprite.setAngle(-this.facing * 5);
     } else if (this.sprite.angle !== 0) {
       this.sprite.setAngle(0);
     }

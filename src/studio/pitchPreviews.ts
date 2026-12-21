@@ -1,8 +1,8 @@
 /**
  * Bespoke Looping 60fps HTML5 Canvas Motion Previews for Dev Studio Visual Pitches.
  *
- * Batch 05 (P31 + P43-P53) & Batch 06 (P54-P65): Scenes, Combat Polish & Brawler Mastery
- * using real game sprites and art for crisp Before/After Split-Wipe comparisons.
+ * Batch 05 (P31 + P43-P53): Scenes, Hit Feel, Atmosphere & Combat Polish using real
+ * game sprites and art for crisp Before/After Split-Wipe comparisons.
  */
 
 import type { VisualFlagKey } from '../systems/VisualFlags';
@@ -523,267 +523,36 @@ export function renderPitchPreviewFrame(
     return;
   }
 
-  if (flagKey === 'knockdownDustWave') {
-    const falling = u < 0.36;
-    const ez = falling ? Math.round((1 - u / 0.36) * 44) : 0;
-    drawShadow(ctx, cx, groundY, ez);
-    drawCell(ctx, cornerImg, CORNER_COLS, falling ? 31 : 24, cx, groundY, ez, -1);
-    if (!falling && u < 0.72) {
-      const p = (u - 0.36) / 0.36;
-      if (variant !== 'off') {
-        ctx.strokeStyle = `rgba(255, 207, 68, ${1 - p})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(cx, groundY + 1, 16 + p * 34, 5 + p * 10, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        for (let i = 0; i < 3; i++) {
-          const dir = i === 0 ? -1 : 1;
-          ctx.fillStyle = i === 1 ? '#ffcf44' : '#dbe2f4';
-          ctx.fillRect(
-            Math.round(cx + dir * (6 + i * 4 + p * 16)),
-            Math.round(groundY - Math.sin(p * Math.PI) * (10 + i * 3)),
-            3,
-            3
-          );
-        }
-      }
-      if (variant === 'impact_flash' && p < 0.3) {
-        ctx.fillStyle = '#05060e';
-        ctx.fillRect(cx - 20, groundY - 2, 40, 5);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(cx - 18, groundY - 1, 36, 3);
+  // knockdownDustWave
+  const falling = u < 0.36;
+  const ez = falling ? Math.round((1 - u / 0.36) * 44) : 0;
+  drawShadow(ctx, cx, groundY, ez);
+  drawCell(ctx, cornerImg, CORNER_COLS, falling ? 31 : 24, cx, groundY, ez, -1);
+  if (!falling && u < 0.72) {
+    const p = (u - 0.36) / 0.36;
+    if (variant !== 'off') {
+      ctx.strokeStyle = `rgba(255, 207, 68, ${1 - p})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY + 1, 16 + p * 34, 5 + p * 10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        const dir = i === 0 ? -1 : 1;
+        ctx.fillStyle = i === 1 ? '#ffcf44' : '#dbe2f4';
+        ctx.fillRect(
+          Math.round(cx + dir * (6 + i * 4 + p * 16)),
+          Math.round(groundY - Math.sin(p * Math.PI) * (10 + i * 3)),
+          3,
+          3
+        );
       }
     }
-    return;
-  }
-
-  // ---- Batch 06: Combat Polish & Brawler Mastery (P54-P65) ----
-  if (flagKey === 'counterHitPunish') {
-    const hit = u > 0.32;
-    const popZ = hit && variant === 'launcher_counter' ? Math.max(0, Math.sin(Math.min(1, (u - 0.32) / 0.55) * Math.PI) * 44) : 0;
-    const ex = cx + 28 + (hit ? Math.min(28, (u - 0.32) * 58) : 0);
-    drawShadow(ctx, cx - 32, groundY);
-    drawShadow(ctx, ex, groundY, popZ);
-    drawCell(ctx, dannyImg, DANNY_COLS, hit && u < 0.56 ? 20 : 8, cx - 32, groundY, 0, 1);
-    drawCell(ctx, cornerImg, CORNER_COLS, hit ? (variant === 'launcher_counter' ? 31 : 23) : 4, ex, groundY, popZ, -1);
-    if (!hit) {
-      drawCross(ctx, ex - 12, groundY - 52, '#e63946', 7);
-    } else if (u < 0.62 && variant !== 'off') {
-      drawCross(ctx, cx + 6, groundY - 40, '#48e0f0', 14);
+    if (variant === 'impact_flash' && p < 0.3) {
       ctx.fillStyle = '#05060e';
-      ctx.fillRect(cx - 16, groundY - 76, 56, 13);
-      ctx.fillStyle = '#48e0f0';
-      ctx.font = 'bold 9px monospace';
-      ctx.fillText('COUNTER!', cx - 12, groundY - 66);
-    }
-    return;
-  }
-
-  if (flagKey === 'comboStepLunge') {
-    const step = Math.min(2, Math.floor(u * 3));
-    const slideX = variant === 'off' ? 0 : step * 20;
-    const laneShift = variant === 'magnetic_track' && step >= 1 ? 8 : 0;
-    drawShadow(ctx, cx - 54 + slideX, groundY + laneShift);
-    drawShadow(ctx, cx + 38, groundY + (variant === 'magnetic_track' ? 8 : 0));
-    drawCell(ctx, dannyImg, DANNY_COLS, [17, 18, 20][step], cx - 54 + slideX, groundY + laneShift, 0, 1);
-    drawCell(ctx, cornerImg, CORNER_COLS, step > 0 ? 23 : 0, cx + 38, groundY + 8, 0, -1);
-    if (variant !== 'off' && step === 2) {
-      ctx.fillStyle = 'rgba(219, 228, 245, 0.7)';
-      ctx.fillRect(cx - 66 + slideX, groundY + laneShift - 3, 10, 3);
-      ctx.fillRect(cx - 74 + slideX, groundY + laneShift - 2, 6, 2);
-    }
-    return;
-  }
-
-  if (flagKey === 'enemyHitFlashPolish') {
-    const stage = u < 0.34 ? 'light' : u < 0.68 ? 'heavy' : 'ko';
-    const hitOn = (u % 0.34) > 0.08 && (u % 0.34) < 0.24;
-    const tilt = hitOn && variant !== 'off' && stage !== 'light' ? -8 : 0;
-    drawShadow(ctx, cx - 32, groundY);
-    drawShadow(ctx, cx + 28, groundY);
-    drawCell(ctx, dannyImg, DANNY_COLS, stage === 'light' ? 17 : 20, cx - 32, groundY, 0, 1);
-    ctx.save();
-    if (hitOn && variant !== 'off') {
-      ctx.filter =
-        stage === 'ko' && variant === 'ko_silhouette'
-          ? 'brightness(1.2) sepia(1) hue-rotate(-45deg) saturate(4)'
-          : stage === 'heavy'
-            ? 'brightness(1.3) sepia(0.7) saturate(2)'
-            : 'brightness(1.2) hue-rotate(170deg)';
-    } else if (hitOn) {
-      ctx.filter = 'brightness(2.2)';
-    }
-    drawCell(ctx, cornerImg, CORNER_COLS, stage === 'ko' ? 24 : 23, cx + 28, groundY, 0, -1, tilt);
-    ctx.restore();
-    return;
-  }
-
-  if (flagKey === 'dodgeCounterStrike') {
-    const evade = u < 0.4;
-    const hx = evade ? cx - 44 + (u / 0.4) * 58 : cx + 14;
-    if (!evade && variant === 'blink_backstab') {
-      drawCell(ctx, dannyImg, DANNY_COLS, 21, hx - 26, groundY, 0, 1, 0, 0.38);
-      drawCell(ctx, dannyImg, DANNY_COLS, 21, hx - 14, groundY, 0, 1, 0, 0.56);
-    }
-    drawShadow(ctx, cx + 48, groundY);
-    drawCell(ctx, cornerImg, CORNER_COLS, evade ? 4 : 23, cx + 48, groundY, 0, -1);
-    drawShadow(ctx, hx, groundY);
-    drawCell(ctx, dannyImg, DANNY_COLS, evade ? 41 : variant === 'off' ? 17 : 20, hx, groundY, 0, 1);
-    if (!evade && variant !== 'off' && u < 0.72) {
-      drawCross(ctx, cx + 26, groundY - 40, '#48e0f0', 12);
-    }
-    return;
-  }
-
-  if (flagKey === 'airAttackPolish') {
-    const airborne = u < 0.65;
-    const p = Math.min(1, u / 0.65);
-    const z = airborne ? Math.round(Math.sin(p * Math.PI) * 52) : 0;
-    const tilt = airborne && variant === 'dive_followthrough' ? 9 : 0;
-    if (airborne && variant !== 'off') {
-      ctx.fillStyle = '#48e0f0';
-      ctx.fillRect(cx - 52, groundY - z - 36, 18, 2);
+      ctx.fillRect(cx - 20, groundY - 2, 40, 5);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(cx - 46, groundY - z - 28, 14, 2);
+      ctx.fillRect(cx - 18, groundY - 1, 36, 3);
     }
-    if (!airborne && variant === 'dive_followthrough') {
-      const rp = (u - 0.65) / 0.35;
-      ctx.strokeStyle = `rgba(255, 207, 68, ${1 - rp})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(cx, groundY + 1, 14 + rp * 26, 4 + rp * 7, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    drawShadow(ctx, cx, groundY, z);
-    drawCell(ctx, dannyImg, DANNY_COLS, airborne ? 36 : 8, cx, groundY, z, 1, tilt);
-    return;
-  }
-
-  if (flagKey === 'otgGroundBounce') {
-    const popPhase = u > 0.42 && u < 0.85;
-    const ez = popPhase
-      ? Math.round(Math.sin(((u - 0.42) / 0.43) * Math.PI) * (variant === 'bounce_juggle' ? 48 : 34))
-      : variant === 'bounce_juggle' && u < 0.42
-        ? Math.round(Math.sin((u / 0.42) * Math.PI) * 26)
-        : 0;
-    drawShadow(ctx, cx - 34, groundY);
-    drawShadow(ctx, cx + 28, groundY, ez);
-    drawCell(ctx, dannyImg, DANNY_COLS, u > 0.34 && u < 0.56 ? 20 : 8, cx - 34, groundY, 0, 1);
-    drawCell(ctx, cornerImg, CORNER_COLS, ez > 4 ? 31 : 24, cx + 28, groundY, ez, -1);
-    if (popPhase && variant !== 'off' && u < 0.6) {
-      ctx.strokeStyle = '#ffcf44';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(cx + 28, groundY + 1, 22, 6, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#ffcf44';
-      ctx.font = 'bold 9px monospace';
-      ctx.fillText('OTG!', cx + 18, groundY - 58);
-    }
-    return;
-  }
-
-  if (flagKey === 'unarmedStrikeArcs') {
-    const step = Math.floor(u * 3) % 3;
-    drawShadow(ctx, cx - 18, groundY);
-    drawCell(ctx, dannyImg, DANNY_COLS, [17, 18, 20][step], cx - 18, groundY, 0, 1);
-    if (variant !== 'off' && (step === 2 || variant === 'full_combo_arcs')) {
-      ctx.strokeStyle = step === 2 ? '#ffcf44' : '#ffffff';
-      ctx.lineWidth = step === 2 ? 5 : 3;
-      ctx.beginPath();
-      ctx.ellipse(cx + 8, groundY - 40, step === 2 ? 32 : 20, step === 2 ? 22 : 12, 0, -1.1, 0.9);
-      ctx.stroke();
-      if (step === 2) {
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(cx + 10, groundY - 40, 32, 22, 0, -0.9, 0.7);
-        ctx.stroke();
-      }
-    }
-    return;
-  }
-
-  if (flagKey === 'enemyTelegraphPolish') {
-    const winding = u < 0.62;
-    const tilt = winding && variant !== 'off' ? 6 : 0;
-    drawShadow(ctx, cx, groundY);
-    ctx.save();
-    if (winding && variant === 'coil_and_rim' && Math.floor(tSec * 12) % 2 === 0) {
-      ctx.filter = 'brightness(1.25) sepia(0.8) saturate(2)';
-    }
-    drawCell(ctx, cornerImg, CORNER_COLS, winding ? 4 : 5, cx, groundY, 0, -1, tilt);
-    ctx.restore();
-    if (winding && variant === 'crisp_eye_spark' && u > 0.14 && u < 0.42) {
-      ctx.fillStyle = '#e63946';
-      ctx.fillRect(cx - 24, groundY - 56, 22, 3);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(cx - 16, groundY - 59, 6, 8);
-    }
-    return;
-  }
-
-  if (flagKey === 'crowdSeparationPolish') {
-    const gap = variant === 'off' ? 8 : variant === 'crisp_spacing' ? 36 : 48;
-    const spreadY = variant === 'cinematic_ring' ? 14 : 6;
-    drawShadow(ctx, cx - 54, groundY);
-    drawCell(ctx, dannyImg, DANNY_COLS, 8, cx - 54, groundY, 0, 1);
-    drawShadow(ctx, cx + 12, groundY - spreadY);
-    drawCell(ctx, cornerImg, CORNER_COLS, 0, cx + 12, groundY - spreadY, 0, -1);
-    drawShadow(ctx, cx + 12 + gap, groundY + spreadY);
-    drawCell(ctx, cornerImg, CORNER_COLS, 0, cx + 12 + gap, groundY + spreadY, 0, -1);
-    return;
-  }
-
-  if (flagKey === 'blitzMomentumFeel') {
-    const dashP = Math.min(1, u / 0.55);
-    const hx = cx - 54 + dashP * 76;
-    const jumpOff = variant === 'chain_cancel' && u > 0.58 ? Math.sin(((u - 0.58) / 0.42) * Math.PI) * 38 : 0;
-    if (variant !== 'off' && dashP < 0.45) {
-      ctx.fillStyle = '#ffcf44';
-      ctx.fillRect(Math.round(hx - 40), groundY - 14, 24, 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(Math.round(hx - 34), groundY - 22, 18, 2);
-    }
-    if (variant !== 'off' && dashP >= 0.72 && u < 0.7) {
-      ctx.fillStyle = 'rgba(219, 228, 245, 0.8)';
-      ctx.fillRect(Math.round(hx + 6), groundY - 4, 12, 4);
-      ctx.fillStyle = '#ffcf44';
-      ctx.fillRect(Math.round(hx + 16), groundY - 3, 3, 3);
-    }
-    drawShadow(ctx, hx, groundY, jumpOff);
-    drawCell(ctx, dannyImg, DANNY_COLS, jumpOff > 4 ? 33 : 21, hx, groundY, jumpOff, 1);
-    return;
-  }
-
-  if (flagKey === 'hurtRecoveryFeel') {
-    const down = u < 0.42;
-    const rolling = !down && variant !== 'off' && u < 0.76;
-    const hx = rolling ? cx - ((u - 0.42) / 0.34) * 52 : cx;
-    if (!down && variant !== 'off') {
-      const rp = (u - 0.42) / 0.58;
-      ctx.strokeStyle = `rgba(72, 224, 240, ${1 - rp})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(hx, groundY + 2, 18 + rp * 26, 6 + rp * 7, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    drawShadow(ctx, hx, groundY);
-    drawCell(ctx, dannyImg, DANNY_COLS, down ? 24 : rolling ? 41 : 8, hx, groundY, 0, 1);
-    return;
-  }
-
-  // hitstopRhythmPolish
-  const isHeavy = u > 0.45 && u < 0.72;
-  const jitter = isHeavy && variant !== 'off' ? Math.round(Math.sin(tSec * 90) * (variant === 'heavy_arcade_freeze' ? 4 : 3)) : 0;
-  drawShadow(ctx, cx - 34, groundY);
-  drawShadow(ctx, cx + 24 + jitter, groundY - 6);
-  drawShadow(ctx, cx + 44 + jitter, groundY + 8);
-  drawCell(ctx, dannyImg, DANNY_COLS, isHeavy ? 20 : 17, cx - 34, groundY, 0, 1);
-  drawCell(ctx, cornerImg, CORNER_COLS, isHeavy ? 23 : 0, cx + 24 + jitter, groundY - 6, 0, -1);
-  drawCell(ctx, cornerImg, CORNER_COLS, isHeavy ? 23 : 0, cx + 44 + jitter, groundY + 8, 0, -1);
-  if (isHeavy) {
-    drawCross(ctx, cx + 16, groundY - 38, variant === 'heavy_arcade_freeze' ? '#ffcf44' : '#48e0f0', variant === 'heavy_arcade_freeze' ? 16 : 11);
   }
 }
 

@@ -173,7 +173,7 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   assert.equal(sessionStore.results.bestStageGrade, null);
 });
 
-test('visual flags expose Batch 05 and Batch 06 pitches, default to off, and reject unknown values', () => {
+test('visual flags expose Batch 05 pitches, default to off, and reject unknown values', () => {
   const expectedKeys = [
     'perfectEvadeDrama',
     'cutscenePanelMotion',
@@ -186,19 +186,7 @@ test('visual flags expose Batch 05 and Batch 06 pitches, default to off, and rej
     'rainFloorRipples',
     'heavyHitCameraKick',
     'titleBackdropAlive',
-    'knockdownDustWave',
-    'counterHitPunish',
-    'comboStepLunge',
-    'enemyHitFlashPolish',
-    'dodgeCounterStrike',
-    'airAttackPolish',
-    'otgGroundBounce',
-    'unarmedStrikeArcs',
-    'enemyTelegraphPolish',
-    'crowdSeparationPolish',
-    'blitzMomentumFeel',
-    'hurtRecoveryFeel',
-    'hitstopRhythmPolish'
+    'knockdownDustWave'
   ];
   assert.deepEqual(VISUAL_FLAG_KEYS, expectedKeys);
   for (const key of expectedKeys) {
@@ -210,34 +198,29 @@ test('visual flags expose Batch 05 and Batch 06 pitches, default to off, and rej
   const parsed = parseVisualFlags({
     perfectEvadeDrama: 'time_snap',
     stageClearRankSlam: 'stamp_slam',
-    counterHitPunish: 'launcher_counter',
-    hitstopRhythmPolish: 'snappy_cadence',
     bossSplashDrama: 'bogus_value',
     propBreakSpectacle: 'material_burst'
   });
   assert.equal(parsed.perfectEvadeDrama, 'time_snap');
   assert.equal(parsed.stageClearRankSlam, 'stamp_slam');
-  assert.equal(parsed.counterHitPunish, 'launcher_counter');
-  assert.equal(parsed.hitstopRhythmPolish, 'snappy_cadence');
   assert.equal(parsed.bossSplashDrama, 'off');
   assert.equal('propBreakSpectacle' in parsed, false);
 
-  const q = parseVisualFlagQuery('guardClashSparks:shield_clash,rainFloorRipples:subtle_puddles,unarmedStrikeArcs:finisher_smear,foo:bar');
+  const q = parseVisualFlagQuery('guardClashSparks:shield_clash,rainFloorRipples:subtle_puddles,foo:bar');
   assert.deepEqual(q, {
     guardClashSparks: 'shield_clash',
-    rainFloorRipples: 'subtle_puddles',
-    unarmedStrikeArcs: 'finisher_smear'
+    rainFloorRipples: 'subtle_puddles'
   });
   assert.equal(
     serializeVisualFlagQuery(q),
-    'guardClashSparks:shield_clash,rainFloorRipples:subtle_puddles,unarmedStrikeArcs:finisher_smear'
+    'guardClashSparks:shield_clash,rainFloorRipples:subtle_puddles'
   );
 
   const events = [];
   const off = visualFlags.subscribe(state => events.push(state));
-  visualFlags.setMany({ titleBackdropAlive: 'neon_breathe', comboStepLunge: 'arcade_step' }, { persist: false });
-  assert.equal(visualFlags.getActiveCount(), 2);
-  assert.equal(visualFlags.toQueryString(), 'titleBackdropAlive:neon_breathe,comboStepLunge:arcade_step');
+  visualFlags.setMany({ titleBackdropAlive: 'neon_breathe' }, { persist: false });
+  assert.equal(visualFlags.getActiveCount(), 1);
+  assert.equal(visualFlags.toQueryString(), 'titleBackdropAlive:neon_breathe');
   visualFlags.resetAll();
   off();
   assert.equal(visualFlags.getActiveCount(), 0);

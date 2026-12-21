@@ -19,7 +19,6 @@ import {
   type WeaponRigTransform
 } from '../data/weaponSockets';
 import { sessionStore } from '../systems/SessionStore';
-import { visualFlags } from '../systems/VisualFlags';
 import type {
   EntitySizeProfile,
   FighterDef,
@@ -193,13 +192,6 @@ export class FighterEntity {
   private momentumGhostAccumMs = 0;
   private swapEntryOffsetY = 0;
   private swapEntryDurMs = 120;
-
-  // Batch 06 combat polish fields
-  public counterStrikeActive = false;
-  private airStrikeDustFired = false;
-  private unarmedArcFired = false;
-  private blitzSkidFired = false;
-  public knockdownLandedAtMs = 0;
 
   private prevWorldX: number;
   private prevGroundY: number;
@@ -378,7 +370,6 @@ export class FighterEntity {
   }
 
   public setState(next: FighterState, durationMs: number): void {
-    const prevState = this.state;
     this.state = next;
     this.stateTimerMs = durationMs;
     this.stateDurationMs = durationMs;
@@ -398,30 +389,6 @@ export class FighterEntity {
     this.dodgeDustCount = 0;
     this.dodgeAfterimageCount = 0;
     this.sprintDustAccumMs = 0;
-    this.counterStrikeActive = false;
-    this.airStrikeDustFired = false;
-    this.unarmedArcFired = false;
-    this.blitzSkidFired = false;
-    this.knockdownLandedAtMs = 0;
-    if (next === 'idle') {
-      this.vx = 0;
-      if (prevState === 'knockdown' && visualFlags.get('hurtRecoveryFeel') === 'crisp_wakeup' && this.invulnMs > 0) {
-        const wakeRing = this.scene.add
-          .ellipse(Math.round(this.worldX), Math.round(this.groundY + 2), 34, 12, 0x000000, 0)
-          .setStrokeStyle(1.5, 0x48e0f0, 0.9)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(this.groundY - 0.5);
-        this.scene.tweens.add({
-          targets: wakeRing,
-          scaleX: 1.75,
-          scaleY: 1.7,
-          alpha: 0,
-          duration: 220,
-          ease: 'Quad.easeOut',
-          onComplete: () => wakeRing.destroy()
-        });
-      }
-    }
     if (next !== 'idle') {
       this.landingCushionMs = 0;
       this.idleElapsedMs = 0;
@@ -1172,90 +1139,6 @@ export class FighterEntity {
     });
   }
 
-  /** Visual Pitch P64: quick knockdown tech roll recovery. */
-  public performQuickTechRoll(dir: 1 | -1): void {
-    this.z = 0;
-    this.vz = 0;
-    this.knockedDownFlat = false;
-    this.facing = dir;
-    this.invulnMs = Math.max(this.invulnMs, 240);
-    this.setState('dodge', 210);
-    this.vx = dir * 240;
-    this.vy = 0;
-    this.playAnim('dodge', false);
-    const ring = this.scene.add
-      .ellipse(Math.round(this.worldX), Math.round(this.groundY + 2), 30, 10, 0x000000, 0)
-      .setStrokeStyle(1.5, 0x48e0f0, 0.9)
-      .setBlendMode(Phaser.BlendModes.ADD)
-      .setDepth(this.groundY - 0.5);
-    this.scene.tweens.add({
-      targets: ring,
-      scaleX: 1.85,
-      scaleY: 1.75,
-      alpha: 0,
-      duration: 190,
-      ease: 'Quad.easeOut',
-      onComplete: () => ring.destroy()
-    });
-  }
-
-  /** Visual Pitch P60: crisp pixel-snapped unarmed strike smear arc. */
-  private spawnUnarmedStrikeArc(mode: 'jab' | 'finisher' | 'blitz' | 'jump'): void {
-    const gfx = this.scene.add.graphics();
-    gfx.setDepth(this.groundY + 6.5);
-    const cx = Math.round(this.worldX + this.facing * (mode === 'blitz' ? 28 : mode === 'jab' ? 18 : 22));
-    const cy = Math.round(this.groundY - this.z - (mode === 'jump' ? 32 : 42));
-    const col = mode === 'jab' ? 0xffffff : this.def.accentColor;
-
-    if (mode === 'blitz') {
-      gfx.fillStyle(col, 0.68);
-      gfx.fillRect(cx - this.facing * 18 - 10, cy - 5, 42, 10);
-      gfx.fillStyle(0xffffff, 0.88);
-      gfx.fillRect(cx - this.facing * 10 - 8, cy - 2, 32, 4);
-    } else {
-      const rx = mode === 'finisher' ? 34 : mode === 'jump' ? 28 : 20;
-      const ry = mode === 'finisher' ? 24 : mode === 'jump' ? 18 : 13;
-      const thick = mode === 'jab' ? 3 : 6;
-      const steps = 8;
-      const outer: Array<{ x: number; y: number }> = [];
-      const inner: Array<{ x: number; y: number }> = [];
-      const startDeg = mode === 'jump' ? -25 : -78;
-      const endDeg = mode === 'jump' ? 70 : 62;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const rad = Phaser.Math.DegToRad(lerp(startDeg, endDeg, t));
-        const w = Math.max(1.5, thick * Math.sin(t * Math.PI));
-        outer.push({ x: cx + Math.cos(rad) * rx * this.facing, y: cy + Math.sin(rad) * ry });
-        inner.push({
-          x: cx + Math.cos(rad) * Math.max(4, rx - w) * this.facing,
-          y: cy + Math.sin(rad) * Math.max(3, ry - w * 0.7)
-        });
-      }
-      gfx.fillStyle(col, mode === 'jab' ? 0.56 : 0.68);
-      gfx.beginPath();
-      gfx.moveTo(outer[0].x, outer[0].y);
-      for (let i = 1; i <= steps; i++) gfx.lineTo(outer[i].x, outer[i].y);
-      for (let i = steps; i >= 0; i--) gfx.lineTo(inner[i].x, inner[i].y);
-      gfx.closePath();
-      gfx.fillPath();
-      if (mode !== 'jab') {
-        gfx.lineStyle(2, 0xffffff, 0.88);
-        gfx.beginPath();
-        gfx.moveTo(outer[1].x, outer[1].y);
-        for (let i = 2; i < steps; i++) gfx.lineTo(outer[i].x, outer[i].y);
-        gfx.strokePath();
-      }
-    }
-
-    this.scene.tweens.add({
-      targets: gfx,
-      alpha: 0,
-      duration: 105,
-      ease: 'Quad.easeOut',
-      onComplete: () => gfx.destroy()
-    });
-  }
-
   private spawnDodgeAfterimage(): void {
     if (false || !this.sprite?.active) return;
     const ghost = this.scene.add.sprite(
@@ -1442,65 +1325,6 @@ export class FighterEntity {
       this.momentumGhostAccumMs = 0;
     }
 
-    if (this.state === 'knockdown' && this.z <= 0) {
-      this.knockdownLandedAtMs += dtMs;
-    }
-
-    // Visual Pitch P58: air attack speedlines
-    if (
-      (this.state === 'jump_kick' || this.state === 'weapon_jump') &&
-      !this.airStrikeDustFired &&
-      p >= 0.14 &&
-      visualFlags.get('airAttackPolish') !== 'off'
-    ) {
-      this.airStrikeDustFired = true;
-      const sx = Math.round(this.worldX - this.facing * 18);
-      const sy = Math.round(this.groundY - this.z - 34);
-      const line1 = this.scene.add
-        .rectangle(sx, sy, 16, 2, 0x48e0f0, 0.9)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(this.groundY + 5);
-      const line2 = this.scene.add
-        .rectangle(sx + this.facing * 4, sy + 7, 12, 2, 0xffffff, 0.92)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(this.groundY + 5);
-      this.scene.tweens.add({
-        targets: [line1, line2],
-        x: `-=${this.facing * 16}`,
-        alpha: 0,
-        duration: 130,
-        onComplete: () => {
-          line1.destroy();
-          line2.destroy();
-        }
-      });
-    }
-
-    // Visual Pitch P60: unarmed strike arcs
-    if (!this.equippedWeapon && !this.unarmedArcFired) {
-      const arcMode = visualFlags.get('unarmedStrikeArcs');
-      if (arcMode !== 'off') {
-        if (this.state === 'finisher' && p >= 0.24) {
-          this.unarmedArcFired = true;
-          this.spawnUnarmedStrikeArc('finisher');
-        } else if (this.state === 'blitz' && p >= 0.18) {
-          this.unarmedArcFired = true;
-          this.spawnUnarmedStrikeArc('blitz');
-        } else if (this.state === 'jump_kick' && p >= 0.16) {
-          this.unarmedArcFired = true;
-          this.spawnUnarmedStrikeArc('jump');
-        } else if (arcMode === 'full_combo_arcs') {
-          if (this.state === 'jab1' && p >= 0.16) {
-            this.unarmedArcFired = true;
-            this.spawnUnarmedStrikeArc('jab');
-          } else if (this.state === 'jab2' && p >= 0.18) {
-            this.unarmedArcFired = true;
-            this.spawnUnarmedStrikeArc('jab');
-          }
-        }
-      }
-    }
-
     if (this.state === 'sprint') {
       this.sprintDustAccumMs += dtMs;
       if (this.sprintDustAccumMs >= 175) {
@@ -1515,11 +1339,6 @@ export class FighterEntity {
       if (this.state === 'knockdown' && this.z > 2) {
         const pitch = Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing;
         this.sprite.setAngle(pitch);
-      } else if (
-        (this.state === 'jump_kick' || this.state === 'weapon_jump') &&
-        visualFlags.get('airAttackPolish') === 'dive_followthrough'
-      ) {
-        this.sprite.setAngle(this.facing * 7);
       } else if (this.sprite.angle !== 0) {
         this.sprite.setAngle(0);
       }
@@ -1530,24 +1349,6 @@ export class FighterEntity {
           this.dustAccumMs = 0;
           this.spawnFootDust(0.55);
         }
-        // Visual Pitch P63: braking skid puff + spark pixels
-        if (visualFlags.get('blitzMomentumFeel') !== 'off' && !this.blitzSkidFired && p >= 0.72) {
-          this.blitzSkidFired = true;
-          this.spawnFootDust(0.85);
-          for (let s = 0; s < 2; s++) {
-            const sp = this.scene.add
-              .rectangle(Math.round(this.worldX + this.facing * (8 + s * 6)), Math.round(this.groundY - 1), 2, 2, 0xffcf44, 0.95)
-              .setDepth(this.groundY + 1);
-            this.scene.tweens.add({
-              targets: sp,
-              x: Math.round(sp.x + this.facing * 12),
-              y: Math.round(sp.y - 6 - s * 3),
-              alpha: 0,
-              duration: 160,
-              onComplete: () => sp.destroy()
-            });
-          }
-        }
       } else if (
         (this.state === 'jab1' ||
           this.state === 'jab2' ||
@@ -1557,7 +1358,7 @@ export class FighterEntity {
           this.state === 'weapon_swing_3') &&
         Math.abs(this.vx) > 1
       ) {
-        // Visual Pitch P55: comboStepLunge glide decay
+        // Carry the strike and its hitbox forward together.
         this.worldX += this.vx * dtSec;
         this.vx *= Math.pow(0.015, dtSec);
         if (this.activeHitbox) {
@@ -1692,27 +1493,11 @@ export class FighterEntity {
       if (this.z <= 0) {
         this.z = 0;
         if (this.state === 'jump' || this.state === 'jump_kick' || this.state === 'weapon_jump') {
-          const wasAirAttack = this.state === 'jump_kick' || this.state === 'weapon_jump';
           this.vz = 0;
           this.vx = 0;
           this.vy = 0;
           this.onGroundImpact?.(this.worldX, this.groundY, false);
           this.triggerSquash(1.13, 0.87, 100);
-          if (wasAirAttack && visualFlags.get('airAttackPolish') === 'dive_followthrough') {
-            const ring = this.scene.add
-              .ellipse(Math.round(this.worldX), Math.round(this.groundY + 1), 22, 6, 0x000000, 0)
-              .setStrokeStyle(1.5, 0xffcf44, 0.88)
-              .setDepth(this.groundY - 0.3);
-            this.scene.tweens.add({
-              targets: ring,
-              scaleX: 2.0,
-              scaleY: 1.9,
-              alpha: 0,
-              duration: 180,
-              ease: 'Quad.easeOut',
-              onComplete: () => ring.destroy()
-            });
-          }
           this.setState('idle', 0);
           if (this.isV2Hero) {
             this.landingCushionMs = 55;
