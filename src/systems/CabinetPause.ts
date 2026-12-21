@@ -3,10 +3,12 @@ import { fmSynth } from '../audio/fmSynth';
 import { PAD, SHARED_KEYS } from './Controls';
 import { connectedPads, padBusy, playerDevices } from './PlayerDevices';
 
-// MOVES and controller recovery can overlap. Pause the whole game once so
+// MOVES, feedback and controller recovery can overlap. Pause the whole game once so
 // scene timers, HUD, hitstop and an existing PauseScene all retain their state.
 export function wireCabinetPause(game: Phaser.Game, focusGame: () => void, signal: AbortSignal): void {
-  const help = document.querySelector<HTMLDialogElement>('#controls-dialog')!;
+  // MOVES and the feedback panel. The feedback one may not exist.
+  const dialogs = [...document.querySelectorAll<HTMLDialogElement>('#controls-dialog, #feedback-dialog')];
+  const dialogOpen = () => dialogs.some(d => d.open);
   const notice = document.getElementById('controller-notice')!;
   const heldKeys = new Set<string>();
   const heldStarts = new Set<number>();
@@ -19,7 +21,7 @@ export function wireCabinetPause(game: Phaser.Game, focusGame: () => void, signa
     suspended = true;
     ownsPause = !game.isPaused;
     if (ownsPause) game.pause();
-    if (!help.open) focusGame();
+    if (!dialogOpen()) focusGame();
     game.events.emit('sog:reset-input');
     fmSynth.setCabinetSuspended(true);
     for (const pad of connectedPads()) {
@@ -39,14 +41,14 @@ export function wireCabinetPause(game: Phaser.Game, focusGame: () => void, signa
       if (!start) heldStarts.delete(pad.index);
       if (start && !heldStarts.has(pad.index)) {
         heldStarts.add(pad.index);
-        if (!help.open && slot !== undefined) playerDevices.restore(slot, pad);
+        if (!dialogOpen() && slot !== undefined) playerDevices.restore(slot, pad);
       }
       if ((!playerDevices.coop || playerDevices.owner(pad) !== undefined) && padBusy(pad)) busy = true;
     }
 
     const waiting = playerDevices.waiting;
-    if (help.open || waiting !== undefined || busy || heldKeys.size) {
-      notice.hidden = help.open;
+    if (dialogOpen() || waiting !== undefined || busy || heldKeys.size) {
+      notice.hidden = dialogOpen();
       const message = waiting === undefined
         ? 'Release controls to resume'
         : `P${waiting + 1} controller disconnected. Press Start on a free pad or ${SHARED_KEYS[waiting].attack[0]} for keyboard.`;
@@ -72,17 +74,19 @@ export function wireCabinetPause(game: Phaser.Game, focusGame: () => void, signa
   const checkFrame = () => checkDevices();
   game.events.on('poststep', checkFrame);
   window.addEventListener('gamepaddisconnected', e => checkDevices(e.gamepad), { signal });
-  const observer = new MutationObserver(() => { if (help.open) hold(); });
-  observer.observe(help, { attributes: true, attributeFilter: ['open'] });
-  help.addEventListener('close', focusGame, { signal });
+  const observer = new MutationObserver(() => { if (dialogOpen()) hold(); });
+  for (const dialog of dialogs) {
+    observer.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    dialog.addEventListener('close', focusGame, { signal });
+  }
 
   window.addEventListener('keydown', e => {
     const target = e.target instanceof Element ? e.target : null;
     const interactive = target?.closest('button, a, input, select, textarea, dialog');
-    if (help.open || suspended || interactive) {
+    if (dialogOpen() || suspended || interactive) {
       // Preserve native button activation, dialog traversal and Escape.
       e.stopImmediatePropagation();
-      if (suspended && !help.open && !interactive && !e.repeat) {
+      if (suspended && !dialogOpen() && !interactive && !e.repeat) {
         const slot = playerDevices.waiting;
         if (slot !== undefined && e.key.toUpperCase() === SHARED_KEYS[slot].attack[0]) {
           playerDevices.restore(slot);

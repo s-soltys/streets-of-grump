@@ -1,3 +1,4 @@
+import type { SceneReport } from '../feedback/gameState';
 import Phaser from 'phaser';
 import { fmSynth, type CombatIntensityLevel } from '../audio/fmSynth';
 import type { SfxName } from '../audio/sfx';
@@ -2035,6 +2036,15 @@ export class VerticalRaceScene extends Phaser.Scene {
   }
 
   // ==================== MAIN GAME LOOP ====================
+
+  public describeForFeedback(): SceneReport {
+    return {
+      summary: `${this.stageDef.stageNumber} ${this.stageDef.title} / ${Math.floor(this.raceTimeSec)}s${this.bossPhaseActive ? ' BOSS' : ''}`,
+      replay: `?stage=${this.stageDef.id}${this.bossPhaseActive ? '&boss=1' : ''}`,
+      raceTimeSec: Math.round(this.raceTimeSec * 10) / 10,
+      actors: this.skiffs.map((b) => ({ who: `P${b.playerIndex + 1} ${b.fighterId}`, at: [Math.round(b.x), Math.round(b.y)] }))
+    };
+  }
 
   public update(_time: number, delta: number): void {
     if (isSceneTransitioning(this)) return;

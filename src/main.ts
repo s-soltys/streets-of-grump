@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { fmSynth } from './audio/fmSynth';
 import { GAME_HEIGHT, GAME_WIDTH } from './config/display';
+import { mountFeedback } from './feedback/feedbackWidget';
 import { BootScene } from './scenes/BootScene';
 import { CharacterSelectScene } from './scenes/CharacterSelectScene';
 import { CorvidRitualScene } from './scenes/CorvidRitualScene';
@@ -74,6 +75,7 @@ const config: Phaser.Types.Core.GameConfig = {
 
 const game = new Phaser.Game(config);
 
+const disposeFeedback = mountFeedback(game);
 const disposeCabinet = wireCabinetControls(game, __STUDIO_ENABLED__);
 const disposeVisualFlags = attachVisualFlagsMessageBridge();
 
@@ -82,6 +84,7 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     disposeVisualFlags();
     disposeCabinet();
+    disposeFeedback();
     fmSynth.stopMusic();
     game.destroy(true);
   });

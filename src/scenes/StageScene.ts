@@ -1,3 +1,4 @@
+import type { ActorReport, SceneReport } from '../feedback/gameState';
 import { emitParticle } from '../systems/CombatParticles';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
@@ -2316,6 +2317,44 @@ export class StageScene extends Phaser.Scene {
         );
       }
     }
+  }
+
+  public describeForFeedback(): SceneReport {
+    const cam = this.cameraDirector;
+    const at = (x: number, y: number): [number, number] => [Math.round(x - cam.scrollX), Math.round(y)];
+    const actors: ActorReport[] = [
+      ...this.fighters.map((f) => ({
+        who: `P${f.playerIndex + 1} ${f.fighterId}`,
+        state: f.state,
+        hp: Math.round(f.hp),
+        at: at(f.worldX, f.groundY - f.z),
+        ...(f.equippedWeapon ? { weapon: f.equippedWeapon } : {})
+      })),
+      ...this.enemies.filter((e) => !e.dead).map((e) => ({
+        who: `enemy ${e.def.type}`,
+        state: e.state,
+        hp: Math.round(e.hp),
+        at: at(e.worldX, e.groundY - e.z)
+      })),
+      ...this.props
+        .filter((p) => !p.broken && Math.abs(p.worldX - cam.scrollX - CENTER_X) < CENTER_X)
+        .map((p) => ({ who: `prop ${p.propType}`, at: at(p.worldX, p.groundY) }))
+    ];
+    const wave = this.stageDef.waves[cam.currentWaveIndex];
+    const waveLabel = cam.activeWave?.isBossWave ? 'BOSS' : `WAVE ${Math.min(cam.currentWaveIndex + 1, this.stageDef.waves.length)}`;
+    return {
+      summary: `${this.stageDef.stageNumber} ${this.stageDef.title} / ${waveLabel}`,
+      replay: `?stage=${this.stageDef.id}${cam.activeWave?.isBossWave ? '&boss=1' : ''}`,
+      wave: cam.activeWave?.id ?? wave?.id,
+      cameraX: Math.round(cam.scrollX),
+      timeLeft: Math.floor(this.timeLeft),
+      combo: this.comboCount,
+      players: sessionStore.state.players
+        .filter((p) => p.active)
+        .map((p) => ({ lives: p.lives, score: p.score, team: p.team.map((m) => `${m.id} ${Math.round(m.hp)}`).join(', ') })),
+      ...(this.bossDirector.isEntranceActive() ? { bossEntrance: true } : {}),
+      actors
+    };
   }
 
   public update(_time: number, delta: number): void {

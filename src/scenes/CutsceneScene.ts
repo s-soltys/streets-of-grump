@@ -1,3 +1,4 @@
+import type { SceneReport } from '../feedback/gameState';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import {
@@ -268,6 +269,15 @@ export class CutsceneScene extends Phaser.Scene {
     if (isSceneTransitioning(this)) return;
     fmSynth.sfx('menu_select');
     advanceAfterCutscene(this, this.def, 200);
+  }
+
+  public describeForFeedback(): SceneReport {
+    const line = this.def.lines[this.lineIdx];
+    return {
+      summary: `CUTSCENE ${this.def.title} / LINE ${this.lineIdx + 1}`,
+      cutscene: this.def.id,
+      line: line && `${line.speaker}: ${line.text}`
+    };
   }
 
   public update(_time: number, delta: number): void {

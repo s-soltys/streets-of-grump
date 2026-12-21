@@ -110,6 +110,10 @@ Confirm a hero with Attack or Start. The first player to lock a hero gets that s
 
 Esc also pauses for either player. A downed co-op player presses Attack to rejoin when a continue is available. Specials use the star meter by default and cost HP in classic mode. Attack and Jump together also throw a weapon. Use Num Lock for the optional number pad bindings. Open **MOVES** for help without advancing the action.
 
+### Feedback
+
+The **FEEDBACK** button (bottom right, or the `` ` `` key, also in full screen) pauses the game and opens a small note panel. Every note records where you are: stage, wave, health, enemies, music, settings and recent errors. **ADD SCREENSHOT** attaches the frozen frame, and clicking the picture marks a spot. Notes survive a reload. **NOTES > EXPORT JSON** downloads all of them as one file with the pictures inside, about 60-80 KB per picture. The code is in `src/feedback/`. Scenes report their own state through `describeForFeedback()`.
+
 ## Raspberry Pi Zero 2 W / GamePi Setup
 
 See [`pi-console/PI_ZERO_2W_SETUP.md`](pi-console/PI_ZERO_2W_SETUP.md) and [`pi-console/StreetsOfGrump.sh`](pi-console/StreetsOfGrump.sh) (supports `?ff=piPerformanceMode:1` for ultra-smooth 60 FPS rendering within 512 MB RAM!).

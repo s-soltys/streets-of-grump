@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { after, before } from 'node:test';
 import { chromium } from 'playwright';
+import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { openGame } from './fixture.mjs';
 
@@ -192,6 +193,36 @@ test('standalone opens offline with no Studio or MP3 requests', async t => {
   assert.equal(await page.locator('#btn-scanlines').getAttribute('aria-pressed'), 'false');
   assert.equal(await page.locator('#btn-studio').count(), 0);
   assert.deepEqual(requests, []);
+});
+
+test('feedback records the game state and a marked screenshot, and exports one JSON file', async t => {
+  const { page, press, advance } = await openGame(browser, t, '?stage=w1-1');
+  await advance(60);
+  await page.click('#btn-feedback');
+  await page.waitForFunction(() => game.isPaused);
+  const x = await page.evaluate(() => current().fighters[0].worldX);
+  await page.click('[data-do=shot]');
+  await page.locator('.fb-shot').click();
+  await page.keyboard.type('fjk d');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForFunction(() => !game.isPaused);
+  await advance(5);
+  assert.equal(await page.evaluate(() => current().fighters[0].worldX), x, 'Typing a note does not play the game');
+
+  await page.click('#btn-feedback-hide');
+  assert.equal(await page.locator('#btn-feedback').isVisible(), false);
+  await page.keyboard.press('`');
+  await page.click('[data-do=list]');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-do=export]')]);
+  const { notes } = JSON.parse(await readFile(await download.path(), 'utf8'));
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].text, 'fjk d');
+  assert.equal(notes[0].state.replay, '?stage=w1-1');
+  assert.equal(notes[0].state.actors[0].who, 'P1 danny');
+  assert.equal(notes[0].pins.length, 1);
+  assert.ok(notes[0].image.startsWith('data:image/webp;base64,') && notes[0].image.length < 120_000);
+  await page.keyboard.press('Escape');
+  await press('Escape', 20);
 });
 
 test('boss handoff preserves earlier points and counts a clear once', async t => {
