@@ -316,6 +316,36 @@ export class CombatSystem {
         6,
         true
       );
+      // Visual Pitch P33: propBreakSpectacle
+      const breakSpec = visualFlags.get('propBreakSpectacle');
+      if (breakSpec !== 'off') {
+        const shardCount = breakSpec === 'comic_pop' ? 10 : 7;
+        const shardCol =
+          mat === 'crystal' ? 0xc084fc : mat === 'glass' ? 0x48e0f0 : mat === 'metal' ? 0xffcf44 : 0xd97706;
+        const shardW = mat === 'wood' ? 6 : 4;
+        const lift = breakSpec === 'comic_pop' ? 38 : 22;
+        for (let s = 0; s < shardCount; s++) {
+          const sx = Math.round(prop.worldX + (Math.random() - 0.5) * 14);
+          const sy = Math.round(prop.groundY - 30);
+          const sh = this.scene.add
+            .rectangle(sx, sy, shardW, 2, s % 2 === 0 ? shardCol : 0xffffff, 0.95)
+            .setDepth(prop.groundY + 7);
+          const dx = facing * (12 + Math.random() * 26) + (Math.random() - 0.5) * 20;
+          this.scene.tweens.add({
+            targets: sh,
+            x: Math.round(sx + dx),
+            y: Math.round(sy - lift - Math.random() * 14),
+            angle: (Math.random() - 0.5) * 260,
+            alpha: 0,
+            duration: 280 + Math.random() * 90,
+            ease: 'Quad.easeOut',
+            onComplete: () => sh.destroy()
+          });
+        }
+        if (breakSpec === 'comic_pop') {
+          this.spawnFx('shock_ring', prop.worldX, prop.groundY - 28, false, 0xffffff, prop.groundY + 8, 1.0);
+        }
+      }
       this.awardScoreAndCheck1Up(playerIndex, 250, prop.worldX, prop.groundY - 82);
       if (prop.propType === 'hazard_drum') {
         this.spawnFx('rage_ring', prop.worldX, prop.groundY - 26, false, 0xff5a26, prop.groundY + 12);
@@ -629,6 +659,15 @@ export class CombatSystem {
         const by = fighter.groundY - 40;
         this.spawnFx('smoke', bx, by);
         this.spawnImpactSparks(bx, by, fighter.facing, breakColor, 6, true);
+        // Visual Pitch P38: weaponDurabilityCue break spectacle
+        const durCue = visualFlags.get('weaponDurabilityCue');
+        if (durCue !== 'off') {
+          this.spawnImpactSparks(bx, by, fighter.facing, 0xffcf44, 8, true);
+          if (durCue === 'crit_final_swing') {
+            this.spawnFx('shock_ring', bx, by, false, 0xffffff, fighter.groundY + 9, 1.15);
+            this.cb.onHitZoom?.(1.02, 160);
+          }
+        }
         if (isFinalShatter && !shatterFxPlayed) {
           this.spawnFx('debris_glass', bx, by, fighter.facing === -1, breakColor, fighter.groundY + 11);
           fmSynth.sfx('prop_glass_smash');
@@ -1117,9 +1156,6 @@ export class CombatSystem {
   }
 
   public resolveThrownBowling(enemies: EnemyEntity[]): void {
-    const chainMode = visualFlags.get('grappleBowlingJuice') === 'bowling_chain';
-    const extraX = chainMode ? 26 : 20;
-    const extraY = chainMode ? 18 : 12;
     for (let i = 0; i < enemies.length; i++) {
       const thrown = enemies[i];
       if (thrown.dead || thrown.state !== 'thrown') continue;
@@ -1129,20 +1165,18 @@ export class CombatSystem {
           continue;
         }
         const sp = other.sizeProfile;
-        if (Math.abs(other.worldX - thrown.worldX) <= sp.hurtboxRadiusX + extraX && Math.abs(other.groundY - thrown.groundY) <= sp.hurtboxDepthY + extraY) {
+        if (Math.abs(other.worldX - thrown.worldX) <= sp.hurtboxRadiusX + 26 && Math.abs(other.groundY - thrown.groundY) <= sp.hurtboxDepthY + 18) {
           thrown.throwHitSet.add(other);
           const dir: 1 | -1 = thrown.vx >= 0 ? 1 : -1;
-          const chainBonus = chainMode ? Math.min(3, thrown.throwHitSet.size - 1) * 4 : 0;
+          const chainBonus = Math.min(3, thrown.throwHitSet.size - 1) * 4;
           const bowlDmg = Math.max(1, Math.round((22 + chainBonus) * sessionStore.getTeamModifiers().damageMultiplier));
           const res = other.takeDamage(bowlDmg, dir, true, true, 2);
           this.cb.onHitVictim?.(other);
           const fxY = other.groundY + sp.hitFxOffsetY;
           this.spawnFx('hit_heavy', other.worldX, fxY, dir === -1, undefined, other.groundY + 8, sp.hitFlashScale);
-          this.spawnImpactSparks(other.worldX, fxY, dir, chainMode ? 0x48e0f0 : 0xffcf44, chainMode ? 7 : 5);
-          if (chainMode) {
-            this.cb.onHitstop(32);
-          }
-          this.cb.onShake(chainMode ? 3.2 : 2.6, 120);
+          this.spawnImpactSparks(other.worldX, fxY, dir, 0x48e0f0, 7);
+          this.cb.onHitstop(32);
+          this.cb.onShake(3.2, 120);
           if (res.armorBroken) {
             fmSynth.sfx('armor_break');
             if (true) {

@@ -173,14 +173,20 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   assert.equal(sessionStore.results.bestStageGrade, null);
 });
 
-test('visual flags expose Batch 03 grapple pitches, default to off, and reject unknown values', () => {
+test('visual flags expose Batch 04 pitches, default to off, and reject unknown values', () => {
   const expectedKeys = [
-    'grappleEntryMode',
-    'grappleBeatStyle',
-    'grappleThrowArc',
-    'grappleVictimAnim',
-    'grappleBowlingJuice',
-    'grappleImpactPolish'
+    'perfectEvadeDrama',
+    'wallBounceImpact',
+    'propBreakSpectacle',
+    'rangedProjectileTrails',
+    'stageIntroReveal',
+    'bossKoDrama',
+    'atmosphericLightingPools',
+    'weaponDurabilityCue',
+    'comboMomentumGlow',
+    'bikerEntranceJuice',
+    'foregroundDepthBlur',
+    'victoryStageFlourish'
   ];
   assert.deepEqual(VISUAL_FLAG_KEYS, expectedKeys);
   for (const key of expectedKeys) {
@@ -190,31 +196,31 @@ test('visual flags expose Batch 03 grapple pitches, default to off, and reject u
   assert.equal(visualFlags.toQueryString(), '');
 
   const parsed = parseVisualFlags({
-    grappleEntryMode: 'button_plus_walk',
-    grappleThrowArc: 'overhead_back_suplex',
-    grappleVictimAnim: 'bogus_value',
-    livingIdleBreathing: 'subtle_breath'
+    perfectEvadeDrama: 'time_snap',
+    propBreakSpectacle: 'material_burst',
+    bossKoDrama: 'bogus_value',
+    grappleEntryMode: 'snappy_auto'
   });
-  assert.equal(parsed.grappleEntryMode, 'button_plus_walk');
-  assert.equal(parsed.grappleThrowArc, 'overhead_back_suplex');
-  assert.equal(parsed.grappleVictimAnim, 'off');
-  assert.equal('livingIdleBreathing' in parsed, false);
+  assert.equal(parsed.perfectEvadeDrama, 'time_snap');
+  assert.equal(parsed.propBreakSpectacle, 'material_burst');
+  assert.equal(parsed.bossKoDrama, 'off');
+  assert.equal('grappleEntryMode' in parsed, false);
 
-  const q = parseVisualFlagQuery('grappleEntryMode:manual_grab_only,grappleBowlingJuice:bowling_chain,foo:bar');
+  const q = parseVisualFlagQuery('wallBounceImpact:edge_crackle,comboMomentumGlow:overdrive_aura,foo:bar');
   assert.deepEqual(q, {
-    grappleEntryMode: 'manual_grab_only',
-    grappleBowlingJuice: 'bowling_chain'
+    wallBounceImpact: 'edge_crackle',
+    comboMomentumGlow: 'overdrive_aura'
   });
   assert.equal(
     serializeVisualFlagQuery(q),
-    'grappleEntryMode:manual_grab_only,grappleBowlingJuice:bowling_chain'
+    'wallBounceImpact:edge_crackle,comboMomentumGlow:overdrive_aura'
   );
 
   const events = [];
   const off = visualFlags.subscribe(state => events.push(state));
-  visualFlags.setMany({ grappleThrowArc: 'power_slam_choice' }, { persist: false });
+  visualFlags.setMany({ foregroundDepthBlur: 'cinema_fade' }, { persist: false });
   assert.equal(visualFlags.getActiveCount(), 1);
-  assert.equal(visualFlags.toQueryString(), 'grappleThrowArc:power_slam_choice');
+  assert.equal(visualFlags.toQueryString(), 'foregroundDepthBlur:cinema_fade');
   visualFlags.resetAll();
   off();
   assert.equal(visualFlags.getActiveCount(), 0);

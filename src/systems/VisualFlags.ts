@@ -6,7 +6,7 @@
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Batch 01 and Batch 02 are resolved; Batch 03 (grapple system) is active.
+ *  - Batch 01, Batch 02, and Batch 03 are resolved; Batch 04 is active.
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -19,12 +19,18 @@ export const VISUAL_FLAGS_STORAGE_KEY = 'streets-of-grump-visual-flags-v1';
 export const VISUAL_FLAGS_MESSAGE_TYPE = 'sog:set-visual-flags';
 
 export const VISUAL_FLAG_VARIANTS = {
-  grappleEntryMode: ['off', 'button_plus_walk', 'manual_grab_only', 'snappy_auto'],
-  grappleBeatStyle: ['off', 'sor_three_piece', 'rapid_pummel', 'hold_for_throw'],
-  grappleThrowArc: ['off', 'overhead_back_suplex', 'power_slam_choice', 'vault_behind_sor'],
-  grappleVictimAnim: ['off', 'struggle_and_gut', 'tension_shiver'],
-  grappleBowlingJuice: ['off', 'bowling_chain', 'heavy_skid_crash'],
-  grappleImpactPolish: ['off', 'subtle_crunch', 'cinematic_throw']
+  perfectEvadeDrama: ['off', 'time_snap', 'mirror_phantom'],
+  wallBounceImpact: ['off', 'edge_crackle', 'rebound_echo'],
+  propBreakSpectacle: ['off', 'material_burst', 'comic_pop'],
+  rangedProjectileTrails: ['off', 'luminous_streak', 'ember_ribbon'],
+  stageIntroReveal: ['off', 'arcade_walk_in', 'curtain_zoom'],
+  bossKoDrama: ['off', 'arcade_slowmo', 'strobe_silhouette'],
+  atmosphericLightingPools: ['off', 'soft_pools', 'hero_rim_pass'],
+  weaponDurabilityCue: ['off', 'last_hit_glint', 'crit_final_swing'],
+  comboMomentumGlow: ['off', 'foot_sparks', 'overdrive_aura'],
+  bikerEntranceJuice: ['off', 'headlight_sparks', 'tire_skid_fade'],
+  foregroundDepthBlur: ['off', 'cinema_fade', 'silhouette_tint'],
+  victoryStageFlourish: ['off', 'hero_spotlight', 'team_salute']
 } as const;
 
 export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
@@ -38,21 +44,33 @@ export const VISUAL_FLAG_KEYS: readonly VisualFlagKey[] = Object.keys(
 ) as VisualFlagKey[];
 
 export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {
-  grappleEntryMode: 'batch-03',
-  grappleBeatStyle: 'batch-03',
-  grappleThrowArc: 'batch-03',
-  grappleVictimAnim: 'batch-03',
-  grappleBowlingJuice: 'batch-03',
-  grappleImpactPolish: 'batch-03'
+  perfectEvadeDrama: 'batch-04',
+  wallBounceImpact: 'batch-04',
+  propBreakSpectacle: 'batch-04',
+  rangedProjectileTrails: 'batch-04',
+  stageIntroReveal: 'batch-04',
+  bossKoDrama: 'batch-04',
+  atmosphericLightingPools: 'batch-04',
+  weaponDurabilityCue: 'batch-04',
+  comboMomentumGlow: 'batch-04',
+  bikerEntranceJuice: 'batch-04',
+  foregroundDepthBlur: 'batch-04',
+  victoryStageFlourish: 'batch-04'
 };
 
 export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
-  grappleEntryMode: 'off',
-  grappleBeatStyle: 'off',
-  grappleThrowArc: 'off',
-  grappleVictimAnim: 'off',
-  grappleBowlingJuice: 'off',
-  grappleImpactPolish: 'off'
+  perfectEvadeDrama: 'off',
+  wallBounceImpact: 'off',
+  propBreakSpectacle: 'off',
+  rangedProjectileTrails: 'off',
+  stageIntroReveal: 'off',
+  bossKoDrama: 'off',
+  atmosphericLightingPools: 'off',
+  weaponDurabilityCue: 'off',
+  comboMomentumGlow: 'off',
+  bikerEntranceJuice: 'off',
+  foregroundDepthBlur: 'off',
+  victoryStageFlourish: 'off'
 };
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {

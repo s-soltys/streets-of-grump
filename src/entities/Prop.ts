@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { PROPS_SHEET, PROP_FRAMES } from '../data/spriteFrames';
+import { visualFlags } from '../systems/VisualFlags';
 import type { ItemType, PropType } from '../types/game';
 
 export type PropMaterial = 'wood' | 'glass' | 'crystal' | 'metal';
@@ -16,6 +17,8 @@ export class PropEntity {
   public broken = false;
   private flashTimer = 0;
   private shakeTimer = 0;
+  private recoilTiltMs = 0;
+  private recoilSign = 1;
 
   constructor(scene: Phaser.Scene, propType: PropType, x: number, groundY: number, drop?: ItemType) {
     this.propType = propType;
@@ -56,6 +59,21 @@ export class PropEntity {
     this.hp -= Math.max(1, dmg > 18 ? 2 : 1);
     this.flashTimer = 90;
     this.shakeTimer = 140;
+    const spec = visualFlags.get('propBreakSpectacle');
+    if (spec !== 'off') {
+      this.recoilTiltMs = 150;
+      this.recoilSign = Math.random() < 0.5 ? -1 : 1;
+      if (spec === 'comic_pop') {
+        this.sprite.setScale(1.14, 0.88);
+        this.sprite.scene.tweens.add({
+          targets: this.sprite,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 140,
+          ease: 'Quad.easeOut'
+        });
+      }
+    }
     this.sprite.setTint(0xffffff);
     this.sprite.setTintMode(Phaser.TintModes.FILL);
 
@@ -87,6 +105,12 @@ export class PropEntity {
       this.sprite.x = this.worldX + offset;
     } else {
       this.sprite.x = this.worldX;
+    }
+    if (this.recoilTiltMs > 0) {
+      this.recoilTiltMs = Math.max(0, this.recoilTiltMs - dtMs);
+      this.sprite.setAngle(this.recoilTiltMs > 0 ? this.recoilSign * 8 * (this.recoilTiltMs / 150) : 0);
+    } else if (this.sprite.angle !== 0) {
+      this.sprite.setAngle(0);
     }
   }
 }

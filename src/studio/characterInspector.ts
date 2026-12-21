@@ -362,8 +362,6 @@ export function createCharacterInspector(
                 <select id="insp-grapple-mode">
                   <option value="back_suplex" selected>Overhead Back-Throw</option>
                   <option value="forward_heave">Forward Heave</option>
-                  <option value="power_slam">Power Slam</option>
-                  <option value="vault_behind">Vault Behind + Suplex</option>
                 </select>
               </label>
               <button type="button" class="studio-btn" id="insp-grapple-play" aria-pressed="true">PLAYING</button>
@@ -1035,7 +1033,6 @@ export function createCharacterInspector(
       let vicAngle = 0;
       let phaseLabel = 'CLINCH';
       let spark = false;
-      let ring = false;
 
       const t = grappleTimeMs;
       if (t < 300) {
@@ -1056,27 +1053,10 @@ export function createCharacterInspector(
         spark = kp < 90;
         phaseLabel = 'KNEE #1 -> GUT HIT';
       } else if (t < 1520) {
-        if (mode === 'vault_behind') {
-          const vp = (t - 1180) / 340;
-          heroFrame = 33;
-          heroX = heroBaseX + vp * 64;
-          heroZ = Math.sin(vp * Math.PI) * 34;
-          vicFrame = 25;
-          vicX = heroBaseX + 32;
-          vicFacing = -1;
-          phaseLabel = 'VAULT BEHIND';
-        } else {
-          heroFrame = 89;
-          vicFrame = Math.floor(t / 160) % 2 === 0 ? 24 : 25;
-          phaseLabel = 'HOLD';
-        }
+        heroFrame = 89;
+        vicFrame = Math.floor(t / 160) % 2 === 0 ? 24 : 25;
+        phaseLabel = 'HOLD';
       } else if (t < 1900) {
-        if (mode === 'vault_behind') {
-          heroX = heroBaseX + 64;
-          heroFacing = -1;
-          vicX = heroBaseX + 32;
-          vicFacing = -1;
-        }
         const kp = t - 1520;
         heroFrame = kp < 180 ? 90 : 89;
         vicFrame = kp < 210 ? 26 : 25;
@@ -1084,39 +1064,24 @@ export function createCharacterInspector(
         phaseLabel = 'KNEE #2 -> GUT HIT';
       } else if (t < 2360) {
         const lp = (t - 1900) / 460;
-        if (mode === 'vault_behind') {
-          heroX = heroBaseX + 64;
-          heroFacing = -1;
-          vicX = heroBaseX + 32 + (heroX - (heroBaseX + 32)) * lp;
-        } else {
-          const targetPeakX = mode === 'forward_heave' ? heroBaseX + 8 : heroBaseX - 8;
-          vicX = heroBaseX + 32 + (targetPeakX - (heroBaseX + 32)) * lp;
-        }
+        const targetPeakX = mode === 'forward_heave' ? heroBaseX + 8 : heroBaseX - 8;
+        vicX = heroBaseX + 32 + (targetPeakX - (heroBaseX + 32)) * lp;
         heroFrame = 91;
         vicFrame = 27;
         vicZ = 14 + Math.sin(lp * Math.PI * 0.5) * 38;
         phaseLabel = 'OVERHEAD HOIST';
       } else {
         const tp = (t - 2360) / 1040;
-        const dir: 1 | -1 = mode === 'forward_heave' ? 1 : mode === 'vault_behind' ? 1 : -1;
-        heroX = mode === 'vault_behind' ? heroBaseX + 64 : heroBaseX;
-        heroFacing = mode === 'power_slam' ? 1 : dir;
+        const dir: 1 | -1 = mode === 'forward_heave' ? 1 : -1;
+        heroX = heroBaseX;
+        heroFacing = dir;
         heroFrame = tp < 0.3 ? 26 : tp < 0.65 ? 54 : 45;
-        if (mode === 'power_slam') {
-          vicFrame = tp < 0.18 ? 28 : 7;
-          vicX = heroBaseX + 46;
-          vicZ = tp < 0.18 ? Math.max(0, 48 * (1 - tp / 0.18)) : 0;
-          vicFacing = -1;
-          ring = tp >= 0.18 && tp < 0.55;
-          phaseLabel = 'POWER SLAM CRASH';
-        } else {
-          vicFrame = 28;
-          vicX = heroX + dir * (16 + tp * 140);
-          vicZ = Math.max(0, 48 + tp * 12 - tp * tp * 98);
-          vicFacing = dir === 1 ? -1 : 1;
-          vicAngle = tp * 220 * dir;
-          phaseLabel = mode === 'forward_heave' ? 'FORWARD HEAVE' : 'BACK-THROW SPIN';
-        }
+        vicFrame = 28;
+        vicX = heroX + dir * (16 + tp * 140);
+        vicZ = Math.max(0, 48 + tp * 12 - tp * tp * 98);
+        vicFacing = dir === 1 ? -1 : 1;
+        vicAngle = tp * 220 * dir;
+        phaseLabel = mode === 'forward_heave' ? 'FORWARD HEAVE' : 'BACK-THROW SPIN';
       }
 
       const drawCell = (img: HTMLImageElement, cols: number, frame: number, x: number, z: number, facing: 1 | -1, deg: number) => {
@@ -1158,13 +1123,6 @@ export function createCharacterInspector(
         grappleCtx.fillRect(sx - 10, sy - 2, 20, 4);
         grappleCtx.fillStyle = '#ffffff';
         grappleCtx.fillRect(sx - 3, sy - 3, 6, 6);
-      }
-      if (ring) {
-        grappleCtx.strokeStyle = '#ffcf44';
-        grappleCtx.lineWidth = 2;
-        grappleCtx.beginPath();
-        grappleCtx.ellipse(Math.round(vicX), groundY - 2, 34, 9, 0, 0, Math.PI * 2);
-        grappleCtx.stroke();
       }
       grappleReadout.textContent = `HERO f${heroFrame} · VICTIM f${vicFrame} · ${phaseLabel}`;
     }

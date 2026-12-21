@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
 import { PARALLAX_BANDS } from '../data/stageTemplates';
 import type { AmbientPresetId, ParallaxLayerSpec, StageVisualTemplate } from '../types/game';
+import { visualFlags } from './VisualFlags';
 
 interface WeatherParticle {
   obj: Phaser.GameObjects.Rectangle;
@@ -152,6 +153,7 @@ export class StageParallaxRenderer {
   private midTile: Phaser.GameObjects.TileSprite | null = null;
   private roadTile: Phaser.GameObjects.TileSprite | null = null;
   private fgTile: Phaser.GameObjects.TileSprite | null = null;
+  private roadLightPools: Array<{ obj: Phaser.GameObjects.Ellipse; offsetX: number; periodX: number; color: number }> = [];
 
   private curbShadows: Array<{ obj: Phaser.GameObjects.Rectangle; baseY: number }> = [];
   private skyFlashOverlay: Phaser.GameObjects.Rectangle | null = null;
@@ -326,6 +328,35 @@ export class StageParallaxRenderer {
 
     this.curbShadows.push({ obj: upper, baseY: 209 }, { obj: lower, baseY: 214 });
     this.managedObjects.push(upper, lower);
+
+    // Visual Pitch P37: atmosphericLightingPools (reusable additive street pools, toggled dynamically)
+    const preset = this.visuals.ambientPreset;
+    const poolColors = preset.startsWith('berlin')
+      ? [0x48e0f0, 0xf472b6, 0x48e0f0]
+      : preset.startsWith('fantasy')
+        ? [0xc084fc, 0xfef08a, 0x67e8f9]
+        : [0xffe8a3, 0x48e0f0, 0xffe8a3];
+    for (let i = 0; i < 3; i++) {
+      const col = poolColors[i];
+      const pool = this.scene.add
+        .ellipse(0, 268 + (i % 2) * 28, 138, 42, col, 0.14)
+        .setScrollFactor(0)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(STAGE_DEPTHS.ROAD_FX + 0.5)
+        .setVisible(false);
+      this.roadLightPools.push({ obj: pool, offsetX: 110 + i * 240, periodX: 720, color: col });
+      this.managedObjects.push(pool);
+    }
+  }
+
+  public getLightPoolTintAt(worldX: number, scrollX: number): number | null {
+    if (visualFlags.get('atmosphericLightingPools') === 'off') return null;
+    const sx = worldX - scrollX;
+    for (let i = 0; i < this.roadLightPools.length; i++) {
+      const p = this.roadLightPools[i];
+      if (Math.abs(sx - p.obj.x) <= 64) return p.color;
+    }
+    return null;
   }
 
   private addWeatherRect(
@@ -1069,14 +1100,34 @@ export class StageParallaxRenderer {
       shadow.obj.y = shadow.baseY - worldShakeY;
     }
 
-    // Layer 4: Foreground Parallax Framing + smooth combat-lock readability auto-dim
+    // Visual Pitch P37: atmosphericLightingPools
+    const showPools = visualFlags.get('atmosphericLightingPools') !== 'off';
+    for (let i = 0; i < this.roadLightPools.length; i++) {
+      const p = this.roadLightPools[i];
+      p.obj.setVisible(showPools);
+      if (showPools) {
+        const wx = (((p.offsetX - scrollX) % p.periodX) + p.periodX) % p.periodX - 100;
+        p.obj.x = Math.round(wx);
+        p.obj.y = (i % 2 === 0 ? 268 : 296) - worldShakeY;
+      }
+    }
+
+    // Layer 4: Foreground Parallax Framing + combat-lock readability auto-dim (+ P41 foregroundDepthBlur)
     if (this.fgTile && this.fgEnabled) {
+      const fgMode = visualFlags.get('foregroundDepthBlur');
       this.fgTile.tilePositionX = Math.round(scrollX * (this.visuals.foreground?.scrollFactorX ?? 1.22));
       this.fgTile.y = this.fgBaseY - worldShakeY + fgShiftY;
-      const targetAlpha = isLocked ? this.fgLockDimAlpha : this.fgBaseAlpha;
+      const lockedTarget = fgMode === 'cinema_fade' ? 0.24 : this.fgLockDimAlpha;
+      const freeTarget = fgMode === 'cinema_fade' ? 0.85 : this.fgBaseAlpha;
+      const targetAlpha = isLocked ? lockedTarget : freeTarget;
       const ease = 1 - Math.exp(-9 * dtSec);
       this.fgCurrentAlpha += (targetAlpha - this.fgCurrentAlpha) * ease;
       this.fgTile.setAlpha(this.fgCurrentAlpha);
+      if (fgMode === 'silhouette_tint') {
+        this.fgTile.setTint(0x181c30);
+      } else {
+        this.fgTile.clearTint();
+      }
     }
 
     if (!this.atmoEnabled) return;
@@ -1277,6 +1328,7 @@ export class StageParallaxRenderer {
     this.sweepBeams = [];
     this.crowdFlashbulbs = [];
     this.subwaySweepParts = [];
+    this.roadLightPools = [];
     this.skyTile = null;
     this.farTile = null;
     this.midDynamicTrain = null;

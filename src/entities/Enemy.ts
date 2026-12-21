@@ -87,7 +87,6 @@ export class EnemyEntity {
   public onGroundImpact?: (x: number, groundY: number, heavy: boolean) => void;
   public onWallBounce?: (x: number, groundY: number, z: number, wallSide: -1 | 1) => void;
   public onDefeatBurst?: (enemy: EnemyEntity, stage: number) => void;
-  public onSlamImpact?: (x: number, groundY: number, ownerIndex: 0 | 1, slammed: EnemyEntity) => void;
 
   /** SoR4-style corner wall-bounce juggle window (max 2 follow-up pops per knockdown). */
   public wallBounceJuggleWindowMs = 0;
@@ -130,12 +129,11 @@ export class EnemyEntity {
   public isThrowHoisted = false;
   private grappledHitMs = 0;
   private grappleStrugglePhase = 0;
-  private grappleRemainingMs = 2800;
   private grappleBreakMs = 0;
   private thrownEchoAccumMs = 0;
   private thrownSpinDeg = 0;
-  private throwSlamShockwave = false;
-  private strainTickAccumMs = 0;
+  private wallReboundEchoMs = 0;
+  private wallReboundEchoAccumMs = 0;
 
   public dead = false;
   private knockedFlat = false;
@@ -299,6 +297,10 @@ export class EnemyEntity {
       this.vx = -this.vx * 0.48;
       this.vz = Math.max(this.vz, 155);
       this.facing = 1;
+      if (visualFlags.get('wallBounceImpact') === 'rebound_echo') {
+        this.wallReboundEchoMs = 220;
+        this.wallReboundEchoAccumMs = 0;
+      }
       this.onWallBounce?.(wallMinX, this.groundY, this.z, -1);
     } else if (this.vx > 0 && this.worldX >= wallMaxX) {
       this.worldX = wallMaxX;
@@ -308,6 +310,10 @@ export class EnemyEntity {
       this.vx = -this.vx * 0.48;
       this.vz = Math.max(this.vz, 155);
       this.facing = -1;
+      if (visualFlags.get('wallBounceImpact') === 'rebound_echo') {
+        this.wallReboundEchoMs = 220;
+        this.wallReboundEchoAccumMs = 0;
+      }
       this.onWallBounce?.(wallMaxX, this.groundY, this.z, 1);
     }
   }
@@ -601,10 +607,6 @@ export class EnemyEntity {
     return this.sprite.texture.frameTotal - 1 >= 30;
   }
 
-  public setGrappleRemainingMs(ms: number): void {
-    this.grappleRemainingMs = Math.max(0, ms);
-  }
-
   public startGrappled(heroFacing?: 1 | -1): void {
     this.clearSlamWarning();
     this.clearTelegraphGlint();
@@ -616,9 +618,7 @@ export class EnemyEntity {
     this.isThrowHoisted = false;
     this.grappledHitMs = 0;
     this.grappleStrugglePhase = 0;
-    this.grappleRemainingMs = 2800;
     this.grappleBreakMs = 0;
-    this.strainTickAccumMs = 0;
     if (heroFacing) {
       this.facing = heroFacing === 1 ? -1 : 1;
     }
@@ -629,12 +629,12 @@ export class EnemyEntity {
     }
   }
 
-  public playGrappledGutHit(fromBehind = false): void {
+  public playGrappledGutHit(): void {
     this.grappledHitMs = 175;
     this.hitFlashMs = Math.max(this.hitFlashMs, 95);
     this.sprite.setTint(0xffffff);
     this.sprite.setTintMode(Phaser.TintModes.FILL);
-    this.triggerSquash(fromBehind ? 1.05 : 0.94, fromBehind ? 0.96 : 1.06, 95);
+    this.triggerSquash(0.94, 1.06, 95);
     if (this.hasGrappleV4Sprites()) {
       this.playAnim('grappled_hit', false);
     } else {
@@ -696,32 +696,24 @@ export class EnemyEntity {
     dir: 1 | -1,
     ownerIndex: 0 | 1,
     dmg: number,
-    opts?: { mode?: 'back' | 'forward' | 'slam'; startZ?: number; speedX?: number; vz?: number }
+    opts?: { mode?: 'back' | 'forward'; startZ?: number; speedX?: number; vz?: number }
   ): void {
     this.clearSlamWarning();
     this.clearTelegraphGlint();
-    const mode = opts?.mode ?? 'back';
     this.isThrowHoisted = false;
     this.grappledHitMs = 0;
     this.jitterOffsetX = 0;
     this.thrownEchoAccumMs = 0;
     this.thrownSpinDeg = 0;
-    this.throwSlamShockwave = mode === 'slam';
     this.state = 'thrown';
     this.throwOwner = ownerIndex;
     this.throwHitSet.clear();
     this.facing = dir === 1 ? -1 : 1;
-    if (mode === 'slam') {
-      this.vx = dir * (opts?.speedX ?? 110);
-      this.vz = opts?.vz ?? -190;
-      this.z = Math.max(36, opts?.startZ ?? 44);
-    } else {
-      this.vx = dir * (opts?.speedX ?? 305);
-      this.vz = opts?.vz ?? 235;
-      this.z = opts?.startZ ?? 24;
-    }
+    this.vx = dir * (opts?.speedX ?? 305);
+    this.vz = opts?.vz ?? 235;
+    this.z = opts?.startZ ?? 24;
     this.hp = Math.max(0, this.hp - dmg);
-    this.stateTimerMs = mode === 'slam' ? 560 : 920;
+    this.stateTimerMs = 920;
     this.knockedFlat = false;
     this.knockdownBounces = 0;
     this.wallBouncedThisFall = false;
@@ -1023,7 +1015,6 @@ export class EnemyEntity {
     }
 
     if (this.state === 'grappled') {
-      const victimMode = visualFlags.get('grappleVictimAnim');
       if (this.isThrowHoisted) {
         this.jitterOffsetX = 0;
       } else if (this.grappledHitMs > 0) {
@@ -1034,33 +1025,7 @@ export class EnemyEntity {
         }
       } else {
         this.grappleStrugglePhase += dtSec;
-        if (victimMode === 'tension_shiver') {
-          const nearBreak = this.grappleRemainingMs <= 700;
-          const shiver = nearBreak ? (Math.floor(this.scene.time.now / 28) % 2 === 0 ? 2 : -2) : Math.round(Math.sin(this.grappleStrugglePhase * 11) * 1);
-          this.jitterOffsetX = shiver;
-          if (nearBreak) {
-            this.strainTickAccumMs += dtMs;
-            if (this.strainTickAccumMs >= 160) {
-              this.strainTickAccumMs = 0;
-              for (let s = 0; s < 2; s++) {
-                const tx = Math.round(this.worldX + (s === 0 ? -8 : 8));
-                const ty = Math.round(this.groundY - 68 + s * 3);
-                const tick = this.scene.add.rectangle(tx, ty, 3, 1, 0xffcf44, 0.92).setDepth(this.groundY + 2);
-                this.scene.tweens.add({
-                  targets: tick,
-                  y: ty - 6,
-                  alpha: 0,
-                  duration: 160,
-                  onComplete: () => tick.destroy()
-                });
-              }
-            }
-          }
-        } else if (victimMode === 'struggle_and_gut') {
-          this.jitterOffsetX = Math.round(Math.sin(this.grappleStrugglePhase * 11) * 1);
-        } else {
-          this.jitterOffsetX = 0;
-        }
+        this.jitterOffsetX = Math.round(Math.sin(this.grappleStrugglePhase * 11) * 1);
       }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX, lockMaxX);
       return;
@@ -1076,73 +1041,42 @@ export class EnemyEntity {
     }
 
     if (this.state === 'thrown') {
-      const bowlMode = visualFlags.get('grappleBowlingJuice');
       this.stateTimerMs -= dtMs;
       this.worldX += this.vx * dtSec;
       this.z += this.vz * dtSec;
-      this.vz -= (this.throwSlamShockwave ? 1150 : 930) * dtSec;
-      if (bowlMode === 'bowling_chain') {
-        this.thrownEchoAccumMs += dtMs;
-        this.thrownSpinDeg += dtSec * 360 * (this.vx >= 0 ? 1 : -1);
-        if (this.thrownEchoAccumMs >= 48) {
-          this.thrownEchoAccumMs = 0;
-          const echo = this.scene.add.sprite(
-            this.sprite.x,
-            this.sprite.y,
-            this.def.textureKey,
-            this.sprite.frame?.name ?? ENEMY_FRAMES.knockdown[0]
-          );
-          echo.setOrigin(0.5, this.sizeProfile.footAnchorY / this.sizeProfile.frameHeight);
-          echo.setFlipX(this.sprite.flipX);
-          echo.setScale(this.sprite.scaleX, this.sprite.scaleY);
-          echo.setAngle(this.sprite.angle);
-          echo.setTint(this.throwHitSet.size > 0 ? 0xffcf44 : 0x48e0f0);
-          echo.setAlpha(0.36);
-          echo.setDepth(this.groundY - 0.5);
-          this.scene.tweens.add({
-            targets: echo,
-            alpha: 0,
-            duration: 150,
-            onComplete: () => echo.destroy()
-          });
-        }
+      this.vz -= 930 * dtSec;
+      this.thrownEchoAccumMs += dtMs;
+      this.thrownSpinDeg += dtSec * 360 * (this.vx >= 0 ? 1 : -1);
+      if (this.thrownEchoAccumMs >= 48) {
+        this.thrownEchoAccumMs = 0;
+        const echo = this.scene.add.sprite(
+          this.sprite.x,
+          this.sprite.y,
+          this.def.textureKey,
+          this.sprite.frame?.name ?? ENEMY_FRAMES.knockdown[0]
+        );
+        echo.setOrigin(0.5, this.sizeProfile.footAnchorY / this.sizeProfile.frameHeight);
+        echo.setFlipX(this.sprite.flipX);
+        echo.setScale(this.sprite.scaleX, this.sprite.scaleY);
+        echo.setAngle(this.sprite.angle);
+        echo.setTint(this.throwHitSet.size > 0 ? 0xffcf44 : 0x48e0f0);
+        echo.setAlpha(0.36);
+        echo.setDepth(this.groundY - 0.5);
+        this.scene.tweens.add({
+          targets: echo,
+          alpha: 0,
+          duration: 150,
+          onComplete: () => echo.destroy()
+        });
       }
       this.checkWallRebound(lockMinX, lockMaxX);
       if (this.z <= 0) {
-        const wasSlam = this.throwSlamShockwave;
-        this.throwSlamShockwave = false;
         this.z = 0;
-        this.vz = wasSlam ? 78 : 92;
-        this.vx *= bowlMode === 'heavy_skid_crash' ? 0.58 : 0.35;
+        this.vz = 92;
+        this.vx *= 0.35;
         this.knockdownBounces = 1;
         this.sprite.setAngle(0);
-        const heavyImpact = wasSlam || bowlMode === 'heavy_skid_crash';
-        this.onGroundImpact?.(this.worldX, this.groundY, heavyImpact);
-        if (bowlMode === 'heavy_skid_crash') {
-          for (let s = 0; s < 4; s++) {
-            const sd = this.scene.add
-              .rectangle(
-                Math.round(this.worldX - Math.sign(this.vx || this.facing) * (4 + s * 6)),
-                Math.round(this.groundY - 2),
-                6,
-                3,
-                s % 2 === 0 ? 0xffcf44 : 0xdbe4f5,
-                0.72
-              )
-              .setDepth(this.groundY - 0.25);
-            this.scene.tweens.add({
-              targets: sd,
-              x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 18),
-              y: sd.y - 4,
-              alpha: 0,
-              duration: 210,
-              onComplete: () => sd.destroy()
-            });
-          }
-        }
-        if (wasSlam) {
-          this.onSlamImpact?.(this.worldX, this.groundY, this.throwOwner, this);
-        }
+        this.onGroundImpact?.(this.worldX, this.groundY, true);
         if (this.hp <= 0) {
           this.state = 'dying';
           this.deathTimerMs = 520;
@@ -1698,6 +1632,31 @@ export class EnemyEntity {
 
     const rx = Math.round(this.worldX);
     const ry = Math.round(this.groundY);
+    if (this.wallReboundEchoMs > 0) {
+      this.wallReboundEchoMs = Math.max(0, this.wallReboundEchoMs - dtSec * 1000);
+      this.wallReboundEchoAccumMs += dtSec * 1000;
+      if (this.wallReboundEchoAccumMs >= 75) {
+        this.wallReboundEchoAccumMs = 0;
+        const eg = this.scene.add.sprite(
+          this.sprite.x,
+          this.sprite.y,
+          this.def.textureKey,
+          this.sprite.frame?.name ?? ENEMY_FRAMES.knockdown[0]
+        );
+        eg.setOrigin(0.5, this.sizeProfile.footAnchorY / this.sizeProfile.frameHeight);
+        eg.setFlipX(this.sprite.flipX);
+        eg.setScale(this.sprite.scaleX, this.sprite.scaleY);
+        eg.setTint(0xffcf44);
+        eg.setAlpha(0.45);
+        eg.setDepth(this.groundY - 0.5);
+        this.scene.tweens.add({
+          targets: eg,
+          alpha: 0,
+          duration: 180,
+          onComplete: () => eg.destroy()
+        });
+      }
+    }
     this.shadow.setPosition(rx, ry + 2);
     const sc = Math.max(0.45, 1 - this.z / 165);
     this.shadow.setScale(this.shadowBaseScaleX * sc, this.shadowBaseScaleY * sc);
@@ -1716,10 +1675,10 @@ export class EnemyEntity {
     this.sprite.setFlipX(this.facing === -1);
     this.sprite.setDepth(this.groundY);
 
-    // Productized P14: weaker knockdown tumble pitch arc (+ velocity-synced tumble in bowling_chain)
+    // Productized P14 + P29 bowling_chain velocity-synced spin
     const isTumbleState =
       this.state === 'knockdown' || this.state === 'thrown' || this.defeatSubPhase === 'normal_fall';
-    if (this.state === 'thrown' && visualFlags.get('grappleBowlingJuice') === 'bowling_chain') {
+    if (this.state === 'thrown') {
       this.sprite.setAngle(this.thrownSpinDeg % 360);
     } else if (isTumbleState && this.z > 2 && !this.isThrowHoisted) {
       this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing);

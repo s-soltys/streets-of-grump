@@ -336,14 +336,14 @@ test('Normal reaches the ending through all 11 stages on shared keys', t => play
 test('Normal reaches the ending through all 11 stages on simulated gamepads', t => playCampaign(t, true));
 
 test('session visual flag overrides stay temporary and help reflects productized controls', async t => {
-  const { page } = await openGame(browser, t, '?vfMode=preview&vf=grappleThrowArc:overhead_back_suplex');
+  const { page } = await openGame(browser, t, '?vfMode=preview&vf=propBreakSpectacle:material_burst');
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'true');
   await page.locator('#btn-scanlines').click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
   assert.equal(saved.crt, false);
   assert.equal(saved.vdpQuantize, true);
   assert.equal(await page.evaluate(() => localStorage.getItem('streets-of-grump-visual-flags-v1')), null);
-  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), 'grappleThrowArc:overhead_back_suplex');
+  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), 'propBreakSpectacle:material_burst');
   assert.equal(await page.locator('#screen-viewport').evaluate(el => el.classList.contains('bloom-off')), true);
   await page.locator('#btn-vdp').click();
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'false');
@@ -355,11 +355,7 @@ test('session visual flag overrides stay temporary and help reflects productized
 });
 
 test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhead arc', async t => {
-  const { page, scene, advance } = await openGame(
-    browser,
-    t,
-    '?stage=w1-1&vfMode=preview&vf=grappleEntryMode:button_plus_walk,grappleThrowArc:overhead_back_suplex,grappleVictimAnim:struggle_and_gut'
-  );
+  const { page, scene, advance } = await openGame(browser, t, '?stage=w1-1');
   assert.equal(await scene(), 'StageScene');
   // Walk slightly right until W1-1 Wave 0 spawns a grabbable Corner Punk
   await page.keyboard.down('d');

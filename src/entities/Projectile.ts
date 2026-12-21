@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { ITEM_DEFS, getWeaponTiming } from '../data/items';
 import { FX_FRAMES, FX_WEAPON_FRAMES, HELD_WEAPON_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
+import { visualFlags } from '../systems/VisualFlags';
 import type { ProjectileKind, ProjectileOwner, WeaponSfxKey, WeaponType } from '../types/game';
 
 export type { ProjectileKind, ProjectileOwner };
@@ -64,6 +65,7 @@ export class ProjectileEntity {
   private readonly initialGroundY: number;
   private readonly targetGroundY?: number;
   private readonly useSpinSprite: boolean = false;
+  private trailAccumMs = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -327,6 +329,45 @@ export class ProjectileEntity {
     this.shadow.setDepth(this.groundY - 1);
     this.sprite.setPosition(Math.round(this.worldX), Math.round(this.groundY - this.z));
     this.sprite.setDepth(this.groundY + 4);
+
+    // Visual Pitch P34: rangedProjectileTrails
+    const trailMode = visualFlags.get('rangedProjectileTrails');
+    if (trailMode !== 'off' && this.sprite.scene) {
+      this.trailAccumMs += dtMs;
+      if (this.trailAccumMs >= 26) {
+        this.trailAccumMs = 0;
+        const sc = this.sprite.scene;
+        const col = this.slashColor ?? 0x48e0f0;
+        const tx = Math.round(this.worldX - this.facing * 8);
+        const ty = Math.round(this.groundY - this.z);
+        if (trailMode === 'luminous_streak') {
+          const dash = sc.add
+            .rectangle(tx, ty, this.kind === 'grenade_lob' ? 6 : 14, 3, col, 0.65)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(this.groundY + 3.2);
+          sc.tweens.add({
+            targets: dash,
+            scaleX: 0.2,
+            alpha: 0,
+            duration: 110,
+            onComplete: () => dash.destroy()
+          });
+        } else if (trailMode === 'ember_ribbon') {
+          const mote = sc.add
+            .rectangle(tx, ty + Math.round((Math.random() - 0.5) * 4), 2, 2, Math.random() < 0.5 ? 0xffcf44 : col, 0.9)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(this.groundY + 3.2);
+          sc.tweens.add({
+            targets: mote,
+            y: ty - 6,
+            alpha: 0,
+            duration: 170,
+            onComplete: () => mote.destroy()
+          });
+        }
+      }
+    }
+
     if (this.lifeMs <= 0) {
       if (this.kind === 'grenade_lob') {
         this.pendingDetonation = true;
