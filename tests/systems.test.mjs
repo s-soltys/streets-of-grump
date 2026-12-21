@@ -173,22 +173,52 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   assert.equal(sessionStore.results.bestStageGrade, null);
 });
 
-test('visual flags stay empty between batches and reject unknown values cleanly', () => {
-  assert.equal(VISUAL_FLAG_KEYS.length, 0);
-  assert.deepEqual(DEFAULT_VISUAL_FLAGS, {});
+test('visual flags expose Batch 03 grapple pitches, default to off, and reject unknown values', () => {
+  const expectedKeys = [
+    'grappleEntryMode',
+    'grappleBeatStyle',
+    'grappleThrowArc',
+    'grappleVictimAnim',
+    'grappleBowlingJuice',
+    'grappleImpactPolish'
+  ];
+  assert.deepEqual(VISUAL_FLAG_KEYS, expectedKeys);
+  for (const key of expectedKeys) {
+    assert.equal(DEFAULT_VISUAL_FLAGS[key], 'off');
+  }
   assert.equal(visualFlags.getActiveCount(), 0);
   assert.equal(visualFlags.toQueryString(), '');
 
-  assert.deepEqual(parseVisualFlags({ anything: 'x', livingIdleBreathing: 'subtle_breath' }), {});
-  assert.deepEqual(parseVisualFlagQuery('foo:bar,baz:qux'), {});
-  assert.equal(serializeVisualFlagQuery({}), '');
+  const parsed = parseVisualFlags({
+    grappleEntryMode: 'button_plus_walk',
+    grappleThrowArc: 'overhead_back_suplex',
+    grappleVictimAnim: 'bogus_value',
+    livingIdleBreathing: 'subtle_breath'
+  });
+  assert.equal(parsed.grappleEntryMode, 'button_plus_walk');
+  assert.equal(parsed.grappleThrowArc, 'overhead_back_suplex');
+  assert.equal(parsed.grappleVictimAnim, 'off');
+  assert.equal('livingIdleBreathing' in parsed, false);
+
+  const q = parseVisualFlagQuery('grappleEntryMode:manual_grab_only,grappleBowlingJuice:bowling_chain,foo:bar');
+  assert.deepEqual(q, {
+    grappleEntryMode: 'manual_grab_only',
+    grappleBowlingJuice: 'bowling_chain'
+  });
+  assert.equal(
+    serializeVisualFlagQuery(q),
+    'grappleEntryMode:manual_grab_only,grappleBowlingJuice:bowling_chain'
+  );
 
   const events = [];
   const off = visualFlags.subscribe(state => events.push(state));
+  visualFlags.setMany({ grappleThrowArc: 'power_slam_choice' }, { persist: false });
+  assert.equal(visualFlags.getActiveCount(), 1);
+  assert.equal(visualFlags.toQueryString(), 'grappleThrowArc:power_slam_choice');
   visualFlags.resetAll();
   off();
   assert.equal(visualFlags.getActiveCount(), 0);
-  assert.deepEqual(events, []);
+  assert.equal(events.length, 2);
 });
 
 test('AssetRegistry covers every stage, race, cutscene, sanctuary, and ending with disjoint pools', () => {

@@ -1248,21 +1248,25 @@ def check_characters(
         w, h = im.size
         if path.name in enemy_expected_specs:
             cell, allow_hover = enemy_expected_specs[path.name]
-            expected_sizes = {(cell * 4, cell * 4), (cell * 6, cell * 4)}
+            expected_sizes = {(cell * 4, cell * 4), (cell * 6, cell * 4), (cell * 6, cell * 5)}
         else:
             allow_hover = False
-            cell = w // 6 if w % 6 == 0 and h == (w // 6) * 4 else w // 4
-            expected_sizes = {(cell * 4, cell * 4), (cell * 6, cell * 4)}
+            if w % 6 == 0 and h in ((w // 6) * 4, (w // 6) * 5):
+                cell = w // 6
+            else:
+                cell = w // 4
+            expected_sizes = {(cell * 4, cell * 4), (cell * 6, cell * 4), (cell * 6, cell * 5)}
 
         if (w, h) not in expected_sizes:
             res.failures.append(
-                f"{path.name}: expected {cell*6}x{cell*4} (24f V4 6x4) or {cell*4}x{cell*4} (16f 4x4), got {w}x{h}"
+                f"{path.name}: expected {cell*6}x{cell*5} (30f V4 6x5), {cell*6}x{cell*4} (24f V4 6x4), or {cell*4}x{cell*4} (16f 4x4), got {w}x{h}"
             )
             continue
 
-        is_v4_enemy = (w == cell * 6 and h == cell * 4)
+        is_v4_enemy = (w == cell * 6 and h in (cell * 4, cell * 5))
         cols = 6 if is_v4_enemy else 4
-        total_frames = cols * 4
+        rows = h // cell
+        total_frames = cols * rows
         walk_indices = list(range(8, 16))
         masks = {}
         bounds = {}

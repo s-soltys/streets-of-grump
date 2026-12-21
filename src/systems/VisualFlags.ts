@@ -6,7 +6,7 @@
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Batch 01 and Batch 02 are resolved; 0 active flags remain until Batch 03.
+ *  - Batch 01 and Batch 02 are resolved; Batch 03 (grapple system) is active.
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -18,17 +18,42 @@
 export const VISUAL_FLAGS_STORAGE_KEY = 'streets-of-grump-visual-flags-v1';
 export const VISUAL_FLAGS_MESSAGE_TYPE = 'sog:set-visual-flags';
 
-export const VISUAL_FLAG_VARIANTS: Readonly<Record<string, readonly string[]>> = {};
+export const VISUAL_FLAG_VARIANTS = {
+  grappleEntryMode: ['off', 'button_plus_walk', 'manual_grab_only', 'snappy_auto'],
+  grappleBeatStyle: ['off', 'sor_three_piece', 'rapid_pummel', 'hold_for_throw'],
+  grappleThrowArc: ['off', 'overhead_back_suplex', 'power_slam_choice', 'vault_behind_sor'],
+  grappleVictimAnim: ['off', 'struggle_and_gut', 'tension_shiver'],
+  grappleBowlingJuice: ['off', 'bowling_chain', 'heavy_skid_crash'],
+  grappleImpactPolish: ['off', 'subtle_crunch', 'cinematic_throw']
+} as const;
 
 export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
 export type VisualFlagVariant<K extends VisualFlagKey> = (typeof VISUAL_FLAG_VARIANTS)[K][number];
-export type VisualFlagState = Record<VisualFlagKey, string>;
+export type VisualFlagState = {
+  [K in VisualFlagKey]: VisualFlagVariant<K>;
+};
 
-export const VISUAL_FLAG_KEYS: readonly VisualFlagKey[] = Object.keys(VISUAL_FLAG_VARIANTS);
+export const VISUAL_FLAG_KEYS: readonly VisualFlagKey[] = Object.keys(
+  VISUAL_FLAG_VARIANTS
+) as VisualFlagKey[];
 
-export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {};
+export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {
+  grappleEntryMode: 'batch-03',
+  grappleBeatStyle: 'batch-03',
+  grappleThrowArc: 'batch-03',
+  grappleVictimAnim: 'batch-03',
+  grappleBowlingJuice: 'batch-03',
+  grappleImpactPolish: 'batch-03'
+};
 
-export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {};
+export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
+  grappleEntryMode: 'off',
+  grappleBeatStyle: 'off',
+  grappleThrowArc: 'off',
+  grappleVictimAnim: 'off',
+  grappleBowlingJuice: 'off',
+  grappleImpactPolish: 'off'
+};
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {
   return Object.prototype.hasOwnProperty.call(VISUAL_FLAG_VARIANTS, key);
@@ -40,7 +65,7 @@ export function isValidVisualVariant<K extends VisualFlagKey>(
 ): value is VisualFlagVariant<K> {
   if (typeof value !== 'string') return false;
   const allowed = VISUAL_FLAG_VARIANTS[key];
-  return Boolean(allowed && allowed.includes(value));
+  return Boolean(allowed && (allowed as readonly string[]).includes(value));
 }
 
 export function parseVisualFlags(raw: unknown): VisualFlagState {

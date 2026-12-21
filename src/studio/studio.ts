@@ -25,6 +25,7 @@ import {
   CORVID_SHEET,
   ENEMY_EXTENDED_FRAMES,
   ENEMY_FRAMES,
+  ENEMY_V4_30_FRAMES,
   ENEMY_V4_FRAMES,
   FX_FRAMES,
   FX_SHEET,
@@ -740,6 +741,7 @@ const HERO_V4_STUDIO_ANIMS: Record<string, readonly number[]> = {
   special_def: HERO_V4_FRAMES.special_def,
   special_off: HERO_V4_FRAMES.special_off,
   grapple: HERO_V4_FRAMES.grapple,
+  grapple_knee: HERO_V4_FRAMES.grapple_knee,
   throw: HERO_V4_FRAMES.throw,
   hurt: HERO_V4_FRAMES.hurt,
   knockdown: HERO_V4_FRAMES.knockdown,
@@ -775,7 +777,8 @@ const HERO_V4_STUDIO_LABELS: Record<string, string> = {
   pickup: 'pickup 4f',
   special_def: 'special_def 6f',
   special_off: 'special_off 6f',
-  grapple: 'grapple 4f',
+  grapple: 'grapple_hold 2f',
+  grapple_knee: 'grapple_knee 2f',
   throw: 'throw 5f',
   hurt: 'hurt 4f',
   knockdown: 'knockdown 3f',
@@ -834,6 +837,31 @@ const ENEMY_V4_STUDIO_LABELS: Record<string, string> = {
   guard: 'guard 2f',
   hurt: 'hurt 2f',
   knockdown: 'knockdown 2f'
+};
+
+// 30-frame 6x5 V4 Grabbable Enemy layout (preserves 0..23 + adds Row 4 reaction slots 24..29)
+const ENEMY_V4_30_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  walk: ENEMY_V4_30_FRAMES.walk,
+  idle: ENEMY_V4_30_FRAMES.idle,
+  attack1: ENEMY_V4_30_FRAMES.attack1,
+  attack2: ENEMY_V4_30_FRAMES.attack2,
+  guard: ENEMY_V4_30_FRAMES.guard,
+  hurt: ENEMY_V4_30_FRAMES.hurt,
+  knockdown: ENEMY_V4_30_FRAMES.knockdown,
+  grappled: ENEMY_V4_30_FRAMES.grappled,
+  grappled_hit: ENEMY_V4_30_FRAMES.grappled_hit,
+  thrown_lift: ENEMY_V4_30_FRAMES.thrown_lift,
+  thrown_spin: ENEMY_V4_30_FRAMES.thrown_spin,
+  grapple_break: ENEMY_V4_30_FRAMES.grapple_break
+};
+
+const ENEMY_V4_30_STUDIO_LABELS: Record<string, string> = {
+  ...ENEMY_V4_STUDIO_LABELS,
+  grappled: 'grappled 2f',
+  grappled_hit: 'gut_hit 2f',
+  thrown_lift: 'thrown_lift',
+  thrown_spin: 'thrown_spin',
+  grapple_break: 'grapple_break'
 };
 
 // Extended 16-frame 4x4 Boss layout (8f 3/4 walk [8..13, 1, 2], idle 2f [0, 3], 14 guard, 15 roar)
@@ -2244,6 +2272,7 @@ function initCharactersTab(): void {
       card.extendedSheetVerified = true;
       const isTrueBoss = spec.category === 'boss' && spec.textureKey.startsWith('boss-');
       const isBossV4 = isTrueBoss && img.naturalWidth >= spec.frameWidth * 8 && img.naturalHeight >= spec.frameHeight * 6;
+      const isEnemyV4_30 = !isTrueBoss && img.naturalWidth >= spec.frameWidth * 6 && img.naturalHeight >= spec.frameHeight * 5;
       const isEnemyV4 = !isTrueBoss && img.naturalWidth >= spec.frameWidth * 6 && img.naturalHeight >= spec.frameHeight * 4;
       const is16f = img.naturalHeight >= spec.frameHeight * 4;
       const baseWorldTag = spec.worldTag.replace(/\s*·\s*\d+f\s*(V4\s*)?Sheet$/i, '');
@@ -2253,6 +2282,12 @@ function initCharactersTab(): void {
         spec.animations = BOSS_V4_STUDIO_ANIMS;
         spec.animLabels = BOSS_V4_STUDIO_LABELS;
         spec.worldTag = `${baseWorldTag} · 48f V4 Sheet`;
+      } else if (isEnemyV4_30) {
+        spec.cols = 6;
+        spec.rows = 5;
+        spec.animations = ENEMY_V4_30_STUDIO_ANIMS;
+        spec.animLabels = ENEMY_V4_30_STUDIO_LABELS;
+        spec.worldTag = `${baseWorldTag} · 30f V4 Sheet`;
       } else if (isEnemyV4) {
         spec.cols = 6;
         spec.rows = 4;

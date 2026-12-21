@@ -751,17 +751,116 @@ def generate_danny_patch_guides(out_dir: Path) -> Dict[str, Any]:
     return patch_meta
 
 
+def _draw_corner_reaction_custom(
+    draw: Any,
+    kind: str,
+    cx: float,
+    gy: float,
+    s: float,
+) -> Dict[str, Any]:
+    """Draw crisp volumetric airborne reaction poses (thrown_lift, thrown_spin) for 30f V4 enemies."""
+    mh = 216.0 * s
+    if kind == "thrown_lift":
+        # Hoisted overhead horizontally / arched back over hero's shoulders, knees tucked up, arms flailing
+        hip = (cx + 4 * s, gy - 118 * s)
+        sh = (cx - 44 * s, gy - 106 * s)
+        head = (cx - 74 * s, gy - 90 * s)
+        knee_n = (cx + 44 * s, gy - 134 * s)
+        foot_n = (cx + 78 * s, gy - 112 * s)
+        knee_f = (cx + 36 * s, gy - 150 * s)
+        foot_f = (cx + 68 * s, gy - 132 * s)
+        near_hand = (cx - 16 * s, gy - 152 * s)
+        far_hand = (cx - 56 * s, gy - 148 * s)
+        draw_capsule(draw, hip, knee_f, 12 * s, 9 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, knee_f, foot_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, sh, far_hand, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, hip, sh, 20 * s, 18 * s, TORSO_FILL, TORSO_OUTLINE, 3)
+        draw.ellipse([head[0] - 18 * s, head[1] - 18 * s, head[0] + 18 * s, head[1] + 18 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+        draw_capsule(draw, hip, knee_n, 13 * s, 10 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, knee_n, foot_n, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, sh, near_hand, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        return dict(near_hand=near_hand, far_hand=far_hand, head_c=head, hip=hip, mh=mh)
+    # thrown_spin: tight horizontal tumbling bowling-ball missile flight pose centered inside cell
+    hip = (cx - 10 * s, gy - 116 * s)
+    sh = (cx + 30 * s, gy - 122 * s)
+    head = (cx + 58 * s, gy - 114 * s)
+    knee_n = (cx - 46 * s, gy - 134 * s)
+    foot_n = (cx - 72 * s, gy - 110 * s)
+    knee_f = (cx - 38 * s, gy - 100 * s)
+    foot_f = (cx - 68 * s, gy - 92 * s)
+    near_hand = (cx + 12 * s, gy - 150 * s)
+    far_hand = (cx + 42 * s, gy - 152 * s)
+    draw_capsule(draw, hip, knee_f, 11 * s, 9 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, knee_f, foot_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, sh, far_hand, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, hip, sh, 19 * s, 17 * s, TORSO_FILL, TORSO_OUTLINE, 3)
+    draw.ellipse([head[0] - 18 * s, head[1] - 18 * s, head[0] + 18 * s, head[1] + 18 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+    draw_capsule(draw, hip, knee_n, 12 * s, 9 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, knee_n, foot_n, 9 * s, 7 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, sh, near_hand, 9 * s, 7 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    return dict(near_hand=near_hand, far_hand=far_hand, head_c=head, hip=hip, mh=mh)
+
+
+def generate_corner_grapple_guide(out_dir: Path) -> Dict[str, Any]:
+    """Generate 4x2 patch guide for Corner Punk's 6 new grapple/throw reaction frames (slots 24..29) + 2 scale refs."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    img, draw, cw, ch = build_grid_canvas(4, 2)
+    sc = 1.08
+    pin_feet = ((-32.0, 0.0), (28.0, 0.0))
+    specs = [
+        (24, "grappled_hold_0", ("pose", dict(pin_feet_ik=((-30.0, 0.0), (26.0, 0.0)), hip_dy=4.0, near_uarm=48, near_farm=98, far_uarm=58, far_farm=102, spine_lean=12.0, chest_twist=0.18, head_tilt=-6.0))),
+        (25, "grappled_hold_1", ("pose", dict(pin_feet_ik=((-34.0, 0.0), (24.0, 0.0)), hip_dy=2.5, near_uarm=34, near_farm=86, far_uarm=46, far_farm=92, spine_lean=-8.0, chest_twist=0.28, head_tilt=-12.0))),
+        (26, "grappled_gut_hit", ("pose", dict(pin_feet_ik=((-28.0, 0.0), (22.0, 0.0)), hip_dy=10.0, near_uarm=24, near_farm=12, far_uarm=32, far_farm=18, spine_lean=38.0, chest_twist=0.15, head_tilt=22.0))),
+        (27, "thrown_lift", ("custom", "thrown_lift")),
+        (28, "thrown_spin", ("custom", "thrown_spin")),
+        (29, "grapple_break", ("pose", dict(pin_feet_ik=((-36.0, 0.0), (32.0, 0.0)), hip_dy=3.0, near_uarm=74, near_farm=90, far_uarm=82, far_farm=92, spine_lean=10.0, chest_twist=-0.22))),
+        (-1, "scale_ref_0", ("pose", dict(pin_feet_ik=pin_feet, hip_dy=0.0, near_uarm=-4, near_farm=86, far_uarm=24, far_farm=108, spine_lean=2.0, chest_twist=0.30))),
+        (-2, "scale_ref_1", ("pose", dict(pin_feet_ik=pin_feet, hip_dy=-1.5, near_uarm=-6, near_farm=90, far_uarm=26, far_farm=112, spine_lean=1.5, chest_twist=0.31))),
+    ]
+    for idx, (slot, label, (mode, payload)) in enumerate(specs):
+        c, r = idx % 4, idx // 4
+        cx = (c + 0.50) * cw
+        gy = int((r + 0.90) * ch)
+        if mode == "pose":
+            draw_mannequin_3q(draw, "neutral", cx, gy, sc, payload)
+        else:
+            _draw_corner_reaction_custom(draw, payload, cx, gy, sc)
+    guide_path = out_dir / "patch_corner_grapple.png"
+    img.save(guide_path, format="PNG")
+    patch_meta = {
+        "schemaVersion": 1,
+        "target": "enemy-corner",
+        "patches": [{
+            "sheet": "patch_corner_grapple",
+            "cols": 4,
+            "rows": 2,
+            "slots": [s[0] for s in specs],
+            "labels": [s[1] for s in specs],
+            "scale_anchor_indices": [6, 7],
+            "guide_path": str(guide_path),
+        }],
+    }
+    meta_path = out_dir / "corner_patches.json"
+    meta_path.write_text(json.dumps(patch_meta, indent=2) + "\n", encoding="utf-8")
+    print(f"Generated Corner Punk grapple/throw patch guide -> {guide_path}")
+    return patch_meta
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate v4 upright pose guides and master reference cards.")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--pilot", action="store_true", default=True)
     parser.add_argument("--danny-patches", action="store_true", help="Regenerate Danny walk + dodge/special_def/knockdown patch guides only.")
+    parser.add_argument("--corner-grapple", action="store_true", help="Generate Corner Punk 6-frame grapple/throw patch guide (slots 24..29).")
     args = parser.parse_args()
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if args.danny_patches:
         generate_danny_patch_guides(out_dir)
+        return
+    if args.corner_grapple:
+        generate_corner_grapple_guide(out_dir)
         return
 
     # Master reference cards anchored directly to current canonical idle frames

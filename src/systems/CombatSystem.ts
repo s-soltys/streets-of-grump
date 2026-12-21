@@ -12,6 +12,7 @@ import type { PropEntity } from '../entities/Prop';
 import type { SeagullEntity } from '../entities/SeagullEntity';
 import type { ItemType, WeaponType } from '../types/game';
 import { sessionStore } from './SessionStore';
+import { visualFlags } from './VisualFlags';
 
 export interface CombatCallbacks {
   onHitstop: (ms: number) => void;
@@ -1116,6 +1117,9 @@ export class CombatSystem {
   }
 
   public resolveThrownBowling(enemies: EnemyEntity[]): void {
+    const chainMode = visualFlags.get('grappleBowlingJuice') === 'bowling_chain';
+    const extraX = chainMode ? 26 : 20;
+    const extraY = chainMode ? 18 : 12;
     for (let i = 0; i < enemies.length; i++) {
       const thrown = enemies[i];
       if (thrown.dead || thrown.state !== 'thrown') continue;
@@ -1125,16 +1129,20 @@ export class CombatSystem {
           continue;
         }
         const sp = other.sizeProfile;
-        if (Math.abs(other.worldX - thrown.worldX) <= sp.hurtboxRadiusX + 20 && Math.abs(other.groundY - thrown.groundY) <= sp.hurtboxDepthY + 12) {
+        if (Math.abs(other.worldX - thrown.worldX) <= sp.hurtboxRadiusX + extraX && Math.abs(other.groundY - thrown.groundY) <= sp.hurtboxDepthY + extraY) {
           thrown.throwHitSet.add(other);
           const dir: 1 | -1 = thrown.vx >= 0 ? 1 : -1;
-          const bowlDmg = Math.max(1, Math.round(22 * sessionStore.getTeamModifiers().damageMultiplier));
+          const chainBonus = chainMode ? Math.min(3, thrown.throwHitSet.size - 1) * 4 : 0;
+          const bowlDmg = Math.max(1, Math.round((22 + chainBonus) * sessionStore.getTeamModifiers().damageMultiplier));
           const res = other.takeDamage(bowlDmg, dir, true, true, 2);
           this.cb.onHitVictim?.(other);
           const fxY = other.groundY + sp.hitFxOffsetY;
           this.spawnFx('hit_heavy', other.worldX, fxY, dir === -1, undefined, other.groundY + 8, sp.hitFlashScale);
-          this.spawnImpactSparks(other.worldX, fxY, dir, 0xffcf44, 5);
-          this.cb.onShake(2.6, 120);
+          this.spawnImpactSparks(other.worldX, fxY, dir, chainMode ? 0x48e0f0 : 0xffcf44, chainMode ? 7 : 5);
+          if (chainMode) {
+            this.cb.onHitstop(32);
+          }
+          this.cb.onShake(chainMode ? 3.2 : 2.6, 120);
           if (res.armorBroken) {
             fmSynth.sfx('armor_break');
             if (true) {

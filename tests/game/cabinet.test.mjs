@@ -336,14 +336,14 @@ test('Normal reaches the ending through all 11 stages on shared keys', t => play
 test('Normal reaches the ending through all 11 stages on simulated gamepads', t => playCampaign(t, true));
 
 test('session visual flag overrides stay temporary and help reflects productized controls', async t => {
-  const { page } = await openGame(browser, t, '?vfMode=preview&vf=unknownFlag:test');
+  const { page } = await openGame(browser, t, '?vfMode=preview&vf=grappleThrowArc:overhead_back_suplex');
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'true');
   await page.locator('#btn-scanlines').click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
   assert.equal(saved.crt, false);
   assert.equal(saved.vdpQuantize, true);
   assert.equal(await page.evaluate(() => localStorage.getItem('streets-of-grump-visual-flags-v1')), null);
-  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), '');
+  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), 'grappleThrowArc:overhead_back_suplex');
   assert.equal(await page.locator('#screen-viewport').evaluate(el => el.classList.contains('bloom-off')), true);
   await page.locator('#btn-vdp').click();
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'false');
@@ -352,6 +352,111 @@ test('session visual flag overrides stay temporary and help reflects productized
   await page.locator('#btn-controls').click();
   assert.match(await page.locator('#controls-dialog').innerText(), /Star meter/);
   assert.ok((await page.locator('[data-assist]:visible').count()) > 0);
+});
+
+test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhead arc', async t => {
+  const { page, scene, advance } = await openGame(
+    browser,
+    t,
+    '?stage=w1-1&vfMode=preview&vf=grappleEntryMode:button_plus_walk,grappleThrowArc:overhead_back_suplex,grappleVictimAnim:struggle_and_gut'
+  );
+  assert.equal(await scene(), 'StageScene');
+  // Walk slightly right until W1-1 Wave 0 spawns a grabbable Corner Punk
+  await page.keyboard.down('d');
+  for (let i = 0; i < 8; i++) {
+    const hasEnemy = await page.evaluate(() => Boolean(current()?.enemies?.some(e => e.def.canBeGrappled && !e.dead)));
+    if (hasEnemy) break;
+    await advance(25);
+  }
+  await page.keyboard.up('d');
+  await advance(2);
+  const prep = await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    const target = sc.enemies.find(e => e.def.canBeGrappled && !e.dead);
+    if (!target) return { error: `no grabbable enemy (x=${f.worldX}, enemies=${sc.enemies.length}, wave=${sc.cameraDirector?.currentWaveIndex})` };
+    sc.hitstopMs = 0;
+    f.facing = 1;
+    f.setState('idle', 0);
+    target.state = 'idle';
+    target.worldX = f.worldX + 34;
+    target.groundY = f.groundY;
+    return { ok: true, hpBefore: target.hp };
+  });
+  assert.equal(prep.error, undefined);
+  // 1. Trigger manual grab via V (throw/grab)
+  await page.keyboard.down('v');
+  await advance(2);
+  await page.keyboard.up('v');
+  const grabSnap = await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    const t = f.grappleTarget;
+    return {
+      fState: f.state,
+      fAnim: f.sprite.anims.currentAnim?.key,
+      tState: t?.state,
+      tFacing: t?.facing,
+      fFacing: f.facing,
+      tFrame: t ? Number(t.sprite.frame?.name) : -1,
+      tHpBefore: t?.hp ?? 0
+    };
+  });
+  assert.equal(grabSnap.fState, 'grapple');
+  assert.equal(grabSnap.tState, 'grappled');
+  assert.equal(grabSnap.tFacing, -grabSnap.fFacing);
+  assert.ok(grabSnap.tFrame >= 24, `expected Corner Punk grapple frame >= 24, got ${grabSnap.tFrame}`);
+
+  // 2. Tap Attack (j) for clinch knee
+  await advance(4);
+  await page.keyboard.down('j');
+  await advance(2);
+  await page.keyboard.up('j');
+  const kneeSnap = await page.evaluate(() => {
+    const f = current().fighters[0];
+    const t = f.grappleTarget;
+    return {
+      knees: f.grappleKnees,
+      tHpAfterKnee: t?.hp ?? 0,
+      tState: t?.state
+    };
+  });
+  assert.equal(kneeSnap.knees, 1);
+  assert.ok(kneeSnap.tHpAfterKnee < grabSnap.tHpBefore);
+
+  // 3. Hold Back (a) + Attack (j) for overhead back-throw
+  await advance(14);
+  await page.keyboard.down('a');
+  await page.keyboard.down('j');
+  await advance(2);
+  await page.keyboard.up('j');
+  await page.keyboard.up('a');
+  await advance(4);
+  const hoistSnap = await page.evaluate(() => {
+    const f = current().fighters[0];
+    const t = f.throwTarget;
+    return {
+      fState: f.state,
+      tHoisted: Boolean(t?.isThrowHoisted),
+      tZ: t?.z ?? 0
+    };
+  });
+  assert.equal(hoistSnap.fState, 'throw');
+  assert.equal(hoistSnap.tHoisted, true);
+  assert.ok(hoistSnap.tZ > 0, `expected hoisted victim z > 0, got ${hoistSnap.tZ}`);
+
+  await advance(12);
+  const launchSnap = await page.evaluate(() => {
+    const sc = current();
+    const t = sc.enemies.find(e => e.state === 'thrown');
+    return {
+      tState: t?.state,
+      tVx: t?.vx ?? 0,
+      tZ: t?.z ?? 0
+    };
+  });
+  assert.equal(launchSnap.tState, 'thrown');
+  assert.ok(launchSnap.tVx < 0, `expected victim launched backward (vx < 0), got ${launchSnap.tVx}`);
 });
 
 test('cabinet fits handheld and desktop viewports without clipping', async t => {
@@ -458,7 +563,7 @@ test('on-demand asset streaming loads stage textures on demand and unloads stale
     game.textures.get('enemy-corner').frameTotal - 1,
     game.textures.get('hero-danny').frameTotal - 1,
     game.textures.exists('enemy-spati')
-  ]), [true, 24, 100, false]);
+  ]), [true, 30, 100, false]);
 
   await w1.press('Escape', 20);
   assert.equal(await w1.scene(), 'PauseScene');

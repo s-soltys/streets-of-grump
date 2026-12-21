@@ -308,7 +308,8 @@ export const HERO_V4_FRAMES = {
   finisher: [19, 44, 82, 20, 83, 45, 8],
   back_attack: [16, 84, 51, 85, 49, 8],
   blitz: [34, 86, 21, 87, 45, 8],
-  grapple: [88, 89, 90, 89],
+  grapple: [88, 89],
+  grapple_knee: [90, 89],
   throw: [89, 91, 26, 54, 45],
   special_def: [16, 24, 92, 47, 93, 45],
   special_off: [19, 94, 25, 53, 95, 45],
@@ -363,6 +364,16 @@ export const ENEMY_V4_FRAMES = {
   guard: [2, 21],
   hurt: [6, 22],
   knockdown: [23, 7]
+} as const;
+
+// 30-frame v4 6x5 regular enemy sheets (preserves 0..23 + adds Row 4 grapple/throw reaction slots 24..29)
+export const ENEMY_V4_30_FRAMES = {
+  ...ENEMY_V4_FRAMES,
+  grappled: [24, 25],
+  grappled_hit: [26, 24],
+  thrown_lift: [27],
+  thrown_spin: [28],
+  grapple_break: [29]
 } as const;
 
 // 16-frame extended 4x4 boss sheets (0:idle, 3:idle_2, 8..13+1..2 8f 3/4 walk, 4..7 combat, 14:guard, 15:roar)

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
 import { ENEMY_FRAMES } from '../data/spriteFrames';
+import { visualFlags } from '../systems/VisualFlags';
 import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
 import type { FighterEntity } from './Fighter';
 
@@ -86,6 +87,7 @@ export class EnemyEntity {
   public onGroundImpact?: (x: number, groundY: number, heavy: boolean) => void;
   public onWallBounce?: (x: number, groundY: number, z: number, wallSide: -1 | 1) => void;
   public onDefeatBurst?: (enemy: EnemyEntity, stage: number) => void;
+  public onSlamImpact?: (x: number, groundY: number, ownerIndex: 0 | 1, slammed: EnemyEntity) => void;
 
   /** SoR4-style corner wall-bounce juggle window (max 2 follow-up pops per knockdown). */
   public wallBounceJuggleWindowMs = 0;
@@ -125,6 +127,15 @@ export class EnemyEntity {
 
   public throwOwner: 0 | 1 = 0;
   public throwHitSet = new Set<EnemyEntity>();
+  public isThrowHoisted = false;
+  private grappledHitMs = 0;
+  private grappleStrugglePhase = 0;
+  private grappleRemainingMs = 2800;
+  private grappleBreakMs = 0;
+  private thrownEchoAccumMs = 0;
+  private thrownSpinDeg = 0;
+  private throwSlamShockwave = false;
+  private strainTickAccumMs = 0;
 
   public dead = false;
   private knockedFlat = false;
@@ -586,16 +597,94 @@ export class EnemyEntity {
     this.enterDyingState(dirFrom);
   }
 
-  public startGrappled(): void {
+  public hasGrappleV4Sprites(): boolean {
+    return this.sprite.texture.frameTotal - 1 >= 30;
+  }
+
+  public setGrappleRemainingMs(ms: number): void {
+    this.grappleRemainingMs = Math.max(0, ms);
+  }
+
+  public startGrappled(heroFacing?: 1 | -1): void {
     this.clearSlamWarning();
     this.clearTelegraphGlint();
     this.state = 'grappled';
     this.vx = 0;
     this.vy = 0;
-    this.playAnim('hurt', false);
+    this.z = 0;
+    this.vz = 0;
+    this.isThrowHoisted = false;
+    this.grappledHitMs = 0;
+    this.grappleStrugglePhase = 0;
+    this.grappleRemainingMs = 2800;
+    this.grappleBreakMs = 0;
+    this.strainTickAccumMs = 0;
+    if (heroFacing) {
+      this.facing = heroFacing === 1 ? -1 : 1;
+    }
+    if (this.hasGrappleV4Sprites()) {
+      this.playAnim('grappled', true);
+    } else {
+      this.playAnim('hurt', false);
+    }
+  }
+
+  public playGrappledGutHit(fromBehind = false): void {
+    this.grappledHitMs = 175;
+    this.hitFlashMs = Math.max(this.hitFlashMs, 95);
+    this.sprite.setTint(0xffffff);
+    this.sprite.setTintMode(Phaser.TintModes.FILL);
+    this.triggerSquash(fromBehind ? 1.05 : 0.94, fromBehind ? 0.96 : 1.06, 95);
+    if (this.hasGrappleV4Sprites()) {
+      this.playAnim('grappled_hit', false);
+    } else {
+      this.playAnim('hurt', false);
+    }
+  }
+
+  public setThrowHoistPose(x: number, groundY: number, z: number, facing: 1 | -1): void {
+    this.state = 'grappled';
+    this.isThrowHoisted = true;
+    this.worldX = x;
+    this.groundY = groundY;
+    this.z = z;
+    this.vz = 0;
+    this.facing = facing;
+    this.jitterOffsetX = 0;
+    if (this.hasGrappleV4Sprites()) {
+      this.playAnim('thrown_lift', true);
+    } else {
+      this.sprite.stop();
+      this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+    }
+  }
+
+  public playGrappleBreakShove(pushFacing: 1 | -1): void {
+    this.isThrowHoisted = false;
+    this.grappledHitMs = 0;
+    this.jitterOffsetX = 0;
+    this.z = 0;
+    this.vz = 0;
+    this.sprite.setAngle(0);
+    this.state = 'idle';
+    this.stateTimerMs = 220;
+    this.facing = pushFacing;
+    this.grappleBreakMs = 220;
+    if (this.hasGrappleV4Sprites()) {
+      this.playAnim('grapple_break', false);
+    } else {
+      this.playAnim('attack1', false);
+    }
   }
 
   public releaseFromGrapple(): void {
+    this.isThrowHoisted = false;
+    this.grappledHitMs = 0;
+    this.grappleBreakMs = 0;
+    this.jitterOffsetX = 0;
+    this.z = 0;
+    this.vz = 0;
+    this.sprite.setAngle(0);
     if (this.state === 'grappled') {
       this.state = 'idle';
       this.stateTimerMs = 150;
@@ -603,25 +692,47 @@ export class EnemyEntity {
     }
   }
 
-  public launchThrown(dir: 1 | -1, ownerIndex: 0 | 1, dmg: number): void {
+  public launchThrown(
+    dir: 1 | -1,
+    ownerIndex: 0 | 1,
+    dmg: number,
+    opts?: { mode?: 'back' | 'forward' | 'slam'; startZ?: number; speedX?: number; vz?: number }
+  ): void {
     this.clearSlamWarning();
     this.clearTelegraphGlint();
+    const mode = opts?.mode ?? 'back';
+    this.isThrowHoisted = false;
+    this.grappledHitMs = 0;
+    this.jitterOffsetX = 0;
+    this.thrownEchoAccumMs = 0;
+    this.thrownSpinDeg = 0;
+    this.throwSlamShockwave = mode === 'slam';
     this.state = 'thrown';
     this.throwOwner = ownerIndex;
     this.throwHitSet.clear();
     this.facing = dir === 1 ? -1 : 1;
-    this.vx = dir * 300;
-    this.vz = 252;
-    this.z = 18;
+    if (mode === 'slam') {
+      this.vx = dir * (opts?.speedX ?? 110);
+      this.vz = opts?.vz ?? -190;
+      this.z = Math.max(36, opts?.startZ ?? 44);
+    } else {
+      this.vx = dir * (opts?.speedX ?? 305);
+      this.vz = opts?.vz ?? 235;
+      this.z = opts?.startZ ?? 24;
+    }
     this.hp = Math.max(0, this.hp - dmg);
-    this.stateTimerMs = 920;
+    this.stateTimerMs = mode === 'slam' ? 560 : 920;
     this.knockedFlat = false;
     this.knockdownBounces = 0;
     this.wallBouncedThisFall = false;
     this.wallBounceJuggleWindowMs = 0;
     this.wallJuggleCount = 0;
     this.otgGraceMs = 0;
-    this.playAnim('knockdown', false);
+    if (this.hasGrappleV4Sprites()) {
+      this.playAnim('thrown_spin', true);
+    } else {
+      this.playAnim('knockdown', false);
+    }
   }
 
   private chooseNextMove(absX: number, inMelee: boolean, inSpellRange: boolean, inChargeRange: boolean): PlannedEnemyMove {
@@ -912,22 +1023,126 @@ export class EnemyEntity {
     }
 
     if (this.state === 'grappled') {
+      const victimMode = visualFlags.get('grappleVictimAnim');
+      if (this.isThrowHoisted) {
+        this.jitterOffsetX = 0;
+      } else if (this.grappledHitMs > 0) {
+        this.grappledHitMs = Math.max(0, this.grappledHitMs - dtMs);
+        this.jitterOffsetX = Math.floor(this.grappledHitMs / 32) % 2 === 0 ? 2 : -2;
+        if (this.grappledHitMs === 0 && this.hasGrappleV4Sprites()) {
+          this.playAnim('grappled', true);
+        }
+      } else {
+        this.grappleStrugglePhase += dtSec;
+        if (victimMode === 'tension_shiver') {
+          const nearBreak = this.grappleRemainingMs <= 700;
+          const shiver = nearBreak ? (Math.floor(this.scene.time.now / 28) % 2 === 0 ? 2 : -2) : Math.round(Math.sin(this.grappleStrugglePhase * 11) * 1);
+          this.jitterOffsetX = shiver;
+          if (nearBreak) {
+            this.strainTickAccumMs += dtMs;
+            if (this.strainTickAccumMs >= 160) {
+              this.strainTickAccumMs = 0;
+              for (let s = 0; s < 2; s++) {
+                const tx = Math.round(this.worldX + (s === 0 ? -8 : 8));
+                const ty = Math.round(this.groundY - 68 + s * 3);
+                const tick = this.scene.add.rectangle(tx, ty, 3, 1, 0xffcf44, 0.92).setDepth(this.groundY + 2);
+                this.scene.tweens.add({
+                  targets: tick,
+                  y: ty - 6,
+                  alpha: 0,
+                  duration: 160,
+                  onComplete: () => tick.destroy()
+                });
+              }
+            }
+          }
+        } else if (victimMode === 'struggle_and_gut') {
+          this.jitterOffsetX = Math.round(Math.sin(this.grappleStrugglePhase * 11) * 1);
+        } else {
+          this.jitterOffsetX = 0;
+        }
+      }
       this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX, lockMaxX);
       return;
     }
 
+    if (this.grappleBreakMs > 0) {
+      this.grappleBreakMs = Math.max(0, this.grappleBreakMs - dtMs);
+      if (this.state === 'idle' && this.grappleBreakMs > 0) {
+        this.stateTimerMs -= dtMs;
+        this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX, lockMaxX);
+        return;
+      }
+    }
+
     if (this.state === 'thrown') {
+      const bowlMode = visualFlags.get('grappleBowlingJuice');
       this.stateTimerMs -= dtMs;
       this.worldX += this.vx * dtSec;
       this.z += this.vz * dtSec;
-      this.vz -= 930 * dtSec;
+      this.vz -= (this.throwSlamShockwave ? 1150 : 930) * dtSec;
+      if (bowlMode === 'bowling_chain') {
+        this.thrownEchoAccumMs += dtMs;
+        this.thrownSpinDeg += dtSec * 360 * (this.vx >= 0 ? 1 : -1);
+        if (this.thrownEchoAccumMs >= 48) {
+          this.thrownEchoAccumMs = 0;
+          const echo = this.scene.add.sprite(
+            this.sprite.x,
+            this.sprite.y,
+            this.def.textureKey,
+            this.sprite.frame?.name ?? ENEMY_FRAMES.knockdown[0]
+          );
+          echo.setOrigin(0.5, this.sizeProfile.footAnchorY / this.sizeProfile.frameHeight);
+          echo.setFlipX(this.sprite.flipX);
+          echo.setScale(this.sprite.scaleX, this.sprite.scaleY);
+          echo.setAngle(this.sprite.angle);
+          echo.setTint(this.throwHitSet.size > 0 ? 0xffcf44 : 0x48e0f0);
+          echo.setAlpha(0.36);
+          echo.setDepth(this.groundY - 0.5);
+          this.scene.tweens.add({
+            targets: echo,
+            alpha: 0,
+            duration: 150,
+            onComplete: () => echo.destroy()
+          });
+        }
+      }
       this.checkWallRebound(lockMinX, lockMaxX);
       if (this.z <= 0) {
+        const wasSlam = this.throwSlamShockwave;
+        this.throwSlamShockwave = false;
         this.z = 0;
-        this.vz = 92;
-        this.vx *= 0.35;
+        this.vz = wasSlam ? 78 : 92;
+        this.vx *= bowlMode === 'heavy_skid_crash' ? 0.58 : 0.35;
         this.knockdownBounces = 1;
-        this.onGroundImpact?.(this.worldX, this.groundY, true);
+        this.sprite.setAngle(0);
+        const heavyImpact = wasSlam || bowlMode === 'heavy_skid_crash';
+        this.onGroundImpact?.(this.worldX, this.groundY, heavyImpact);
+        if (bowlMode === 'heavy_skid_crash') {
+          for (let s = 0; s < 4; s++) {
+            const sd = this.scene.add
+              .rectangle(
+                Math.round(this.worldX - Math.sign(this.vx || this.facing) * (4 + s * 6)),
+                Math.round(this.groundY - 2),
+                6,
+                3,
+                s % 2 === 0 ? 0xffcf44 : 0xdbe4f5,
+                0.72
+              )
+              .setDepth(this.groundY - 0.25);
+            this.scene.tweens.add({
+              targets: sd,
+              x: Math.round(sd.x - Math.sign(this.vx || this.facing) * 18),
+              y: sd.y - 4,
+              alpha: 0,
+              duration: 210,
+              onComplete: () => sd.destroy()
+            });
+          }
+        }
+        if (wasSlam) {
+          this.onSlamImpact?.(this.worldX, this.groundY, this.throwOwner, this);
+        }
         if (this.hp <= 0) {
           this.state = 'dying';
           this.deathTimerMs = 520;
@@ -1455,7 +1670,8 @@ export class EnemyEntity {
       this.state !== 'dying' &&
       this.state !== 'thrown' &&
       this.state !== 'knockdown' &&
-      this.state !== 'slam'
+      this.state !== 'slam' &&
+      !(this.state === 'grappled' && this.isThrowHoisted)
     ) {
       this.vz -= ENEMY_GRAVITY_Z * dtSec;
       this.z = Math.max(0, this.z + this.vz * dtSec);
@@ -1500,10 +1716,12 @@ export class EnemyEntity {
     this.sprite.setFlipX(this.facing === -1);
     this.sprite.setDepth(this.groundY);
 
-    // Productized P14: weaker knockdown tumble pitch arc
+    // Productized P14: weaker knockdown tumble pitch arc (+ velocity-synced tumble in bowling_chain)
     const isTumbleState =
       this.state === 'knockdown' || this.state === 'thrown' || this.defeatSubPhase === 'normal_fall';
-    if (isTumbleState && this.z > 2) {
+    if (this.state === 'thrown' && visualFlags.get('grappleBowlingJuice') === 'bowling_chain') {
+      this.sprite.setAngle(this.thrownSpinDeg % 360);
+    } else if (isTumbleState && this.z > 2 && !this.isThrowHoisted) {
       this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing);
     } else if (this.sprite.angle !== 0) {
       this.sprite.setAngle(0);

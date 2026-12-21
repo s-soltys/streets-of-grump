@@ -142,6 +142,20 @@ export class FighterEntity {
 
   public grappleTarget: EnemyEntity | null = null;
   public grappleKnees = 0;
+  public grappleKneeMs = 0;
+  public grappleFromBehind = false;
+  public grabLungeMs = 0;
+  public throwTarget: EnemyEntity | null = null;
+  public throwDir: 1 | -1 = 1;
+  public throwOrigFacing: 1 | -1 = 1;
+  public throwMode: 'back' | 'forward' | 'slam' = 'back';
+  public throwDamage = 0;
+  public throwLaunched = false;
+  public throwLiftMs = 0;
+  public grappleVaultMs = 0;
+  public grappleVaultDurMs = 200;
+  public grappleVaultStartX = 0;
+  public grappleVaultEndX = 0;
 
   public equippedWeapon: WeaponType | null = null;
   public weaponUses = 0;
@@ -399,7 +413,7 @@ export class FighterEntity {
     if (next !== 'walk' && next !== 'sprint' && this.sprite?.anims) {
       this.sprite.anims.timeScale = 1;
     }
-    if (next !== 'grapple' && next !== 'throw' && this.grappleTarget) {
+    if (next !== 'grapple' && next !== 'throw' && (this.grappleTarget || this.throwTarget)) {
       this.releaseGrapple();
     }
   }
@@ -483,7 +497,19 @@ export class FighterEntity {
       this.grappleTarget.releaseFromGrapple();
       this.grappleTarget = null;
     }
+    if (this.throwTarget && !this.throwLaunched) {
+      this.throwTarget.releaseFromGrapple();
+    }
+    this.throwTarget = null;
+    this.throwLaunched = false;
+    this.throwLiftMs = 0;
     this.grappleKnees = 0;
+    this.grappleKneeMs = 0;
+    this.grappleFromBehind = false;
+    this.grappleVaultMs = 0;
+    if (this.state === 'grapple' && this.z > 0) {
+      this.z = 0;
+    }
   }
 
   public swapTo(nextId: FighterId): void {
@@ -1203,6 +1229,8 @@ export class FighterEntity {
     if (this.weaponFireCooldownMs > 0) this.weaponFireCooldownMs = Math.max(0, this.weaponFireCooldownMs - dtMs);
     if (this.weaponRecoilMs > 0) this.weaponRecoilMs = Math.max(0, this.weaponRecoilMs - dtMs);
     if (this.weaponFlourishMs > 0) this.weaponFlourishMs = Math.max(0, this.weaponFlourishMs - dtMs);
+    if (this.grappleKneeMs > 0) this.grappleKneeMs = Math.max(0, this.grappleKneeMs - dtMs);
+    if (this.grabLungeMs > 0) this.grabLungeMs = Math.max(0, this.grabLungeMs - dtMs);
     if (this.landingCushionMs > 0) {
       this.landingCushionMs = Math.max(0, this.landingCushionMs - dtMs);
       if (this.landingCushionMs === 0 && this.state === 'idle' && this.isV2Hero) {
@@ -1341,7 +1369,27 @@ export class FighterEntity {
     }
 
     // ---- DETERMINISTIC PROGRESS-DRIVEN FRAMES (Zero Telekinetic Weapon Drift!) ----
-    if (this.state === 'jump' && this.isV2Hero) {
+    if (this.state === 'grapple' && this.isV4Hero) {
+      this.sprite.stop();
+      if (this.grappleVaultMs > 0) {
+        this.sprite.setFrame(33);
+      } else if (this.grappleKneeMs > 0) {
+        this.sprite.setFrame(this.grappleKneeMs > 60 ? HERO_V4_FRAMES.grapple_knee[0] : HERO_V4_FRAMES.grapple_knee[1]);
+      } else {
+        this.sprite.setFrame(this.stateElapsedMs < 65 ? HERO_V4_FRAMES.grapple[0] : HERO_V4_FRAMES.grapple[1]);
+      }
+    } else if (this.state === 'throw' && this.isV4Hero) {
+      this.sprite.stop();
+      const tf =
+        p < 0.38
+          ? HERO_V4_FRAMES.throw[1]
+          : p < 0.68
+            ? HERO_V4_FRAMES.throw[2]
+            : p < 0.88
+              ? HERO_V4_FRAMES.throw[3]
+              : HERO_V4_FRAMES.throw[4];
+      this.sprite.setFrame(tf);
+    } else if (this.state === 'jump' && this.isV2Hero) {
       this.sprite.stop();
       if (this.isV4Hero) {
         const jumpFrame =
@@ -1435,7 +1483,7 @@ export class FighterEntity {
       this.activeHitbox.z = this.z + 40;
     }
 
-    if (this.z > 0 || this.vz > 0) {
+    if ((this.z > 0 || this.vz > 0) && !(this.state === 'grapple' && this.grappleVaultMs > 0)) {
       this.z += this.vz * dtSec;
       this.vz -= GRAVITY_Z * dtSec;
       if (this.z <= 0) {

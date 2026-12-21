@@ -419,6 +419,29 @@ export class StageScene extends Phaser.Scene {
     }
   }
 
+  private handleSlamImpact(x: number, groundY: number, ownerIndex: 0 | 1, slammed: EnemyEntity): void {
+    this.combat.spawnFx('shock_ring', x, groundY - 8, false, 0xffcf44, groundY + 6, 1.35);
+    this.combat.spawnImpactSparks(x, groundY - 12, 1, 0xffcf44, 8);
+    this.addShake(4.2, 165);
+    fmSynth.sfx('hit_heavy');
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const waveDmg = Math.max(1, Math.round(14 * dmgScale));
+    for (let i = 0; i < this.enemies.length; i++) {
+      const en = this.enemies[i];
+      if (en === slammed || en.dead || en.state === 'dying') continue;
+      if (Math.abs(en.worldX - x) <= 56 && Math.abs(en.groundY - groundY) <= 26) {
+        const dir: 1 | -1 = en.worldX >= x ? 1 : -1;
+        const res = en.takeDamage(waveDmg, dir, true, true, 2);
+        this.combat.showDamageNumber(waveDmg, en.worldX, en.groundY - 48, false);
+        this.registerComboHit(ownerIndex);
+        if (res.killed) {
+          this.combat.awardScoreAndCheck1Up(ownerIndex, en.def.scoreValue, en.worldX, en.groundY - 96);
+          fmSynth.sfx('ko_groan');
+        }
+      }
+    }
+  }
+
   private handleWallBounce(x: number, groundY: number, z: number, wallSide: -1 | 1): void {
     fmSynth.sfx('wall_bounce');
     const impactY = Math.round(groundY - z - 28);
@@ -894,6 +917,7 @@ export class StageScene extends Phaser.Scene {
         dis.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
         dis.onWallBounce = (wx, gy, wz, wallSide) => this.handleWallBounce(wx, gy, wz, wallSide);
         dis.onDefeatBurst = (en, stage) => this.handleEnemyDefeatBurst(en, stage);
+        dis.onSlamImpact = (sx, sy, owner, sl) => this.handleSlamImpact(sx, sy, owner, sl);
         dis.takeDamage(1, biker.dir === 1 ? -1 : 1, true, true);
         this.enemies.push(dis);
       },
@@ -1341,6 +1365,7 @@ export class StageScene extends Phaser.Scene {
     enemy.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
     enemy.onWallBounce = (wx, gy, wz, wallSide) => this.handleWallBounce(wx, gy, wz, wallSide);
     enemy.onDefeatBurst = (en, stage) => this.handleEnemyDefeatBurst(en, stage);
+    enemy.onSlamImpact = (sx, sy, owner, sl) => this.handleSlamImpact(sx, sy, owner, sl);
     if (this.cameraDirector.activeWave?.isScriptedDefeatWave && sp.type === 'baki') {
       enemy.scriptedInvincibleFloor = 0.42;
       enemy.attackCooldownMs = 280;
@@ -1794,6 +1819,7 @@ export class StageScene extends Phaser.Scene {
           dis.onGroundImpact = (gx, gy, heavy) => this.handleGroundImpact(gx, gy, heavy);
           dis.onWallBounce = (wx, gy, wz, wallSide) => this.handleWallBounce(wx, gy, wz, wallSide);
           dis.onDefeatBurst = (en, stage) => this.handleEnemyDefeatBurst(en, stage);
+          dis.onSlamImpact = (sx, sy, owner, sl) => this.handleSlamImpact(sx, sy, owner, sl);
           dis.takeDamage(1, bk.dir === 1 ? -1 : 1, true, true);
           this.enemies.push(dis);
           if (!proj.piercing) {

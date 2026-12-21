@@ -75,7 +75,7 @@ TARGET_CONFIG: Dict[str, Dict[str, Any]] = {
     "enemy-corner": {
         "char_id": "enemy-corner",
         "cols": 6,
-        "rows": 4,
+        "rows": 5,
         "cell_w": 120,
         "cell_h": 120,
         "foot_anchor_y": 114,
@@ -84,7 +84,7 @@ TARGET_CONFIG: Dict[str, Dict[str, Any]] = {
         "walk_slots": [8, 9, 10, 11, 12, 13, 14, 15],
         "sprint_slots": [],
         "idle_slots": [0, 1, 3, 16],
-        "air_slots": [23, 7],
+        "air_slots": [23, 7, 27, 28],
     },
 }
 
@@ -543,7 +543,7 @@ def extract_target(
     non_standing_by_target: Dict[str, set[int]] = {
         "hero-danny": air_set | {68, 41, 69, 14, 27, 79, 78, 40, 42, 74, 75},
         "boss-baki": air_set | {7, 42, 43, 44},
-        "enemy-corner": air_set | {7, 23},
+        "enemy-corner": air_set | {7, 23, 26, 27, 28},
     }
     non_standing = non_standing_by_target.get(target_name, air_set)
 
@@ -586,11 +586,16 @@ def extract_target(
         if abs(sc - uniform_scale) / max(1e-6, uniform_scale) > 0.05:
             print(f"  per-sheet scale {sname}: {sc:.4f} (n={len(sheet_standing_heights[sname])})")
 
-    # Optional targeted patch sheets (e.g. danny_patches.json) overwrite ONLY reviewed slots
+    # Optional targeted patch sheets (danny_patches.json / corner_patches.json)
     patch_scales: Dict[int, float] = {}
     patch_y_offsets: Dict[int, int] = {}
-    patch_meta_path = guides_dir / "danny_patches.json"
-    if target_name == "hero-danny" and patch_meta_path.exists():
+    patch_file_by_target = {
+        "hero-danny": "danny_patches.json",
+        "enemy-corner": "corner_patches.json",
+    }
+    patch_meta_name = patch_file_by_target.get(target_name)
+    patch_meta_path = (guides_dir / patch_meta_name) if patch_meta_name else None
+    if patch_meta_path and patch_meta_path.exists():
         patch_meta = json.loads(patch_meta_path.read_text(encoding="utf-8"))
         for pentry in patch_meta.get("patches", []):
             p_raw = raw_dir / f"{pentry['sheet']}.png"
@@ -612,9 +617,10 @@ def extract_target(
                 raw_poses[slot] = pose
                 slot_to_sheet[slot] = pentry["sheet"]
                 patch_scales[slot] = p_scale
-        # Airborne knockdown arc: f78 ~10px off ground, f79 ~16px off ground, f27 & all dodge stay grounded!
-        patch_y_offsets[78] = 10
-        patch_y_offsets[79] = 16
+        if target_name == "hero-danny":
+            # Airborne knockdown arc: f78 ~10px off ground, f79 ~16px off ground, f27 & all dodge stay grounded!
+            patch_y_offsets[78] = 10
+            patch_y_offsets[79] = 16
 
     head_mode = "hero_v2" if target_name.startswith("hero-") else "skull_top"
     ignore_red = "arin" not in target_name.lower()
@@ -640,6 +646,14 @@ def extract_target(
         if slot in patch_y_offsets:
             est_h = max(1, min(ch - 4, int(round(pose.height * cell_scale))))
             y_override = max(2, foot_y - patch_y_offsets[slot] - est_h + 1)
+        elif target_name == "enemy-corner" and slot in (27, 28) and pose.getbbox():
+            # Clamp wide airborne poses so they stay cleanly inside 120x120 cells and centered vertically
+            if pose.width * cell_scale > cw - 8:
+                cell_scale = (cw - 8) / float(max(1, pose.width))
+            if pose.height * cell_scale > ch - 12:
+                cell_scale = (ch - 12) / float(max(1, pose.height))
+            est_h = max(1, min(ch - 8, int(round(pose.height * cell_scale))))
+            y_override = max(4, (ch - est_h) // 2)
 
         center_mode = "head" if is_align else "body"
         placed = place_scaled_pose(
@@ -732,6 +746,39 @@ def extract_target(
     elif target_name == "enemy-corner":
         build_qa_strip(q_sheet, cols, cw, ch, cfg["walk_slots"], qa_dir / "corner_walk.png", zoom=2)
         q_sheet.save(qa_dir / "corner_sheet.png", format="PNG")
+        # Build paired Danny + Corner Punk grapple/throw QA sheet (2x zoom)
+        danny_path = SPR_DIR / "hero-danny.png"
+        if danny_path.exists() and rows >= 5:
+            with Image.open(danny_path) as d_im:
+                d_sheet = d_im.convert("RGBA")
+            pair_w, pair_h = 6 * cw, 2 * ch
+            pair = Image.new("RGBA", (pair_w, pair_h), (18, 22, 36, 255))
+            pd = ImageDraw.Draw(pair)
+            pd.line([(0, ch - 6), (pair_w, ch - 6)], fill=(255, 207, 68, 120), width=1)
+            pd.line([(0, 2 * ch - 6), (pair_w, 2 * ch - 6)], fill=(72, 224, 240, 120), width=1)
+            # Top row: Corner Punk's 6 new reaction frames [24..29]
+            for i, s in enumerate([24, 25, 26, 27, 28, 29]):
+                ox, oy = (s % cols) * cw, (s // cols) * ch
+                cell = q_sheet.crop((ox, oy, ox + cw, oy + ch))
+                pair.paste(cell, (i * cw, 0), cell)
+            # Bottom row: Paired choreography check (Danny + flipped Corner Punk)
+            pairs_def = [
+                (89, 24, 28, 0),    # Clinch hold
+                (90, 26, 28, 0),    # Knee to gut
+                (91, 27, 4, -46),   # Overhead hoist
+                (26, 28, -42, -32), # Back-throw launch
+            ]
+            for i, (df, ef, edx, edy) in enumerate(pairs_def):
+                base_x = int(i * (cw * 1.45) + 18)
+                d_cell = d_sheet.crop(((df % 10) * cw, (df // 10) * ch, (df % 10 + 1) * cw, (df // 10 + 1) * ch))
+                e_cell = q_sheet.crop(((ef % cols) * cw, (ef // cols) * ch, (ef % cols + 1) * cw, (ef // cols + 1) * ch))
+                e_flip = e_cell.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                pair.paste(d_cell, (base_x, ch), d_cell)
+                pair.paste(e_flip, (base_x + edx, ch + edy), e_flip)
+            pair_zoom = pair.resize((pair.width * 2, pair.height * 2), Image.Resampling.NEAREST)
+            qa_dir.mkdir(parents=True, exist_ok=True)
+            pair_zoom.save(qa_dir / "corner_grapple_pair.png", format="PNG")
+            print(f"[{target_name}] wrote paired grapple QA strip -> {qa_dir / 'corner_grapple_pair.png'}")
 
 
 def main() -> None:

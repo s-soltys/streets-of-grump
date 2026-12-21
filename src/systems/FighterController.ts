@@ -13,6 +13,7 @@ import type { InputManager } from './InputManager';
 import { sessionStore } from './SessionStore';
 import type { SuperMeterSystem } from './SuperMeterSystem';
 import type { TeamAssistSystem } from './TeamAssistSystem';
+import { visualFlags } from './VisualFlags';
 
 /**
  * Modular Brawler Player State Machine & Moveset Controller (v3.0).
@@ -1262,6 +1263,10 @@ export class FighterController {
           this.triggerWeaponBlitzPayload(fighter);
         }
 
+        if (fighter.state === 'throw' && fighter.throwTarget && !fighter.throwLaunched) {
+          this.updateActiveThrow(fighter, dtMs);
+        }
+
         if (fighter.stateTimerMs <= 0 || fighter.canHitCancel()) {
           if (fighter.state === 'weapon_swing_1' && fighter.comboQueued && fighter.equippedWeapon) {
             this.startWeaponSwing(fighter, 2);
@@ -1297,6 +1302,10 @@ export class FighterController {
 
     if (fighter.state === 'grapple' && fighter.grappleTarget) {
       const target = fighter.grappleTarget;
+      const beatStyle = visualFlags.get('grappleBeatStyle');
+      const throwArc = visualFlags.get('grappleThrowArc');
+      const impactPolish = visualFlags.get('grappleImpactPolish');
+
       // Release immediately if enemy died or was knocked out of grapple (e.g., by 2P partner hit!)
       if (target.dead || target.state !== 'grappled') {
         fighter.releaseGrapple();
@@ -1304,71 +1313,144 @@ export class FighterController {
         fighter.playAnim('idle', true);
         return;
       }
-      // Classic SoR2 2.8s grapple timeout: enemy shoves free so grunts can't be frozen forever
-      if (fighter.stateElapsedMs >= 2800) {
-        const pushDir: 1 | -1 = fighter.facing === 1 ? -1 : 1;
-        fighter.releaseGrapple();
-        fighter.setState('hurt', 160);
-        fighter.vx = pushDir * 72;
-        fighter.playAnim('hurt', false);
-        fmSynth.sfx('whoosh');
-        if (true) {
-          this.ctx.spawnPopup('BROKE FREE!', target.worldX, target.groundY - target.sizeProfile.popupOffsetY, 0xffcf44);
+
+      // Active vault-behind arc over enemy shoulders (vault_behind_sor)
+      if (fighter.grappleVaultMs > 0) {
+        fighter.grappleVaultMs = Math.max(0, fighter.grappleVaultMs - dtMs);
+        const vp = 1 - fighter.grappleVaultMs / Math.max(1, fighter.grappleVaultDurMs);
+        fighter.worldX = fighter.grappleVaultStartX + (fighter.grappleVaultEndX - fighter.grappleVaultStartX) * vp;
+        fighter.z = Math.sin(vp * Math.PI) * 34;
+        if (fighter.grappleVaultMs === 0) {
+          fighter.z = 0;
+          fighter.facing = fighter.facing === 1 ? -1 : 1;
+          fighter.grappleFromBehind = true;
+          target.facing = fighter.facing;
+          target.worldX = fighter.worldX + fighter.facing * 24;
+          fighter.playAnim('grapple', true);
+          fmSynth.sfx('whoosh');
+        } else {
+          target.worldX = (fighter.grappleVaultStartX + fighter.grappleVaultEndX) * 0.5;
         }
         return;
       }
 
-      target.worldX = fighter.worldX + fighter.facing * 26;
+      const maxHoldMs =
+        beatStyle === 'rapid_pummel'
+          ? Math.min(3600, 2800 + fighter.grappleKnees * 280)
+          : 2800;
+      target.setGrappleRemainingMs(maxHoldMs - fighter.stateElapsedMs);
+
+      // Classic SoR2 grapple timeout: enemy shoves free so grunts cannot be frozen forever
+      if (fighter.stateElapsedMs >= maxHoldMs) {
+        const pushDir: 1 | -1 = fighter.facing === 1 ? -1 : 1;
+        fighter.releaseGrapple();
+        target.playGrappleBreakShove(pushDir);
+        fighter.setState('hurt', 160);
+        fighter.vx = pushDir * 72;
+        fighter.playAnim('hurt', false);
+        fmSynth.sfx('whoosh');
+        this.ctx.spawnPopup('BROKE FREE!', target.worldX, target.groundY - target.sizeProfile.popupOffsetY, 0xffcf44);
+        return;
+      }
+
+      target.worldX = fighter.worldX + fighter.facing * (fighter.grappleFromBehind ? 24 : 28);
       target.groundY = fighter.groundY;
+
       if (inp.justDodge && fighter.dodgeCooldownMs <= 0) {
         fighter.releaseGrapple();
         if (this.startDodgeRoll(fighter, inp)) return;
       }
+
+      const holdingBack = (inp.left && fighter.facing === 1) || (inp.right && fighter.facing === -1);
+      const holdingForward = (inp.right && fighter.facing === 1) || (inp.left && fighter.facing === -1);
+      const holdingDown = inp.down;
+
+      // Dedicated throw button in hold_for_throw mode throws immediately
+      if (inp.justThrow && beatStyle === 'hold_for_throw') {
+        const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+        const throwDir: 1 | -1 = holdingForward ? fighter.facing : (fighter.facing === 1 ? -1 : 1);
+        const mode: 'back' | 'forward' | 'slam' =
+          throwArc === 'power_slam_choice' && holdingDown ? 'slam' : holdingForward ? 'forward' : 'back';
+        this.startGrappleThrow(fighter, target, throwDir, mode, dmgScale);
+        return;
+      }
+
       if (inp.justAttack) {
         const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
-        if ((inp.left && fighter.facing === 1) || (inp.right && fighter.facing === -1) || fighter.grappleKnees >= 2) {
-          const throwDir: 1 | -1 = inp.left ? -1 : inp.right ? 1 : (fighter.facing === 1 ? -1 : 1);
-          const throwDmg = Math.max(1, Math.round(fighter.def.damage.throwDmg * dmgScale));
-          fighter.facing = throwDir;
-          fighter.grappleTarget = null;
-          fighter.grappleKnees = 0;
-          fighter.setState('throw', 320);
-          fighter.playAnim('throw', false);
-          fmSynth.sfx('punch_heavy');
-          target.launchThrown(throwDir, fighter.playerIndex, throwDmg);
-          this.ctx.combat.spawnFx('hit_heavy', fighter.worldX + throwDir * 22, fighter.groundY - 40, throwDir === -1);
-          this.ctx.combat.showDamageNumber(throwDmg, target.worldX, target.groundY - 56, true);
-          this.ctx.superMeter.add(fighter.playerIndex, 'heavyHit');
-          this.ctx.registerComboHit(fighter.playerIndex);
-          this.ctx.setLastHitEnemy(target);
-          if (target.hp <= 0) {
-            this.ctx.combat.awardScoreAndCheck1Up(fighter.playerIndex, target.def.scoreValue, fighter.worldX, fighter.groundY - 96);
-            this.ctx.spawnPopup(`+${target.def.scoreValue}`, target.worldX, target.groundY - target.sizeProfile.popupOffsetY, 0xffe066);
-            fmSynth.sfx('ko_groan');
-          }
+        const kneeMax =
+          beatStyle === 'rapid_pummel' || beatStyle === 'hold_for_throw' ? 4 : 2;
+        const autoThrowOnCap = beatStyle !== 'hold_for_throw' && fighter.grappleKnees >= kneeMax;
+        const wantsSlam = throwArc === 'power_slam_choice' && holdingDown;
+        const wantsDirThrow = holdingBack || holdingForward;
+
+        if (wantsSlam || wantsDirThrow || autoThrowOnCap) {
+          const throwDir: 1 | -1 = wantsSlam
+            ? fighter.facing
+            : holdingForward
+              ? fighter.facing
+              : (fighter.facing === 1 ? -1 : 1);
+          const mode: 'back' | 'forward' | 'slam' = wantsSlam
+            ? 'slam'
+            : holdingForward && !holdingBack
+              ? 'forward'
+              : 'back';
+          const finisherBonus = beatStyle === 'sor_three_piece' && autoThrowOnCap ? 1.15 : 1.0;
+          this.startGrappleThrow(fighter, target, throwDir, mode, dmgScale * finisherBonus);
           return;
         }
+
+        // Prevent knee-spam faster than beat cadence
+        const kneeCadenceMs = beatStyle === 'rapid_pummel' ? 115 : beatStyle === 'sor_three_piece' ? 150 : 120;
+        if (fighter.grappleKneeMs > 175 - kneeCadenceMs) {
+          return;
+        }
+
         fighter.grappleKnees += 1;
+        fighter.grappleKneeMs = 175;
+        fighter.playAnim('grapple_knee', false);
         const kneeDmg = Math.max(1, Math.round(fighter.def.damage.knee * dmgScale));
         fmSynth.sfx('hit_light');
         const res = target.takeDamage(kneeDmg, fighter.facing, false, true);
-        target.state = res.killed ? 'dying' : 'grappled';
-        this.ctx.combat.spawnFx('hit_light', target.worldX, target.groundY - 34, fighter.facing === -1);
+        if (!res.killed) {
+          target.state = 'grappled';
+          target.playGrappledGutHit(fighter.grappleFromBehind);
+        } else {
+          target.state = 'dying';
+        }
+        const hitX = Math.round(target.worldX - fighter.facing * 4);
+        const hitY = Math.round(target.groundY - 34);
+        this.ctx.combat.spawnFx('hit_light', hitX, hitY, fighter.facing === -1);
+        if (impactPolish === 'subtle_crunch' || impactPolish === 'cinematic_throw') {
+          this.spawnCrispKneeGlint(hitX, hitY);
+          this.ctx.scene.cameras.main.shake(70, 0.0033);
+        }
         this.ctx.combat.showDamageNumber(kneeDmg, target.worldX, target.groundY - 54, false);
         this.ctx.superMeter.add(fighter.playerIndex, 'lightHit');
         this.ctx.registerComboHit(fighter.playerIndex);
-        this.ctx.setHitstop(44);
+        this.ctx.setHitstop(impactPolish === 'subtle_crunch' || impactPolish === 'cinematic_throw' ? 52 : 44);
         this.ctx.setLastHitEnemy(target);
         if (res.killed) {
           this.ctx.combat.awardScoreAndCheck1Up(fighter.playerIndex, target.def.scoreValue, fighter.worldX, fighter.groundY - 96);
           this.ctx.spawnPopup(`+${target.def.scoreValue}`, target.worldX, target.groundY - target.sizeProfile.popupOffsetY, 0xffe066);
           fmSynth.sfx('ko_groan');
           fighter.grappleTarget = null;
+          fighter.grappleKneeMs = 0;
+          fighter.grappleFromBehind = false;
           fighter.setState('idle', 0);
+          fighter.playAnim('idle', true);
         }
         return;
       }
+
       if (inp.justJump) {
+        if (throwArc === 'vault_behind_sor' && !fighter.grappleFromBehind) {
+          fighter.grappleVaultDurMs = 200;
+          fighter.grappleVaultMs = 200;
+          fighter.grappleVaultStartX = fighter.worldX;
+          fighter.grappleVaultEndX = target.worldX + fighter.facing * 26;
+          fmSynth.sfx('jump');
+          return;
+        }
         fighter.releaseGrapple();
         fighter.setState('jump', 0);
         fighter.vz = fighter.def.jumpVelocity;
@@ -1448,6 +1530,10 @@ export class FighterController {
       }
       if (fighter.equippedWeapon) {
         this.startWeaponThrowState(fighter, inp.moveX);
+        return;
+      }
+      const entryMode = visualFlags.get('grappleEntryMode');
+      if (entryMode !== 'off' && this.tryManualGrab(fighter, entryMode === 'manual_grab_only' ? 52 : 48, entryMode === 'manual_grab_only' ? 20 : 18)) {
         return;
       }
       if (this.ctx.inputMgr.isGamepadRbJustDown(fighter.playerIndex) && this.performHeroSwap(fighter)) {
@@ -1572,7 +1658,10 @@ export class FighterController {
       fighter.playAnim('walk', true);
 
       // Authentic SoR2 spacing: disable walk-into auto-grapple while wielding a weapon!
-      if (!fighter.equippedWeapon) {
+      const entryMode = visualFlags.get('grappleEntryMode');
+      if (!fighter.equippedWeapon && entryMode !== 'manual_grab_only') {
+        const rangeX = entryMode === 'snappy_auto' ? 34 : entryMode === 'button_plus_walk' ? 28 : 26;
+        const rangeY = entryMode === 'snappy_auto' ? 18 : entryMode === 'button_plus_walk' ? 16 : 15;
         const enemies = this.ctx.getEnemies();
         let grabbable: EnemyEntity | null = null;
         for (let i = 0; i < enemies.length; i++) {
@@ -1581,25 +1670,206 @@ export class FighterController {
             !e.dead &&
             e.def.canBeGrappled &&
             (e.state === 'idle' || e.state === 'walk') &&
-            Math.abs(e.worldX - fighter.worldX) <= 26 &&
-            Math.abs(e.groundY - fighter.groundY) <= 15
+            Math.abs(e.worldX - fighter.worldX) <= rangeX &&
+            Math.abs(e.groundY - fighter.groundY) <= rangeY
           ) {
             grabbable = e;
             break;
           }
         }
         if (grabbable) {
-          fighter.grappleTarget = grabbable;
-          fighter.grappleKnees = 0;
-          fighter.facing = grabbable.worldX >= fighter.worldX ? 1 : -1;
-          fighter.setState('grapple', 0);
-          grabbable.startGrappled();
-          fmSynth.sfx('grapple_grab');
+          this.startGrapple(fighter, grabbable);
         }
       }
     } else {
       fighter.state = 'idle';
       fighter.playAnim('idle', true);
     }
+  }
+
+  private tryManualGrab(fighter: FighterEntity, rangeX: number, rangeY: number): boolean {
+    const enemies = this.ctx.getEnemies();
+    let best: EnemyEntity | null = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e.dead && e.def.canBeGrappled && (e.state === 'idle' || e.state === 'walk' || e.state === 'hurt')) {
+        const dx = Math.abs(e.worldX - fighter.worldX);
+        const dy = Math.abs(e.groundY - fighter.groundY);
+        if (dx <= rangeX && dy <= rangeY) {
+          const dist = dx + dy * 1.4;
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = e;
+          }
+        }
+      }
+    }
+    if (best) {
+      fighter.grabLungeMs = 120;
+      this.startGrapple(fighter, best);
+      return true;
+    }
+    return false;
+  }
+
+  private startGrapple(fighter: FighterEntity, target: EnemyEntity): void {
+    fighter.grappleTarget = target;
+    fighter.grappleKnees = 0;
+    fighter.grappleKneeMs = 0;
+    fighter.grappleFromBehind = false;
+    fighter.grappleVaultMs = 0;
+    fighter.facing = target.worldX >= fighter.worldX ? 1 : -1;
+    fighter.setState('grapple', 0);
+    fighter.playAnim('grapple', true);
+    target.startGrappled(fighter.facing);
+    target.worldX = fighter.worldX + fighter.facing * 28;
+    target.groundY = fighter.groundY;
+    fmSynth.sfx('grapple_grab');
+  }
+
+  private startGrappleThrow(
+    fighter: FighterEntity,
+    target: EnemyEntity,
+    throwDir: 1 | -1,
+    mode: 'back' | 'forward' | 'slam',
+    dmgScale: number
+  ): void {
+    const throwArc = visualFlags.get('grappleThrowArc');
+    const behindBonus = throwArc === 'vault_behind_sor' && fighter.grappleFromBehind ? 1.2 : 1.0;
+    const throwDmg = Math.max(1, Math.round(fighter.def.damage.throwDmg * dmgScale * behindBonus));
+    const origFacing = fighter.facing;
+
+    fighter.grappleTarget = null;
+    fighter.grappleKnees = 0;
+    fighter.grappleKneeMs = 0;
+    fighter.grappleFromBehind = false;
+    fighter.grappleVaultMs = 0;
+
+    if (throwArc === 'off') {
+      fighter.facing = throwDir;
+      fighter.throwTarget = null;
+      fighter.throwLaunched = false;
+      fighter.setState('throw', 320);
+      fighter.playAnim('throw', false);
+      this.executeThrowLaunch(fighter, target, throwDir, mode, throwDmg, 18);
+      return;
+    }
+
+    // 2-stage overhead hoist choreography (145ms lift arc -> release launch)
+    fighter.throwTarget = target;
+    fighter.throwDir = throwDir;
+    fighter.throwOrigFacing = origFacing;
+    fighter.throwMode = mode;
+    fighter.throwDamage = throwDmg;
+    fighter.throwLaunched = false;
+    fighter.throwLiftMs = 145;
+    fighter.setState('throw', 380);
+    fighter.playAnim('throw', false);
+    fmSynth.sfx('whoosh');
+    target.setThrowHoistPose(fighter.worldX + origFacing * 18, fighter.groundY, 16, origFacing === 1 ? -1 : 1);
+
+    if (visualFlags.get('grappleImpactPolish') === 'cinematic_throw') {
+      this.spawnThrowCurtainDim(fighter);
+    }
+  }
+
+  private updateActiveThrow(fighter: FighterEntity, dtMs: number): void {
+    const target = fighter.throwTarget;
+    if (!target || target.dead || target.state !== 'grappled') {
+      fighter.throwTarget = null;
+      fighter.throwLaunched = false;
+      return;
+    }
+    fighter.throwLiftMs = Math.max(0, fighter.throwLiftMs - dtMs);
+    const t = 1 - fighter.throwLiftMs / 145;
+    const startX = fighter.worldX + fighter.throwOrigFacing * 24;
+    const peakX = fighter.worldX + fighter.throwDir * 6;
+    const hx = Math.round(startX + (peakX - startX) * t);
+    const hz = Math.round(12 + Math.sin(t * Math.PI * 0.5) * 36);
+    target.setThrowHoistPose(hx, fighter.groundY, hz, fighter.throwOrigFacing === 1 ? -1 : 1);
+
+    if (fighter.throwLiftMs <= 0) {
+      fighter.throwLaunched = true;
+      fighter.throwTarget = null;
+      fighter.facing = fighter.throwDir;
+      this.executeThrowLaunch(fighter, target, fighter.throwDir, fighter.throwMode, fighter.throwDamage, 48);
+    }
+  }
+
+  private executeThrowLaunch(
+    fighter: FighterEntity,
+    target: EnemyEntity,
+    throwDir: 1 | -1,
+    mode: 'back' | 'forward' | 'slam',
+    throwDmg: number,
+    startZ: number
+  ): void {
+    const impactPolish = visualFlags.get('grappleImpactPolish');
+    fmSynth.sfx('punch_heavy');
+    target.launchThrown(throwDir, fighter.playerIndex, throwDmg, { mode, startZ });
+    this.ctx.combat.spawnFx('hit_heavy', fighter.worldX + throwDir * 22, fighter.groundY - 40, throwDir === -1);
+    if (impactPolish === 'subtle_crunch' || impactPolish === 'cinematic_throw') {
+      this.ctx.scene.cameras.main.shake(110, 0.0062);
+    }
+    if (impactPolish === 'cinematic_throw') {
+      const streak = this.ctx.scene.add
+        .rectangle(
+          Math.round(fighter.worldX + throwDir * 26),
+          Math.round(fighter.groundY - 48),
+          46,
+          4,
+          0x48e0f0,
+          0.78
+        )
+        .setDepth(fighter.groundY + 3);
+      this.ctx.scene.tweens.add({
+        targets: streak,
+        x: Math.round(streak.x + throwDir * 28),
+        scaleX: 0.35,
+        alpha: 0,
+        duration: 180,
+        onComplete: () => streak.destroy()
+      });
+    }
+    this.ctx.combat.showDamageNumber(throwDmg, target.worldX, target.groundY - 56, true);
+    this.ctx.superMeter.add(fighter.playerIndex, 'heavyHit');
+    this.ctx.registerComboHit(fighter.playerIndex);
+    this.ctx.setLastHitEnemy(target);
+    if (target.hp <= 0) {
+      this.ctx.combat.awardScoreAndCheck1Up(fighter.playerIndex, target.def.scoreValue, fighter.worldX, fighter.groundY - 96);
+      this.ctx.spawnPopup(`+${target.def.scoreValue}`, target.worldX, target.groundY - target.sizeProfile.popupOffsetY, 0xffe066);
+      fmSynth.sfx('ko_groan');
+    }
+  }
+
+  private spawnCrispKneeGlint(x: number, y: number): void {
+    const hBar = this.ctx.scene.add.rectangle(x, y, 16, 2, 0xffcf44, 0.95).setDepth(y + 40);
+    const vBar = this.ctx.scene.add.rectangle(x, y, 2, 16, 0x05060e, 0.92).setDepth(y + 39);
+    const cBar = this.ctx.scene.add.rectangle(x, y, 6, 6, 0xffffff, 0.95).setDepth(y + 41);
+    this.ctx.scene.tweens.add({
+      targets: [hBar, vBar, cBar],
+      scaleX: 1.5,
+      scaleY: 1.5,
+      alpha: 0,
+      duration: 110,
+      onComplete: () => {
+        hBar.destroy();
+        vBar.destroy();
+        cBar.destroy();
+      }
+    });
+  }
+
+  private spawnThrowCurtainDim(fighter: FighterEntity): void {
+    const dim = this.ctx.scene.add
+      .rectangle(Math.round(fighter.worldX), Math.round(fighter.groundY - 60), 620, 420, 0x05060e, 0.22)
+      .setDepth(fighter.groundY - 2);
+    this.ctx.scene.tweens.add({
+      targets: dim,
+      alpha: 0,
+      duration: 210,
+      onComplete: () => dim.destroy()
+    });
   }
 }

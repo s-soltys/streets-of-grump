@@ -16,6 +16,7 @@ import {
   CORVID_SHEET,
   ENEMY_EXTENDED_FRAMES,
   ENEMY_FRAMES,
+  ENEMY_V4_30_FRAMES,
   ENEMY_V4_FRAMES,
   FX_FRAMES,
   FX_SHEET,
@@ -490,7 +491,8 @@ function registerHeroAnims(scene: Phaser.Scene, key: string): void {
     makeAnim(scene, key, 'blitz', HERO_V4_FRAMES.blitz, 20, 0);
     makeAnim(scene, key, 'special_def', HERO_V4_FRAMES.special_def, 18, 0);
     makeAnim(scene, key, 'special_off', HERO_V4_FRAMES.special_off, 16, 0);
-    makeAnim(scene, key, 'grapple', HERO_V4_FRAMES.grapple, 8, -1);
+    makeAnim(scene, key, 'grapple', HERO_V4_FRAMES.grapple, 10, 0);
+    makeAnim(scene, key, 'grapple_knee', HERO_V4_FRAMES.grapple_knee, 14, 0);
     makeAnim(scene, key, 'throw', HERO_V4_FRAMES.throw, 15, 0);
     makeAnim(scene, key, 'hurt', HERO_V4_FRAMES.hurt, 14, 0);
     makeAnim(scene, key, 'knockdown', HERO_V4_FRAMES.knockdown, 10, 0);
@@ -530,6 +532,7 @@ function registerHeroAnims(scene: Phaser.Scene, key: string): void {
     makeAnim(scene, key, 'special_def', HERO_V2_FRAMES.special_def, 14, 0);
     makeAnim(scene, key, 'special_off', HERO_V2_FRAMES.special_off, 12, 0);
     makeAnim(scene, key, 'grapple', HERO_V2_FRAMES.grapple, 6, 0);
+    makeAnim(scene, key, 'grapple_knee', [17, 16], 14, 0);
     makeAnim(scene, key, 'throw', HERO_V2_FRAMES.throw, 11, 0);
     makeAnim(scene, key, 'hurt', HERO_V2_FRAMES.hurt, 10, 0);
     makeAnim(scene, key, 'knockdown', HERO_V2_FRAMES.knockdown, 5, 0);
@@ -571,6 +574,7 @@ function registerHeroAnims(scene: Phaser.Scene, key: string): void {
     makeAnim(scene, key, 'special_def', HERO_FRAMES.special_def, 10, 0);
     makeAnim(scene, key, 'special_off', HERO_FRAMES.special_off, 10, 0);
     makeAnim(scene, key, 'grapple', HERO_FRAMES.grapple, 6, 0);
+    makeAnim(scene, key, 'grapple_knee', [17, 16], 14, 0);
     makeAnim(scene, key, 'throw', HERO_FRAMES.throw, 10, 0);
     makeAnim(scene, key, 'hurt', HERO_FRAMES.hurt, 8, 0);
     makeAnim(scene, key, 'knockdown', HERO_FRAMES.knockdown, 5, 0);
@@ -619,6 +623,13 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
         makeAnim(scene, key, 'guard', ENEMY_V4_FRAMES.guard, 8, 0);
         makeAnim(scene, key, 'hurt', ENEMY_V4_FRAMES.hurt, 10, 0);
         makeAnim(scene, key, 'knockdown', ENEMY_V4_FRAMES.knockdown, 8, 0);
+        if (total >= 30) {
+          makeAnim(scene, key, 'grappled', ENEMY_V4_30_FRAMES.grappled, 5.5, -1);
+          makeAnim(scene, key, 'grappled_hit', ENEMY_V4_30_FRAMES.grappled_hit, 10, 0);
+          makeAnim(scene, key, 'thrown_lift', ENEMY_V4_30_FRAMES.thrown_lift, 6, 0);
+          makeAnim(scene, key, 'thrown_spin', ENEMY_V4_30_FRAMES.thrown_spin, 10, -1);
+          makeAnim(scene, key, 'grapple_break', ENEMY_V4_30_FRAMES.grapple_break, 8, 0);
+        }
       } else if (isBossSheet && total >= 16) {
         makeAnim(scene, key, 'idle', BOSS_EXTENDED_FRAMES.idle, 4, -1);
         makeAnim(scene, key, 'walk', BOSS_EXTENDED_FRAMES.walk, 10, -1);
@@ -711,6 +722,11 @@ const STREAMABLE_ANIM_SUFFIXES = [
   'hurt',
   'knockdown',
   'windup',
+  'grappled',
+  'grappled_hit',
+  'thrown_lift',
+  'thrown_spin',
+  'grapple_break',
   'ride',
   'attack',
   'tilt',

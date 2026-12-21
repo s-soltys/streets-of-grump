@@ -349,6 +349,28 @@ export function createCharacterInspector(
 
       <div class="inspector-body">
         <section class="inspector-portraits" id="insp-portrait-section" hidden></section>
+        <section class="inspector-portraits" id="insp-grapple-lab" hidden>
+          <div class="inspector-section-head">
+            <h3 class="section-heading" style="margin:0;">PAIRED GRAPPLE CHOREOGRAPHY LAB (LIVE 60FPS)</h3>
+            <span class="studio-subtitle" id="insp-grapple-readout">HERO f89 · VICTIM f24 · CLINCH</span>
+          </div>
+          <div class="insp-portrait-row" style="align-items:center;gap:14px;flex-wrap:wrap;">
+            <canvas id="insp-grapple-canvas" width="340" height="164" style="width:510px;max-width:100%;height:auto;image-rendering:pixelated;border:1px solid #2b3556;border-radius:6px;background:#0e1324;"></canvas>
+            <div style="display:flex;flex-direction:column;gap:8px;min-width:200px;">
+              <label class="ctrl-label" for="insp-grapple-mode">
+                THROW MODE
+                <select id="insp-grapple-mode">
+                  <option value="back_suplex" selected>Overhead Back-Throw</option>
+                  <option value="forward_heave">Forward Heave</option>
+                  <option value="power_slam">Power Slam</option>
+                  <option value="vault_behind">Vault Behind + Suplex</option>
+                </select>
+              </label>
+              <button type="button" class="studio-btn" id="insp-grapple-play" aria-pressed="true">PLAYING</button>
+              <p class="studio-subtitle" style="margin:0;line-height:1.4;">Shows grab reach, struggle clinch (24/25), knee x2 + gut recoil (90/26), overhead hoist (91/27), and bowling spin (26/54 + 28).</p>
+            </div>
+          </div>
+        </section>
         <section class="inspector-clips-wrap">
           <div class="inspector-section-head">
             <h3 class="section-heading" style="margin:0;">ALL ANIMATIONS (PARALLEL VIEW)</h3>
@@ -381,7 +403,26 @@ export function createCharacterInspector(
   const statusEl = modal.querySelector<HTMLElement>('#insp-status-msg')!;
   const togglesWrap = modal.querySelector<HTMLElement>('#insp-clip-toggles')!;
   const portraitSection = modal.querySelector<HTMLElement>('#insp-portrait-section')!;
+  const grappleLabSection = modal.querySelector<HTMLElement>('#insp-grapple-lab')!;
+  const grappleCanvas = modal.querySelector<HTMLCanvasElement>('#insp-grapple-canvas')!;
+  const grappleCtx = grappleCanvas.getContext('2d')!;
+  grappleCtx.imageSmoothingEnabled = false;
+  const grappleReadout = modal.querySelector<HTMLElement>('#insp-grapple-readout')!;
+  const grappleModeSel = modal.querySelector<HTMLSelectElement>('#insp-grapple-mode')!;
+  const grapplePlayBtn = modal.querySelector<HTMLButtonElement>('#insp-grapple-play')!;
   const clipsGrid = modal.querySelector<HTMLElement>('#insp-clips-grid')!;
+
+  const labHeroImg = new Image();
+  labHeroImg.src = '../assets/sprites/hero-danny.png';
+  const labVictimImg = new Image();
+  labVictimImg.src = '../assets/sprites/enemy-corner.png';
+  let grapplePlaying = true;
+  let grappleTimeMs = 0;
+  grapplePlayBtn.addEventListener('click', () => {
+    grapplePlaying = !grapplePlaying;
+    grapplePlayBtn.setAttribute('aria-pressed', String(grapplePlaying));
+    grapplePlayBtn.textContent = grapplePlaying ? 'PLAYING' : 'PAUSED';
+  });
 
   let currentSpec: InspectorCharacterSpec | null = null;
   let currentPortraitMeta: InspectorPortraitMeta | undefined;
@@ -781,6 +822,21 @@ export function createCharacterInspector(
 
     renderPortraitSection(spec);
 
+    const showGrappleLab =
+      (spec.category === 'hero' && spec.cols >= 10) ||
+      (spec.category === 'enemy' && spec.cols >= 6 && spec.rows >= 5);
+    grappleLabSection.hidden = !showGrappleLab;
+    if (showGrappleLab) {
+      grappleTimeMs = 0;
+      if (spec.category === 'hero') {
+        labHeroImg.src = spec.path;
+        labVictimImg.src = '../assets/sprites/enemy-corner.png';
+      } else {
+        labHeroImg.src = '../assets/sprites/hero-danny.png';
+        labVictimImg.src = spec.path;
+      }
+    }
+
     togglesWrap.innerHTML = '';
     clipsGrid.innerHTML = '';
     clips = [];
@@ -947,6 +1003,170 @@ export function createCharacterInspector(
       if (portraitSpeakingReadout) {
         portraitSpeakingReadout.textContent = portraitShoutForced ? 'SHOUT f3' : `TALK f${frame}`;
       }
+    }
+
+    // 3. Draw live Paired Grapple Choreography Lab
+    if (!grappleLabSection.hidden) {
+      if (grapplePlaying && globalPlaying) {
+        grappleTimeMs = (grappleTimeMs + dtMs * speed) % 3400;
+      }
+      const mode = grappleModeSel.value;
+      const cw = grappleCanvas.width;
+      const ch = grappleCanvas.height;
+      const groundY = 148;
+      const heroBaseX = 166;
+      const cell = 120;
+      grappleCtx.clearRect(0, 0, cw, ch);
+      grappleCtx.fillStyle = '#0e1324';
+      grappleCtx.fillRect(0, 0, cw, ch);
+      grappleCtx.fillStyle = '#182038';
+      grappleCtx.fillRect(0, groundY - 22, cw, 44);
+      grappleCtx.fillStyle = 'rgba(255, 207, 68, 0.35)';
+      grappleCtx.fillRect(0, groundY, cw, 1);
+
+      let heroFrame = 89;
+      let heroX = heroBaseX;
+      let heroZ = 0;
+      let heroFacing: 1 | -1 = 1;
+      let vicFrame = 24;
+      let vicX = heroBaseX + 32;
+      let vicZ = 0;
+      let vicFacing: 1 | -1 = -1;
+      let vicAngle = 0;
+      let phaseLabel = 'CLINCH';
+      let spark = false;
+      let ring = false;
+
+      const t = grappleTimeMs;
+      if (t < 300) {
+        heroFrame = 88;
+        vicFrame = 24;
+        vicX = heroBaseX + 42 - (t / 300) * 10;
+        phaseLabel = 'GRAB REACH';
+      } else if (t < 820) {
+        heroFrame = 89;
+        vicFrame = Math.floor((t - 300) / 180) % 2 === 0 ? 24 : 25;
+        vicX = heroBaseX + 32 + Math.round(Math.sin(t * 0.025) * 1);
+        phaseLabel = 'STRUGGLE CLINCH';
+      } else if (t < 1180) {
+        const kp = t - 820;
+        heroFrame = kp < 180 ? 90 : 89;
+        vicFrame = kp < 210 ? 26 : 24;
+        vicX = heroBaseX + 32 + (kp < 100 ? 2 : 0);
+        spark = kp < 90;
+        phaseLabel = 'KNEE #1 -> GUT HIT';
+      } else if (t < 1520) {
+        if (mode === 'vault_behind') {
+          const vp = (t - 1180) / 340;
+          heroFrame = 33;
+          heroX = heroBaseX + vp * 64;
+          heroZ = Math.sin(vp * Math.PI) * 34;
+          vicFrame = 25;
+          vicX = heroBaseX + 32;
+          vicFacing = -1;
+          phaseLabel = 'VAULT BEHIND';
+        } else {
+          heroFrame = 89;
+          vicFrame = Math.floor(t / 160) % 2 === 0 ? 24 : 25;
+          phaseLabel = 'HOLD';
+        }
+      } else if (t < 1900) {
+        if (mode === 'vault_behind') {
+          heroX = heroBaseX + 64;
+          heroFacing = -1;
+          vicX = heroBaseX + 32;
+          vicFacing = -1;
+        }
+        const kp = t - 1520;
+        heroFrame = kp < 180 ? 90 : 89;
+        vicFrame = kp < 210 ? 26 : 25;
+        spark = kp < 90;
+        phaseLabel = 'KNEE #2 -> GUT HIT';
+      } else if (t < 2360) {
+        const lp = (t - 1900) / 460;
+        if (mode === 'vault_behind') {
+          heroX = heroBaseX + 64;
+          heroFacing = -1;
+          vicX = heroBaseX + 32 + (heroX - (heroBaseX + 32)) * lp;
+        } else {
+          const targetPeakX = mode === 'forward_heave' ? heroBaseX + 8 : heroBaseX - 8;
+          vicX = heroBaseX + 32 + (targetPeakX - (heroBaseX + 32)) * lp;
+        }
+        heroFrame = 91;
+        vicFrame = 27;
+        vicZ = 14 + Math.sin(lp * Math.PI * 0.5) * 38;
+        phaseLabel = 'OVERHEAD HOIST';
+      } else {
+        const tp = (t - 2360) / 1040;
+        const dir: 1 | -1 = mode === 'forward_heave' ? 1 : mode === 'vault_behind' ? 1 : -1;
+        heroX = mode === 'vault_behind' ? heroBaseX + 64 : heroBaseX;
+        heroFacing = mode === 'power_slam' ? 1 : dir;
+        heroFrame = tp < 0.3 ? 26 : tp < 0.65 ? 54 : 45;
+        if (mode === 'power_slam') {
+          vicFrame = tp < 0.18 ? 28 : 7;
+          vicX = heroBaseX + 46;
+          vicZ = tp < 0.18 ? Math.max(0, 48 * (1 - tp / 0.18)) : 0;
+          vicFacing = -1;
+          ring = tp >= 0.18 && tp < 0.55;
+          phaseLabel = 'POWER SLAM CRASH';
+        } else {
+          vicFrame = 28;
+          vicX = heroX + dir * (16 + tp * 140);
+          vicZ = Math.max(0, 48 + tp * 12 - tp * tp * 98);
+          vicFacing = dir === 1 ? -1 : 1;
+          vicAngle = tp * 220 * dir;
+          phaseLabel = mode === 'forward_heave' ? 'FORWARD HEAVE' : 'BACK-THROW SPIN';
+        }
+      }
+
+      const drawCell = (img: HTMLImageElement, cols: number, frame: number, x: number, z: number, facing: 1 | -1, deg: number) => {
+        if (!img.complete || img.naturalWidth <= 0) return;
+        const sx = (frame % cols) * cell;
+        const sy = Math.floor(frame / cols) * cell;
+        grappleCtx.save();
+        grappleCtx.translate(Math.round(x), Math.round(groundY - z));
+        if (deg !== 0) {
+          grappleCtx.translate(0, -34);
+          grappleCtx.rotate((deg * Math.PI) / 180);
+          grappleCtx.translate(0, 34);
+        }
+        grappleCtx.scale(facing, 1);
+        grappleCtx.drawImage(img, sx, sy, cell, cell, -60, -114, cell, cell);
+        grappleCtx.restore();
+      };
+
+      const shadowEllipse = (x: number, w: number) => {
+        grappleCtx.fillStyle = 'rgba(5, 6, 14, 0.52)';
+        grappleCtx.beginPath();
+        grappleCtx.ellipse(Math.round(x), groundY + 1, w, 5, 0, 0, Math.PI * 2);
+        grappleCtx.fill();
+      };
+      shadowEllipse(heroX, 18);
+      shadowEllipse(vicX, Math.max(9, 18 - vicZ * 0.14));
+
+      const hCols = labHeroImg.complete && labHeroImg.naturalWidth >= cell * 10 ? 10 : 8;
+      const vCols = labVictimImg.complete && labVictimImg.naturalWidth >= cell * 6 ? 6 : 4;
+      drawCell(labVictimImg, vCols, vicFrame, vicX, vicZ, vicFacing, vicAngle);
+      drawCell(labHeroImg, hCols, heroFrame, heroX, heroZ, heroFacing, 0);
+
+      if (spark) {
+        const sx = Math.round(heroX + 26);
+        const sy = groundY - 34;
+        grappleCtx.fillStyle = '#05060e';
+        grappleCtx.fillRect(sx - 2, sy - 10, 4, 20);
+        grappleCtx.fillStyle = '#ffcf44';
+        grappleCtx.fillRect(sx - 10, sy - 2, 20, 4);
+        grappleCtx.fillStyle = '#ffffff';
+        grappleCtx.fillRect(sx - 3, sy - 3, 6, 6);
+      }
+      if (ring) {
+        grappleCtx.strokeStyle = '#ffcf44';
+        grappleCtx.lineWidth = 2;
+        grappleCtx.beginPath();
+        grappleCtx.ellipse(Math.round(vicX), groundY - 2, 34, 9, 0, 0, Math.PI * 2);
+        grappleCtx.stroke();
+      }
+      grappleReadout.textContent = `HERO f${heroFrame} · VICTIM f${vicFrame} · ${phaseLabel}`;
     }
 
     rafId = requestAnimationFrame(tick);
