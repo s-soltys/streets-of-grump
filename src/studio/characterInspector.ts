@@ -365,7 +365,7 @@ export function createCharacterInspector(
                 </select>
               </label>
               <button type="button" class="studio-btn" id="insp-grapple-play" aria-pressed="true">PLAYING</button>
-              <p class="studio-subtitle" style="margin:0;line-height:1.4;">Shows grab reach, struggle clinch (24/25), knee x2 + gut recoil (90/26), overhead hoist (91/27), and bowling spin (26/54 + 28).</p>
+              <p class="studio-subtitle" style="margin:0;line-height:1.4;">Shows hero hands layered over opponent at exact 38px clinch spacing, knee x2 + gut recoil (90/26), hands-on overhead hoist (91/27+35), and 4f hurdled somersault (30-33).</p>
             </div>
           </div>
         </section>
@@ -1034,41 +1034,44 @@ export function createCharacterInspector(
       let phaseLabel = 'CLINCH';
       let spark = false;
 
+      const has36f = labVictimImg.complete && labVictimImg.naturalHeight >= cell * 6;
       const t = grappleTimeMs;
       if (t < 300) {
         heroFrame = 88;
         vicFrame = 24;
-        vicX = heroBaseX + 42 - (t / 300) * 10;
+        vicX = heroBaseX + 48 - (t / 300) * 10;
         phaseLabel = 'GRAB REACH';
       } else if (t < 820) {
         heroFrame = 89;
         vicFrame = Math.floor((t - 300) / 180) % 2 === 0 ? 24 : 25;
-        vicX = heroBaseX + 32 + Math.round(Math.sin(t * 0.025) * 1);
+        vicX = heroBaseX + 38 + Math.round(Math.sin(t * 0.025) * 1);
         phaseLabel = 'STRUGGLE CLINCH';
       } else if (t < 1180) {
         const kp = t - 820;
         heroFrame = kp < 180 ? 90 : 89;
         vicFrame = kp < 210 ? 26 : 24;
-        vicX = heroBaseX + 32 + (kp < 100 ? 2 : 0);
+        vicX = heroBaseX + 38 + (kp < 100 ? 2 : 0);
         spark = kp < 90;
         phaseLabel = 'KNEE #1 -> GUT HIT';
       } else if (t < 1520) {
         heroFrame = 89;
         vicFrame = Math.floor(t / 160) % 2 === 0 ? 24 : 25;
+        vicX = heroBaseX + 38;
         phaseLabel = 'HOLD';
       } else if (t < 1900) {
         const kp = t - 1520;
         heroFrame = kp < 180 ? 90 : 89;
         vicFrame = kp < 210 ? 26 : 25;
+        vicX = heroBaseX + 38;
         spark = kp < 90;
         phaseLabel = 'KNEE #2 -> GUT HIT';
       } else if (t < 2360) {
         const lp = (t - 1900) / 460;
-        const targetPeakX = mode === 'forward_heave' ? heroBaseX + 8 : heroBaseX - 8;
-        vicX = heroBaseX + 32 + (targetPeakX - (heroBaseX + 32)) * lp;
+        const targetPeakX = mode === 'forward_heave' ? heroBaseX + 18 : heroBaseX + 10;
+        vicX = heroBaseX + 34 + (targetPeakX - (heroBaseX + 34)) * lp;
         heroFrame = 91;
-        vicFrame = 27;
-        vicZ = 14 + Math.sin(lp * Math.PI * 0.5) * 38;
+        vicFrame = has36f ? (Math.floor((t - 1900) / 90) % 2 === 0 ? 27 : 35) : 27;
+        vicZ = 12 + Math.sin(lp * Math.PI * 0.5) * 22;
         phaseLabel = 'OVERHEAD HOIST';
       } else {
         const tp = (t - 2360) / 1040;
@@ -1076,12 +1079,12 @@ export function createCharacterInspector(
         heroX = heroBaseX;
         heroFacing = dir;
         heroFrame = tp < 0.3 ? 26 : tp < 0.65 ? 54 : 45;
-        vicFrame = 28;
-        vicX = heroX + dir * (16 + tp * 140);
-        vicZ = Math.max(0, 48 + tp * 12 - tp * tp * 98);
+        vicFrame = has36f ? 30 + (Math.floor((t - 2360) / 68) % 4) : 28;
+        vicX = heroX + dir * (14 + tp * 140);
+        vicZ = Math.max(0, 34 + tp * 14 - tp * tp * 82);
         vicFacing = dir === 1 ? -1 : 1;
-        vicAngle = tp * 220 * dir;
-        phaseLabel = mode === 'forward_heave' ? 'FORWARD HEAVE' : 'BACK-THROW SPIN';
+        vicAngle = has36f ? 0 : tp * 220 * dir;
+        phaseLabel = mode === 'forward_heave' ? 'FORWARD HEAVE' : 'BACK-THROW TUMBLE';
       }
 
       const drawCell = (img: HTMLImageElement, cols: number, frame: number, x: number, z: number, facing: 1 | -1, deg: number) => {

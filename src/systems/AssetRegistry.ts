@@ -17,6 +17,7 @@ import {
   ENEMY_EXTENDED_FRAMES,
   ENEMY_FRAMES,
   ENEMY_V4_30_FRAMES,
+  ENEMY_V4_36_FRAMES,
   ENEMY_V4_FRAMES,
   FX_FRAMES,
   FX_SHEET,
@@ -623,7 +624,14 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
         makeAnim(scene, key, 'guard', ENEMY_V4_FRAMES.guard, 8, 0);
         makeAnim(scene, key, 'hurt', ENEMY_V4_FRAMES.hurt, 10, 0);
         makeAnim(scene, key, 'knockdown', ENEMY_V4_FRAMES.knockdown, 8, 0);
-        if (total >= 30) {
+        if (total >= 36) {
+          makeAnim(scene, key, 'grappled', ENEMY_V4_36_FRAMES.grappled, 5.5, -1);
+          makeAnim(scene, key, 'grappled_hit', ENEMY_V4_36_FRAMES.grappled_hit, 10, 0);
+          makeAnim(scene, key, 'thrown_lift', ENEMY_V4_36_FRAMES.thrown_lift, 12, -1);
+          makeAnim(scene, key, 'thrown_spin', ENEMY_V4_36_FRAMES.thrown_spin, 15, -1);
+          makeAnim(scene, key, 'thrown_rebound', ENEMY_V4_36_FRAMES.thrown_rebound, 8, 0);
+          makeAnim(scene, key, 'grapple_break', ENEMY_V4_36_FRAMES.grapple_break, 8, 0);
+        } else if (total >= 30) {
           makeAnim(scene, key, 'grappled', ENEMY_V4_30_FRAMES.grappled, 5.5, -1);
           makeAnim(scene, key, 'grappled_hit', ENEMY_V4_30_FRAMES.grappled_hit, 10, 0);
           makeAnim(scene, key, 'thrown_lift', ENEMY_V4_30_FRAMES.thrown_lift, 6, 0);
@@ -726,6 +734,7 @@ const STREAMABLE_ANIM_SUFFIXES = [
   'grappled_hit',
   'thrown_lift',
   'thrown_spin',
+  'thrown_rebound',
   'grapple_break',
   'ride',
   'attack',

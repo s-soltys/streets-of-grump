@@ -1703,7 +1703,7 @@ export class FighterEntity {
     const visualY = Math.round(this.groundY - this.z + this.swapEntryOffsetY);
     this.sprite.setPosition(rx + lungeX, visualY);
     this.sprite.setFlipX(legacyBackFlip ? this.facing === 1 : this.facing === -1);
-    this.sprite.setDepth(this.groundY);
+    this.sprite.setDepth(this.state === 'grapple' || this.state === 'throw' ? this.groundY + 0.35 : this.groundY);
 
     if (this.state === 'dodge' && this.invulnMs > 0) {
       this.sprite.setAlpha(0.88);

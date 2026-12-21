@@ -391,6 +391,9 @@ test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhe
     return {
       fState: f.state,
       fAnim: f.sprite.anims.currentAnim?.key,
+      fDepth: f.sprite.depth,
+      tDepth: t?.sprite.depth ?? -1,
+      dx: t ? Math.round(Math.abs(t.worldX - f.worldX)) : -1,
       tState: t?.state,
       tFacing: t?.facing,
       fFacing: f.facing,
@@ -401,6 +404,8 @@ test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhe
   assert.equal(grabSnap.fState, 'grapple');
   assert.equal(grabSnap.tState, 'grappled');
   assert.equal(grabSnap.tFacing, -grabSnap.fFacing);
+  assert.ok(grabSnap.fDepth > grabSnap.tDepth, `expected hero depth (${grabSnap.fDepth}) > victim depth (${grabSnap.tDepth})`);
+  assert.equal(grabSnap.dx, 38);
   assert.ok(grabSnap.tFrame >= 24, `expected Corner Punk grapple frame >= 24, got ${grabSnap.tFrame}`);
 
   // 2. Tap Attack (j) for clinch knee
@@ -433,13 +438,16 @@ test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhe
     const t = f.throwTarget;
     return {
       fState: f.state,
+      fDepth: f.sprite.depth,
+      tDepth: t?.sprite.depth ?? -1,
       tHoisted: Boolean(t?.isThrowHoisted),
       tZ: t?.z ?? 0
     };
   });
   assert.equal(hoistSnap.fState, 'throw');
   assert.equal(hoistSnap.tHoisted, true);
-  assert.ok(hoistSnap.tZ > 0, `expected hoisted victim z > 0, got ${hoistSnap.tZ}`);
+  assert.ok(hoistSnap.fDepth > hoistSnap.tDepth, `expected hero depth (${hoistSnap.fDepth}) > hoisted victim depth (${hoistSnap.tDepth})`);
+  assert.ok(hoistSnap.tZ > 0 && hoistSnap.tZ <= 36, `expected hoisted victim z in (0, 36], got ${hoistSnap.tZ}`);
 
   await advance(12);
   const launchSnap = await page.evaluate(() => {
@@ -448,11 +456,15 @@ test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhe
     return {
       tState: t?.state,
       tVx: t?.vx ?? 0,
-      tZ: t?.z ?? 0
+      tZ: t?.z ?? 0,
+      tFrame: t ? Number(t.sprite.frame?.name) : -1,
+      tAngle: t?.sprite.angle ?? -999
     };
   });
   assert.equal(launchSnap.tState, 'thrown');
   assert.ok(launchSnap.tVx < 0, `expected victim launched backward (vx < 0), got ${launchSnap.tVx}`);
+  assert.ok(launchSnap.tFrame >= 30 && launchSnap.tFrame <= 33, `expected hurdled tumble frame 30..33, got ${launchSnap.tFrame}`);
+  assert.equal(launchSnap.tAngle, 0);
 });
 
 test('cabinet fits handheld and desktop viewports without clipping', async t => {
@@ -559,7 +571,7 @@ test('on-demand asset streaming loads stage textures on demand and unloads stale
     game.textures.get('enemy-corner').frameTotal - 1,
     game.textures.get('hero-danny').frameTotal - 1,
     game.textures.exists('enemy-spati')
-  ]), [true, 30, 100, false]);
+  ]), [true, 36, 100, false]);
 
   await w1.press('Escape', 20);
   assert.equal(await w1.scene(), 'PauseScene');

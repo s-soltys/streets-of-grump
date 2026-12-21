@@ -376,6 +376,14 @@ export const ENEMY_V4_30_FRAMES = {
   grapple_break: [29]
 } as const;
 
+// 36-frame v4 6x6 regular enemy sheets (preserves 0..29 + Row 5 4f hurdled somersault, rebound & hoist flail)
+export const ENEMY_V4_36_FRAMES = {
+  ...ENEMY_V4_30_FRAMES,
+  thrown_lift: [27, 35],
+  thrown_spin: [30, 31, 32, 33],
+  thrown_rebound: [34]
+} as const;
+
 // 16-frame extended 4x4 boss sheets (0:idle, 3:idle_2, 8..13+1..2 8f 3/4 walk, 4..7 combat, 14:guard, 15:roar)
 export const BOSS_EXTENDED_FRAMES = {
   idle: [0, 3],

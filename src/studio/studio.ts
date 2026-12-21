@@ -26,6 +26,7 @@ import {
   ENEMY_EXTENDED_FRAMES,
   ENEMY_FRAMES,
   ENEMY_V4_30_FRAMES,
+  ENEMY_V4_36_FRAMES,
   ENEMY_V4_FRAMES,
   FX_FRAMES,
   FX_SHEET,
@@ -862,6 +863,21 @@ const ENEMY_V4_30_STUDIO_LABELS: Record<string, string> = {
   thrown_lift: 'thrown_lift',
   thrown_spin: 'thrown_spin',
   grapple_break: 'grapple_break'
+};
+
+// 36-frame 6x6 V4 Grabbable Enemy layout (preserves 0..29 + Row 5 4f hurdled somersault, rebound & hoist flail)
+const ENEMY_V4_36_STUDIO_ANIMS: Record<string, readonly number[]> = {
+  ...ENEMY_V4_30_STUDIO_ANIMS,
+  thrown_lift: ENEMY_V4_36_FRAMES.thrown_lift,
+  thrown_spin: ENEMY_V4_36_FRAMES.thrown_spin,
+  thrown_rebound: ENEMY_V4_36_FRAMES.thrown_rebound
+};
+
+const ENEMY_V4_36_STUDIO_LABELS: Record<string, string> = {
+  ...ENEMY_V4_30_STUDIO_LABELS,
+  thrown_lift: 'thrown_lift 2f',
+  thrown_spin: 'thrown_tumble 4f',
+  thrown_rebound: 'thrown_rebound'
 };
 
 // Extended 16-frame 4x4 Boss layout (8f 3/4 walk [8..13, 1, 2], idle 2f [0, 3], 14 guard, 15 roar)
@@ -2272,6 +2288,7 @@ function initCharactersTab(): void {
       card.extendedSheetVerified = true;
       const isTrueBoss = spec.category === 'boss' && spec.textureKey.startsWith('boss-');
       const isBossV4 = isTrueBoss && img.naturalWidth >= spec.frameWidth * 8 && img.naturalHeight >= spec.frameHeight * 6;
+      const isEnemyV4_36 = !isTrueBoss && img.naturalWidth >= spec.frameWidth * 6 && img.naturalHeight >= spec.frameHeight * 6;
       const isEnemyV4_30 = !isTrueBoss && img.naturalWidth >= spec.frameWidth * 6 && img.naturalHeight >= spec.frameHeight * 5;
       const isEnemyV4 = !isTrueBoss && img.naturalWidth >= spec.frameWidth * 6 && img.naturalHeight >= spec.frameHeight * 4;
       const is16f = img.naturalHeight >= spec.frameHeight * 4;
@@ -2282,6 +2299,12 @@ function initCharactersTab(): void {
         spec.animations = BOSS_V4_STUDIO_ANIMS;
         spec.animLabels = BOSS_V4_STUDIO_LABELS;
         spec.worldTag = `${baseWorldTag} · 48f V4 Sheet`;
+      } else if (isEnemyV4_36) {
+        spec.cols = 6;
+        spec.rows = 6;
+        spec.animations = ENEMY_V4_36_STUDIO_ANIMS;
+        spec.animLabels = ENEMY_V4_36_STUDIO_LABELS;
+        spec.worldTag = `${baseWorldTag} · 36f V4 Sheet`;
       } else if (isEnemyV4_30) {
         spec.cols = 6;
         spec.rows = 5;

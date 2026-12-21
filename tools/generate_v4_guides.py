@@ -846,12 +846,147 @@ def generate_corner_grapple_guide(out_dir: Path) -> Dict[str, Any]:
     return patch_meta
 
 
+def _draw_corner_tumble_ball(
+    draw: Any,
+    angle_deg: float,
+    cx: float,
+    cy: float,
+    s: float,
+) -> None:
+    """Draw a tightly curled / hurdled-around-self spinning cannonball mannequin rotated by angle_deg."""
+    rad = math.radians(angle_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+
+    def rot(lx: float, ly: float) -> Tuple[float, float]:
+        return (cx + (lx * ca - ly * sa) * s, cy + (lx * sa + ly * ca) * s)
+
+    # Compact curled ball (~92px wide x 82px tall before scaling) around (0, 0)
+    hip = rot(-24, 6)
+    sh = rot(2, -22)
+    head = rot(24, -18)
+    knee_n = rot(16, 18)
+    foot_n = rot(-8, 28)
+    knee_f = rot(22, 8)
+    foot_f = rot(2, 22)
+    elbow_n = rot(18, -2)
+    hand_n = rot(10, 14)
+    elbow_f = rot(26, -6)
+    hand_f = rot(18, 10)
+
+    draw_capsule(draw, hip, knee_f, 11 * s, 9 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, knee_f, foot_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, sh, elbow_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, elbow_f, hand_f, 7 * s, 6 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, hip, sh, 19 * s, 17 * s, TORSO_FILL, TORSO_OUTLINE, 3)
+    draw.ellipse([head[0] - 18 * s, head[1] - 18 * s, head[0] + 18 * s, head[1] + 18 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+    draw_capsule(draw, hip, knee_n, 12 * s, 9 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, knee_n, foot_n, 9 * s, 7 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, sh, elbow_n, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, elbow_n, hand_n, 8 * s, 6 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+
+
+def _draw_corner_tumble_extra(
+    draw: Any,
+    kind: str,
+    cx: float,
+    cy: float,
+    s: float,
+) -> None:
+    """Draw airborne rebound sprawl (slot 34) and second hoist panic flail (slot 35)."""
+    if kind == "thrown_rebound":
+        hip = (cx, cy + 4 * s)
+        sh = (cx - 18 * s, cy - 22 * s)
+        head = (cx - 32 * s, cy - 40 * s)
+        knee_n = (cx + 28 * s, cy + 20 * s)
+        foot_n = (cx + 50 * s, cy + 8 * s)
+        knee_f = (cx + 34 * s, cy - 6 * s)
+        foot_f = (cx + 58 * s, cy - 18 * s)
+        hand_n = (cx - 56 * s, cy - 2 * s)
+        hand_f = (cx + 12 * s, cy - 52 * s)
+        draw_capsule(draw, hip, knee_f, 11 * s, 9 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, knee_f, foot_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, sh, hand_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+        draw_capsule(draw, hip, sh, 19 * s, 17 * s, TORSO_FILL, TORSO_OUTLINE, 3)
+        draw.ellipse([head[0] - 18 * s, head[1] - 18 * s, head[0] + 18 * s, head[1] + 18 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+        draw_capsule(draw, hip, knee_n, 12 * s, 9 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, knee_n, foot_n, 9 * s, 7 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        draw_capsule(draw, sh, hand_n, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+        return
+    # thrown_lift_flail: overhead horizontal panic flail with knees kicked high & arms wide
+    hip = (cx + 6 * s, cy + 12 * s)
+    sh = (cx - 42 * s, cy + 8 * s)
+    head = (cx - 72 * s, cy - 6 * s)
+    knee_n = (cx + 40 * s, cy - 18 * s)
+    foot_n = (cx + 68 * s, cy - 42 * s)
+    knee_f = (cx + 48 * s, cy - 4 * s)
+    foot_f = (cx + 76 * s, cy - 18 * s)
+    hand_n = (cx - 20 * s, cy - 46 * s)
+    hand_f = (cx - 64 * s, cy - 44 * s)
+    draw_capsule(draw, hip, knee_f, 11 * s, 9 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, knee_f, foot_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, sh, hand_f, 9 * s, 7 * s, FAR_FILL, FAR_OUTLINE, 2)
+    draw_capsule(draw, hip, sh, 19 * s, 17 * s, TORSO_FILL, TORSO_OUTLINE, 3)
+    draw.ellipse([head[0] - 18 * s, head[1] - 18 * s, head[0] + 18 * s, head[1] + 18 * s], fill=HEAD_FILL, outline=TORSO_OUTLINE, width=2)
+    draw_capsule(draw, hip, knee_n, 12 * s, 9 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, knee_n, foot_n, 9 * s, 7 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+    draw_capsule(draw, sh, hand_n, 10 * s, 8 * s, NEAR_FILL, NEAR_OUTLINE, 2)
+
+
+def generate_corner_tumble_guide(out_dir: Path) -> Dict[str, Any]:
+    """Generate 4x2 patch guide for Corner Punk 4f hurdled somersault (30..33), rebound (34), hoist flail (35) + 2 scale refs."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    img, draw, cw, ch = build_grid_canvas(4, 2)
+    sc = 1.08
+    pin_feet = ((-32.0, 0.0), (28.0, 0.0))
+    specs = [
+        (30, "tumble_0", ("ball", 0.0)),
+        (31, "tumble_1", ("ball", 90.0)),
+        (32, "tumble_2", ("ball", 180.0)),
+        (33, "tumble_3", ("ball", 270.0)),
+        (34, "thrown_rebound", ("extra", "thrown_rebound")),
+        (35, "thrown_lift_flail", ("extra", "thrown_lift_flail")),
+        (-1, "scale_ref_0", ("pose", dict(pin_feet_ik=pin_feet, hip_dy=0.0, near_uarm=-4, near_farm=86, far_uarm=24, far_farm=108, spine_lean=2.0, chest_twist=0.30))),
+        (-2, "scale_ref_1", ("pose", dict(pin_feet_ik=pin_feet, hip_dy=-1.5, near_uarm=-6, near_farm=90, far_uarm=26, far_farm=112, spine_lean=1.5, chest_twist=0.31))),
+    ]
+    for idx, (slot, label, (mode, payload)) in enumerate(specs):
+        c, r = idx % 4, idx // 4
+        cx = (c + 0.50) * cw
+        cy = (r + 0.50) * ch
+        gy = int((r + 0.90) * ch)
+        if mode == "ball":
+            _draw_corner_tumble_ball(draw, payload, cx, cy, sc * 1.15)
+        elif mode == "extra":
+            _draw_corner_tumble_extra(draw, payload, cx, cy, sc)
+        else:
+            draw_mannequin_3q(draw, "neutral", cx, gy, sc, payload)
+    guide_path = out_dir / "patch_corner_tumble.png"
+    img.save(guide_path, format="PNG")
+    patch_meta = {
+        "schemaVersion": 1,
+        "target": "enemy-corner",
+        "patches": [{
+            "sheet": "patch_corner_tumble",
+            "cols": 4,
+            "rows": 2,
+            "slots": [s[0] for s in specs],
+            "labels": [s[1] for s in specs],
+            "scale_anchor_indices": [6, 7],
+            "guide_path": str(guide_path),
+        }],
+    }
+    meta_path = out_dir / "corner_tumble_patches.json"
+    meta_path.write_text(json.dumps(patch_meta, indent=2) + "\n", encoding="utf-8")
+    print(f"Generated Corner Punk tumble/flail patch guide -> {guide_path}")
+    return patch_meta
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate v4 upright pose guides and master reference cards.")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--pilot", action="store_true", default=True)
     parser.add_argument("--danny-patches", action="store_true", help="Regenerate Danny walk + dodge/special_def/knockdown patch guides only.")
     parser.add_argument("--corner-grapple", action="store_true", help="Generate Corner Punk 6-frame grapple/throw patch guide (slots 24..29).")
+    parser.add_argument("--corner-tumble", action="store_true", help="Generate Corner Punk 4f hurdled tumble + rebound + hoist flail patch guide (slots 30..35).")
     args = parser.parse_args()
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -861,6 +996,9 @@ def main() -> None:
         return
     if args.corner_grapple:
         generate_corner_grapple_guide(out_dir)
+        return
+    if args.corner_tumble:
+        generate_corner_tumble_guide(out_dir)
         return
 
     # Master reference cards anchored directly to current canonical idle frames

@@ -297,6 +297,9 @@ export class EnemyEntity {
       this.vx = -this.vx * 0.48;
       this.vz = Math.max(this.vz, 155);
       this.facing = 1;
+      if (this.hasThrownTumbleV4Sprites()) {
+        this.playAnim('thrown_rebound', false);
+      }
       if (visualFlags.get('wallBounceImpact') === 'rebound_echo') {
         this.wallReboundEchoMs = 220;
         this.wallReboundEchoAccumMs = 0;
@@ -310,6 +313,9 @@ export class EnemyEntity {
       this.vx = -this.vx * 0.48;
       this.vz = Math.max(this.vz, 155);
       this.facing = -1;
+      if (this.hasThrownTumbleV4Sprites()) {
+        this.playAnim('thrown_rebound', false);
+      }
       if (visualFlags.get('wallBounceImpact') === 'rebound_echo') {
         this.wallReboundEchoMs = 220;
         this.wallReboundEchoAccumMs = 0;
@@ -605,6 +611,10 @@ export class EnemyEntity {
 
   public hasGrappleV4Sprites(): boolean {
     return this.sprite.texture.frameTotal - 1 >= 30;
+  }
+
+  public hasThrownTumbleV4Sprites(): boolean {
+    return this.sprite.texture.frameTotal - 1 >= 36;
   }
 
   public startGrappled(heroFacing?: 1 | -1): void {
@@ -1673,13 +1683,13 @@ export class EnemyEntity {
         : 0;
     this.sprite.setPosition(rx + this.jitterOffsetX, Math.round(this.groundY - this.z - hover));
     this.sprite.setFlipX(this.facing === -1);
-    this.sprite.setDepth(this.groundY);
+    this.sprite.setDepth(this.state === 'grappled' ? this.groundY - 0.35 : this.groundY);
 
-    // Productized P14 + P29 bowling_chain velocity-synced spin
+    // Productized P14 + P29: use hand-drawn 4f hurdled somersault on 36f V4 sheets, rigid spin fallback otherwise
     const isTumbleState =
       this.state === 'knockdown' || this.state === 'thrown' || this.defeatSubPhase === 'normal_fall';
     if (this.state === 'thrown') {
-      this.sprite.setAngle(this.thrownSpinDeg % 360);
+      this.sprite.setAngle(this.hasThrownTumbleV4Sprites() ? 0 : this.thrownSpinDeg % 360);
     } else if (isTumbleState && this.z > 2 && !this.isThrowHoisted) {
       this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing);
     } else if (this.sprite.angle !== 0) {

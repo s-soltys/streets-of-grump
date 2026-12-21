@@ -1323,7 +1323,7 @@ export class FighterController {
         return;
       }
 
-      target.worldX = fighter.worldX + fighter.facing * 28;
+      target.worldX = fighter.worldX + fighter.facing * 38;
       target.groundY = fighter.groundY;
 
       if (inp.justDodge && fighter.dodgeCooldownMs <= 0) {
@@ -1656,7 +1656,7 @@ export class FighterController {
     fighter.setState('grapple', 0);
     fighter.playAnim('grapple', true);
     target.startGrappled(fighter.facing);
-    target.worldX = fighter.worldX + fighter.facing * 28;
+    target.worldX = fighter.worldX + fighter.facing * 38;
     target.groundY = fighter.groundY;
     fmSynth.sfx('grapple_grab');
   }
@@ -1675,7 +1675,7 @@ export class FighterController {
     fighter.grappleKnees = 0;
     fighter.grappleKneeMs = 0;
 
-    // Productized overhead_back_suplex: 145ms hoist arc before release launch
+    // Productized overhead_back_suplex: 145ms hoist arc directly into raised hero hands (z=12..34)
     fighter.throwTarget = target;
     fighter.throwDir = throwDir;
     fighter.throwOrigFacing = origFacing;
@@ -1686,7 +1686,7 @@ export class FighterController {
     fighter.setState('throw', 380);
     fighter.playAnim('throw', false);
     fmSynth.sfx('whoosh');
-    target.setThrowHoistPose(fighter.worldX + origFacing * 18, fighter.groundY, 16, origFacing === 1 ? -1 : 1);
+    target.setThrowHoistPose(fighter.worldX + origFacing * 32, fighter.groundY, 12, origFacing === 1 ? -1 : 1);
   }
 
   private updateActiveThrow(fighter: FighterEntity, dtMs: number): void {
@@ -1698,17 +1698,19 @@ export class FighterController {
     }
     fighter.throwLiftMs = Math.max(0, fighter.throwLiftMs - dtMs);
     const t = 1 - fighter.throwLiftMs / 145;
-    const startX = fighter.worldX + fighter.throwOrigFacing * 24;
-    const peakX = fighter.worldX + fighter.throwDir * 6;
+    const startX = fighter.worldX + fighter.throwOrigFacing * 34;
+    const peakX =
+      fighter.worldX +
+      (fighter.throwMode === 'forward' ? fighter.throwOrigFacing * 18 : fighter.throwOrigFacing * 10);
     const hx = Math.round(startX + (peakX - startX) * t);
-    const hz = Math.round(12 + Math.sin(t * Math.PI * 0.5) * 36);
+    const hz = Math.round(12 + Math.sin(t * Math.PI * 0.5) * 22);
     target.setThrowHoistPose(hx, fighter.groundY, hz, fighter.throwOrigFacing === 1 ? -1 : 1);
 
     if (fighter.throwLiftMs <= 0) {
       fighter.throwLaunched = true;
       fighter.throwTarget = null;
       fighter.facing = fighter.throwDir;
-      this.executeThrowLaunch(fighter, target, fighter.throwDir, fighter.throwMode, fighter.throwDamage, 48);
+      this.executeThrowLaunch(fighter, target, fighter.throwDir, fighter.throwMode, fighter.throwDamage, 34);
     }
   }
 
