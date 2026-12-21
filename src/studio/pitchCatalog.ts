@@ -2,7 +2,7 @@
  * Multi-Batch Visual Pitch Registry (Studio-only, excluded from prod/standalone builds).
  *
  * Batch 01 (P01-P12), Batch 02 (P13-P24), Batch 03 (P25-P30), and Batch 04 (P32-P42) are resolved & archived.
- * Batch 05 (P31 + P43-P53), Batch 07 (P66) and Batch 08 (P76-P88) are active. Batch 06 is resolved.
+ * Batch 05 (P31 + P43-P53), Batch 07 (P66), Batch 08 (P76-P88) and Batch 09 (P89) are active. Batch 06 is resolved.
  */
 
 import type { VisualFlagKey } from '../systems/VisualFlags';
@@ -85,6 +85,15 @@ export const PITCH_CATEGORY_LABELS: Readonly<Record<PitchCategory, string>> = {
 };
 
 export const PITCH_BATCHES: readonly PitchBatchDef[] = [
+  {
+    id: 'batch-09',
+    number: 9,
+    title: 'Batch 09: Race map depth',
+    subtitle: 'Speed framing and horizon depth for Rift Highway and Spire Ascent. All five lanes stay clear.',
+    createdAt: '2026-12-21',
+    status: 'active',
+    pitchIds: ['P89']
+  },
   {
     id: 'batch-08',
     number: 8,
@@ -553,6 +562,27 @@ export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
 ];
 
 export const VISUAL_PITCHES: readonly VisualPitchDef[] = [
+  {
+    id: 'P89',
+    batchId: 'batch-09',
+    flagKey: 'raceSpeedFraming',
+    title: 'Race edges with speed and depth',
+    tagline: 'Bridge pylons and spire buttresses whip past the edges while storms light the horizon.',
+    category: 'backgrounds',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'Both race maps are a flat road slab with thin rails. They look sparser than the layered street stages.',
+    playtestTip: 'Ride Rift Highway, then Spire Ascent. Watch the edges and the sky; the five lanes should look unchanged.',
+    launchQuery: 'stage=w2-r&hero=danny',
+    altLaunch: [{ label: 'Spire Ascent', query: 'stage=w3-r&hero=danny' }],
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'edge_pylons', label: 'Edge pylons', shortLabel: 'PYLONS', description: 'Suspension bridge pylons on the far rail and posts on the near edge. Gothic buttresses rush past the spire flanks.' },
+      { id: 'full_horizon', label: 'Full horizon depth', shortLabel: 'HORIZON', description: 'Edge pylons plus a glowing horizon, a mid skyline, storm lightning and light running along the rails.', recommended: true }
+    ],
+    files: ['src/systems/RaceSpeedFraming.ts', 'src/scenes/HorizontalRaceScene.ts', 'src/scenes/VerticalRaceScene.ts'],
+    applyHint: 'Keep the chosen raceSpeedFraming variant as the default race framing, remove the other and retire the flag.'
+  },
   {
     id: 'P76',
     batchId: 'batch-08',

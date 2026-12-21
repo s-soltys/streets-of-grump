@@ -619,12 +619,15 @@ test('arcade step carries the hitbox and the optional contact pose holds through
   assert.equal(await page.evaluate(() => current().fighters[0].sprite.anims.timeScale), 1);
 });
 
-test('Studio opens Batch 08 with audition controls, steps a paused loop and keeps previous batches accessible', async t => {
+test('Studio opens Batch 09, keeps Batch 08 audition controls, steps a paused loop and keeps previous batches accessible', async t => {
   const { page } = await openGame(browser, t);
   await page.goto('https://cabinet.test/studio/index.html');
   await page.locator('#tab-pitches').click();
   const select = page.locator('#pitch-batch-select');
-  assert.equal(await select.inputValue(), 'batch-08');
+  assert.equal(await select.inputValue(), 'batch-09');
+  assert.equal(await page.locator('.pitch-card').count(), 1);
+  assert.equal(await page.locator('[data-pitch-id="P89"]').count(), 1);
+  await select.selectOption('batch-08');
   assert.equal(await page.locator('.pitch-card').count(), 13);
   const pitch = page.locator('[data-pitch-id="P76"]');
   await pitch.locator('.pitch-rate').click();

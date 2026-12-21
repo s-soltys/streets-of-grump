@@ -106,9 +106,10 @@ function assertBatchPreviews(batchId, expectedCount) {
   }
 }
 
-test('each Batch 08 and remaining Batch 07 variant animates a distinct four-second preview with valid source cells', () => {
+test('each Batch 09, Batch 08 and remaining Batch 07 variant animates a distinct four-second preview with valid source cells', () => {
   const firstActive = motion.PITCH_BATCHES.find(b => b.status === 'active');
-  assert.equal(firstActive.id, 'batch-08');
+  assert.equal(firstActive.id, 'batch-09');
+  assertBatchPreviews('batch-09', 1);
   assertBatchPreviews('batch-08', 13);
   assertBatchPreviews('batch-07', 1);
   const shipped = motion.getResolvedForBatch('batch-07');

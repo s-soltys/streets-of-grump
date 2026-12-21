@@ -6,7 +6,7 @@
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Batches 05, 07 and 08 are active. Batches 01-04 and 06 are archived.
+ *  - Batches 05, 07, 08 and 09 are active. Batches 01-04 and 06 are archived.
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -45,6 +45,7 @@ export const VISUAL_FLAG_VARIANTS = {
   bodyFoley: ['off', 'leather', 'cinema'],
   steelFoley: ['off', 'forged', 'ringing'],
   floorFoley: ['off', 'canvas', 'grit'],
+  raceSpeedFraming: ['off', 'edge_pylons', 'full_horizon'],
 } as const;
 
 export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
@@ -84,6 +85,7 @@ export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {
   bodyFoley: 'batch-08',
   steelFoley: 'batch-08',
   floorFoley: 'batch-08',
+  raceSpeedFraming: 'batch-09',
 };
 
 export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
@@ -113,6 +115,7 @@ export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
   bodyFoley: 'off',
   steelFoley: 'off',
   floorFoley: 'off',
+  raceSpeedFraming: 'off',
 };
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {

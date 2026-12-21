@@ -723,6 +723,140 @@ function comboPreview(ctx: CanvasRenderingContext2D, mode: string, seconds: numb
   drawCell(ctx, dannyImg, DANNY_COLS, frame, x + offset * dir, ground, 0, dir);
 }
 
+function raceFramingPreview(ctx: CanvasRenderingContext2D, variant: string, tSec: number, w: number, h: number): void {
+  const loop = tSec % 4;
+  const horizonY = Math.round(h * 0.56);
+  const speed = 150;
+  const scroll = loop * speed;
+  const full = variant === 'full_horizon';
+  const framed = variant !== 'off';
+
+  // Sky and far skyline
+  ctx.fillStyle = '#160a2e';
+  ctx.fillRect(0, 0, w, horizonY);
+  ctx.fillStyle = '#2a1450';
+  ctx.fillRect(0, horizonY - 34, w, 34);
+  ctx.fillStyle = '#1b1238';
+  for (let i = 0; i < 12; i++) {
+    const bx = Math.round((((i * 37) - scroll * 0.2) % (w + 40) + w + 40) % (w + 40)) - 20;
+    ctx.fillRect(bx, horizonY - 14 - (i % 4) * 5, 16, 14 + (i % 4) * 5);
+  }
+
+  // Storm flash (full horizon)
+  let flash = 0;
+  if (full) {
+    const strikes = [1.1, 2.9];
+    for (const s0 of strikes) {
+      const a = (loop - s0) * 1000;
+      if (a >= 0 && a < 460) flash = a < 60 ? 1 : a < 110 ? 0.25 : a < 170 ? 0.8 : 0.8 * (1 - (a - 170) / 290);
+      if (a >= 0 && a < 260 && !(a >= 60 && a < 110)) {
+        const bx = s0 < 2 ? Math.round(w * 0.62) : Math.round(w * 0.24);
+        ctx.strokeStyle = 'rgba(124, 58, 237, 0.6)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(bx, 4);
+        ctx.lineTo(bx - 6, 16);
+        ctx.lineTo(bx + 3, 28);
+        ctx.lineTo(bx - 4, 42);
+        ctx.lineTo(bx + 5, 54);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+    // Horizon glow
+    const pulse = 0.85 + 0.15 * Math.sin(tSec * Math.PI);
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = `rgba(168, 85, 247, ${((0.03 + i * 0.03) * pulse).toFixed(3)})`;
+      ctx.fillRect(0, horizonY - (6 - i) * 5, w, 5);
+    }
+    // Mid skyline
+    for (let i = 0; i < 16; i++) {
+      const bx = Math.round((((i * 23) - scroll * 0.58) % (w + 30) + w + 30) % (w + 30)) - 15;
+      const bh = 6 + ((i * 7) % 14);
+      ctx.fillStyle = '#0c0e22';
+      ctx.fillRect(bx, horizonY - bh, 18, bh);
+      ctx.fillStyle = i % 3 === 0 ? '#ffcf44' : '#48e0f0';
+      ctx.fillRect(bx + 4, horizonY - bh + 3, 2, 1);
+    }
+    if (flash > 0) {
+      ctx.fillStyle = `rgba(216, 200, 255, ${(0.3 * flash).toFixed(3)})`;
+      ctx.fillRect(0, 0, w, horizonY);
+    }
+  }
+
+  // Bridge pylons and cables on the far rail
+  if (framed) {
+    const period = 112;
+    const off = scroll % period;
+    for (let k = -1; k < Math.ceil(w / period) + 2; k++) {
+      const px = Math.round(k * period - off);
+      for (let dx = 0; dx <= period; dx += 2) {
+        const t = dx / period;
+        ctx.fillStyle = '#0a0c1c';
+        ctx.fillRect(px + dx, Math.round(22 + 40 * 4 * t * (1 - t)), 2, 2);
+      }
+      ctx.fillStyle = '#0a0c1c';
+      ctx.fillRect(px - 4, 20, 8, horizonY - 20);
+      ctx.fillRect(px - 6, 17, 12, 4);
+      ctx.fillStyle = '#48e0f0';
+      ctx.fillRect(px + 2, 26, 1, horizonY - 30);
+      ctx.fillStyle = '#e63946';
+      ctx.fillRect(px - 1, 14, 2, 3);
+    }
+  }
+
+  // Road deck with five clear lanes
+  ctx.fillStyle = '#1a1c34';
+  ctx.fillRect(0, horizonY, w, h - horizonY);
+  ctx.fillStyle = '#48e0f0';
+  ctx.fillRect(0, horizonY, w, 2);
+  ctx.fillStyle = '#c084fc';
+  ctx.fillRect(0, h - 6, w, 2);
+  const laneH = (h - horizonY - 8) / 5;
+  for (let l = 1; l < 5; l++) {
+    const ly = Math.round(horizonY + 2 + l * laneH);
+    for (let d = 0; d < 8; d++) {
+      const dx = Math.round(((d * 48 - scroll) % (w + 48) + w + 48) % (w + 48)) - 24;
+      ctx.fillStyle = l % 2 ? 'rgba(72, 224, 240, 0.4)' : 'rgba(192, 132, 252, 0.4)';
+      ctx.fillRect(dx, ly, 18, 1);
+    }
+  }
+
+  // Rail sheen
+  if (full) {
+    for (let i = 0; i < 3; i++) {
+      const gx = Math.round(((i * 120 - scroll * 1.1) % (w + 40) + w + 40) % (w + 40)) - 20;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.fillRect(gx, horizonY, 10, 1);
+      ctx.fillRect(gx + 50, h - 6, 10, 1);
+    }
+  }
+
+  // Near-edge posts
+  if (framed) {
+    const pp = 40;
+    const po = (scroll * 1.6) % pp;
+    for (let k = 0; k < Math.ceil(w / pp) + 2; k++) {
+      const x = Math.round(k * pp - po);
+      ctx.fillStyle = '#05060e';
+      ctx.fillRect(x, h - 5, 5, 5);
+      ctx.fillStyle = '#48e0f0';
+      ctx.fillRect(x, h - 5, 5, 1);
+    }
+  }
+
+  // Bike riding in the middle lane
+  const bikeY = Math.round(horizonY + 2 + laneH * 2.5);
+  ctx.fillStyle = 'rgba(72, 224, 240, 0.8)';
+  ctx.fillRect(64, bikeY - 4, 10, 3);
+  ctx.fillStyle = '#ffcf44';
+  ctx.fillRect(74, bikeY - 8, 26, 6);
+  ctx.fillStyle = '#e63946';
+  ctx.fillRect(82, bikeY - 16, 8, 8);
+}
+
 export function renderPitchPreviewFrame(
   ctx: CanvasRenderingContext2D,
   flagKey: VisualFlagKey,
@@ -736,6 +870,10 @@ export function renderPitchPreviewFrame(
   const cx = Math.round(w * 0.5);
   const u = (tSec % 3.2) / 3.2;
 
+  if (VISUAL_FLAG_BATCHES[flagKey] === 'batch-09') {
+    raceFramingPreview(ctx, variant, tSec, w, h);
+    return;
+  }
   drawStreet(ctx, w, h, groundY);
   if (VISUAL_FLAG_BATCHES[flagKey] === 'batch-08') {
     renderBatch08Preview(ctx, flagKey, variant, tSec, w, h, cx, groundY);

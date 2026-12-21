@@ -46,6 +46,7 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
+import { RaceSpeedFraming, syncRaceSpeedFraming } from '../systems/RaceSpeedFraming';
 import type {
   FighterId,
   HudBanterPayload,
@@ -336,6 +337,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   private stageDef!: StageDef;
   private raceConfig: VerticalRaceConfig = DEFAULT_VRACE_CONFIG;
   private laneXs: readonly number[] = DEFAULT_LANE_XS;
+  private speedFraming: RaceSpeedFraming | null = null;
   private bossWarnSec = DEFAULT_BOSS_WARN_SEC;
   private bossStartSec = DEFAULT_BOSS_START_SEC;
   private escapeClearSec = DEFAULT_ESCAPE_CLEAR_SEC;
@@ -554,6 +556,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     });
 
     this.buildSpireCorridor();
+    this.speedFraming = syncRaceSpeedFraming(this, 'vertical', null);
     this.rebuildSpeedStreaks();
     this.spawnPlayerSkiffs();
     this.continueCtrl.build(this);
@@ -636,6 +639,9 @@ export class VerticalRaceScene extends Phaser.Scene {
   }
 
   private cleanupSceneResources(): void {
+    this.speedFraming?.destroy();
+    this.speedFraming = null;
+
     for (let i = 0; i < this.activeTimers.length; i++) {
       this.activeTimers[i].remove(false);
     }
@@ -2284,6 +2290,8 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.skyTile.tilePositionX += 14 * dtSec;
     }
     this.roadTile.tilePositionY -= pxPerSec * dtSec;
+    this.speedFraming = syncRaceSpeedFraming(this, 'vertical', this.speedFraming);
+    this.speedFraming?.update(dtSec, pxPerSec);
     if (this.leftWallTile) {
       this.leftWallTile.tilePositionY -= pxPerSec * 0.78 * dtSec;
     }

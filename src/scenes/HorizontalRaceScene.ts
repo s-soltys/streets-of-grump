@@ -46,6 +46,7 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
+import { RaceSpeedFraming, syncRaceSpeedFraming } from '../systems/RaceSpeedFraming';
 import type {
   FighterId,
   HorizontalRaceConfig,
@@ -371,6 +372,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private scrollSpeedPx = 265;
   private displayedSpeedKmh = 172;
   private riftCrossfade = 0;
+  private speedFraming: RaceSpeedFraming | null = null;
   private bossPhaseActive = false;
   private ringsCollected = 0;
   private startAtBoss = false;
@@ -557,6 +559,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     });
 
     this.buildParallaxAndHighway();
+    this.speedFraming = syncRaceSpeedFraming(this, 'horizontal', null);
     this.rebuildSpeedLines();
     this.spawnPlayerBikes();
     this.continueCtrl.build(this);
@@ -642,6 +645,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private cleanupSceneResources(): void {
+    this.speedFraming?.destroy();
+    this.speedFraming = null;
+
     for (let i = 0; i < this.activeTimers.length; i++) {
       this.activeTimers[i].remove(false);
     }
@@ -2470,6 +2476,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.farFantasyTile.tilePositionX += roadPxPerSec * 0.34 * dtSec;
     }
     this.roadTile.tilePositionX += roadPxPerSec * dtSec;
+    this.speedFraming = syncRaceSpeedFraming(this, 'horizontal', this.speedFraming);
+    this.speedFraming?.update(dtSec, roadPxPerSec, this.riftCrossfade);
 
     for (let i = 0; i < this.roadFallbackDashes.length; i++) {
       const d = this.roadFallbackDashes[i];
