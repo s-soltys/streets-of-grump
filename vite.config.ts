@@ -8,6 +8,7 @@ const input: Record<string, string> = {
 };
 if (studioEnabled) {
   input.studio = resolve(__dirname, 'studio/index.html');
+  input.musicLab = resolve(__dirname, 'music-lab/index.html');
 }
 
 export default defineConfig({

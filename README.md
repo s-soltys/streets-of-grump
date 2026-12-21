@@ -8,9 +8,10 @@ A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling b
 
 - **Play Game:** https://s-soltys.github.io/streets-of-grump/
 - **Dev Content Studio:** https://s-soltys.github.io/streets-of-grump/studio/
+- **Music Lab (old vs new soundtrack, seam check):** https://s-soltys.github.io/streets-of-grump/music-lab/
 - **Direct Test Shortcuts:** [Corvid Sanctuary Ritual](https://s-soltys.github.io/streets-of-grump/?scene=CorvidRitualScene) · [W2-3 Baki + Yujiro Fight Dome](https://s-soltys.github.io/streets-of-grump/?stage=w2-3&boss=1&corvid=1) · [Hanma Exit Cutscene](https://s-soltys.github.io/streets-of-grump/?cutscene=berlin_hanma_exit)
 
-> Published directly from `main` in `s-soltys/streets-of-grump` via `.github/workflows/deploy-pages.yml`. You can also trigger a manual deploy with `gh workflow run deploy-pages.yml --ref main` (or `bash tools/publish_pages.sh`).
+> Published from `main` to the `gh-pages` branch root by `.github/workflows/deploy-pages.yml`. Every open pull request also gets its own preview at `https://s-soltys.github.io/streets-of-grump/pr-preview/pr-<N>/` (link posted as a PR comment); it is deleted automatically when the PR is merged or closed. Manual production deploy: `gh workflow run deploy-pages.yml --ref main` (or `bash tools/publish_pages.sh`).
 
 <details>
 <summary>Archived v1.2 release notes (Modern-Retro Overhaul + Wave 3 Polish)</summary>

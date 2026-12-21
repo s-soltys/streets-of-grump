@@ -5,3 +5,4 @@ dist-standalone/
 *.log
 __pycache__/
 *.pyc
+assets-src/music/takes/

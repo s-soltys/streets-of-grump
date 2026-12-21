@@ -1,0 +1,221 @@
+{
+  "$comment": "Music briefs: the source of truth for every soundtrack cue. Each cue must be unmistakably inspired by its `inspiration` act(s) yet sound different from every other cue (genre, tempo, key, palette). Prompts describe the act's signature sound instead of naming it (Lyria guideline). Edit a brief, then run tools/music/generate_lyria.py --tracks <id> and tools/music/ingest_music.py --tracks <id>. See docs/MUSIC_PIPELINE.md.",
+  "version": 1,
+  "defaults": {
+    "source": "lyria",
+    "model": "lyria-4",
+    "takes": 2,
+    "targetSec": 60,
+    "loudnessLufs": -14.0,
+    "truePeakDb": -1.2,
+    "bitrateKbps": 128,
+    "sampleRate": 44100,
+    "minLoopSec": 18,
+    "maxLoopSec": 48,
+    "crossfadeMs": 60
+  },
+  "globalPrompt": "Instrumental only: no vocals, no singing, no humming, no spoken words, no lyrics. Original video game soundtrack cue for a modern-retro 2D beat 'em up. Punchy, well-mixed production.",
+  "loopPrompt": "Keep a steady tempo and a consistent full arrangement from the very first beat: no intro, no build-up, no breakdown, no fade-out, no ending. Designed to loop seamlessly behind gameplay.",
+  "jinglePrompt": "One short musical phrase that resolves cleanly, then silence.",
+  "tracks": {
+    "title": {
+      "occasion": "Title screen",
+      "inspiration": "Pet Shop Boys",
+      "genre": "Hi-NRG British synth-pop anthem",
+      "bpm": 118,
+      "key": "F minor",
+      "loop": true,
+      "prompt": "Mid-1980s British hi-NRG synth-pop anthem at 118 BPM in F minor. Dramatic Fairlight-style orchestra hits and sampled brass stabs, a relentless sequenced octave synth bass, crisp drum-machine beat with big claps, cathedral-like choir pad, a cool, aloof synth melody with a hint of melancholy. Grand, stylish and urban: a title screen over a neon city skyline."
+    },
+    "select": {
+      "occasion": "Character select",
+      "inspiration": "TWRP",
+      "genre": "80s funk-rock talkbox groove",
+      "bpm": 108,
+      "key": "Bb major",
+      "loop": true,
+      "model": "lyria-3-clip-preview",
+      "targetSec": 30,
+      "prompt": "Retro 1980s funk-rock groove at 108 BPM in Bb major. A wordless talkbox-style synth lead playing a catchy hook, popping slap bass, keytar chords, tight funk guitar, gated-reverb snare, glossy synth brass. Fun, cheeky, glam: picking your fighter."
+    },
+    "glasgow_street": {
+      "occasion": "World 1 - Glasgow streets",
+      "inspiration": "Simple Minds / Deacon Blue + Celtic street",
+      "genre": "80s Scottish stadium rock with Celtic hook",
+      "bpm": 140,
+      "key": "D major",
+      "loop": true,
+      "prompt": "Anthemic mid-1980s Scottish stadium rock at 140 BPM in D major. Chiming, ringing delayed electric guitars, big gated tom-tom drums, pulsing eighth-note bass, soaring synth pads, and a fiery Celtic reel hook on fiddle and tin whistle. Rousing and defiant, a street brawl on rainy Glasgow cobbles."
+    },
+    "glasgow_subway": {
+      "occasion": "World 1 - Glasgow subway",
+      "inspiration": "Orange Juice / The Jesus and Mary Chain",
+      "genre": "Jangle-pop meets noise-pop",
+      "bpm": 132,
+      "key": "E major",
+      "loop": true,
+      "prompt": "Scrappy early-80s Scottish indie at 132 BPM in E major: bright jangly clean guitars and a bouncy melodic bass, driven by simple pounding floor-tom drums, buried under a wall of buzzsaw fuzz and squealing feedback guitar. Metallic train-rattle percussion. Raw, restless, racing through an underground tunnel."
+    },
+    "berlin_street": {
+      "occasion": "World 2 - Berlin streets at night",
+      "inspiration": "Pet Shop Boys / TWRP",
+      "genre": "Nocturnal Euro-disco synth-pop",
+      "bpm": 116,
+      "key": "A minor",
+      "loop": true,
+      "prompt": "Nocturnal 1980s Euro-disco synth-pop at 116 BPM in A minor. Hypnotic sequenced octave bass, Fairlight-style string and brass stabs, rimshots and handclaps, funky muted guitar, a smoky saxophone phrase, shimmering synth arpeggios. Cool, deadpan, glamorous: streetlights and graffiti after midnight."
+    },
+    "berlin_club": {
+      "occasion": "World 2 - Berlin warehouse club",
+      "inspiration": "The Prodigy",
+      "genre": "90s UK big-beat rave",
+      "bpm": 140,
+      "key": "F minor",
+      "loop": true,
+      "prompt": "Explosive 1990s UK big-beat and rave at 140 BPM in F minor. Heavy chopped breakbeats, a distorted punk guitar riff, a squelching resonant acid 303 line, aggressive rave synth stabs and hoover sounds, sirens, rumbling sub bass. Anarchic, sweaty, strobe-lit warehouse fight."
+    },
+    "corvid_sanctuary": {
+      "occasion": "World 2 - Corvid ritual sanctuary",
+      "inspiration": "Poets of the Fall",
+      "genre": "Brooding cinematic alt-rock ballad",
+      "bpm": 76,
+      "key": "C minor",
+      "loop": true,
+      "prompt": "Brooding Finnish cinematic alternative-rock ballad at 76 BPM in C minor. Clean arpeggiated baritone guitar, melancholic piano, swelling strings, deep tolling bell, slow heavy drums, a soaring emotional lead guitar melody. Dark, mysterious and sacred, a hidden sanctuary of ravens."
+    },
+    "baki_arena": {
+      "occasion": "World 2 - underground fight dome",
+      "inspiration": "The Prodigy + Metal Slug",
+      "genre": "Taiko big-beat fight anthem",
+      "bpm": 96,
+      "key": "D minor (Japanese in scale)",
+      "loop": true,
+      "prompt": "Brutal underground fight anthem at 96 BPM: thunderous taiko ensemble and an aggressive plucked shamisen riff in a Japanese in-scale, fused with a heavy big-beat breakbeat, distorted bass and arcade-style war brass blasts. Muscular and gritty, an arena of champions."
+    },
+    "yujiro_ogre": {
+      "occasion": "World 2 boss - the Ogre",
+      "inspiration": "Old Gods of Asgard (Poets of the Fall)",
+      "genre": "70s-style epic hard-rock opera",
+      "bpm": 152,
+      "key": "E minor",
+      "loop": true,
+      "prompt": "Epic 1970s-style hard-rock opera at 152 BPM in E minor. A massive distorted guitar riff doubled by a growling overdriven Hammond organ, thunderous live drums, galloping bass, dueling guitar and organ solo lines. Mythic, overwhelming, a monstrous fighter descends."
+    },
+    "rift_highway": {
+      "occasion": "Race stage - Rift highway",
+      "inspiration": "Roxette / TWRP / OutRun",
+      "genre": "Arcade outrun pop-rock",
+      "bpm": 150,
+      "key": "G major",
+      "loop": true,
+      "prompt": "Sunny late-80s arcade driving pop-rock at 150 BPM in G major. Bright punchy power-pop guitars, a slap bass groove, sparkling FM electric piano, bold synth brass hook, a screaming melodic guitar lead, big gated drums. Top down, foot on the gas, racing a neon highway."
+    },
+    "fantasy_zelda": {
+      "occasion": "World 3 - emerald ruins",
+      "inspiration": "JRPG adventure + Simple Minds",
+      "genre": "Orchestral adventure in 6/8",
+      "bpm": 120,
+      "key": "G major",
+      "loop": true,
+      "prompt": "Jaunty orchestral fantasy adventure in 6/8 time at 120 BPM in G major. Ocarina and wooden flute melody, pizzicato strings, harp arpeggios, tambourine and hand drums, a warm French horn counter-melody, and a chiming delayed electric guitar shimmer. Bright and curious exploration through overgrown ruins."
+    },
+    "fantasy_airship": {
+      "occasion": "World 3 - crystal sky airship",
+      "inspiration": "Steampunk waltz + Roxette shimmer",
+      "genre": "Steampunk sky waltz in 3/4",
+      "bpm": 156,
+      "key": "Eb major",
+      "loop": true,
+      "prompt": "Whimsical steampunk sky waltz in 3/4 time at 156 BPM in Eb major. Accordion and glockenspiel melody, oom-pah-pah tuba and snare, sweeping string swells, brass flourishes, ticking clockwork percussion, a glossy pop-rock guitar shimmer. Breezy and soaring, an airship above the clouds."
+    },
+    "spire_ascent": {
+      "occasion": "Race stage - spire ascent",
+      "inspiration": "Metal Slug / arcade chiptune",
+      "genre": "Chiptune eurobeat",
+      "bpm": 164,
+      "key": "A major",
+      "loop": true,
+      "prompt": "Energetic chiptune and eurobeat hybrid at 164 BPM in A major. Square-wave and pulse-wave lead melody, octave-bouncing synth bass, driving four-on-the-floor drums with snare rolls, sparkling 8-bit arpeggios over modern supersaw chords. Climbing ever higher, fast and joyful."
+    },
+    "colossus_arena": {
+      "occasion": "Roaming boss - the Colossus",
+      "inspiration": "Old Gods of Asgard / epic orchestral",
+      "genre": "Orchestral metal in 7/8",
+      "bpm": 128,
+      "key": "D minor",
+      "loop": true,
+      "prompt": "Epic orchestral metal in 7/8 time at 128 BPM in D minor. Driving staccato string ostinato, huge horn and trombone melody, down-tuned chugging guitars, booming timpani and taiko, choir-like synth pads, crashing cymbals. Massive and earth-shaking, a titan rising from the rift."
+    },
+    "boss": {
+      "occasion": "Stage boss fights",
+      "inspiration": "Metal Slug",
+      "genre": "90s arcade military rock",
+      "bpm": 144,
+      "key": "C minor",
+      "loop": true,
+      "prompt": "Intense 1990s arcade run-and-gun boss music at 144 BPM in C minor. Military snare marches and rolls, punchy brass fanfare riffs, crunchy palm-muted rock guitars, slap bass, orchestral timpani hits, urgent synth strings. Cartoonish, explosive, tanks and chaos."
+    },
+    "final_boss": {
+      "occasion": "Final boss - the Empress",
+      "inspiration": "Poets of the Fall / Pet Shop Boys / NSP",
+      "genre": "Gothic baroque synth-rock",
+      "bpm": 150,
+      "key": "B minor",
+      "loop": true,
+      "prompt": "Gothic baroque final battle at 150 BPM in B minor. Fast harpsichord and pipe organ counterpoint like a fugue, dramatic orchestral strings and Fairlight-style orchestra hits, pounding rock drums, heavy distorted guitars, and an over-the-top 80s shred guitar solo line. Grand, theatrical, desperate: the last fight against an empress."
+    },
+    "banter_groove": {
+      "occasion": "Story banter scenes",
+      "inspiration": "TWRP / Orange Juice",
+      "genre": "Laid-back space-funk lounge",
+      "bpm": 96,
+      "key": "Eb major",
+      "loop": true,
+      "model": "lyria-3-clip-preview",
+      "targetSec": 30,
+      "prompt": "Laid-back retro space-funk lounge at 96 BPM in Eb major. Funky clavinet, rubbery synth bass, a wordless talkbox-style synth melody, light jangly indie guitar strums, soft disco hi-hats, playful synth sound effects. Relaxed and humorous, friends trading jokes."
+    },
+    "cutscene": {
+      "occasion": "Story cutscenes",
+      "inspiration": "The Blue Nile",
+      "genre": "Late-night sophisti-pop",
+      "bpm": 74,
+      "key": "D major",
+      "loop": true,
+      "model": "lyria-3-clip-preview",
+      "targetSec": 30,
+      "prompt": "Sparse late-night 1980s sophisti-pop at 74 BPM in D major. Soft glassy Fairlight-style pads, gentle felt piano, fretless bass, a distant drum-machine pulse, warm cello. Intimate, rainy, city lights through a window: storytelling."
+    },
+    "stage_clear": {
+      "occasion": "Stage clear jingle",
+      "inspiration": "NSP / TWRP",
+      "genre": "80s synth-brass victory fanfare",
+      "bpm": 120,
+      "key": "C major",
+      "loop": false,
+      "model": "lyria-3-clip-preview",
+      "targetSec": 6,
+      "prompt": "Short triumphant 1980s victory fanfare at 120 BPM in C major: cheesy synth brass, a rising guitar pick-slide, gated snare fill and a saxophone flourish, landing on a bold sustained major chord with a cymbal crash. Stage cleared!"
+    },
+    "victory_ending": {
+      "occasion": "Ending / credits",
+      "inspiration": "Roxette / Deacon Blue / NSP",
+      "genre": "Sunny 80s pop-rock with sax",
+      "bpm": 132,
+      "key": "G major",
+      "loop": true,
+      "prompt": "Sunny, euphoric late-1980s pop-rock at 132 BPM in G major. Big bright guitars, rolling piano, punchy gated drums, warm synth pads and a soaring wailing saxophone solo melody, handclaps. Pure joy, credits rolling at a birthday party."
+    },
+    "game_over": {
+      "occasion": "Game over jingle",
+      "inspiration": "Poets of the Fall / The Blue Nile",
+      "genre": "Noir jazz lament",
+      "bpm": 70,
+      "key": "D minor",
+      "loop": false,
+      "model": "lyria-3-clip-preview",
+      "targetSec": 7,
+      "prompt": "Short melancholic noir lament at 70 BPM in D minor: a muted trumpet plays a slow descending phrase over brushed drums, upright bass and a soft Rhodes chord, ending on an unresolved minor chord. Defeat."
+    }
+  }
+}
