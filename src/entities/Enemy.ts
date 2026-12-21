@@ -99,6 +99,9 @@ export class EnemyEntity {
   private slamWarningRing: Phaser.GameObjects.Ellipse | null = null;
   private telegraphGlint: Phaser.GameObjects.Graphics | null = null;
   private armorAuraRing: Phaser.GameObjects.Ellipse | null = null;
+  private underfootBg: Phaser.GameObjects.Rectangle | null = null;
+  private underfootFill: Phaser.GameObjects.Rectangle | null = null;
+  private underfootArmorPips: Phaser.GameObjects.Rectangle[] = [];
   private stridePhase = 0;
   private strikeDuration = 0;
   private flightDuration = 0;
@@ -1070,6 +1073,17 @@ export class EnemyEntity {
           duration: 150,
           onComplete: () => echo.destroy()
         });
+        // Batch 09 P93: throwImpactSpec airborne wind-cut chevrons
+        if (visualFlags.get('throwImpactSpec') === 'bowling_shock') {
+          const dir = this.vx >= 0 ? 1 : -1;
+          const cx = Math.round(this.worldX + dir * 24);
+          const cy = Math.round(this.groundY - this.z - 28);
+          const cut = this.scene.add
+            .rectangle(cx, cy, 4, 24, 0x48e0f0, 0.78)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(this.groundY + 2);
+          this.scene.tweens.add({ targets: cut, scaleY: 1.5, alpha: 0, duration: 130, onComplete: () => cut.destroy() });
+        }
       }
       this.checkWallRebound(lockMinX, lockMaxX);
       if (this.z <= 0) {
@@ -1078,6 +1092,22 @@ export class EnemyEntity {
         this.vx *= 0.35;
         this.knockdownBounces = 1;
         this.sprite.setAngle(0);
+        const throwSpec = visualFlags.get('throwImpactSpec');
+        if (throwSpec === 'bowling_shock') {
+          const ring = this.scene.add
+            .ellipse(Math.round(this.worldX), Math.round(this.groundY + 2), 34, 10, 0xffcf44, 0.16)
+            .setStrokeStyle(2, 0xffcf44, 0.92)
+            .setDepth(this.groundY - 0.1);
+          this.scene.tweens.add({ targets: ring, scaleX: 2.3, scaleY: 1.9, alpha: 0, duration: 240, onComplete: () => ring.destroy() });
+        } else if (throwSpec === 'skid_furrow') {
+          const dir = Math.sign(this.vx || this.facing);
+          for (let s = 0; s < 3; s++) {
+            const puf = this.scene.add
+              .rectangle(Math.round(this.worldX - dir * (s * 8)), Math.round(this.groundY - 1), 10, 3, s === 0 ? 0xffcf44 : 0xdbe4f5, 0.72)
+              .setDepth(this.groundY - 0.1);
+            this.scene.tweens.add({ targets: puf, x: puf.x - dir * 18, y: puf.y - 6, alpha: 0, duration: 220, onComplete: () => puf.destroy() });
+          }
+        }
         this.onGroundImpact?.(this.worldX, this.groundY, true);
         if (this.hp <= 0) {
           this.state = 'dying';
@@ -1616,9 +1646,8 @@ export class EnemyEntity {
     if (this.state === 'attack1' || this.state === 'attack2') {
       const threshold = this.state === 'attack1' ? 200 : this.def.role === 'boss_baki' ? 220 : 240;
       if (total < (boss ? 48 : 24)) {
-        const mode = visualFlags.get('foeFollowThrough');
-        if (mode === 'off' || total < 16) return;
-        return motion.compactStrike(this.stateTimerMs, this.strikeDuration, threshold, boss, this.state === 'attack2', mode);
+        if (total < 16) return;
+        return motion.compactStrike(this.stateTimerMs, this.strikeDuration, threshold, boss, this.state === 'attack2');
       }
       const seq = (boss ? BOSS_V4_FRAMES : ENEMY_V4_FRAMES)[this.state];
       return motion.enemyStrike(seq, this.stateTimerMs, this.strikeDuration, threshold);
@@ -1738,6 +1767,97 @@ export class EnemyEntity {
 
     this.updateBossPhaseAura(dtSec * 1000);
     this.updateArmorAura();
+    this.updateUnderfootPowerBar();
+  }
+
+  private updateUnderfootPowerBar(): void {
+    const mode = visualFlags.get('enemyPowerDisplay');
+    const hideAll = () => {
+      if (this.underfootBg) this.underfootBg.setVisible(false);
+      if (this.underfootFill) this.underfootFill.setVisible(false);
+      for (let i = 0; i < this.underfootArmorPips.length; i++) {
+        this.underfootArmorPips[i].setVisible(false);
+      }
+    };
+    if (mode === 'off' || this.dead || this.state === 'dying') {
+      hideAll();
+      return;
+    }
+    const shouldShow =
+      mode === 'underfoot_clean'
+        ? this.hp < this.maxHp || this.isSuperArmorActive() || this.def.isBoss
+        : this.hp < this.maxHp;
+    if (!shouldShow) {
+      hideAll();
+      return;
+    }
+
+    const rx = Math.round(this.worldX);
+    const by = Math.round(this.groundY + 7);
+    const barW = this.def.isBoss ? 40 : mode === 'top_compact' ? 22 : 28;
+    const barH = mode === 'top_compact' && !this.def.isBoss ? 2 : 3;
+
+    if (!this.underfootBg) {
+      this.underfootBg = this.scene.add
+        .rectangle(rx, by, barW + 2, barH + 2, 0x05060e, 0.9)
+        .setStrokeStyle(1, 0x3b4466, 0.95);
+    }
+    if (!this.underfootFill) {
+      this.underfootFill = this.scene.add
+        .rectangle(rx - barW * 0.5, by, barW, barH, 0xe63946, 0.98)
+        .setOrigin(0, 0.5);
+    }
+
+    const colors = [0xe63946, 0xffd633, 0x3be07e, 0xc084fc];
+    const bars = Math.max(1, this.def.bars);
+    const maxBarHp = this.maxHp / bars;
+    const barIdx = this.hp > 0 ? Math.min(bars - 1, Math.max(0, Math.floor((this.hp - 0.01) / maxBarHp))) : 0;
+    const inBar = this.hp > 0 ? this.hp - barIdx * maxBarHp : 0;
+    const frac = Math.max(0, Math.min(1, inBar / Math.max(1, maxBarHp)));
+    const fillW = Math.max(this.hp > 0 ? 1 : 0, Math.round(barW * frac));
+
+    this.underfootBg
+      .setVisible(true)
+      .setPosition(rx, by)
+      .setSize(barW + 2, barH + 2)
+      .setDepth(this.groundY + 0.15);
+    this.underfootFill
+      .setVisible(fillW > 0)
+      .setPosition(Math.round(rx - barW * 0.5), by)
+      .setSize(fillW, barH)
+      .setFillStyle(colors[Math.min(3, barIdx)], 0.98)
+      .setDepth(this.groundY + 0.16);
+
+    const maxArmor = mode === 'underfoot_clean' ? Math.min(4, Math.max(0, Math.round(this.getMaxSuperArmor()))) : 0;
+    if (maxArmor > 0) {
+      while (this.underfootArmorPips.length < maxArmor) {
+        const pip = this.scene.add
+          .rectangle(rx, by + 4, 4, 2, 0x181d32, 0.95)
+          .setStrokeStyle(1, 0x05060e, 0.9);
+        this.underfootArmorPips.push(pip);
+      }
+      const totalW = maxArmor * 4 + (maxArmor - 1) * 2;
+      const startX = Math.round(rx - totalW * 0.5 + 2);
+      const armorActive = this.isSuperArmorActive();
+      const curArmor = Math.max(0, Math.round(this.superArmor));
+      for (let i = 0; i < this.underfootArmorPips.length; i++) {
+        const pip = this.underfootArmorPips[i];
+        if (i < maxArmor) {
+          const filled = i < curArmor;
+          pip
+            .setVisible(true)
+            .setPosition(startX + i * 6, by + 4)
+            .setFillStyle(filled ? (armorActive ? 0x48e0f0 : 0xffcf44) : 0x181d32, 0.96)
+            .setDepth(this.groundY + 0.17);
+        } else {
+          pip.setVisible(false);
+        }
+      }
+    } else {
+      for (let i = 0; i < this.underfootArmorPips.length; i++) {
+        this.underfootArmorPips[i].setVisible(false);
+      }
+    }
   }
 
   private getBossAuraColor(): number {
@@ -1780,6 +1900,26 @@ export class EnemyEntity {
         ease: 'Quad.easeOut',
         onComplete: () => burst.destroy()
       });
+      // Batch 09 P95: bossPhaseSurge
+      const surgeMode = visualFlags.get('bossPhaseSurge');
+      if (surgeMode === 'wrath_pillar') {
+        const pillar = this.scene.add
+          .rectangle(Math.round(this.worldX), Math.round(this.groundY - 90), 42, 180, auraCol, 0.38)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(this.groundY + 2.5);
+        this.scene.tweens.add({ targets: pillar, scaleX: 0.12, alpha: 0, duration: 420, ease: 'Quad.easeOut', onComplete: () => pillar.destroy() });
+      } else if (surgeMode === 'crimson_shock') {
+        const flash = this.scene.add
+          .ellipse(Math.round(this.worldX), Math.round(this.groundY), 76, 22, 0x05060e, 0.45)
+          .setStrokeStyle(3, auraCol, 0.95)
+          .setDepth(this.groundY + 2.6);
+        this.scene.tweens.add({ targets: flash, scaleX: 2.4, scaleY: 2.2, alpha: 0, duration: 280, onComplete: () => flash.destroy() });
+        for (let e = 0; e < 8; e++) {
+          const ex = Math.round(this.worldX + (e - 3.5) * 14);
+          const sp = this.scene.add.rectangle(ex, Math.round(this.groundY - 8), 3, 5, e % 2 === 0 ? 0xffffff : auraCol, 0.95).setDepth(this.groundY + 3);
+          this.scene.tweens.add({ targets: sp, y: sp.y - 54, alpha: 0, duration: 360, onComplete: () => sp.destroy() });
+        }
+      }
     }
 
     if (!wrath) {
@@ -1836,6 +1976,14 @@ export class EnemyEntity {
       this.phaseRingGfx.destroy();
       this.phaseRingGfx = null;
     }
+    this.underfootBg?.destroy();
+    this.underfootBg = null;
+    this.underfootFill?.destroy();
+    this.underfootFill = null;
+    for (let i = 0; i < this.underfootArmorPips.length; i++) {
+      this.underfootArmorPips[i].destroy();
+    }
+    this.underfootArmorPips.length = 0;
     this.sprite.destroy();
     this.shadow.destroy();
   }

@@ -40,6 +40,7 @@ export interface FighterControllerContext {
   onNeedStar?: (playerIndex: 0 | 1) => void;
   onNeedSuper?: (playerIndex: 0 | 1) => void;
   onSuperSpecialStart?: (fighter: FighterEntity) => void;
+  onSuperBeam?: (fighter: FighterEntity, mode: string) => void;
   isScriptedDefeatTriggered: () => boolean;
   isPlayerDownWaiting: (playerIndex: 0 | 1) => boolean;
   clearPlayerDownWaiting: (playerIndex: 0 | 1) => void;
@@ -171,7 +172,7 @@ export class FighterController {
 
     fighter.weaponFireCooldownMs = rp.cadenceMs;
     const muzzle = fighter.spawnMuzzleFlashAndCasing(wType);
-    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier * fighter.getDamageMultiplier();
     const baseDmg = Math.max(1, Math.round(wDef.value * dmgScale));
     const baseZ = Math.max(14, Math.min(76, Math.round(fighter.groundY - muzzle.y)));
     fmSynth.sfx(rp.sfxFire);
@@ -277,7 +278,7 @@ export class FighterController {
     if (!wType) return;
     const wDef = ITEM_DEFS[wType];
     const rp = wDef.rangedProfile;
-    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier * fighter.getDamageMultiplier();
     const muzzle = fighter.getWorldMuzzlePos(wType);
     const spawnX = overrideX ?? muzzle.x;
     const spawnZ = overrideZ ?? Math.max(18, Math.round(fighter.groundY - muzzle.y));
@@ -452,7 +453,7 @@ export class FighterController {
     }
 
     const profile = wDef.weaponProfile;
-    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier * fighter.getDamageMultiplier();
     // Loaded gun hurl (#168 Sec 4): 26 + ammo knockdown stun!
     const rawThrowDmg =
       wDef.gripArchetype === 'ranged_gun'
@@ -555,7 +556,7 @@ export class FighterController {
     const wDef = ITEM_DEFS[wType];
     const rp = wDef.rangedProfile;
     const arch = wDef.gripArchetype ?? 'melee_light';
-    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier * fighter.getDamageMultiplier();
 
     if (arch === 'ranged_gun' && rp) {
       const muzzle = fighter.spawnMuzzleFlashAndCasing(wType);
@@ -927,61 +928,63 @@ export class FighterController {
     const laneOffsets = (dy: number) => this.clampWalkY(fighter.groundY + dy);
 
     if (fighter.fighterId === 'danny') {
+      const blastStyle = visualFlags.get('superBlastStyle');
       if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.44) {
         fighter.superPhaseFlags |= 1;
-        fighter.triggerHitbox(176, 48, fighter.def.damage.superSpecial, false, true, {
+        fighter.triggerHitbox(190, 56, fighter.def.damage.superSpecial + 4, false, true, {
           activeStartPct: 0.42,
-          activeEndPct: 0.62,
-          armorDamage: 3,
+          activeEndPct: 0.68,
+          armorDamage: 4,
           canBreakBlock: true,
           centered: true
         });
-        this.ctx.combat.spawnFx('star_burst', fighter.worldX, fighter.groundY - 36, false, 0xffcf44, fighter.groundY + 8, 1.35);
-        this.ctx.combat.spawnFx('shock_ring', fighter.worldX, fighter.groundY - 8, false, 0x48e0f0, fighter.groundY + 7, 1.45);
-        this.ctx.scene.cameras.main.shake(140, 0.006);
+        this.ctx.onSuperBeam?.(fighter, blastStyle);
+        this.ctx.combat.spawnFx('star_burst', fighter.worldX, fighter.groundY - 36, false, 0xffcf44, fighter.groundY + 8, 1.55);
+        this.ctx.combat.spawnFx('shock_ring', fighter.worldX, fighter.groundY - 8, false, 0x48e0f0, fighter.groundY + 7, 1.65);
+        this.ctx.scene.cameras.main.shake(220, 0.0085);
       }
-      if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.54) {
+      if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.50) {
         fighter.superPhaseFlags |= 2;
         const cometDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * dmgScale));
-        for (const dy of [-26, 26]) {
+        for (const dy of [-38, -24, 24, 38]) {
           const comet = new ProjectileEntity(
             this.ctx.scene, 'player', 'star_comet', fighter.playerIndex,
             fighter.worldX + fighter.facing * 30, laneOffsets(dy), 36, fighter.facing, cometDmg,
-            { speed: 440, armorDamage: 2, canBreakBlock: true, bossDamageMult: 0.72 }
+            { speed: 460, armorDamage: 3, canBreakBlock: true, bossDamageMult: 0.78 }
           );
           this.ctx.markSpecialProjectile?.(comet);
           this.ctx.getProjectiles().push(comet);
         }
       }
-      if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.62) {
+      if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.60) {
         fighter.superPhaseFlags |= 4;
         const cometDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * dmgScale));
-        for (const dy of [-13, 13]) {
+        for (const dy of [-12, 12]) {
           const comet = new ProjectileEntity(
             this.ctx.scene, 'player', 'star_comet', fighter.playerIndex,
             fighter.worldX + fighter.facing * 34, laneOffsets(dy), 40, fighter.facing, cometDmg,
-            { speed: 460, armorDamage: 2, canBreakBlock: true, bossDamageMult: 0.72 }
+            { speed: 490, armorDamage: 3, canBreakBlock: true, bossDamageMult: 0.78 }
           );
           this.ctx.markSpecialProjectile?.(comet);
           this.ctx.getProjectiles().push(comet);
         }
       }
-      if ((fighter.superPhaseFlags & 8) === 0 && p >= 0.70) {
+      if ((fighter.superPhaseFlags & 8) === 0 && p >= 0.68) {
         fighter.superPhaseFlags |= 8;
-        const leadDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * 1.25 * dmgScale));
+        const leadDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * 1.4 * dmgScale));
         const lead = new ProjectileEntity(
           this.ctx.scene, 'player', 'star_comet', fighter.playerIndex,
           fighter.worldX + fighter.facing * 38, fighter.groundY, 38, fighter.facing, leadDmg,
-          { speed: 500, armorDamage: 3, canBreakBlock: true, bossDamageMult: 0.78 }
+          { speed: 520, armorDamage: 4, canBreakBlock: true, bossDamageMult: 0.85 }
         );
         this.ctx.markSpecialProjectile?.(lead);
         this.ctx.getProjectiles().push(lead);
         this.ctx.spawnCorvidSurge(fighter, true);
       }
-      if ((fighter.superPhaseFlags & 16) === 0 && p >= 0.84) {
+      if ((fighter.superPhaseFlags & 16) === 0 && p >= 0.82) {
         fighter.superPhaseFlags |= 16;
-        const healed = fighter.activateEncoreGroove(6000);
-        const msg = healed > 0 ? `ENCORE! +${healed} HP` : 'ENCORE GROOVE!';
+        const healed = fighter.activateEncoreGroove(8000);
+        const msg = healed > 0 ? `ENCORE POWER! +${healed} HP` : 'ENCORE POWER!';
         this.ctx.spawnPopup(msg, fighter.worldX, fighter.groundY - 98, 0xffcf44);
         fmSynth.sfx('pickup_score');
       }
@@ -1006,6 +1009,7 @@ export class FighterController {
     }
     if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.45) {
       fighter.superPhaseFlags |= 2;
+      this.ctx.onSuperBeam?.(fighter, visualFlags.get('superBlastStyle'));
       const dmg = Math.max(1, Math.round(fighter.def.damage.specialOff * 1.4 * dmgScale));
       for (const dy of [-20, 0, 20]) {
         const sp = new ProjectileEntity(
@@ -1016,6 +1020,12 @@ export class FighterController {
         this.ctx.getProjectiles().push(sp);
       }
       this.ctx.spawnCorvidSurge(fighter, true);
+    }
+    if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.8) {
+      fighter.superPhaseFlags |= 4;
+      fighter.activateEncoreGroove(6000);
+      this.ctx.spawnPopup('SUPER POWER!', fighter.worldX, fighter.groundY - 98, 0xffcf44);
+      fmSynth.sfx('pickup_score');
     }
   }
 
@@ -1625,7 +1635,7 @@ export class FighterController {
       const holdingForward = (inp.right && fighter.facing === 1) || (inp.left && fighter.facing === -1);
 
       if (inp.justAttack) {
-        const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+        const dmgScale = sessionStore.getTeamModifiers().damageMultiplier * fighter.getDamageMultiplier();
         const autoThrowOnCap = fighter.grappleKnees >= 2;
         const wantsDirThrow = holdingBack || holdingForward;
 
@@ -1775,11 +1785,37 @@ export class FighterController {
     }
 
     if (inp.justSuper) {
+      fighter.specialHoldMs = 0;
+      fighter.specialChargeTriggered = true;
       this.triggerSuperSpecial(fighter, inp.moveX);
       return;
     }
 
-    if (inp.justSpecial) {
+    // Hold Special (220ms at full 3 pips) -> Super Power-Up Mode!
+    // Tap Special (< 220ms or when < max pips) -> instant Quick Special (1 pip).
+    if (!inp.special) {
+      if (fighter.specialHoldMs > 0 && !fighter.specialChargeTriggered) {
+        fighter.specialHoldMs = 0;
+        if (inp.moveX !== 0) {
+          this.triggerOffensiveSpecial(fighter, inp.moveX);
+        } else {
+          this.triggerDefensiveSpecial(fighter);
+        }
+        return;
+      }
+      fighter.specialHoldMs = 0;
+      fighter.specialChargeTriggered = false;
+    } else if (this.ctx.superMeter.canSpendSuper(fighter.playerIndex)) {
+      if (!fighter.specialChargeTriggered) {
+        fighter.specialHoldMs += dtMs;
+        if (fighter.specialHoldMs >= 220) {
+          fighter.specialHoldMs = 0;
+          fighter.specialChargeTriggered = true;
+          this.triggerSuperSpecial(fighter, inp.moveX);
+          return;
+        }
+      }
+    } else if (inp.justSpecial) {
       if (inp.moveX !== 0) {
         this.triggerOffensiveSpecial(fighter, inp.moveX);
       } else {

@@ -176,10 +176,9 @@ const TUCK = {
   arin: [-2, -38, 24, 22, 22, 23, 24, 23, 23, 23, 23, 25, 25, 24, 25, 25, 24, 22, 23]
 };
 
-export function shoulderRoll(p: number, hero: keyof typeof TUCK, mode: string): Pose {
-  const tight = mode === 'tight_spin';
-  const start = tight ? 0.18 : 0.24;
-  const end = tight ? 0.69 : 0.61;
+export function shoulderRoll(p: number, hero: keyof typeof TUCK): Pose {
+  const start = 0.24;
+  const end = 0.61;
   if (p < start) {
     const reach = p > start * 0.52;
     return { frame: reach ? 14 : 40, x: hero === 'brian' && !reach ? -4 : 0, tilt: 0 };
@@ -189,7 +188,7 @@ export function shoulderRoll(p: number, hero: keyof typeof TUCK, mode: string): 
     return { frame: u < 0.28 ? (hero === 'danny' ? 69 : 14) : u < 0.71 ? 42 : 43, x: 0, tilt: 0 };
   }
   const u = (p - start) / (end - start);
-  const tilt = (tight ? 222 : 154) * (0.65 * u + 0.35 * ease(u) - 0.5);
+  const tilt = 154 * (0.65 * u + 0.35 * ease(u) - 0.5);
   const profile = TUCK[hero];
   const [cx, cy] = profile;
   const k = 10 + tilt / 15;
@@ -212,34 +211,22 @@ const AIR_CENTERS: Record<string, Record<number, number>> = {
   arin: { 32: 38, 11: 55, 33: 53, 12: 54, 13: 41 }
 };
 
-export function airShift(hero: string, frame: number, z: number, mode: string): number {
+export function airShift(hero: string, frame: number, z: number): number {
   const center = AIR_CENTERS[hero]?.[frame];
-  if (!center || mode === 'off') return 0;
+  if (!center) return 0;
   const target = hero === 'danny' ? 43 : 47;
-  return Math.round((center - target) * ease(z / 18) * (mode === 'steady' ? 1 : 0.68));
+  return Math.round((center - target) * ease(z / 18) * 0.68);
 }
 
 export function compactStrike(remaining: number, duration: number, threshold: number,
-  boss: boolean, second: boolean, mode: string): Pose {
-  const step = mode === 'step_through';
+  boss: boolean, second: boolean): Pose {
   const guard = boss ? 14 : 2;
   const dur = Math.max(1, duration);
   const t = clamp(1 - remaining / dur);
   const contact = 1 - threshold / dur;
-  const release = contact + (step ? 0.31 : 0.18);
-  const frame = remaining >= threshold ? (step ? 10 : guard)
+  const release = contact + 0.18;
+  const frame = remaining >= threshold ? guard
     : t < release ? (second ? 5 : 4) : t < 0.92 ? guard : 0;
-  const x = drive(t, contact, release, step ? 8 : 4) - Math.round(3 * Math.sin(clamp(t / contact) * Math.PI));
+  const x = drive(t, contact, release, 4) - Math.round(3 * Math.sin(clamp(t / contact) * Math.PI));
   return { frame, x };
-}
-
-export function specialPose(defensive: boolean, p: number, released: boolean, v4: boolean, mode: string): Pose {
-  const full = mode === 'full_reach';
-  const settle = full ? 0.84 : 0.7;
-  const frame = defensive
-    ? p < 0.08 ? 16 : p < 0.24 ? 24 : v4 && p < 0.39 ? 92 : p < 0.56 ? 47 : p < settle ? (v4 ? 93 : 24) : p < 0.93 ? 45 : 8
-    : !released ? (p < 0.24 || !v4 ? 19 : 94) : p < 0.55 ? 25 : p < settle ? 53 : p < 0.92 ? (v4 ? 95 : 45) : 8;
-  const x = defensive ? Math.sin(p * Math.PI * 2) * (full ? 5 : 2)
-    : drive(p, 0.45, settle, full ? 8 : 4) - 4 * Math.sin(Math.PI * clamp(p / 0.42));
-  return { frame, x: Math.round(x) };
 }

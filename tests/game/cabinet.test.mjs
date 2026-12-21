@@ -547,7 +547,54 @@ test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore s
   assert.equal(superEnd.state, 'idle');
   assert.equal(superEnd.tex, 'hero-danny');
   assert.ok(superEnd.encoreBuffMs > 0, 'expected Encore Groove buff active after Super Special');
-  assert.ok(superEnd.hpAfter >= hpBeforeSuper + 10, `expected Encore rally heal >= +10 HP (${hpBeforeSuper} -> ${superEnd.hpAfter})`);
+  assert.ok(superEnd.hpAfter >= hpBeforeSuper + 18, `expected Encore rally heal >= +18 HP (${hpBeforeSuper} -> ${superEnd.hpAfter})`);
+
+  // Also verify Hold Special (>= 220ms at full 3 pips) launches Super Power-Up Mode & slow-mo!
+  await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    sc.hitstopMs = 0;
+    sc.superMeter.refill(0, 120);
+    f.quickSpecialCooldownMs = 0;
+    f.encoreBuffMs = 0;
+    f.hp = Math.max(1, f.hp - 24);
+  });
+  const hpBeforeHold = await page.evaluate(() => current().fighters[0].hp);
+  await page.keyboard.down('c');
+  await advance(18);
+  await page.keyboard.up('c');
+
+  const holdSnap = await page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    return {
+      state: f.state,
+      meter: sc.superMeter.getValue(0),
+      slowMoMs: sc.superSlowMoMs,
+      tex: f.sprite.texture.key
+    };
+  });
+  assert.equal(holdSnap.state, 'super_special');
+  assert.equal(holdSnap.meter, 0);
+  assert.ok(holdSnap.slowMoMs > 0, 'expected world slow-mo active on Hold Special Super');
+  assert.equal(holdSnap.tex, 'super-danny');
+
+  await advance(80);
+  const holdEnd = await page.evaluate(() => {
+    const f = current().fighters[0];
+    return {
+      state: f.state,
+      tex: f.sprite.texture.key,
+      encoreBuffMs: f.encoreBuffMs,
+      dmgMult: f.getDamageMultiplier(),
+      hpAfter: f.hp
+    };
+  });
+  assert.equal(holdEnd.state, 'idle');
+  assert.equal(holdEnd.tex, 'hero-danny');
+  assert.ok(holdEnd.encoreBuffMs > 0);
+  assert.ok(holdEnd.dmgMult > 1);
+  assert.ok(holdEnd.hpAfter >= hpBeforeHold + 18, `expected Hold Super rally heal >= +18 HP (${hpBeforeHold} -> ${holdEnd.hpAfter})`);
 });
 
 test('forward-throwing Corner Punk uses airborne flight frames 30..33 with zero rigid rotation', async t => {
@@ -753,14 +800,14 @@ test('arcade step carries the hitbox and the optional contact pose holds through
   assert.equal(await page.evaluate(() => current().fighters[0].sprite.anims.timeScale), 1);
 });
 
-test('Studio opens Batch 08 with audition controls, steps a paused loop and keeps previous batches accessible', async t => {
+test('Studio opens Batch 09 with audition controls, steps a paused loop and keeps previous batches accessible', async t => {
   const { page } = await openGame(browser, t);
   await page.goto('https://cabinet.test/studio/index.html');
   await page.locator('#tab-pitches').click();
   const select = page.locator('#pitch-batch-select');
-  assert.equal(await select.inputValue(), 'batch-08');
-  assert.equal(await page.locator('.pitch-card').count(), 13);
-  const pitch = page.locator('[data-pitch-id="P76"]');
+  assert.equal(await select.inputValue(), 'batch-09');
+  assert.equal(await page.locator('.pitch-card').count(), 14);
+  const pitch = page.locator('[data-pitch-id="P89"]');
   await pitch.locator('.pitch-rate').click();
   assert.equal(await pitch.locator('.pitch-rate').innerText(), '0.5×');
   await pitch.locator('[data-step="1"]').click();
@@ -769,11 +816,14 @@ test('Studio opens Batch 08 with audition controls, steps a paused loop and keep
   const now = await position();
   await pitch.locator('[data-step="-1"]').click();
   assert.ok(Math.abs(((now - await position() + 100) % 100) - 100 / 240) < 0.001);
-  await page.locator('[data-pitch-id="P86"] .pitch-audition-ab').click();
+  await page.locator('[data-pitch-id="P100"] .pitch-audition-ab').click();
   await pitch.locator('.pitch-sandbox-btn').click();
   let iframe = page.frameLocator('#sb-iframe');
-  await iframe.locator('#screen-viewport[data-vf-active="rollAxis:shoulder"]').waitFor();
+  await iframe.locator('#screen-viewport[data-vf-active="superCinema:time_eclipse"]').waitFor();
   await page.locator('#sb-close').click();
+  await select.selectOption('batch-08');
+  assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 12);
+  assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 1);
   await select.selectOption('batch-07');
   assert.equal(await page.locator('.pitch-card').count(), 1);
   await page.locator('[data-pitch-id="P66"] .pitch-sandbox-btn').click();
@@ -787,12 +837,8 @@ test('Studio opens Batch 08 with audition controls, steps a paused loop and keep
   assert.equal(await page.locator('.pitch-card').count(), 12);
 });
 
-test('Batch 08 grounded shoulder roll, clean trace, and smooth foot plumes activate cleanly and reset on off', async t => {
-  const { page, advance } = await openGame(
-    browser,
-    t,
-    '?stage=w1-1&hero=brian&vfMode=preview&vf=rollAxis:shoulder,rollTrace:clean,footPlumes:haze,floorFoley:canvas'
-  );
+test('productized Batch 08 roll runs without flags and Batch 09 power HUD toggles cleanly', async t => {
+  const { page, advance } = await openGame(browser, t, '?stage=w1-1&hero=brian&vfMode=preview');
   await page.keyboard.down('b');
   await advance(1);
   await page.keyboard.up('b');
@@ -804,7 +850,7 @@ test('Batch 08 grounded shoulder roll, clean trace, and smooth foot plumes activ
       frame: Number(f.sprite.frame.name),
       angle: f.sprite.angle,
       alpha: f.sprite.alpha,
-      hasPlumeTex: game.textures.exists('combat-footPlumes-haze')
+      hasPlumeTex: game.textures.exists('combat-footPlumes')
     };
   });
   assert.equal(tuck.state, 'dodge');
@@ -815,10 +861,46 @@ test('Batch 08 grounded shoulder roll, clean trace, and smooth foot plumes activ
 
   await page.evaluate(() => window.postMessage({
     type: 'sog:set-visual-flags',
-    flags: { rollAxis: 'off', rollTrace: 'off', footPlumes: 'off', floorFoley: 'off' },
+    flags: {
+      superCinema: 'time_eclipse',
+      superBlastStyle: 'nova_storm',
+      enemyPowerDisplay: 'underfoot_clean',
+      heroPowerHud: 'power_gauge'
+    },
+    replaceAll: true
+  }, location.origin));
+  await page.waitForFunction(() =>
+    document.querySelector('#screen-viewport').dataset.vfActive.includes('heroPowerHud:power_gauge')
+  );
+  await advance(3);
+  const hudOn = await page.evaluate(() => {
+    const h = game.scene.keys.HudScene;
+    return {
+      legacyEnemyVisible: h.enemyContainer.visible,
+      powerCellVisible: h.p1PowerUi.cellBgs[0].visible,
+      legacySuperVisible: h.p1SuperBack.visible
+    };
+  });
+  assert.equal(hudOn.legacyEnemyVisible, false);
+  assert.equal(hudOn.powerCellVisible, true);
+  assert.equal(hudOn.legacySuperVisible, false);
+
+  await page.evaluate(() => window.postMessage({
+    type: 'sog:set-visual-flags',
+    flags: {},
     replaceAll: true
   }, location.origin));
   await page.waitForFunction(() => document.querySelector('#screen-viewport').dataset.vfActive === '');
   await advance(2);
-  assert.equal(await page.evaluate(() => current().fighters[0].sprite.angle), 0);
+  const hudOff = await page.evaluate(() => {
+    const h = game.scene.keys.HudScene;
+    return {
+      powerCellVisible: h.p1PowerUi.cellBgs[0].visible,
+      legacySuperVisible: h.p1SuperBack.visible,
+      compactVisible: h.compactEnemyContainer.visible
+    };
+  });
+  assert.equal(hudOff.powerCellVisible, false);
+  assert.equal(hudOff.legacySuperVisible, true);
+  assert.equal(hudOff.compactVisible, false);
 });

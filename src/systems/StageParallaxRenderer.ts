@@ -156,6 +156,9 @@ export class StageParallaxRenderer {
   private roadLightPools: Array<{ obj: Phaser.GameObjects.Ellipse; offsetX: number; periodX: number; color: number }> = [];
   private rainRipples: Array<{ obj: Phaser.GameObjects.Ellipse; baseX: number; baseY: number; phase: number; speed: number }> = [];
   private mistSheens: Array<{ obj: Phaser.GameObjects.Rectangle; offsetX: number; baseY: number; periodX: number; phase: number }> = [];
+  private storefrontGlows: Array<{ obj: Phaser.GameObjects.Rectangle; offsetX: number; baseY: number; periodX: number; phase: number }> = [];
+  private skylineBeacons: Array<{ obj: Phaser.GameObjects.Rectangle; baseX: number; baseY: number; phase: number }> = [];
+  private driftParticles: Array<{ obj: Phaser.GameObjects.Rectangle; x: number; y: number; vx: number; vy: number; phase: number; isEmber: boolean }> = [];
   private readonly isWetPreset: boolean;
 
   private curbShadows: Array<{ obj: Phaser.GameObjects.Rectangle; baseY: number }> = [];
@@ -388,6 +391,75 @@ export class StageParallaxRenderer {
         });
         this.managedObjects.push(sheen);
       }
+    }
+
+    // Batch 09 P97: neonHorizonPulse pooled storefront glows & skyline beacons
+    const glowColors = [0x48e0f0, 0xffcf44, 0xf472b6, 0x48e0f0];
+    for (let i = 0; i < 4; i++) {
+      const glow = this.scene.add
+        .rectangle(0, 168 + (i % 2) * 14, 38, 24, glowColors[i], 0.16)
+        .setScrollFactor(0)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(STAGE_DEPTHS.MIDGROUND + 0.5)
+        .setVisible(false);
+      this.storefrontGlows.push({
+        obj: glow,
+        offsetX: 70 + i * 170,
+        baseY: 168 + (i % 2) * 14,
+        periodX: 680,
+        phase: i * 1.45
+      });
+      this.managedObjects.push(glow);
+
+      const beacon = this.scene.add
+        .rectangle(0, 96 + (i % 3) * 18, 4, 4, i % 2 === 0 ? 0xe63946 : 0x48e0f0, 0.9)
+        .setScrollFactor(0)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(STAGE_DEPTHS.FAR_LANDMARK + 0.5)
+        .setVisible(false);
+      this.skylineBeacons.push({
+        obj: beacon,
+        baseX: 88 + i * 136,
+        baseY: 96 + (i % 3) * 18,
+        phase: i * 0.9
+      });
+      this.managedObjects.push(beacon);
+    }
+
+    // Batch 09 P98: ambientStageLife pooled city wisps & rising embers
+    for (let i = 0; i < 3; i++) {
+      const wisp = this.scene.add
+        .rectangle(90 + i * 150, 148 + i * 24, 8, 2, i % 2 === 0 ? 0x9be2ff : 0xf4f1e6, 0.36)
+        .setScrollFactor(0)
+        .setDepth(STAGE_DEPTHS.MIDGROUND + 0.7)
+        .setVisible(false);
+      this.driftParticles.push({
+        obj: wisp,
+        x: 90 + i * 150,
+        y: 148 + i * 24,
+        vx: 26 + i * 9,
+        vy: 0,
+        phase: i * 1.7,
+        isEmber: false
+      });
+      this.managedObjects.push(wisp);
+
+      const ember = this.scene.add
+        .rectangle(64 + i * 148, 206 - i * 16, 2, 2, i % 2 === 0 ? 0xffcf44 : 0xf97316, 0.85)
+        .setScrollFactor(0)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(STAGE_DEPTHS.MIDGROUND + 0.7)
+        .setVisible(false);
+      this.driftParticles.push({
+        obj: ember,
+        x: 64 + i * 148,
+        y: 206 - i * 16,
+        vx: 8 + i * 4,
+        vy: -(18 + i * 6),
+        phase: i * 2.1,
+        isEmber: true
+      });
+      this.managedObjects.push(ember);
     }
   }
 
@@ -1165,6 +1237,57 @@ export class StageParallaxRenderer {
       }
     }
 
+    // Batch 09 P97: neonHorizonPulse
+    const horizonMode = visualFlags.get('neonHorizonPulse');
+    const showStorefront = horizonMode === 'storefront_glow';
+    const showBeacons = horizonMode === 'skyline_strobe';
+    for (let i = 0; i < this.storefrontGlows.length; i++) {
+      const g = this.storefrontGlows[i];
+      g.obj.setVisible(showStorefront);
+      if (showStorefront) {
+        const gx = (((g.offsetX - scrollX * 0.62) % g.periodX) + g.periodX) % g.periodX - 40;
+        g.obj.setPosition(Math.round(gx), g.baseY - worldShakeY + midShiftY);
+        g.obj.setAlpha(0.1 + 0.14 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 2.6 + g.phase)));
+      }
+    }
+    for (let i = 0; i < this.skylineBeacons.length; i++) {
+      const b = this.skylineBeacons[i];
+      b.obj.setVisible(showBeacons);
+      if (showBeacons) {
+        const bx = (((b.baseX - scrollX * 0.32) % 544) + 544) % 544 - 20;
+        const pulse = Math.sin(this.elapsedSec * 4.5 + b.phase);
+        b.obj.setPosition(Math.round(bx), b.baseY - Math.round(shakeOy * 0.5) + farShiftY);
+        b.obj.setAlpha(pulse > 0.45 ? 0.92 : 0.14);
+      }
+    }
+
+    // Batch 09 P98: ambientStageLife
+    const lifeMode = visualFlags.get('ambientStageLife');
+    const showWisps = lifeMode === 'city_drift';
+    const showEmbers = lifeMode === 'ember_motes';
+    for (let i = 0; i < this.driftParticles.length; i++) {
+      const dp = this.driftParticles[i];
+      const vis = dp.isEmber ? showEmbers : showWisps;
+      dp.obj.setVisible(vis);
+      if (vis) {
+        dp.x += dp.vx * dtSec;
+        dp.y += dp.vy * dtSec;
+        if (dp.isEmber) {
+          if (dp.y < 146) {
+            dp.y = 216;
+            dp.x = (dp.x + 83) % (GAME_WIDTH + 20);
+          }
+          if (dp.x > GAME_WIDTH + 12) dp.x = -12;
+          dp.obj.setPosition(Math.round(dp.x + Math.sin(this.elapsedSec * 3.1 + dp.phase) * 4), Math.round(dp.y - worldShakeY));
+          dp.obj.setAlpha(0.45 + 0.45 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 5.2 + dp.phase)));
+        } else {
+          if (dp.x > GAME_WIDTH + 16) dp.x = -16;
+          dp.obj.setPosition(Math.round(dp.x), Math.round(dp.y + Math.sin(this.elapsedSec * 1.9 + dp.phase) * 5 - worldShakeY));
+          dp.obj.setAlpha(0.24 + 0.18 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 2.4 + dp.phase)));
+        }
+      }
+    }
+
     // Layer 4: Foreground Parallax Framing + combat-lock readability auto-dim (productized P41 silhouette_tint)
     if (this.fgTile && this.fgEnabled) {
       this.fgTile.tilePositionX = Math.round(scrollX * (this.visuals.foreground?.scrollFactorX ?? 1.22));
@@ -1377,6 +1500,9 @@ export class StageParallaxRenderer {
     this.roadLightPools = [];
     this.rainRipples = [];
     this.mistSheens = [];
+    this.storefrontGlows = [];
+    this.skylineBeacons = [];
+    this.driftParticles = [];
     this.skyTile = null;
     this.farTile = null;
     this.midDynamicTrain = null;

@@ -34,6 +34,12 @@ export class BrawlerHud {
     p2AssistReady: 1,
     p1SuperMeter: 1,
     p2SuperMeter: 1,
+    p1SuperChargeRatio: 0,
+    p2SuperChargeRatio: 0,
+    p1EncoreRatio: 0,
+    p2EncoreRatio: 0,
+    p1SuperActive: false,
+    p2SuperActive: false,
     p1NeedStarPulse: false,
     p2NeedStarPulse: false,
     p1Weapon: null,
@@ -87,6 +93,18 @@ export class BrawlerHud {
     snap.p2AssistReady = p2F ? Math.max(0, Math.min(1, 1 - p2F.assistCooldownMs / ASSIST_COOLDOWN_MS)) : 1;
     snap.p1SuperMeter = this.superMeter.getRatio(0);
     snap.p2SuperMeter = this.superMeter.getRatio(1);
+    snap.p1SuperChargeRatio =
+      p1F && p1F.specialHoldMs >= 40 && !p1F.specialChargeTriggered
+        ? Math.min(1, (p1F.specialHoldMs - 40) / 180)
+        : 0;
+    snap.p2SuperChargeRatio =
+      p2F && p2F.specialHoldMs >= 40 && !p2F.specialChargeTriggered
+        ? Math.min(1, (p2F.specialHoldMs - 40) / 180)
+        : 0;
+    snap.p1EncoreRatio = p1F ? Math.min(1, p1F.encoreBuffMs / 8000) : 0;
+    snap.p2EncoreRatio = p2F ? Math.min(1, p2F.encoreBuffMs / 8000) : 0;
+    snap.p1SuperActive = Boolean(p1F && p1F.state === 'super_special');
+    snap.p2SuperActive = Boolean(p2F && p2F.state === 'super_special');
     snap.p1NeedStarPulse = this.needStarPulseMs[0] > 0;
     snap.p2NeedStarPulse = this.needStarPulseMs[1] > 0;
     snap.p1Weapon = p1F ? p1F.getWeaponHudSnapshot() : null;

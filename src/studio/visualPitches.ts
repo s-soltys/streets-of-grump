@@ -41,31 +41,10 @@ interface AuditionCue {
 }
 
 const PITCH_AUDITION_CUES: Partial<Record<VisualFlagKey, readonly AuditionCue[]>> = {
-  bodyFoley: [
-    { label: 'WHIFF', seq: [{ sfx: 'punch_light', delay: 0 }, { sfx: 'punch_heavy', delay: 0.28 }] },
-    { label: 'LIGHT HIT', seq: [{ sfx: 'punch_light', delay: 0 }, { sfx: 'hit_light', delay: 0.05 }] },
-    { label: 'HEAVY HIT', seq: [{ sfx: 'punch_heavy', delay: 0 }, { sfx: 'hit_heavy', delay: 0.07 }] },
-    {
-      label: '3-HIT COMBO',
-      seq: [
-        { sfx: 'punch_light', delay: 0 },
-        { sfx: 'hit_light', delay: 0.04 },
-        { sfx: 'punch_light', delay: 0.22 },
-        { sfx: 'hit_light', delay: 0.26 },
-        { sfx: 'punch_heavy', delay: 0.46 },
-        { sfx: 'hit_heavy', delay: 0.52 }
-      ]
-    }
-  ],
-  steelFoley: [
-    { label: 'SWORD HIT', seq: [{ sfx: 'weapon_hit_blade', delay: 0 }] },
-    { label: 'PIPE HIT', seq: [{ sfx: 'weapon_hit_metal', delay: 0 }] },
-    { label: 'SWORD → PIPE', seq: [{ sfx: 'weapon_hit_blade', delay: 0 }, { sfx: 'weapon_hit_metal', delay: 0.42 }] }
-  ],
-  floorFoley: [
-    { label: 'ROLL', seq: [{ sfx: 'dodge_roll', delay: 0 }] },
-    { label: 'LANDING', seq: [{ sfx: 'land_thud', delay: 0 }] },
-    { label: 'ROLL → LAND', seq: [{ sfx: 'dodge_roll', delay: 0 }, { sfx: 'land_thud', delay: 0.46 }] }
+  superAudioDrama: [
+    { label: 'DANNY SUPER', seq: [{ sfx: 'super_danny', delay: 0 }] },
+    { label: 'STAR BURST', seq: [{ sfx: 'super_burst', delay: 0 }] },
+    { label: 'CHARGE -> SUPER', seq: [{ sfx: 'menu_select', delay: 0 }, { sfx: 'super_danny', delay: 0.24 }] }
   ]
 };
 

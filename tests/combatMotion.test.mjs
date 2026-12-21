@@ -64,13 +64,15 @@ function createMockCtx(frames) {
     createLinearGradient() { return grad(); },
     drawImage(img, x, y, w, h) {
       const src = img.src ?? '';
-      const [width, height] = src.includes('enemy-corner') || src.includes('enemy-subcrawl') ? [720, 720]
-        : src.includes('boss-conehead') ? [640, 640]
-            : src.includes('hero-brian') || src.includes('hero-arin') ? [960, 960]
-              : src.includes('props.png') ? [1224, 96]
-                : src.includes('fx.png') ? [432, 360]
-                  : src.includes('held-weapons') ? [720, 60]
-                    : [1200, 1200];
+      const [width, height] = src.includes('super-danny') ? [960, 120]
+        : src.includes('portrait-') ? [384, 96]
+          : src.includes('enemy-corner') || src.includes('enemy-subcrawl') ? [720, 720]
+            : src.includes('boss-conehead') ? [640, 640]
+              : src.includes('hero-brian') || src.includes('hero-arin') ? [960, 960]
+                : src.includes('props.png') ? [1224, 96]
+                  : src.includes('fx.png') ? [432, 360]
+                    : src.includes('held-weapons') ? [720, 60]
+                      : [1200, 1200];
       assert.ok(x >= 0 && y >= 0 && x + w <= width && y + h <= height, `${src} rect ${x},${y},${w},${h} > ${width}x${height}`);
       frames.push(src, x, y, w, h);
     }
@@ -105,109 +107,74 @@ function assertBatchPreviews(batchId, expectedCount) {
   }
 }
 
-test('each Batch 08 and remaining Batch 07 variant animates a distinct four-second preview with valid source cells', () => {
+test('each Batch 09 and remaining Batch 07 variant animates a distinct four-second preview with valid source cells', () => {
   const firstActive = motion.PITCH_BATCHES.find(b => b.status === 'active');
-  assert.equal(firstActive.id, 'batch-08');
-  assertBatchPreviews('batch-08', 13);
+  assert.equal(firstActive.id, 'batch-09');
+  assertBatchPreviews('batch-09', 14);
   assertBatchPreviews('batch-07', 1);
-  const shipped = motion.getResolvedForBatch('batch-07');
-  assert.equal(shipped.length, 9);
-  for (const r of shipped) assert.equal(motion.isVisualFlagKey(r.flagKey), false);
+  const shipped07 = motion.getResolvedForBatch('batch-07');
+  assert.equal(shipped07.length, 9);
+  for (const r of shipped07) assert.equal(motion.isVisualFlagKey(r.flagKey), false);
+  const resolved08 = motion.getResolvedForBatch('batch-08');
+  assert.equal(resolved08.length, 13);
+  assert.equal(resolved08.filter(r => r.outcome === 'productized').length, 12);
+  assert.deepEqual(resolved08.filter(r => r.outcome === 'rejected').map(r => r.id), ['P80']);
+  for (const r of resolved08) assert.equal(motion.isVisualFlagKey(r.flagKey), false);
+  assert.equal('specialPose' in motion, false);
 });
 
-test('Batch 08 motion helpers keep frames valid, ground tucked rolls, and anchor jumps', () => {
+test('productized Batch 08 motion helpers keep frames valid, ground tucked rolls, and anchor jumps', () => {
   for (const hero of ['danny', 'brian', 'arin']) {
     const maxFrames = hero === 'danny' ? 100 : 64;
-    for (const mode of ['shoulder', 'tight_spin']) {
-      for (let i = 0; i <= 60; i++) {
-        const p = i / 60;
-        const pose = motion.shoulderRoll(p, hero, mode);
-        assert.ok(pose.frame >= 0 && pose.frame < maxFrames, `${hero} ${mode} frame ${pose.frame}`);
-        assert.ok(Number.isFinite(pose.x) && Number.isFinite(pose.y ?? 0) && Number.isFinite(pose.tilt ?? 0));
-        if (pose.frame !== 41) assert.equal(pose.tilt, 0);
-      }
-      const mid = motion.shoulderRoll(0.45, hero, mode);
-      assert.equal(mid.frame, 41);
-      if (hero === 'brian') assert.ok((mid.y ?? 0) > 0);
+    for (let i = 0; i <= 60; i++) {
+      const p = i / 60;
+      const pose = motion.shoulderRoll(p, hero);
+      assert.ok(pose.frame >= 0 && pose.frame < maxFrames, `${hero} frame ${pose.frame}`);
+      assert.ok(Number.isFinite(pose.x) && Number.isFinite(pose.y ?? 0) && Number.isFinite(pose.tilt ?? 0));
+      if (pose.frame !== 41) assert.equal(pose.tilt, 0);
     }
+    const mid = motion.shoulderRoll(0.45, hero);
+    assert.equal(mid.frame, 41);
+    if (hero === 'brian') assert.ok((mid.y ?? 0) > 0);
   }
-  assert.equal(motion.airShift('brian', 11, 20, 'off'), 0);
-  assert.equal(motion.airShift('brian', 11, 0, 'steady'), 0);
-  assert.ok(motion.airShift('brian', 11, 30, 'steady') > 0);
-  assert.ok(motion.airShift('brian', 13, 30, 'steady') < 0);
+  assert.equal(motion.airShift('brian', 11, 0), 0);
+  assert.ok(motion.airShift('brian', 11, 30) > 0);
+  assert.ok(motion.airShift('brian', 13, 30) < 0);
   for (const boss of [false, true]) {
-    for (const mode of ['guard_return', 'step_through']) {
-      assert.ok(motion.compactStrike(260, 360, 200, boss, false, mode).frame < 16);
-      assert.equal(motion.compactStrike(190, 360, 200, boss, false, mode).frame, 4);
-      assert.equal(motion.compactStrike(190, 360, 200, boss, true, mode).frame, 5);
-      assert.ok(Number.isFinite(motion.compactStrike(0, 0, 0, boss, false, mode).x));
-    }
-  }
-  for (const v4 of [false, true]) {
-    const maxFrames = v4 ? 100 : 64;
-    for (const defensive of [false, true]) {
-      for (const mode of ['cast_sync', 'full_reach']) {
-        for (let i = 0; i <= 40; i++) {
-          const p = i / 40;
-          const pose = motion.specialPose(defensive, p, p >= 0.43, v4, mode);
-          assert.ok(pose.frame >= 0 && pose.frame < maxFrames);
-          assert.ok(Number.isFinite(pose.x));
-        }
-      }
-    }
+    assert.ok(motion.compactStrike(260, 360, 200, boss, false).frame < 16);
+    assert.equal(motion.compactStrike(190, 360, 200, boss, false).frame, 4);
+    assert.equal(motion.compactStrike(190, 360, 200, boss, true).frame, 5);
+    assert.ok(Number.isFinite(motion.compactStrike(0, 0, 0, boss, false).x));
   }
 });
 
-test('Batch 08 particles emit finite geometry in [0, 1) and no-op outside', () => {
+test('productized Batch 08 particles emit finite geometry in [0, 1) and no-op outside', () => {
   const frames = [];
   const ctx = createMockCtx(frames);
-  const cases = [
-    ['sparkTrails', ['silk', 'spray']],
-    ['footPlumes', ['haze', 'billow']],
-    ['contactLight', ['lens', 'star']],
-    ['landingCloud', ['split', 'settle']],
-    ['fragmentFlight', ['shards', 'chips']]
-  ];
-  for (const [kind, modes] of cases) {
-    for (const mode of modes) {
+  for (const kind of ['sparkTrails', 'footPlumes', 'contactLight', 'landingCloud', 'fragmentFlight']) {
+    frames.length = 0;
+    motion.paintParticle(ctx, kind, -0.1);
+    motion.paintParticle(ctx, kind, 1.0);
+    assert.equal(frames.length, 0, `${kind} should no-op outside [0,1)`);
+    for (const t of [0, 0.25, 0.6, 0.95]) {
       frames.length = 0;
-      motion.paintParticle(ctx, kind, mode, -0.1);
-      motion.paintParticle(ctx, kind, mode, 1.0);
-      assert.equal(frames.length, 0, `${kind}:${mode} should no-op outside [0,1)`);
-      for (const t of [0, 0.25, 0.6, 0.95]) {
-        frames.length = 0;
-        motion.paintParticle(ctx, kind, mode, t);
-        assert.ok(frames.length > 0 && frames.every(v => typeof v === 'string' || Number.isFinite(v)), `${kind}:${mode}@${t}`);
-      }
+      motion.paintParticle(ctx, kind, t);
+      assert.ok(frames.length > 0 && frames.every(v => typeof v === 'string' || Number.isFinite(v)), `${kind}@${t}`);
     }
   }
 });
 
-test('Batch 08 combat foley clips are finite, bounded, deterministic, and distinct per variant', () => {
-  const groups = [
-    [['punch_light', 'punch_heavy', 'hit_light', 'hit_heavy'], ['leather', 'cinema']],
-    [['weapon_hit_blade', 'weapon_hit_metal'], ['forged', 'ringing']],
-    [['dodge_roll', 'land_thud'], ['canvas', 'grit']]
-  ];
-  for (const [names, [m1, m2]] of groups) {
-    for (const name of names) {
-      const a = motion.foleySamples(name, m1);
-      const b = motion.foleySamples(name, m2);
-      assert.equal(a, motion.foleySamples(name, m1));
-      assert.equal(a.length, b.length);
-      let energy = 0;
-      let diff = 0;
-      for (let i = 0; i < a.length; i++) {
-        assert.ok(Number.isFinite(a[i]) && Math.abs(a[i]) <= 1, `${name}:${m1}[${i}]`);
-        assert.ok(Number.isFinite(b[i]) && Math.abs(b[i]) <= 1, `${name}:${m2}[${i}]`);
-        energy += a[i] * a[i];
-        diff += Math.abs(a[i] - b[i]);
-      }
-      assert.ok(energy > 0.1, `${name}:${m1} silent`);
-      assert.ok(diff > 1, `${name} variants identical`);
-      assert.ok(Math.abs(a[a.length - 1]) < 0.01, `${name}:${m1} tail click`);
-      assert.ok(Math.abs(b[b.length - 1]) < 0.01, `${name}:${m2} tail click`);
+test('productized Batch 08 combat foley clips are finite, bounded, deterministic, and audible', () => {
+  for (const name of ['punch_light', 'punch_heavy', 'hit_light', 'hit_heavy', 'weapon_hit_blade', 'weapon_hit_metal', 'dodge_roll', 'land_thud']) {
+    const a = motion.foleySamples(name);
+    assert.equal(a, motion.foleySamples(name));
+    let energy = 0;
+    for (let i = 0; i < a.length; i++) {
+      assert.ok(Number.isFinite(a[i]) && Math.abs(a[i]) <= 1, `${name}[${i}]`);
+      energy += a[i] * a[i];
     }
+    assert.ok(energy > 0.1, `${name} silent`);
+    assert.ok(Math.abs(a[a.length - 1]) < 0.01, `${name} tail click`);
   }
 });
 

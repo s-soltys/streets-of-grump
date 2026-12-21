@@ -136,6 +136,10 @@ export class FighterEntity {
   public quickSpecialCooldownMs = 0;
   public encoreBuffMs = 0;
   public superPhaseFlags = 0;
+  public specialHoldMs = 0;
+  public specialChargeTriggered = false;
+  public hudSuperRatio = 1;
+  public hudSuperThreshold = 1;
   public hitFlashMs = 0;
   public swapCooldownMs = 0;
   public dodgeCooldownMs = 0;
@@ -183,10 +187,16 @@ export class FighterEntity {
   private dustAccumMs = 0;
   private sprintDustAccumMs = 0;
   private dodgeDustCount = 0;
-  private dodgeAfterimageCount = 0;
   private landingCushionMs = 0;
   private usingSuperSheet = false;
   private encoreMoteAccumMs = 0;
+  private encoreGhostAccumMs = 0;
+  private chargeRing: Phaser.GameObjects.Ellipse | null = null;
+  private encoreRing: Phaser.GameObjects.Ellipse | null = null;
+  private chargeCueAccumMs = 0;
+  private capeFlowAccumMs = 0;
+  private underfootPowerPips: Phaser.GameObjects.Rectangle[] = [];
+  private underfootEncoreBar: Phaser.GameObjects.Rectangle | null = null;
   private readonly activeCasings: BrassCasing[] = [];
 
   // Very subtle kinetic squash-and-stretch (productized P05)
@@ -405,8 +415,11 @@ export class FighterEntity {
     }
     this.dodgeEvadedThisRoll = false;
     this.dodgeDustCount = 0;
-    this.dodgeAfterimageCount = 0;
     this.sprintDustAccumMs = 0;
+    if (next === 'hurt' || next === 'knockdown' || next === 'ko' || next === 'super_special') {
+      this.specialHoldMs = 0;
+      this.specialChargeTriggered = false;
+    }
     if (next !== 'idle') {
       this.landingCushionMs = 0;
       this.idleElapsedMs = 0;
@@ -533,6 +546,8 @@ export class FighterEntity {
 
     this.releaseGrapple();
     this.usingSuperSheet = false;
+    this.specialHoldMs = 0;
+    this.specialChargeTriggered = false;
     this.fighterId = nextId;
     this.def = FIGHTER_MAP[nextId];
     this.sizeProfile = resolveEntitySize(this.def);
@@ -840,7 +855,7 @@ export class FighterEntity {
     heavy: boolean,
     opts?: HitboxOptions
   ): void {
-    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier;
+    const dmgScale = sessionStore.getTeamModifiers().damageMultiplier * this.getDamageMultiplier();
     const hitDir: 1 | -1 = opts?.behind ? (this.facing === 1 ? -1 : 1) : this.facing;
     this.attackHitId += 1;
     this.hitTargets.clear();
@@ -940,7 +955,7 @@ export class FighterEntity {
     return true;
   }
 
-  public activateEncoreGroove(durationMs = 6000): number {
+  public activateEncoreGroove(durationMs = 8000): number {
     this.encoreBuffMs = Math.max(this.encoreBuffMs, durationMs);
     const pState = sessionStore.state.players[this.playerIndex];
     let activeHealed = 0;
@@ -953,8 +968,8 @@ export class FighterEntity {
         member.hp = Math.min(member.maxHp, member.hp + regen);
         member.pendingRegen = 0;
       }
-      if (member.id === this.fighterId && member.hp - before < 10) {
-        member.hp = Math.min(member.maxHp, before + 10);
+      if (member.id === this.fighterId && member.hp - before < 18) {
+        member.hp = Math.min(member.maxHp, before + 18);
       }
       if (member.id === this.fighterId) {
         activeHealed = Math.max(0, Math.round(member.hp - before));
@@ -963,8 +978,12 @@ export class FighterEntity {
     return activeHealed;
   }
 
+  public getDamageMultiplier(): number {
+    return this.encoreBuffMs > 0 ? 1.25 : 1.0;
+  }
+
   public getTempoMultiplier(): number {
-    return this.encoreBuffMs > 0 ? 1.15 : 1.0;
+    return this.encoreBuffMs > 0 ? 1.18 : 1.0;
   }
 
   public shouldFireSpecialProjectile(): boolean {
@@ -1188,31 +1207,6 @@ export class FighterEntity {
     });
   }
 
-  private spawnDodgeAfterimage(): void {
-    const mode = visualFlags.get('rollTrace');
-    if (mode === 'clean' || (mode === 'brief' && this.dodgeAfterimageCount === 1)) return;
-    if (false || !this.sprite?.active) return;
-    const ghost = this.scene.add.sprite(
-      this.sprite.x,
-      this.sprite.y,
-      this.def.textureKey,
-      this.sprite.frame?.name ?? HERO_FRAMES.pickup[0]
-    );
-    ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
-    ghost.setFlipX(this.sprite.flipX);
-    ghost.setScale(this.sprite.scaleX, this.sprite.scaleY);
-    ghost.setTint(0x48e0f0);
-    ghost.setAngle(this.sprite.angle);
-    ghost.setAlpha(mode === 'brief' ? 0.22 : 0.42);
-    ghost.setDepth(this.groundY - 0.5);
-    this.scene.tweens.add({
-      targets: ghost,
-      alpha: 0,
-      duration: mode === 'brief' ? 75 : 180,
-      onComplete: () => ghost.destroy()
-    });
-  }
-
   private updateCasings(dtSec: number, dtMs: number): void {
     if (this.activeCasings.length === 0) return;
     let write = 0;
@@ -1277,12 +1271,7 @@ export class FighterEntity {
         return motion.comboPose(state, p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.comboQueued, v4, mode);
       }
     } else if (state === 'dodge') {
-      const mode = visualFlags.get('rollAxis');
-      if (mode !== 'off') return motion.shoulderRoll(p, this.fighterId, mode);
-      return motion.rollPose(p, v4);
-    } else if (state === 'special_off' || state === 'special_def') {
-      const mode = visualFlags.get('specialMotion');
-      return motion.specialPose(state === 'special_def', p, this.specialProjectileFired, v4, mode === 'off' ? 'cast_sync' : mode);
+      return motion.shoulderRoll(p, this.fighterId);
     } else if (state === 'weapon_swing_1' || state === 'weapon_swing_2' || state === 'weapon_swing_3') {
       if (hit && this.equippedWeapon && this.isV3Hero) {
         const heavy = ITEM_DEFS[this.equippedWeapon].gripArchetype === 'melee_heavy';
@@ -1377,13 +1366,6 @@ export class FighterEntity {
       } else if (this.dodgeDustCount === 2 && p >= 0.88) {
         this.dodgeDustCount = 3;
         this.spawnFootDust(0.55);
-      }
-      if (this.dodgeAfterimageCount === 0 && p >= 0.16) {
-        this.dodgeAfterimageCount = 1;
-        this.spawnDodgeAfterimage();
-      } else if (this.dodgeAfterimageCount === 1 && p >= 0.42) {
-        this.dodgeAfterimageCount = 2;
-        this.spawnDodgeAfterimage();
       }
       if (!this.isV2Hero) {
         this.sprite.stop();
@@ -1801,7 +1783,7 @@ export class FighterEntity {
 
     const legacyBackFlip = this.state === 'back_attack' && !this.isV2Hero && p >= 0.14 && p <= 0.76;
     const shiftY = this.state === 'jump' || this.state === 'jump_kick'
-      ? motion.airShift(this.fighterId, Number(this.sprite.frame.name), this.z, visualFlags.get('airAnchor'))
+      ? motion.airShift(this.fighterId, Number(this.sprite.frame.name), this.z)
       : pose?.y ?? 0;
     const visualY = Math.round(this.groundY - this.z + this.swapEntryOffsetY + shiftY + superLiftY);
     this.sprite.setPosition(rx + lungeX, visualY);
@@ -1809,7 +1791,7 @@ export class FighterEntity {
     this.sprite.setDepth(this.state === 'grapple' || this.state === 'throw' ? this.groundY + 0.35 : this.groundY);
 
     if (this.state === 'dodge' && this.invulnMs > 0) {
-      this.sprite.setAlpha(visualFlags.get('rollTrace') === 'clean' ? 1 : 0.88);
+      this.sprite.setAlpha(1);
     } else if (this.invulnMs > 0 && this.state !== 'special_def' && this.state !== 'super_special' && this.state !== 'hurt') {
       this.sprite.setAlpha(Math.floor(this.invulnMs / 55) % 2 === 0 ? 0.55 : 1);
     } else if (this.respawnBlinkMs > 0) {
@@ -1954,26 +1936,218 @@ export class FighterEntity {
       this.handClaspSprite?.setVisible(false);
     }
 
-    // Subtle Encore Groove star motes around boots while buff is active
+    // Hold-Special power-up charge ring (visible from 85ms..220ms) + Batch 09 P92 superChargeCue
+    const charging = this.specialHoldMs >= 85 && !this.specialChargeTriggered && this.state !== 'ko';
+    if (charging) {
+      const chargeT = Math.min(1, (this.specialHoldMs - 85) / 135);
+      if (!this.chargeRing) {
+        this.chargeRing = this.scene.add
+          .ellipse(rx, ry + 2, 44, 14, 0xffcf44, 0.16)
+          .setStrokeStyle(2, 0xffcf44, 0.92);
+      }
+      this.chargeRing
+        .setVisible(true)
+        .setPosition(rx, ry + 2)
+        .setScale(1.3 - chargeT * 0.45, 1.25 - chargeT * 0.38)
+        .setAlpha(0.45 + chargeT * 0.5)
+        .setDepth(this.groundY - 0.72);
+
+      const cueMode = visualFlags.get('superChargeCue');
+      if (cueMode !== 'off') {
+        this.chargeCueAccumMs += dtMs;
+        if (this.chargeCueAccumMs >= 36) {
+          this.chargeCueAccumMs = 0;
+          if (cueMode === 'converge_ring') {
+            for (let i = 0; i < 6; i++) {
+              const ang = (i / 6) * Math.PI * 2 + this.scene.time.now * 0.01;
+              const sx = Math.round(rx + Math.cos(ang) * (36 - chargeT * 10));
+              const sy = Math.round(ry - 34 + Math.sin(ang) * (28 - chargeT * 8));
+              const spark = this.scene.add
+                .rectangle(sx, sy, 4, 2, i % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.95)
+                .setBlendMode(Phaser.BlendModes.ADD)
+                .setDepth(this.groundY + 2);
+              this.scene.tweens.add({
+                targets: spark,
+                x: rx,
+                y: ry - 34,
+                alpha: 0,
+                duration: 120,
+                ease: 'Quad.easeIn',
+                onComplete: () => spark.destroy()
+              });
+            }
+          } else if (cueMode === 'pillar_build') {
+            const col = this.scene.add
+              .rectangle(rx, ry - 48, 12 + Math.round(chargeT * 26), 96, chargeT > 0.65 ? 0xffcf44 : 0x48e0f0, 0.24)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setDepth(this.groundY - 0.65);
+            this.scene.tweens.add({
+              targets: col,
+              alpha: 0,
+              duration: 90,
+              onComplete: () => col.destroy()
+            });
+          }
+        }
+      }
+    } else if (this.chargeRing) {
+      this.chargeRing.setVisible(false);
+      this.chargeCueAccumMs = 0;
+    }
+
+    // Batch 09 P94: heroCapeFlow velocity ribbons & peak attack rim glint
+    const capeMode = visualFlags.get('heroCapeFlow');
+    if (capeMode === 'velocity_echo' && (this.state === 'sprint' || this.state === 'jump_kick' || this.state === 'blitz' || this.state === 'weapon_blitz')) {
+      this.capeFlowAccumMs += dtMs;
+      if (this.capeFlowAccumMs >= 42) {
+        this.capeFlowAccumMs = 0;
+        const rib = this.scene.add
+          .rectangle(rx - this.facing * 12, visualY - 38, 18, 8, this.def.accentColor, 0.42)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(this.groundY - 0.45);
+        this.scene.tweens.add({
+          targets: rib,
+          scaleX: 0.2,
+          x: rib.x - this.facing * 16,
+          alpha: 0,
+          duration: 140,
+          onComplete: () => rib.destroy()
+        });
+      }
+    } else if (capeMode === 'hero_rim' && (this.state === 'finisher' || this.state === 'blitz' || this.state === 'weapon_swing_3') && p >= 0.28 && p <= 0.42) {
+      this.capeFlowAccumMs += dtMs;
+      if (this.capeFlowAccumMs >= 60) {
+        this.capeFlowAccumMs = 0;
+        const rim = this.scene.add.sprite(this.sprite.x, this.sprite.y, this.sprite.texture.key, this.sprite.frame?.name ?? 0);
+        rim.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+        rim.setFlipX(this.sprite.flipX);
+        rim.setScale(this.sprite.scaleX * 1.03, this.sprite.scaleY * 1.03);
+        rim.setTint(0xffffff);
+        rim.setBlendMode(Phaser.BlendModes.ADD);
+        rim.setAlpha(0.32);
+        rim.setDepth(this.groundY + 0.5);
+        this.scene.tweens.add({ targets: rim, alpha: 0, duration: 70, onComplete: () => rim.destroy() });
+      }
+    } else {
+      this.capeFlowAccumMs = 0;
+    }
+
+    // Visibly super-powered Encore Groove ground halo, silhouette afterimages & star motes (+ P91 superAuraStyle)
     if (this.encoreBuffMs > 0 && this.state !== 'ko') {
+      const auraStyle = visualFlags.get('superAuraStyle');
+      if (!this.encoreRing) {
+        this.encoreRing = this.scene.add
+          .ellipse(rx, ry + 2, 54, 16, 0xffcf44, 0.2)
+          .setStrokeStyle(2, 0xffcf44, 0.88);
+      }
+      const et = this.scene.time.now * 0.008;
+      this.encoreRing
+        .setVisible(true)
+        .setPosition(rx, ry + 2)
+        .setScale(0.95 + Math.sin(et) * 0.1, 0.92 + Math.cos(et) * 0.1)
+        .setAlpha(0.45 + 0.25 * Math.sin(et * 1.5))
+        .setDepth(this.groundY - 0.78);
+
+      this.encoreGhostAccumMs += dtMs;
+      if (this.encoreGhostAccumMs >= 85 && this.state !== 'idle') {
+        this.encoreGhostAccumMs = 0;
+        const eg = this.scene.add.sprite(this.sprite.x, this.sprite.y, this.sprite.texture.key, this.sprite.frame?.name ?? 0);
+        eg.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+        eg.setFlipX(this.sprite.flipX);
+        eg.setScale(this.sprite.scaleX, this.sprite.scaleY);
+        eg.setTint(Math.floor(this.scene.time.now / 90) % 2 === 0 ? 0xffcf44 : 0x48e0f0);
+        eg.setAlpha(auraStyle === 'star_sovereign' ? 0.5 : 0.42);
+        eg.setDepth(this.groundY - 0.52);
+        this.scene.tweens.add({ targets: eg, alpha: 0, duration: 145, onComplete: () => eg.destroy() });
+      }
+
       this.encoreMoteAccumMs += dtMs;
-      if (this.encoreMoteAccumMs >= 130) {
+      if (this.encoreMoteAccumMs >= 90) {
         this.encoreMoteAccumMs = 0;
-        const mx = rx + Math.round((Math.random() - 0.5) * 32);
-        const my = ry - 2 - Math.round(Math.random() * 10);
-        const col = Math.random() < 0.5 ? 0xffcf44 : 0x48e0f0;
-        const mote = this.scene.add.rectangle(mx, my, 3, 3, col, 0.92).setDepth(this.groundY + 1.1);
+        const mx = rx + Math.round((Math.random() - 0.5) * 38);
+        const my = ry - 4 - Math.round(Math.random() * 24);
+        const col = Math.random() < 0.55 ? 0xffcf44 : 0xffffff;
+        const mote = this.scene.add.rectangle(mx, my, 3, 3, col, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(this.groundY + 1.1);
         this.scene.tweens.add({
           targets: mote,
-          y: my - 18,
+          y: my - 24,
           alpha: 0,
           duration: 380,
           ease: 'Quad.easeOut',
           onComplete: () => mote.destroy()
         });
+        if (auraStyle === 'star_sovereign') {
+          for (let s = 0; s < 4; s++) {
+            const ang = et * 0.9 + s * (Math.PI * 0.5);
+            const st = this.scene.add
+              .rectangle(Math.round(rx + Math.cos(ang) * 26), Math.round(visualY - 46 + Math.sin(ang) * 14), 4, 4, s % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.92)
+              .setAngle(45)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setDepth(this.groundY + 1.3);
+            this.scene.tweens.add({ targets: st, alpha: 0, scale: 0.4, duration: 120, onComplete: () => st.destroy() });
+          }
+        } else if (auraStyle === 'flame_stride' && (this.state === 'walk' || this.state === 'sprint')) {
+          const streak = this.scene.add
+            .rectangle(rx - this.facing * 10, ry, 18, 4, 0xffcf44, 0.85)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(this.groundY - 0.35);
+          this.scene.tweens.add({ targets: streak, scaleX: 0.2, y: ry - 10, alpha: 0, duration: 220, onComplete: () => streak.destroy() });
+        }
       }
     } else {
       this.encoreMoteAccumMs = 0;
+      this.encoreGhostAccumMs = 0;
+      if (this.encoreRing) this.encoreRing.setVisible(false);
+    }
+
+    // Batch 09 P102: compact_crest underfoot hero 3-pip micro-meter / Encore bar
+    const showUnderfootPower = visualFlags.get('heroPowerHud') === 'compact_crest' && this.state !== 'ko';
+    if (!showUnderfootPower) {
+      for (let i = 0; i < this.underfootPowerPips.length; i++) {
+        this.underfootPowerPips[i].setVisible(false);
+      }
+      if (this.underfootEncoreBar) this.underfootEncoreBar.setVisible(false);
+    } else {
+      if (this.underfootPowerPips.length === 0) {
+        for (let i = 0; i < 3; i++) {
+          const pip = this.scene.add
+            .rectangle(rx, ry + 7, 7, 2, 0x1a2036, 0.95)
+            .setStrokeStyle(1, 0x05060e, 0.95)
+            .setDepth(this.groundY + 0.18);
+          this.underfootPowerPips.push(pip);
+        }
+      }
+      if (!this.underfootEncoreBar) {
+        this.underfootEncoreBar = this.scene.add
+          .rectangle(rx - 12, ry + 7, 24, 2, 0xffcf44, 0.98)
+          .setOrigin(0, 0.5)
+          .setDepth(this.groundY + 0.18);
+      }
+      if (this.encoreBuffMs > 0) {
+        for (let i = 0; i < this.underfootPowerPips.length; i++) {
+          this.underfootPowerPips[i].setVisible(false);
+        }
+        const ew = Math.max(1, Math.round(24 * Math.min(1, this.encoreBuffMs / 8000)));
+        this.underfootEncoreBar
+          .setVisible(true)
+          .setPosition(rx - 12, ry + 7)
+          .setSize(ew, 2)
+          .setFillStyle(Math.floor(this.scene.time.now / 120) % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.98)
+          .setDepth(this.groundY + 0.18);
+      } else {
+        this.underfootEncoreBar.setVisible(false);
+        const fullReady = this.hudSuperRatio >= this.hudSuperThreshold;
+        const pulse = Math.floor(this.scene.time.now / 180) % 2 === 0;
+        for (let i = 0; i < this.underfootPowerPips.length; i++) {
+          const pip = this.underfootPowerPips[i];
+          const lit = this.hudSuperRatio >= (i + 1) / 3 - 0.001;
+          pip
+            .setVisible(true)
+            .setPosition(rx - 9 + i * 9, ry + 7)
+            .setFillStyle(fullReady ? (pulse ? 0xffcf44 : 0xffffff) : lit ? 0x48e0f0 : 0x1a2036, 0.96)
+            .setDepth(this.groundY + 0.18);
+        }
+      }
     }
 
     // ---- PERSISTENT CORVID SPIRIT AURA (Generic for ALL heroes #1-#6!) ----
@@ -2055,6 +2229,16 @@ export class FighterEntity {
     this.shadow.destroy();
     this.pedestalGfx?.destroy();
     this.pedestalGfx = null;
+    this.chargeRing?.destroy();
+    this.chargeRing = null;
+    this.encoreRing?.destroy();
+    this.encoreRing = null;
+    for (let i = 0; i < this.underfootPowerPips.length; i++) {
+      this.underfootPowerPips[i].destroy();
+    }
+    this.underfootPowerPips.length = 0;
+    this.underfootEncoreBar?.destroy();
+    this.underfootEncoreBar = null;
     this.corvidRing.destroy();
     for (let i = 0; i < this.corvidFeathers.length; i++) {
       this.corvidFeathers[i].destroy();

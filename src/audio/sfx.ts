@@ -1,5 +1,5 @@
 import { visualFlags } from '../systems/VisualFlags';
-import { FOLEY_GROUP, playFoley } from './combatFoley';
+import { FOLEY_NAMES, playFoley } from './combatFoley';
 import { hzOf } from './tracks';
 
 /**
@@ -412,13 +412,9 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
   const m = sc.modern;
   const p = !audition && m && COMBAT_PITCH_VARIED.has(name) ? 0.96 + Math.random() * 0.08 : 1.0;
 
-  const group = FOLEY_GROUP[name];
-  if (group) {
-    const mode = audition?.mode ?? visualFlags.get(group);
-    if (mode !== 'off') {
-      playFoley(sc.ctx, sc.dryDest, name, mode, p, t);
-      return;
-    }
+  if (FOLEY_NAMES.has(name)) {
+    playFoley(sc.ctx, sc.dryDest, name, p, t);
+    return;
   }
 
   switch (name) {
@@ -1203,15 +1199,16 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
 
     case 'super_burst': {
       // Dramatic Star Super activation: seismic sub-drop + shimmering golden A-major surge + star air!
+      const audioMode = audition?.mode ?? visualFlags.get('superAudioDrama');
       const chord = ['A4', 'C#5', 'E5', 'A5'];
       if (m) {
-        playSubImpact(sc, 180, 28, 0.34, 0.56, t, 0.22);
+        playSubImpact(sc, 180, audioMode === 'arena_drop' ? 24 : 28, audioMode === 'arena_drop' ? 0.56 : 0.34, audioMode === 'arena_drop' ? 0.68 : 0.56, t, 0.22);
         chord.forEach((n, idx) => {
           const hz = hzOf(n);
           playFmVoice(
             sc,
             hz,
-            0.38,
+            audioMode === 'arena_drop' ? 0.54 : 0.38,
             idx === 0 ? 'sawtooth' : 'triangle',
             2.0,
             hz * 1.05,
@@ -1222,6 +1219,14 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
             { type: 'lowpass', f0: 1400, f1: 5600, q: 1.4 }
           );
         });
+        if (audioMode === 'synth_surge') {
+          ['A5', 'C#6', 'E6', 'A6'].forEach((n, idx) => {
+            const hz = hzOf(n);
+            playFmVoice(sc, hz, 0.2, 'triangle', 2.0, hz * 0.6, 0.12, t + 0.08 + idx * 0.042, hz * 1.02, 0.34);
+          });
+        } else if (audioMode === 'arena_drop') {
+          playNoiseSweep(sc, 900, 120, 0.45, 'lowpass', 0.36, t + 0.06, 1.5, 0.32);
+        }
         playNoiseSweep(sc, 5200, 2400, 0.22, 'highpass', 0.18, t + 0.02, 0.9, 0.34);
       } else {
         playSubImpact(sc, 175, 36, 0.28, 0.46, t);
@@ -1236,20 +1241,24 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
 
     case 'super_danny': {
       // Unicorn Wizard Encore: glam-rock power-chord fanfare + shimmering star arpeggio + sub punch
+      const audioMode = audition?.mode ?? visualFlags.get('superAudioDrama');
       const chord = ['E4', 'G#4', 'B4', 'E5'];
-      const arp = ['E5', 'G#5', 'B5', 'E6'];
+      const arp = audioMode === 'synth_surge'
+        ? ['E5', 'G#5', 'B5', 'E6', 'G#6', 'B5']
+        : ['E5', 'G#5', 'B5', 'E6'];
       if (m) {
-        playSubImpact(sc, 195, 32, 0.42, 0.58, t, 0.24);
+        const subDur = audioMode === 'arena_drop' ? 0.68 : 0.42;
+        playSubImpact(sc, audioMode === 'arena_drop' ? 140 : 195, audioMode === 'arena_drop' ? 24 : 32, subDur, audioMode === 'arena_drop' ? 0.7 : 0.58, t, 0.24);
         chord.forEach((n, idx) => {
           const hz = hzOf(n);
           playFmVoice(
             sc,
             hz,
-            0.52,
+            audioMode === 'arena_drop' ? 0.66 : 0.52,
             idx < 2 ? 'sawtooth' : 'triangle',
             2.0,
             hz * 1.15,
-            0.16,
+            audioMode === 'arena_drop' ? 0.22 : 0.16,
             t + idx * 0.022,
             hz * 1.005,
             0.40,
@@ -1258,8 +1267,13 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
         });
         arp.forEach((n, idx) => {
           const hz = hzOf(n);
-          playFmVoice(sc, hz, 0.22, 'triangle', 3.0, hz * 0.5, 0.12, t + 0.14 + idx * 0.055, hz * 1.02, 0.34);
+          playFmVoice(sc, hz, 0.22, 'triangle', 3.0, hz * 0.5, audioMode === 'synth_surge' ? 0.16 : 0.12, t + (audioMode === 'synth_surge' ? 0.09 : 0.14) + idx * (audioMode === 'synth_surge' ? 0.045 : 0.055), hz * 1.02, 0.34);
         });
+        if (audioMode === 'arena_drop') {
+          playNoiseSweep(sc, 1600, 140, 0.56, 'lowpass', 0.42, t + 0.12, 1.4, 0.34);
+        } else if (audioMode === 'synth_surge') {
+          playNoiseSweep(sc, 2200, 6800, 0.38, 'bandpass', 0.22, t + 0.06, 1.8, 0.34);
+        }
         playNoiseSweep(sc, 6200, 2200, 0.28, 'highpass', 0.18, t + 0.02, 0.9, 0.36);
       } else {
         playSubImpact(sc, 180, 38, 0.34, 0.48, t);

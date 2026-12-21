@@ -766,6 +766,12 @@ export interface HudSnapshot {
   p2AssistReady?: number;
   p1SuperMeter?: number;
   p2SuperMeter?: number;
+  p1SuperChargeRatio?: number;
+  p2SuperChargeRatio?: number;
+  p1EncoreRatio?: number;
+  p2EncoreRatio?: number;
+  p1SuperActive?: boolean;
+  p2SuperActive?: boolean;
   p1NeedStarPulse?: boolean;
   p2NeedStarPulse?: boolean;
   p1Weapon?: HudWeaponSnapshot | null;

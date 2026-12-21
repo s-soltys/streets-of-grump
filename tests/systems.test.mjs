@@ -184,7 +184,7 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   assert.equal(sessionStore.results.bestStageGrade, null);
 });
 
-test('visual flags expose Batch 05, 07 and 08 pitches, default to off, and reject unknown values', () => {
+test('visual flags expose Batch 05, 07 and 09 pitches, default to off, and reject unknown values', () => {
   const expectedKeys = [
     'perfectEvadeDrama',
     'cutscenePanelMotion',
@@ -199,19 +199,20 @@ test('visual flags expose Batch 05, 07 and 08 pitches, default to off, and rejec
     'titleBackdropAlive',
     'knockdownDustWave',
     'comboPoses',
-    'rollAxis',
-    'rollTrace',
-    'airAnchor',
-    'foeFollowThrough',
-    'specialMotion',
-    'sparkTrails',
-    'footPlumes',
-    'contactLight',
-    'landingCloud',
-    'fragmentFlight',
-    'bodyFoley',
-    'steelFoley',
-    'floorFoley'
+    'superCinema',
+    'superBlastStyle',
+    'superAuraStyle',
+    'superChargeCue',
+    'throwImpactSpec',
+    'heroCapeFlow',
+    'bossPhaseSurge',
+    'weaponImpactBloom',
+    'neonHorizonPulse',
+    'ambientStageLife',
+    'finisherZoomCut',
+    'superAudioDrama',
+    'enemyPowerDisplay',
+    'heroPowerHud'
   ];
   assert.deepEqual(VISUAL_FLAG_KEYS, expectedKeys);
   for (const key of expectedKeys) {
@@ -224,12 +225,18 @@ test('visual flags expose Batch 05, 07 and 08 pitches, default to off, and rejec
     perfectEvadeDrama: 'time_snap',
     stageClearRankSlam: 'stamp_slam',
     bossSplashDrama: 'bogus_value',
-    propBreakSpectacle: 'material_burst'
+    propBreakSpectacle: 'material_burst',
+    rollAxis: 'shoulder',
+    specialMotion: 'cast_sync',
+    bodyFoley: 'cinema'
   });
   assert.equal(parsed.perfectEvadeDrama, 'time_snap');
   assert.equal(parsed.stageClearRankSlam, 'stamp_slam');
   assert.equal(parsed.bossSplashDrama, 'off');
   assert.equal('propBreakSpectacle' in parsed, false);
+  assert.equal('rollAxis' in parsed, false);
+  assert.equal('specialMotion' in parsed, false);
+  assert.equal('bodyFoley' in parsed, false);
 
   const q = parseVisualFlagQuery('guardClashSparks:shield_clash,rainFloorRipples:subtle_puddles,foo:bar');
   assert.deepEqual(q, {

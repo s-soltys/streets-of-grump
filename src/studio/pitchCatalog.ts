@@ -1,8 +1,8 @@
 /**
  * Multi-Batch Visual Pitch Registry (Studio-only, excluded from prod/standalone builds).
  *
- * Batch 01 (P01-P12), Batch 02 (P13-P24), Batch 03 (P25-P30), and Batch 04 (P32-P42) are resolved & archived.
- * Batch 05 (P31 + P43-P53), Batch 07 (P66) and Batch 08 (P76-P88) are active. Batch 06 is resolved.
+ * Batch 01 (P01-P12), Batch 02 (P13-P24), Batch 03 (P25-P30), Batch 04 (P32-P42), Batch 06 (P54-P65) and Batch 08 (P76-P88) are resolved & archived.
+ * Batch 05 (P31 + P43-P53), Batch 07 (P66) and Batch 09 (P89-P102) are active.
  */
 
 import type { VisualFlagKey } from '../systems/VisualFlags';
@@ -86,12 +86,21 @@ export const PITCH_CATEGORY_LABELS: Readonly<Record<PitchCategory, string>> = {
 
 export const PITCH_BATCHES: readonly PitchBatchDef[] = [
   {
-    id: 'batch-08',
-    number: 8,
-    title: 'Batch 08: Motion, particles and combat sound',
-    subtitle: 'Five animation studies, five particle treatments and three sound comparisons. Audio plays on request.',
+    id: 'batch-09',
+    number: 9,
+    title: 'Batch 09: Super Power Mode, Power HUD & Combat Craft',
+    subtitle: 'Hold-Special Super Power-Up drama, blasts, auras, underfoot enemy & hero power HUD, throw shock, weapon bloom, and stage ambience.',
     createdAt: '2026-12-21',
     status: 'active',
+    pitchIds: ['P89', 'P90', 'P91', 'P92', 'P93', 'P94', 'P95', 'P96', 'P97', 'P98', 'P99', 'P100', 'P101', 'P102']
+  },
+  {
+    id: 'batch-08',
+    number: 8,
+    title: 'Batch 08: Motion, particles and combat sound (Resolved)',
+    subtitle: 'Archived: 12 productized (P76-P79, P81-P88) · 1 rejected & stripped (P80 specialMotion).',
+    createdAt: '2026-12-21',
+    status: 'resolved',
     pitchIds: ['P76', 'P77', 'P78', 'P79', 'P80', 'P81', 'P82', 'P83', 'P84', 'P85', 'P86', 'P87', 'P88']
   },
   {
@@ -160,6 +169,19 @@ export const PITCH_BATCHES: readonly PitchBatchDef[] = [
 ];
 
 export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
+  { id: 'P76', batchId: 'batch-08', flagKey: 'rollAxis', title: 'Grounded shoulder roll', outcome: 'productized', variant: 'shoulder', note: '' },
+  { id: 'P77', batchId: 'batch-08', flagKey: 'rollTrace', title: 'Readable dodge silhouette', outcome: 'productized', variant: 'clean', note: '' },
+  { id: 'P78', batchId: 'batch-08', flagKey: 'airAnchor', title: 'Continuous jump arc', outcome: 'productized', variant: 'balanced', note: '' },
+  { id: 'P79', batchId: 'batch-08', flagKey: 'foeFollowThrough', title: 'Full strikes on smaller sheets', outcome: 'productized', variant: 'guard_return', note: '' },
+  { id: 'P80', batchId: 'batch-08', flagKey: 'specialMotion', title: 'Special move phrasing', outcome: 'rejected', variant: 'off', note: '' },
+  { id: 'P81', batchId: 'batch-08', flagKey: 'sparkTrails', title: 'Tapered contact sparks', outcome: 'productized', variant: 'silk', note: '' },
+  { id: 'P82', batchId: 'batch-08', flagKey: 'footPlumes', title: 'Soft street dust', outcome: 'productized', variant: 'haze', note: '' },
+  { id: 'P83', batchId: 'batch-08', flagKey: 'contactLight', title: 'Soft impact core', outcome: 'productized', variant: 'lens', note: '' },
+  { id: 'P84', batchId: 'batch-08', flagKey: 'landingCloud', title: 'Landing pressure wave', outcome: 'productized', variant: 'split', note: '' },
+  { id: 'P85', batchId: 'batch-08', flagKey: 'fragmentFlight', title: 'Shattering materials', outcome: 'productized', variant: 'shards', note: '' },
+  { id: 'P86', batchId: 'batch-08', flagKey: 'bodyFoley', title: 'Fists and body contact', outcome: 'productized', variant: 'cinema', note: '' },
+  { id: 'P87', batchId: 'batch-08', flagKey: 'steelFoley', title: 'Blade and pipe contact', outcome: 'productized', variant: 'ringing', note: '' },
+  { id: 'P88', batchId: 'batch-08', flagKey: 'floorFoley', title: 'Cloth, boots and pavement', outcome: 'productized', variant: 'grit', note: '' },
   { id: 'P67', batchId: 'batch-07', flagKey: 'stridePhase', title: 'One stride across walk and sprint', outcome: 'productized', variant: 'distance_lock', note: '' },
   { id: 'P68', batchId: 'batch-07', flagKey: 'groundTransitions', title: 'Brake and pivot', outcome: 'productized', variant: 'quick_plant', note: '' },
   { id: 'P69', batchId: 'batch-07', flagKey: 'rollPhases', title: 'Tuck, roll and stand', outcome: 'productized', variant: 'travel_roll', note: '' },
@@ -554,270 +576,290 @@ export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
 
 export const VISUAL_PITCHES: readonly VisualPitchDef[] = [
   {
-    id: 'P76',
-    batchId: 'batch-08',
-    flagKey: 'rollAxis',
-    title: 'Grounded shoulder roll',
-    tagline: 'Follow the shoulder over the pavement into a planted exit.',
-    category: 'animation',
+    id: 'P89',
+    batchId: 'batch-09',
+    flagKey: 'superCinema',
+    title: 'Super Time-Slow & Darkening Drama',
+    tagline: 'Dial the slow-motion eclipse and letterbox freeze when unleashing Super Power-Up Mode.',
+    category: 'features',
     scale: 'L',
     status: 'proposed',
-    problemSolved: 'The tucked drawing floats 15 pixels above the street on Brian and Arin. Danny jumps between silhouettes during the tuck.',
-    playtestTip: 'Roll both ways, then try Brian and Arin. Watch the lowest point of the back against the road.',
+    problemSolved: 'Activating Super needs to freeze the room and scream power before the Mega-Beam lands.',
+    playtestTip: 'Hold Special (C/L/H or Pad Y) at full 3 pips — or press C+Z — during wave 1 on W1-1.',
     launchQuery: 'stage=w1-1&hero=danny',
-    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }, { label: 'Arin', query: 'stage=w1-1&hero=arin' }],
+    altLaunch: [{ label: 'Boss Room', query: 'stage=w1-3&hero=danny&boss=1' }],
     variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'shoulder', label: 'Shoulder turn', shortLabel: 'SHOULDER', description: 'Roll over the shoulder around a measured body pivot. Follow the floor through the tuck, then bring the feet underneath.', recommended: true },
-      { id: 'tight_spin', label: 'Tight spin', shortLabel: 'TIGHT', description: 'Enter earlier and rotate farther before a short crouch and stand.' }
+      { id: 'off', label: 'Balanced Cinema', shortLabel: 'BASE', description: '740ms 0.20x world slow-mo, 0.74 veil darkening, and gold-trimmed letterbox bars.' },
+      { id: 'time_eclipse', label: 'Time Eclipse', shortLabel: 'ECLIPSE', description: 'Deeper 860ms 0.12x slow-mo, 0.84 blackout veil, 1.08x zoom, and horizontal light-cut flash.', recommended: true },
+      { id: 'neon_overdrive', label: 'Neon Overdrive', shortLabel: 'OVERDRIVE', description: 'Electric cobalt veil with flashing cyan/gold letterbox trims and speedline bands.' }
     ],
-    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
-    applyHint: 'Keep the chosen rollAxis variant, remove its alternate and retire the flag.'
+    files: ['src/scenes/StageScene.ts'],
+    applyHint: 'Keep chosen superCinema timing/grade and retire the flag.'
   },
   {
-    id: 'P77',
-    batchId: 'batch-08',
-    flagKey: 'rollTrace',
-    title: 'Readable dodge silhouette',
-    tagline: 'Keep one body readable during a fast roll.',
+    id: 'P90',
+    batchId: 'batch-09',
+    flagKey: 'superBlastStyle',
+    title: 'Super Mega-Beam vs Global Nova',
+    tagline: 'Choose between a focused screen-clearing beam or an 8-pillar arena-wide strike.',
+    category: 'combat',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'Compare directional laser dominance against hitting every enemy anywhere on screen.',
+    playtestTip: 'Hold Special (C/L/H or Pad Y) at full 3 pips — or press C+Z — with enemies spread across W1-1.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Boss Room', query: 'stage=w1-3&hero=danny&boss=1' }],
+    variants: [
+      { id: 'off', label: 'Starlight Mega-Beam', shortLabel: 'BEAM', description: '460x48px directional additive beam with 5 traveling power rings and 3 multi-hit ticks.' },
+      { id: 'prism_cannon', label: 'Prism Cannon', shortLabel: 'PRISM', description: 'Wider 58px mega-cannon with a lingering additive golden floor scorch band.', recommended: true },
+      { id: 'nova_storm', label: 'Global Nova Storm', shortLabel: 'NOVA', description: '8 vertical sky-pillars raining down on every living enemy anywhere on screen.' }
+    ],
+    files: ['src/scenes/StageScene.ts', 'src/systems/FighterController.ts'],
+    applyHint: 'Keep chosen superBlastStyle payoff and retire the flag.'
+  },
+  {
+    id: 'P91',
+    batchId: 'batch-09',
+    flagKey: 'superAuraStyle',
+    title: 'Encore Power-Up Aura Signature',
+    tagline: 'Keep the hero unmistakably supercharged throughout the 8s Encore Groove buff.',
+    category: 'features',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'After the Super blast finishes, players should instantly see they deal +25% damage and move 18% faster.',
+    playtestTip: 'Hold Special (C/L/H or Pad Y) at full 3 pips — or press C+Z — then walk and combo during Encore.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Gold Halo & Echoes', shortLabel: 'BASE', description: 'Pulsing gold ground halo, gold/cyan afterimages while moving, and rising star motes.' },
+      { id: 'star_sovereign', label: 'Star Sovereign', shortLabel: 'STARS', description: '4 orbiting diamond stars around the torso with bolder 0.50-alpha afterimages.', recommended: true },
+      { id: 'flame_stride', label: 'Flame Stride', shortLabel: 'STRIDE', description: 'Glowing golden ground streaks kicked behind each step while sprinting or walking.' }
+    ],
+    files: ['src/entities/Fighter.ts'],
+    applyHint: 'Keep chosen superAuraStyle visual signifier and retire the flag.'
+  },
+  {
+    id: 'P92',
+    batchId: 'batch-09',
+    flagKey: 'superChargeCue',
+    title: 'Hold-Special Charge Telegraph',
+    tagline: 'Show energy gathering during the 220ms Hold Special window before Super detonates.',
+    category: 'animation',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Holding Special feels far more deliberate when energy visibly collapses onto the hero.',
+    playtestTip: 'At full 3 pips, hold Special (C/L/H or Pad Y) and release right before or after detonation.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Contracting Gold Ring', shortLabel: 'BASE', description: 'Single tightening golden ellipse under the hero from 85ms to 220ms.' },
+      { id: 'converge_ring', label: 'Converging Sparks', shortLabel: 'SPARKS', description: '6 rotating gold/cyan sparks vacuum inward toward the hero center while charging.', recommended: true },
+      { id: 'pillar_build', label: 'Rising Light Column', shortLabel: 'PILLAR', description: 'Thin additive beam widens and shifts cyan to gold as charge approaches release.' }
+    ],
+    files: ['src/entities/Fighter.ts'],
+    applyHint: 'Keep chosen superChargeCue buildup and retire the flag.'
+  },
+  {
+    id: 'P93',
+    batchId: 'batch-09',
+    flagKey: 'throwImpactSpec',
+    title: 'Thrown Enemy Air & Skid Craft',
+    tagline: 'Give the new V4 airborne throw frames extra velocity lines and landing skid dust.',
     category: 'animation',
     scale: 'M',
     status: 'proposed',
-    problemSolved: 'Two cyan copies linger for 180 ms each. At the end of a 260 ms dodge they still show the starting stance.',
-    playtestTip: 'Repeat a roll across a bright street and compare the amount of overlap. Combine with P76.',
+    problemSolved: 'Thrown enemies hurtle cleanly now; wind-cuts or landing skids amplify weight and bowling hits.',
+    playtestTip: 'Walk close or press Grab (V/I) on a Corner Punk on W1-1 and throw forward or back.',
     launchQuery: 'stage=w1-1&hero=danny',
-    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }, { label: 'Arin', query: 'stage=w1-1&hero=arin' }],
     variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'clean', label: 'Clean silhouette', shortLabel: 'CLEAN', description: 'Remove both duplicate bodies and keep the dodging hero fully opaque. Dust still marks movement.', recommended: true },
-      { id: 'brief', label: 'Short echo', shortLabel: 'SHORT', description: 'Leave one restrained 75 ms echo in the middle of the roll.' }
+      { id: 'off', label: 'Clean Flight Frames', shortLabel: 'OFF', description: 'Existing V4 flight poses and baseline dust landing only.' },
+      { id: 'bowling_shock', label: 'Air Wind-Cut & Ring', shortLabel: 'SHOCK', description: 'Sharp trailing speed chevron during flight plus an expanding impact ring on bowling crashes.', recommended: true },
+      { id: 'skid_furrow', label: 'Touchdown Skid Wake', shortLabel: 'SKID', description: '3 staggered dust puffs sliding behind the enemy body at ground contact.' }
     ],
-    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
-    applyHint: 'Keep the chosen rollTrace variant, remove its alternate and retire the flag.'
+    files: ['src/entities/Enemy.ts'],
+    applyHint: 'Keep chosen throwImpactSpec polish and retire the flag.'
   },
   {
-    id: 'P78',
-    batchId: 'batch-08',
-    flagKey: 'airAnchor',
-    title: 'Continuous jump arc',
-    tagline: 'Keep the center of the body on its flight path as the kick extends.',
+    id: 'P94',
+    batchId: 'batch-09',
+    flagKey: 'heroCapeFlow',
+    title: 'Sprint Ribbons & Attack Rim Glint',
+    tagline: 'Add kinetic motion trails on sprints/blitzes or a clean white rim flash on finishers.',
     category: 'animation',
-    scale: 'L',
+    scale: 'S',
     status: 'proposed',
-    problemSolved: 'Frame changes shift the torso by up to 18 pixels on the shorter sheets, especially during takeoff and kick extension.',
-    playtestTip: 'Jump and attack near the apex, then repeat just before landing. Follow the hips on Brian.',
+    problemSolved: 'Fast movement and heavy weapon cleaves gain sharper arcade readability without clutter.',
+    playtestTip: 'Double-tap to sprint, blitz, or land a combo finisher on W1-1.',
     launchQuery: 'stage=w1-1&hero=danny',
-    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }, { label: 'Arin', query: 'stage=w1-1&hero=arin' }],
     variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'balanced', label: 'Balanced arc', shortLabel: 'BALANCED', description: 'Correct most of the vertical jump between drawings while preserving some leg-driven movement.', recommended: true },
-      { id: 'steady', label: 'Steady center', shortLabel: 'STEADY', description: 'Lock the body center more tightly to the arc and blend out the correction at the floor.' }
+      { id: 'off', label: 'Baseline Sprites', shortLabel: 'OFF', description: 'Standard hero sprites with existing finisher ghosts only.' },
+      { id: 'velocity_echo', label: 'Accent Speed Ribbons', shortLabel: 'RIBBON', description: 'Additive horizontal hero-colored ribbons trailing sprints, jump kicks, and blitzes.', recommended: true },
+      { id: 'hero_rim', label: 'Peak Attack Rim Flash', shortLabel: 'RIM', description: 'Brief 70ms white silhouette rim glow at peak impact frames of finishers and step-3 swings.' }
     ],
-    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
-    applyHint: 'Keep the chosen airAnchor variant, remove its alternate and retire the flag.'
+    files: ['src/entities/Fighter.ts'],
+    applyHint: 'Keep chosen heroCapeFlow polish and retire the flag.'
   },
   {
-    id: 'P79',
-    batchId: 'batch-08',
-    flagKey: 'foeFollowThrough',
-    title: 'Full strikes on smaller sheets',
-    tagline: 'Give older enemies a load, a contact and a return.',
-    category: 'animation',
-    scale: 'L',
-    status: 'proposed',
-    problemSolved: 'Most enemies and four bosses have one drawing per attack. They can look fully extended for the whole attack.',
-    playtestTip: 'Let the first Subcrawl fighter swing or fight Conehead. Watch for extension at damage time.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    altLaunch: [{ label: 'Boss', query: 'stage=w1-3&hero=danny&boss=1' }],
-    variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'guard_return', label: 'Guard return', shortLabel: 'GUARD', description: 'Shift back through guard, step into contact and retreat through guard again.', recommended: true },
-      { id: 'step_through', label: 'Step through', shortLabel: 'STEP', description: 'Use a passing stride as the lead-in and hold a deeper lunge after contact.' }
-    ],
-    files: ['src/systems/CombatMotion.ts', 'src/entities/Enemy.ts'],
-    applyHint: 'Keep the chosen foeFollowThrough variant, remove its alternate and retire the flag.'
-  },
-  {
-    id: 'P80',
-    batchId: 'batch-08',
-    flagKey: 'specialMotion',
-    title: 'Special move phrasing',
-    tagline: 'Wind up, release and recover with the actual special move.',
-    category: 'animation',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'The special animation can run out before the action ends, leaving a static recovery.',
-    playtestTip: 'Use Special with and without a direction. Watch the hands at projectile release.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }, { label: 'Arin', query: 'stage=w1-1&hero=arin' }],
-    variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'cast_sync', label: 'Cast sync', shortLabel: 'CAST', description: 'Plant before release and let the arms fold back to neutral. Align the defensive spin to its active window.', recommended: true },
-      { id: 'full_reach', label: 'Full reach', shortLabel: 'FULL', description: 'Push the body farther through release and hang on the extended pose.' }
-    ],
-    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
-    applyHint: 'Keep the chosen specialMotion variant, remove its alternate and retire the flag.'
-  },
-  {
-    id: 'P81',
-    batchId: 'batch-08',
-    flagKey: 'sparkTrails',
-    title: 'Tapered contact sparks',
-    tagline: 'Replace shrinking rectangles with bright tips and fading curved tails.',
+    id: 'P95',
+    batchId: 'batch-09',
+    flagKey: 'bossPhaseSurge',
+    title: 'Boss Phase Enrage Surge',
+    tagline: 'Make 66% and 33% boss HP phase transitions erupt with unmistakable menace.',
     category: 'combat',
     scale: 'M',
     status: 'proposed',
-    problemSolved: 'Tiny straight bars lose their shape as they shrink, especially on repeated light punches.',
-    playtestTip: 'Jab, then finish a combo. Compare the direction and fade of the sparks.',
-    launchQuery: 'stage=w1-1&hero=danny',
+    problemSolved: 'Boss phase changes currently emit a single small ring that can vanish under hit sparks.',
+    playtestTip: 'Fight Conehead on W1-3 and knock his HP below 66% to trigger Phase 2.',
+    launchQuery: 'stage=w1-3&hero=danny&boss=1',
     variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'silk', label: 'Silk trails', shortLabel: 'SILK', description: 'Draw a narrow fan of curved hot trails with translucent edges and a soft fall.', recommended: true },
-      { id: 'spray', label: 'Wide spray', shortLabel: 'WIDE', description: 'Spread a denser fan across a wider angle with more downward pull.' }
+      { id: 'off', label: 'Single Phase Ring', shortLabel: 'OFF', description: 'Existing single expanding aura ring and steady ember particles.' },
+      { id: 'wrath_pillar', label: 'Wrath Sky Pillar', shortLabel: 'PILLAR', description: 'Tall additive boss-colored pillar flashes upward on phase break.', recommended: true },
+      { id: 'crimson_shock', label: 'Dark Shockwave & Sparks', shortLabel: 'SHOCK', description: 'High-contrast dark ground shock ring plus 8 rising vertical embers.' }
     ],
-    files: ['src/systems/CombatParticles.ts', 'src/systems/CombatSystem.ts'],
-    applyHint: 'Keep the chosen sparkTrails variant, remove its alternate and retire the flag.'
+    files: ['src/entities/Enemy.ts'],
+    applyHint: 'Keep chosen bossPhaseSurge burst and retire the flag.'
   },
   {
-    id: 'P82',
-    batchId: 'batch-08',
-    flagKey: 'footPlumes',
-    title: 'Soft street dust',
-    tagline: 'Let shoes lift several layers of dust that settle at different speeds.',
+    id: 'P96',
+    batchId: 'batch-09',
+    flagKey: 'weaponImpactBloom',
+    title: 'Weapon Contact Bloom & Steel Spray',
+    tagline: 'Separate heavy blade/pipe hits from bare-handed strikes with distinct luminous bursts.',
     category: 'combat',
-    scale: 'M',
+    scale: 'S',
     status: 'proposed',
-    problemSolved: 'One stretched sprite repeats at every roll and sprint step.',
-    playtestTip: 'Sprint, brake and roll. Watch the dust at the back foot.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'haze', label: 'Low haze', shortLabel: 'LOW', description: 'Leave a translucent rolling wake close to the floor.', recommended: true },
-      { id: 'billow', label: 'High billow', shortLabel: 'HIGH', description: 'Lift a taller cluster of overlapping clouds behind the shoe.' }
-    ],
-    files: ['src/systems/CombatParticles.ts', 'src/entities/Fighter.ts'],
-    applyHint: 'Keep the chosen footPlumes variant, remove its alternate and retire the flag.'
-  },
-  {
-    id: 'P83',
-    batchId: 'batch-08',
-    flagKey: 'contactLight',
-    title: 'Soft impact core',
-    tagline: 'Let the hit flare expand and decay through several layers.',
-    category: 'combat',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'The heavy hit cross uses solid bars, square corners and four disconnected ticks.',
-    playtestTip: 'Land a finisher or sword hit. Check the visibility of the target behind the flash.',
+    problemSolved: 'Melee weapon contact deserves a crisp horizontal flare or hot flying steel specks.',
+    playtestTip: 'Slash enemies on W1-1 using the starter sword.',
     launchQuery: 'stage=w1-1&hero=danny&weapon=hero_sword',
     variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'lens', label: 'Warm lens', shortLabel: 'WARM', description: 'A small hot core blooms outward with a short lateral flare.', recommended: true },
-      { id: 'star', label: 'Star flare', shortLabel: 'STAR', description: 'Four tapered rays open around the contact point with a wider halo.' }
+      { id: 'off', label: 'Standard Hit Flare', shortLabel: 'OFF', description: 'Uses existing productized contact lens flare and silk sparks.' },
+      { id: 'blade_flare', label: 'Horizontal Blade Flare', shortLabel: 'FLARE', description: 'Sharp 34px horizontal additive flash streak aligned along the weapon swing.', recommended: true },
+      { id: 'steel_sparks', label: 'Hot Steel Spray', shortLabel: 'STEEL', description: '6 angular white/gold metallic specks fanning off the struck target.' }
     ],
-    files: ['src/systems/CombatParticles.ts', 'src/systems/CombatSystem.ts'],
-    applyHint: 'Keep the chosen contactLight variant, remove its alternate and retire the flag.'
+    files: ['src/systems/CombatSystem.ts'],
+    applyHint: 'Keep chosen weaponImpactBloom accent and retire the flag.'
   },
   {
-    id: 'P84',
-    batchId: 'batch-08',
-    flagKey: 'landingCloud',
-    title: 'Landing pressure wave',
-    tagline: 'Split the dust to both sides of a landing.',
+    id: 'P97',
+    batchId: 'batch-09',
+    flagKey: 'neonHorizonPulse',
+    title: 'Storefront Glow & Skyline Beacons',
+    tagline: 'Add subtle rhythmic lighting life to midground architecture and distant towers.',
+    category: 'backgrounds',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Midground facades stay uniformly lit; gentle storefront pulses or beacons add depth.',
+    playtestTip: 'Walk across Glasgow W1-1 or neon Kreuzberg W2-1 and watch the upper facades.',
+    launchQuery: 'stage=w2-1&hero=danny',
+    altLaunch: [{ label: 'Glasgow', query: 'stage=w1-1&hero=danny' }],
+    variants: [
+      { id: 'off', label: 'Static Facades', shortLabel: 'OFF', description: 'Existing parallax bands and progressive sky tinting only.' },
+      { id: 'storefront_glow', label: 'Breathing Storefronts', shortLabel: 'GLOW', description: '4 pooled additive neon washes gently pulsing along midground storefronts.', recommended: true },
+      { id: 'skyline_strobe', label: 'Distant Tower Beacons', shortLabel: 'BEACONS', description: '4 crisp red/cyan blinking aircraft beacons across the far skyline.' }
+    ],
+    files: ['src/systems/StageParallaxRenderer.ts'],
+    applyHint: 'Keep chosen neonHorizonPulse ambience and retire the flag.'
+  },
+  {
+    id: 'P98',
+    batchId: 'batch-09',
+    flagKey: 'ambientStageLife',
+    title: 'Drifting City Wisps & Street Embers',
+    tagline: 'Light pooled atmospheric motes gliding between midground facades and the fighters.',
+    category: 'atmosphere',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Gives dry and neon streets subtle foreground-to-midground air depth without screen clutter.',
+    playtestTip: 'Pause between waves on W1-1 or W2-1 and watch the mid-height air lane.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Berlin', query: 'stage=w2-1&hero=danny' }],
+    variants: [
+      { id: 'off', label: 'Weather Only', shortLabel: 'OFF', description: 'Existing preset rain/particles only.' },
+      { id: 'city_drift', label: 'Horizontal Air Wisps', shortLabel: 'WISPS', description: '3 soft pale cyan/cream wisps drifting gently across the mid-height lane.', recommended: true },
+      { id: 'ember_motes', label: 'Rising Street Embers', shortLabel: 'EMBERS', description: '3 warm gold/orange glowing sparks slowly rising from the curb.' }
+    ],
+    files: ['src/systems/StageParallaxRenderer.ts'],
+    applyHint: 'Keep chosen ambientStageLife motes and retire the flag.'
+  },
+  {
+    id: 'P99',
+    batchId: 'batch-09',
+    flagKey: 'finisherZoomCut',
+    title: 'KO Impact Snap Zoom & Contrast Cut',
+    tagline: 'Punctuate heavy finisher and weapon step-3 KOs with a snappy arcade punctuation beat.',
     category: 'combat',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Combo finishers and sword KOs hit hard but can share the same camera cadence as light KOs.',
+    playtestTip: 'Finish enemies with a 3-hit combo ender or weapon swing 3 on W1-1.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Standard KO Beat', shortLabel: 'OFF', description: 'Existing hitstop, letterbox KO bars, and camera shake.' },
+      { id: 'snap_zoom', label: '1.05x Snap Zoom', shortLabel: 'ZOOM', description: 'Quick 160ms punch-in camera zoom pulse on heavy/finisher KOs.', recommended: true },
+      { id: 'ko_freeze_cut', label: 'Brief Ink Contrast Cut', shortLabel: 'CUT', description: 'Crisp 95ms dark-ink flash rectangle behind the KO blow.' }
+    ],
+    files: ['src/systems/CombatSystem.ts'],
+    applyHint: 'Keep chosen finisherZoomCut punctuation and retire the flag.'
+  },
+  {
+    id: 'P100',
+    batchId: 'batch-09',
+    flagKey: 'superAudioDrama',
+    title: 'Super Power-Up Audio Drop',
+    tagline: 'Compare the Super fanfare mix against a deeper bass drop or brighter synth swell.',
+    category: 'sound',
     scale: 'M',
     status: 'proposed',
-    problemSolved: 'The same flat puff scales up for a jump or a body hitting the floor.',
-    playtestTip: 'Jump in place and then knock down an enemy. Compare footprint and duration.',
+    problemSolved: 'Audio should match the darkened slow-mo eclipse when Super Power-Up Mode triggers.',
+    playtestTip: 'Use the A/B audio audition buttons here, then hold Special at full 3 pips in sandbox.',
     launchQuery: 'stage=w1-1&hero=danny',
     variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'split', label: 'Split plume', shortLabel: 'SPLIT', description: 'Two low dust fronts roll away from the contact and leave the middle clear.', recommended: true },
-      { id: 'settle', label: 'Heavy settle', shortLabel: 'HEAVY', description: 'A broader cushion lifts slowly and disperses in place.' }
+      { id: 'off', label: 'Current Super Mix', shortLabel: 'OFF', description: 'Existing FM synth brass/star chord fanfare.' },
+      { id: 'arena_drop', label: 'Arena Bass Drop', shortLabel: 'DROP', description: 'Sub-bass time-stop drop followed by the star fanfare punch.', recommended: true },
+      { id: 'synth_surge', label: 'Bright Synth Surge', shortLabel: 'SURGE', description: 'Rising stereo shimmer sweep peaking straight into the Mega-Beam.' }
     ],
-    files: ['src/systems/CombatParticles.ts', 'src/scenes/StageScene.ts'],
-    applyHint: 'Keep the chosen landingCloud variant, remove its alternate and retire the flag.'
+    files: ['src/audio/sfx.ts'],
+    applyHint: 'Keep chosen superAudioDrama audio mix and retire the flag.'
   },
   {
-    id: 'P85',
-    batchId: 'batch-08',
-    flagKey: 'fragmentFlight',
-    title: 'Shattering materials',
-    tagline: 'Give broken props independent fragments and gravity.',
-    category: 'combat',
+    id: 'P101',
+    batchId: 'batch-09',
+    flagKey: 'enemyPowerDisplay',
+    title: 'Enemy Health & Armor Underfoot / Top Bar',
+    tagline: 'Replace the big bottom-left enemy slab with clean underfoot bars and a compact top bar.',
+    category: 'ui',
     scale: 'L',
     status: 'proposed',
-    problemSolved: 'One debris drawing grows and slides down as a unit.',
-    playtestTip: 'Break the phone booth near the start, then try a crate.',
+    problemSolved: 'The 268x44 bottom-left enemy box sits over gameplay and pulls eyes away from where you are fighting.',
+    playtestTip: 'Hit a Corner Punk on W1-1, then try Conehead Boss on W1-3 and compare sightlines.',
     launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Boss Room', query: 'stage=w1-3&hero=danny&boss=1' }],
     variants: [
-      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'shards', label: 'Long shards', shortLabel: 'LONG', description: 'Slivers turn independently on staggered arcs and fade near the ground.', recommended: true },
-      { id: 'chips', label: 'Short chips', shortLabel: 'SHORT', description: 'A denser scatter of short pieces with a low secondary bounce.' }
+      { id: 'off', label: 'Bottom-Left Panel', shortLabel: 'LEGACY', description: 'Existing 268x44 bottom-left enemy HP & armor box.' },
+      { id: 'underfoot_clean', label: 'Underfoot + Boss Top', shortLabel: 'UNDERFOOT', description: 'Damaged foes show crisp multi-bar HP & armor pips underfoot; bosses dock compactly in the top header (centered slim pill in 2P).', recommended: true },
+      { id: 'top_compact', label: 'Top Compact + Slivers', shortLabel: 'TOP', description: 'Last-hit foe docks in the compact top-right header (or slim 2P top pill) with minimal 2px underfoot damage slivers.' }
     ],
-    files: ['src/systems/CombatParticles.ts', 'src/systems/CombatSystem.ts'],
-    applyHint: 'Keep the chosen fragmentFlight variant, remove its alternate and retire the flag.'
+    files: ['src/entities/Enemy.ts', 'src/scenes/HudScene.ts'],
+    applyHint: 'Keep chosen enemyPowerDisplay layout and retire the flag.'
   },
   {
-    id: 'P86',
-    batchId: 'batch-08',
-    flagKey: 'bodyFoley',
-    title: 'Fists and body contact',
-    tagline: 'Hear a sleeve cut through air and a separate impact on contact.',
-    category: 'sound',
+    id: 'P102',
+    batchId: 'batch-09',
+    flagKey: 'heroPowerHud',
+    title: 'Hero Power-Level & Charge Readout',
+    tagline: 'Make 3-pip Special charge, Hold-for-Super readiness, and Encore Power unmistakable on the HUD.',
+    category: 'ui',
     scale: 'L',
     status: 'proposed',
-    problemSolved: 'Pitched sweeps on a miss and a hit can make both sound equally heavy.',
-    playtestTip: 'Compare the light and heavy hits with the audio buttons, then punch empty air and connect in play.',
+    problemSolved: 'The thin 4px strip barely separates 1 pip, 3 pips ready, Hold charging, and active +25% Encore Power.',
+    playtestTip: 'Spend 1 pip with tap C, refill/watch pips light up, then hold C at full 3 pips for Encore.',
     launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Boss Room', query: 'stage=w1-3&hero=danny&boss=1' }],
     variants: [
-      { id: 'off', label: 'Current sound', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'leather', label: 'Leather', shortLabel: 'LEATHER', description: 'Dry leather snap over a short chest thump. Misses get a quiet cloth swish.', recommended: true },
-      { id: 'cinema', label: 'Cinema', shortLabel: 'CINEMA', description: 'A deeper body resonance with a second slap and a longer low tail.' }
+      { id: 'off', label: 'Classic Thin Bar', shortLabel: 'LEGACY', description: 'Existing 4px strip with SP/MAX micro-badge (now shows PWR during Encore).' },
+      { id: 'power_gauge', label: '3-Cell Power Gauge', shortLabel: 'CELLS', description: '3 distinct segmented Star Power cells plus LV0/LV1/LV2/HOLD C/PWR +25% tier readout and reactive portrait border.', recommended: true },
+      { id: 'compact_crest', label: 'Side Crest + Feet Pips', shortLabel: 'CREST', description: 'Compacted 38x38 portrait flanked by 3 glowing power diamonds plus a tiny 3-pip / Encore meter underfoot.' }
     ],
-    files: ['src/audio/combatFoley.ts', 'src/audio/sfx.ts', 'src/audio/fmSynth.ts'],
-    applyHint: 'Keep the chosen bodyFoley variant, remove its alternate and retire the flag.'
-  },
-  {
-    id: 'P87',
-    batchId: 'batch-08',
-    flagKey: 'steelFoley',
-    title: 'Blade and pipe contact',
-    tagline: 'Separate the sharp edge of steel from the hollow knock of a pipe.',
-    category: 'sound',
-    scale: 'L',
-    status: 'proposed',
-    problemSolved: 'Falling electronic tones make metal hits sound similar to power effects.',
-    playtestTip: 'Compare sword and pipe impacts with the buttons, then try both weapons.',
-    launchQuery: 'stage=w1-1&hero=danny&weapon=hero_sword',
-    altLaunch: [{ label: 'Pipe', query: 'stage=w1-1&hero=danny&weapon=lead_pipe' }],
-    variants: [
-      { id: 'off', label: 'Current sound', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'forged', label: 'Forged steel', shortLabel: 'FORGED', description: 'Short irregular metal resonances over a dense impact. The pipe sounds lower and hollower.', recommended: true },
-      { id: 'ringing', label: 'Ringing steel', shortLabel: 'RINGING', description: 'Let the metal partials ring longer with a stronger upper edge.' }
-    ],
-    files: ['src/audio/combatFoley.ts', 'src/audio/sfx.ts', 'src/audio/fmSynth.ts'],
-    applyHint: 'Keep the chosen steelFoley variant, remove its alternate and retire the flag.'
-  },
-  {
-    id: 'P88',
-    batchId: 'batch-08',
-    flagKey: 'floorFoley',
-    title: 'Cloth, boots and pavement',
-    tagline: 'Hear the shoulder brush the road before the boot plants.',
-    category: 'sound',
-    scale: 'L',
-    status: 'proposed',
-    problemSolved: 'A rising tone runs through the roll and the landing lacks a clear surface texture.',
-    playtestTip: 'Compare roll and landing sounds. Try a dodge followed by a jump.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    variants: [
-      { id: 'off', label: 'Current sound', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
-      { id: 'canvas', label: 'Canvas', shortLabel: 'CANVAS', description: 'Dry fabric friction, a soft shoulder knock and a late shoe scuff.', recommended: true },
-      { id: 'grit', label: 'Street grit', shortLabel: 'STREET', description: 'More abrasive road texture and a firmer heel impact.' }
-    ],
-    files: ['src/audio/combatFoley.ts', 'src/audio/sfx.ts', 'src/audio/fmSynth.ts'],
-    applyHint: 'Keep the chosen floorFoley variant, remove its alternate and retire the flag.'
+    files: ['src/scenes/HudScene.ts', 'src/entities/Fighter.ts', 'src/systems/BrawlerHud.ts', 'src/scenes/StageScene.ts'],
+    applyHint: 'Keep chosen heroPowerHud readout and retire the flag.'
   },
   {
     id: 'P66',
