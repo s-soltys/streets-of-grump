@@ -158,10 +158,10 @@
         white-space: nowrap;
       }
     </style>
-    <script type="module" crossorigin src="../assets/studio-CxphLO2-.js"></script>
+    <script type="module" crossorigin src="../assets/studio-D1eOY-S1.js"></script>
     <link rel="modulepreload" crossorigin href="../assets/trackManifest-S5ShSnPR.js">
     <link rel="modulepreload" crossorigin href="../assets/VisualFlags-DpCRogm9.js">
-    <link rel="stylesheet" crossorigin href="../assets/studio-DgIeArXx.css">
+    <link rel="stylesheet" crossorigin href="../assets/studio-BtZcRiZF.css">
   </head>
   <body>
     <!-- Hidden SVG filter definitions for live 9-bit Sega Genesis VDP quantization preview -->
@@ -274,6 +274,15 @@
             aria-selected="false"
           >
             STORY ARC &amp; PHASES
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-storypitch"
+            aria-controls="panel-storypitch"
+            aria-selected="false"
+          >
+            STORY PITCH <span id="tab-storypitch-badge" class="tab-pill" hidden>0</span>
           </button>
           <button
             type="button"
@@ -695,6 +704,16 @@
                 <p id="notebook-status" class="notebook-status" aria-live="polite"></p>
               </section>
             </div>
+          </section>
+
+          <!-- TAB 4.2: STORY PITCH (SCENE-BY-SCENE PREVIEWS, BOSS ENTRANCES & ART FIX LIST) -->
+          <section
+            role="tabpanel"
+            id="panel-storypitch"
+            aria-labelledby="tab-storypitch"
+            hidden="until-found"
+          >
+            <div class="panel-inner" id="storypitch-root"></div>
           </section>
 
           <!-- TAB 4.5: VISUAL PITCHES (MULTI-BATCH PLAYTEST & GITHUB ISSUE EXPORT) -->
