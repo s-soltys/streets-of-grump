@@ -6,7 +6,7 @@
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Batch 01, Batch 02, Batch 03, and Batch 04 are resolved; Batch 05 is active.
+ *  - Batch 01, Batch 02, Batch 03, and Batch 04 are resolved; Batch 05 and Batch 06 are active.
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -30,7 +30,19 @@ export const VISUAL_FLAG_VARIANTS = {
   rainFloorRipples: ['off', 'subtle_puddles', 'mist_shimmer'],
   heavyHitCameraKick: ['off', 'directional_kick', 'punch_zoom'],
   titleBackdropAlive: ['off', 'neon_breathe', 'spotlight_sweep'],
-  knockdownDustWave: ['off', 'crisp_ring', 'impact_flash']
+  knockdownDustWave: ['off', 'crisp_ring', 'impact_flash'],
+  counterHitPunish: ['off', 'crisp_counter', 'launcher_counter'],
+  comboStepLunge: ['off', 'arcade_step', 'magnetic_track'],
+  enemyHitFlashPolish: ['off', 'tiered_recoil', 'ko_silhouette'],
+  dodgeCounterStrike: ['off', 'snap_counter', 'blink_backstab'],
+  airAttackPolish: ['off', 'air_rebound', 'dive_followthrough'],
+  otgGroundBounce: ['off', 'single_otg_pop', 'bounce_juggle'],
+  unarmedStrikeArcs: ['off', 'finisher_smear', 'full_combo_arcs'],
+  enemyTelegraphPolish: ['off', 'coil_and_rim', 'crisp_eye_spark'],
+  crowdSeparationPolish: ['off', 'crisp_spacing', 'cinematic_ring'],
+  blitzMomentumFeel: ['off', 'launch_skid', 'chain_cancel'],
+  hurtRecoveryFeel: ['off', 'quick_tech_roll', 'crisp_wakeup'],
+  hitstopRhythmPolish: ['off', 'snappy_cadence', 'heavy_arcade_freeze']
 } as const;
 
 export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
@@ -55,7 +67,19 @@ export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {
   rainFloorRipples: 'batch-05',
   heavyHitCameraKick: 'batch-05',
   titleBackdropAlive: 'batch-05',
-  knockdownDustWave: 'batch-05'
+  knockdownDustWave: 'batch-05',
+  counterHitPunish: 'batch-06',
+  comboStepLunge: 'batch-06',
+  enemyHitFlashPolish: 'batch-06',
+  dodgeCounterStrike: 'batch-06',
+  airAttackPolish: 'batch-06',
+  otgGroundBounce: 'batch-06',
+  unarmedStrikeArcs: 'batch-06',
+  enemyTelegraphPolish: 'batch-06',
+  crowdSeparationPolish: 'batch-06',
+  blitzMomentumFeel: 'batch-06',
+  hurtRecoveryFeel: 'batch-06',
+  hitstopRhythmPolish: 'batch-06'
 };
 
 export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
@@ -70,7 +94,19 @@ export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
   rainFloorRipples: 'off',
   heavyHitCameraKick: 'off',
   titleBackdropAlive: 'off',
-  knockdownDustWave: 'off'
+  knockdownDustWave: 'off',
+  counterHitPunish: 'off',
+  comboStepLunge: 'off',
+  enemyHitFlashPolish: 'off',
+  dodgeCounterStrike: 'off',
+  airAttackPolish: 'off',
+  otgGroundBounce: 'off',
+  unarmedStrikeArcs: 'off',
+  enemyTelegraphPolish: 'off',
+  crowdSeparationPolish: 'off',
+  blitzMomentumFeel: 'off',
+  hurtRecoveryFeel: 'off',
+  hitstopRhythmPolish: 'off'
 };
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {

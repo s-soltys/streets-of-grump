@@ -6,7 +6,7 @@ import { ITEM_DEFS, getWeaponTiming } from '../data/items';
 import { FX_FRAMES, FX_WEAPON_FRAMES } from '../data/spriteFrames';
 import type { BikerEnemy } from '../entities/BikerEnemy';
 import type { EnemyEntity } from '../entities/Enemy';
-import type { FighterEntity } from '../entities/Fighter';
+import type { FighterEntity, FighterState } from '../entities/Fighter';
 import type { ProjectileEntity } from '../entities/Projectile';
 import type { PropEntity } from '../entities/Prop';
 import type { SeagullEntity } from '../entities/SeagullEntity';
@@ -365,6 +365,7 @@ export class CombatSystem {
     if (!hb || !fighter.isHitboxActiveNow()) return false;
     let connected = false;
     let hitLivingTarget = false;
+    let livingHitsThisPass = 0;
     let shatterFxPlayed = false;
 
     const weaponDef = fighter.equippedWeapon ? ITEM_DEFS[fighter.equippedWeapon] : null;
@@ -406,6 +407,7 @@ export class CombatSystem {
         fighter.hitConnectedThisState = true;
         connected = true;
         hitLivingTarget = true;
+        livingHitsThisPass += 1;
 
         let dmg = hb.damage + legacyBonusDmg;
         if (isFinalShatter) dmg = Math.round(dmg * 1.5);
@@ -422,6 +424,28 @@ export class CombatSystem {
         const fxX = (fighter.worldX + enemy.worldX) * 0.5 + hitDir * 8;
         const fxY = enemy.groundY + sp.hitFxOffsetY;
         const popY = enemy.groundY - sp.popupOffsetY;
+
+        if (
+          hitLivingTarget &&
+          fighter.hitTargets.size === 1 &&
+          fighter.z > 6 &&
+          (fighter.state === 'jump_kick' || fighter.state === 'weapon_jump') &&
+          visualFlags.get('airAttackPolish') !== 'off'
+        ) {
+          fighter.vz = Math.max(fighter.vz, 155);
+          fighter.vx = -fighter.facing * 52;
+        }
+
+        if (res.counterHit) {
+          this.spawnImpactBurst(fxX, fxY, hitDir, 0x48e0f0, true);
+          fmSynth.sfx('combo_rank');
+          this.cb.onPopup('COUNTER!', enemy.worldX, popY - 12, 0x48e0f0);
+        }
+        if (res.otgHit) {
+          this.spawnFx('shock_ring', enemy.worldX, enemy.groundY - 6, false, 0xffcf44, enemy.groundY + 7, 0.72);
+          this.cb.onPopup('OTG!', enemy.worldX, popY, 0xffcf44);
+        }
+        const counterBonusMs = res.counterHit ? 22 : 0;
 
         if (res.blocked) {
           this.spawnFx('hit_light', fxX, fxY, hitDir === -1, 0x99eeff, enemy.groundY + 8, sp.hitFlashScale);
@@ -539,7 +563,7 @@ export class CombatSystem {
               : step === 2
                 ? (weaponTiming?.hitstop2Ms ?? 58)
                 : (weaponTiming?.hitstop1Ms ?? 50);
-          this.cb.onHitstop(hs);
+          this.cb.onHitstop(this.resolveHitstopMs(hs + counterBonusMs, fighter.state, livingHitsThisPass));
           this.cb.onShake(step === 3 ? 3.4 : step === 2 ? 2.1 : 1.5, step === 3 ? 155 : 85);
           if (step === 3) this.cb.onCameraKick?.(hitDir);
           // Strict spectacle-only hit-zoom (#163 Sec 3A #2): heavy weapon_swing_3 killing blows only!
@@ -554,7 +578,7 @@ export class CombatSystem {
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xffcf44, 5);
           this.spawnImpactBurst(fxX, fxY, hitDir, 0xffcf44, true);
           fmSynth.sfx('hit_heavy');
-          this.cb.onHitstop(74);
+          this.cb.onHitstop(this.resolveHitstopMs(74 + counterBonusMs, fighter.state, livingHitsThisPass));
           this.cb.onShake(2.8, 130);
           this.cb.onCameraKick?.(hitDir);
           if (fighter.state === 'back_attack' && fighter.backAttackScoreCooldownMs <= 0) {
@@ -571,7 +595,7 @@ export class CombatSystem {
           this.spawnFx('hit_light', fxX, fxY, hitDir === -1, undefined, enemy.groundY + 8, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xffe49e, 3);
           fmSynth.sfx('hit_light');
-          this.cb.onHitstop(42);
+          this.cb.onHitstop(this.resolveHitstopMs(42 + counterBonusMs, fighter.state, livingHitsThisPass));
           this.cb.onShake(1.3, 65);
           if (!isSpecialAttack) {
             this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'lightHit');
@@ -926,6 +950,11 @@ export class CombatSystem {
         }
 
         // Crisp subtle feedback without stalling rapid fire + anti-cheese 0.35x super meter gain
+        if (res.counterHit) {
+          this.spawnImpactBurst(proj.worldX, fxY, proj.facing, 0x48e0f0, false);
+          fmSynth.sfx('combo_rank');
+          this.cb.onPopup('COUNTER!', en.worldX, popY - 10, 0x48e0f0);
+        }
         this.cb.onHitstop(isKunai ? 32 : proj.kind === 'bolt_smg' ? 16 : 22);
         this.cb.onShake(isKunai ? 1.5 : 0.9, 65);
         this.showDamageNumber(effDmg, en.worldX, fxY - 10, false);
@@ -1082,6 +1111,11 @@ export class CombatSystem {
         } else {
           fmSynth.sfx(wDef.weaponProfile?.sfxHit ?? 'weapon_hit_metal');
           this.cb.onPlayerHitEvent?.(proj.playerIndex, 'heavyHit');
+        }
+        if (res.counterHit) {
+          this.spawnImpactBurst(enemy.worldX, fxY, proj.facing, 0x48e0f0, true);
+          fmSynth.sfx('combo_rank');
+          this.cb.onPopup('COUNTER!', enemy.worldX, popY - 10, 0x48e0f0);
         }
         this.cb.onHitstop(isGlassShatter ? 84 : 76);
         this.cb.onShake(isGlassShatter ? 3.6 : 3.2, 150);
@@ -1249,5 +1283,27 @@ export class CombatSystem {
     if (mode === 'knock_wave') {
       this.spawnFx('shock_ring', rx, ry, false, 0xffcf44, depth + 0.2, 1.18);
     }
+  }
+
+  /** Visual Pitch P65: hitstopRhythmPolish (snappy_cadence / heavy_arcade_freeze). */
+  private resolveHitstopMs(baseMs: number, state: FighterState, cleaveCount: number): number {
+    const mode = visualFlags.get('hitstopRhythmPolish');
+    if (mode === 'off') return baseMs;
+    let out = baseMs;
+    if (mode === 'snappy_cadence') {
+      if (state === 'jab1') out = 30;
+      else if (state === 'jab2') out = 40;
+      else if (state === 'finisher') out = 84;
+      if (cleaveCount >= 2 && baseMs >= 58) out += 14;
+    } else if (mode === 'heavy_arcade_freeze') {
+      if (state === 'jab1') out = 30;
+      else if (state === 'jab2') out = 42;
+      else if (state === 'finisher' || state === 'weapon_swing_3' || state === 'blitz' || state === 'weapon_blitz') out = 98;
+      if (cleaveCount >= 2 && baseMs >= 58) {
+        out += 16;
+        this.maybeHitZoom(1.02, 115);
+      }
+    }
+    return out;
   }
 }

@@ -5359,7 +5359,7 @@ function initFlagsTab(): void {
   grid.appendChild(ffCard);
   cards.push({ kind: 'settings', el: ffCard });
 
-  // 2. All 12 Visual Experiment Multi-Variant Flags
+  // 2. All Visual Experiment Multi-Variant Flags (Batch 05 + Batch 06)
   const selects = new Map<string, HTMLSelectElement>();
   const pitchByFlag = new Map(VISUAL_PITCHES.map((p) => [p.flagKey, p]));
 
@@ -5388,6 +5388,7 @@ function initFlagsTab(): void {
       <p class="flag-desc">${escapeHtml(pitch?.tagline ?? 'Multi-variant visual experiment flag.')}</p>
       <div class="flag-badges">
         <span class="tag tag--v3">visual-pitch</span>
+        ${pitch ? `<span class="tag tag--engine">${escapeHtml(pitch.batchId)}</span>` : ''}
         ${pitch ? `<span class="tag pitch-scale-badge pitch-scale--${pitch.scale}">SCALE: ${pitch.scale}</span>` : ''}
         <span class="tag tag--enemy">DEFAULT: OFF</span>
       </div>

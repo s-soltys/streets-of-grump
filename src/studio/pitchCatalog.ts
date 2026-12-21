@@ -2,7 +2,7 @@
  * Multi-Batch Visual Pitch Registry (Studio-only, excluded from prod/standalone builds).
  *
  * Batch 01 (P01-P12), Batch 02 (P13-P24), Batch 03 (P25-P30), and Batch 04 (P32-P42) are resolved & archived.
- * Batch 05 (P31 + P43-P53) is active: Scenes, Hit Feel, Atmosphere & Combat Polish.
+ * Batch 05 (P31 + P43-P53) and Batch 06 (P54-P65) are active; Studio opens to Batch 06.
  */
 
 import type { VisualFlagKey } from '../systems/VisualFlags';
@@ -83,6 +83,15 @@ export const PITCH_CATEGORY_LABELS: Readonly<Record<PitchCategory, string>> = {
 };
 
 export const PITCH_BATCHES: readonly PitchBatchDef[] = [
+  {
+    id: 'batch-06',
+    number: 6,
+    title: 'Batch 06: Combat Polish & Brawler Mastery',
+    subtitle: '12 crisp, UI-clean combat feel upgrades: counter hits, lunges, OTG bounces, strike arcs, tech rolls & hitstop rhythm.',
+    createdAt: '2026-12-21',
+    status: 'active',
+    pitchIds: ['P54', 'P55', 'P56', 'P57', 'P58', 'P59', 'P60', 'P61', 'P62', 'P63', 'P64', 'P65']
+  },
   {
     id: 'batch-05',
     number: 5,
@@ -743,6 +752,253 @@ export const VISUAL_PITCHES: readonly VisualPitchDef[] = [
     ],
     files: ['src/scenes/StageScene.ts'],
     applyHint: 'Promote chosen heavy knockdown ground FX and remove knockdownDustWave flag.'
+  },
+  {
+    id: 'P54',
+    batchId: 'batch-06',
+    flagKey: 'counterHitPunish',
+    title: 'Counter-Hit Punish & Launcher Interrupt',
+    tagline: 'Reward interrupting enemy windups, charges, and swings with bonus bite.',
+    category: 'combat',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Hitting an enemy mid-attack currently feels identical to hitting an idle target.',
+    playtestTip: 'Wait for a Corner Punk or boss windup glint on W1-1 or W1-3, then jab or swing to interrupt.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Boss Arena', query: 'stage=w1-3&hero=danny&boss=1' }],
+    variants: [
+      { id: 'off', label: 'Standard Interrupt', shortLabel: 'OFF', description: 'Normal damage, hitstun, and spark feedback.' },
+      { id: 'crisp_counter', label: 'Crisp Counter (+20% / +120ms)', shortLabel: 'COUNTER', description: '+20% dmg, +120ms stun, cyan pixel burst, +22ms hitstop & COUNTER! popup.', recommended: true },
+      { id: 'launcher_counter', label: 'Launcher Pop Interrupt', shortLabel: 'LAUNCH', description: 'Also pops non-boss foes airborne into a juggle window on counter hit.' }
+    ],
+    files: ['src/entities/Enemy.ts', 'src/systems/CombatSystem.ts'],
+    applyHint: 'Promote chosen counter-hit punish mode and remove counterHitPunish flag.'
+  },
+  {
+    id: 'P55',
+    batchId: 'batch-06',
+    flagKey: 'comboStepLunge',
+    title: 'Combo Step Forward Lunge & Lane Track',
+    tagline: 'Keep combo strings connected with subtle forward momentum.',
+    category: 'combat',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Pushback can separate jab1 -> jab2 -> finisher so late combo hits whiff awkwardly.',
+    playtestTip: 'Throw a 3-hit unarmed or sword combo against a Corner Punk in W1-1.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Hero Sword', query: 'stage=w1-1&hero=danny&weapon=hero_sword' }],
+    variants: [
+      { id: 'off', label: 'Static Rooted Combo', shortLabel: 'OFF', description: 'Fixed visual sprite lunge only with zero world-X step.' },
+      { id: 'arcade_step', label: 'Forward Momentum Step', shortLabel: 'STEP', description: 'Subtle gliding step (65/95/145 px/s) with heel dust on step 3.', recommended: true },
+      { id: 'magnetic_track', label: 'Step + Subtle Y Alignment', shortLabel: 'TRACK', description: 'Also nudges Y up to 10px toward nearest enemy in front on step 2-3.' }
+    ],
+    files: ['src/systems/FighterController.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Promote chosen combo step lunge and remove comboStepLunge flag.'
+  },
+  {
+    id: 'P56',
+    batchId: 'batch-06',
+    flagKey: 'enemyHitFlashPolish',
+    title: 'Tiered Hit Flash, Recoil Tilt & KO Silhouette',
+    tagline: 'Separate light taps, heavy slams, and killing blows at a glance.',
+    category: 'readability',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Every enemy hit flashes uniform white/peach with identical 2px hitstop shake.',
+    playtestTip: 'Land jab1, finisher, and a KO blow on a W1-1 Corner Punk to compare tiers.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Uniform White Flash', shortLabel: 'OFF', description: 'Single 100ms white/peach flash and flat 2px vibration.' },
+      { id: 'tiered_recoil', label: 'Tiered Flash + Heavy Tilt', shortLabel: 'TIERED', description: 'Cool blue fade on lights, gold + 7deg recoil tilt on heavies, scaled jitter.', recommended: true },
+      { id: 'ko_silhouette', label: 'Tiered + Crimson KO Flash', shortLabel: 'KO POP', description: 'Adds crisp #e63946 -> #ffffff 2-frame silhouette flash on final KO blow.' }
+    ],
+    files: ['src/entities/Enemy.ts', 'src/scenes/StageScene.ts'],
+    applyHint: 'Promote chosen enemy hit flash polish and remove enemyHitFlashPolish flag.'
+  },
+  {
+    id: 'P57',
+    batchId: 'batch-06',
+    flagKey: 'dodgeCounterStrike',
+    title: 'Just-Evade Auto-Facing Counter Strike',
+    tagline: 'Turn perfect dodge rolls into immediate high-impact punish attacks.',
+    category: 'combat',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'Canceling a Just-Evade currently restarts a plain jab1 that may even face the wrong way.',
+    playtestTip: 'Dodge-roll through a Corner Punk attack on W1-1 and tap Attack immediately.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Plain Jab Cancel', shortLabel: 'OFF', description: 'Default cancel back to idle and standard manual strike.' },
+      { id: 'snap_counter', label: 'Auto-Face Snap Finisher', shortLabel: 'SNAP', description: 'Snaps facing toward nearest threat and launches 1.35x armor-breaking finisher.', recommended: true },
+      { id: 'blink_backstab', label: 'Dash-Echo Counter Blitz', shortLabel: 'ECHO', description: 'Leaves 2 cyan additive echoes and lunges in with a 1.35x blitz strike.' }
+    ],
+    files: ['src/systems/FighterController.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Promote chosen dodge counter strike and remove dodgeCounterStrike flag.'
+  },
+  {
+    id: 'P58',
+    batchId: 'batch-06',
+    flagKey: 'airAttackPolish',
+    title: 'Air Strike Speedlines & Mini-Rebound Hop',
+    tagline: 'Make jump kicks and air slashes crisp, safe, and kinetic on connect.',
+    category: 'animation',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Landing a jump kick drops straight down with zero horizontal momentum contrast.',
+    playtestTip: 'Jump-kick enemies in W1-1 or test aerial sword slashes.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Hero Sword', query: 'stage=w1-1&hero=danny&weapon=hero_sword' }],
+    variants: [
+      { id: 'off', label: 'Standard Jump Kick', shortLabel: 'OFF', description: 'Default flat descent with no trailing speedlines or rebound.' },
+      { id: 'air_rebound', label: 'Speedlines + Mini Hop', shortLabel: 'REBOUND', description: '2 cyan/white speedlines on swing plus small pop rebound on connect.', recommended: true },
+      { id: 'dive_followthrough', label: 'Rebound + Dive Tilt & Ring', shortLabel: 'DIVE', description: 'Adds 7deg forward strike tilt and crisp #ffcf44 landing dust ring.' }
+    ],
+    files: ['src/entities/Fighter.ts', 'src/systems/CombatSystem.ts'],
+    applyHint: 'Promote chosen air attack polish and remove airAttackPolish flag.'
+  },
+  {
+    id: 'P59',
+    batchId: 'batch-06',
+    flagKey: 'otgGroundBounce',
+    title: 'Single OTG Ground Pick-Up & Bounce Juggle',
+    tagline: 'Allow one crisp follow-up juggle hit on knocked-down or bouncing foes.',
+    category: 'combat',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Non-wall-bounced knocked-down enemies ignore every follow-up strike until standing.',
+    playtestTip: 'Knock down a Corner Punk on W1-1 and hit them once with a heavy kick or bounce strike.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'No Non-Wall OTG', shortLabel: 'OFF', description: 'Only corner wall-bounce windows allow knockdown juggles.' },
+      { id: 'single_otg_pop', label: 'Single Heavy OTG Pop', shortLabel: 'OTG POP', description: '1 heavy pickup hit per knockdown at 65% dmg with crisp gold ring.', recommended: true },
+      { id: 'bounce_juggle', label: 'Higher Bounce + Mid-Air Pop', shortLabel: 'BOUNCE', description: 'Raises first ground bounce (vz=148) with 260ms mid-bounce juggle window.' }
+    ],
+    files: ['src/entities/Enemy.ts', 'src/systems/CombatSystem.ts'],
+    applyHint: 'Promote chosen OTG bounce behavior and remove otgGroundBounce flag.'
+  },
+  {
+    id: 'P60',
+    batchId: 'batch-06',
+    flagKey: 'unarmedStrikeArcs',
+    title: 'Pixel-Snapped Unarmed Strike Smear Arcs',
+    tagline: 'Bring weapon-grade motion readability to bare-knuckle punches and kicks.',
+    category: 'animation',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Weapons show rich crescent ribbons, while unarmed finishers and blitzes have bare limbs.',
+    playtestTip: 'Perform jab -> jab -> finisher, blitz, and jump kick unarmed in W1-1.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Brian Unarmed', query: 'stage=w1-1&hero=brian' }],
+    variants: [
+      { id: 'off', label: 'No Unarmed Arcs', shortLabel: 'OFF', description: 'Bare sprite frames only during unarmed combat.' },
+      { id: 'finisher_smear', label: 'Finishers, Blitz & Air Arcs', shortLabel: 'FINISH', description: 'Hero-accent/white pixel smears on finishers, blitzes, and jump kicks.', recommended: true },
+      { id: 'full_combo_arcs', label: 'Full Combo Motion Arcs', shortLabel: 'FULL', description: 'Also adds subtle slim white snap arcs on jab1 and jab2.' }
+    ],
+    files: ['src/entities/Fighter.ts'],
+    applyHint: 'Promote chosen unarmed strike arcs and remove unarmedStrikeArcs flag.'
+  },
+  {
+    id: 'P61',
+    batchId: 'batch-06',
+    flagKey: 'enemyTelegraphPolish',
+    title: 'Enemy Windup Coil & Crisp Eye Spark',
+    tagline: 'Sharpen incoming attack readability without adding floor clutter.',
+    category: 'readability',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Subtle enemy windups in crowds benefit from clear body anticipation over floor lanes.',
+    playtestTip: 'Watch Corner Punks and Conehead wind up attacks in W1-1 and W1-3.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Boss Arena', query: 'stage=w1-3&hero=danny&boss=1' }],
+    variants: [
+      { id: 'off', label: 'Standard Glint Only', shortLabel: 'OFF', description: 'Existing 4-point telegraph glint and soft multiply pulse.' },
+      { id: 'coil_and_rim', label: '5deg Coil + Gold Rim Pulse', shortLabel: 'COIL', description: 'Backward anticipation lean plus crisp #ffcf44 pulse in final 140ms.', recommended: true },
+      { id: 'crisp_eye_spark', label: 'Coil + Red/White Eye Flash', shortLabel: 'SPARK', description: 'Backward lean plus sharp 110ms additive crimson/white spark bar.' }
+    ],
+    files: ['src/entities/Enemy.ts'],
+    applyHint: 'Promote chosen enemy telegraph polish and remove enemyTelegraphPolish flag.'
+  },
+  {
+    id: 'P62',
+    batchId: 'batch-06',
+    flagKey: 'crowdSeparationPolish',
+    title: 'Smart Enemy Spacing & Anti-Stacking Ring',
+    tagline: 'Keep brawling crowds readable instead of overlapping on a single pixel.',
+    category: 'readability',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Multiple grunts often stack close together in W1-1 waves, hiding hitboxes and silhouettes.',
+    playtestTip: 'Trigger Wave 1 or Wave 2 on W1-1 and let grunts circle your fighter.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Tight Legacy Separation', shortLabel: 'OFF', description: '22x14px separation threshold and 132px flank wait distance.' },
+      { id: 'crisp_spacing', label: 'Wider Anti-Stack Spacing', shortLabel: 'SPACE', description: '34x18px push radius (58/32 speed) with tighter 96px visible flanks.', recommended: true },
+      { id: 'cinematic_ring', label: 'Cinematic Surround Ring', shortLabel: 'RING', description: '112px framed flank ring plus post-knockdown scatter side flip.' }
+    ],
+    files: ['src/scenes/StageScene.ts', 'src/entities/Enemy.ts'],
+    applyHint: 'Promote chosen crowd separation tuning and remove crowdSeparationPolish flag.'
+  },
+  {
+    id: 'P63',
+    batchId: 'batch-06',
+    flagKey: 'blitzMomentumFeel',
+    title: 'Blitz Launch Streaks, Braking Skid & Cancel',
+    tagline: 'Give running blitzes punchier launch energy and cleaner post-hit flow.',
+    category: 'combat',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Blitz attacks stop flatly at the end of their dash with rigid recovery.',
+    playtestTip: 'Double-tap forward + Attack to blitz enemies in W1-1, then press Dodge/Jump on hit.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Standard Blitz Recovery', shortLabel: 'OFF', description: 'Existing blitz lunge with no streaks, skid puff, or late cancel.' },
+      { id: 'launch_skid', label: 'Streaks + Skid + Dodge Cancel', shortLabel: 'SKID', description: 'Additive launch streaks, braking dust + sparks, dodge/special cancel >=75%.', recommended: true },
+      { id: 'chain_cancel', label: 'Skid + Chase Jump Cancel', shortLabel: 'CHAIN', description: 'Also allows canceling a landed blitz directly into a forward chase jump.' }
+    ],
+    files: ['src/systems/FighterController.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Promote chosen blitz momentum polish and remove blitzMomentumFeel flag.'
+  },
+  {
+    id: 'P64',
+    batchId: 'batch-06',
+    flagKey: 'hurtRecoveryFeel',
+    title: 'Quick Knockdown Tech Roll & Wake-Up Pulse',
+    tagline: 'Eliminate sluggish floor downtime with skill-based quick recovery.',
+    category: 'combat',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Getting knocked down locks you out passively with no clear wake-up i-frame cue.',
+    playtestTip: 'Get knocked down in W1-1 or W1-3 and tap Jump/Dodge right as you hit the floor.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Boss Arena', query: 'stage=w1-3&hero=danny&boss=1' }],
+    variants: [
+      { id: 'off', label: 'Standard Floor Recovery', shortLabel: 'OFF', description: 'Fixed 860ms knockdown wait with no tech roll or wake-up ring.' },
+      { id: 'quick_tech_roll', label: 'Quick Tech Roll (240ms i-frame)', shortLabel: 'TECH', description: 'Tap Jump/Dodge near landing to roll out with #48e0f0 ring & TECH! popup.', recommended: true },
+      { id: 'crisp_wakeup', label: 'Tech Roll + Wake-Up Pulse', shortLabel: 'PULSE', description: 'Also pulses a crisp #48e0f0 pedestal ring on normal invulnerable wake-up.' }
+    ],
+    files: ['src/systems/FighterController.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Promote chosen knockdown recovery polish and remove hurtRecoveryFeel flag.'
+  },
+  {
+    id: 'P65',
+    batchId: 'batch-06',
+    flagKey: 'hitstopRhythmPolish',
+    title: 'Hitstop Rhythm & Multi-Hit Cleave Freeze',
+    tagline: 'Speed up light jabs while making finishers and crowd cleaves hit like thunder.',
+    category: 'combat',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Flat 42ms light hitstop slows quick jabs while multi-enemy cleaves feel no heavier than 1 target.',
+    playtestTip: 'Chain rapid combos and cleave 2+ Corner Punks at once in W1-1.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Hero Sword', query: 'stage=w1-1&hero=danny&weapon=hero_sword' }],
+    variants: [
+      { id: 'off', label: 'Uniform Legacy Hitstop', shortLabel: 'OFF', description: 'Existing fixed 42ms light / 74ms heavy hitstop regardless of cleave count.' },
+      { id: 'snappy_cadence', label: 'Snappy Jabs + Cleave Boost', shortLabel: 'SNAPPY', description: 'Faster 30/40ms jabs, crisp 84ms finisher, +14ms on 2+ target cleaves.', recommended: true },
+      { id: 'heavy_arcade_freeze', label: 'Heavy 98ms Finisher + Zoom', shortLabel: 'HEAVY', description: 'Snappy jabs, chunky 98ms finishers, +16ms cleave + 1.02 micro-zoom.' }
+    ],
+    files: ['src/systems/CombatSystem.ts'],
+    applyHint: 'Promote chosen hitstop cadence and remove hitstopRhythmPolish flag.'
   }
 ];
 
