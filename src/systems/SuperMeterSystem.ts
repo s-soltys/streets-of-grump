@@ -3,7 +3,8 @@ import { sessionStore } from './SessionStore';
 /**
  * Pure TypeScript 3-Segment Star Super Meter System.
  *
- * - Per-player 0..120 charge (3 equal pips of 40; starts each stage full at 120).
+ * - Per-player 0..120 charge (3 equal pips of 40; starts each stage at 0 so
+ *   specials and supers are hard-earned through combat).
  * - Quick Special costs 1 pip (40) for frequent crowd control and combo cancels.
  * - Super Special costs 3 pips (120, or 90 with `corvid_awakening`) for a unique
  *   invulnerable showstopper per hero.
@@ -17,20 +18,20 @@ export const SUPER_COST_BASE = 120;
 export const SUPER_COST_CORVID = 90;
 
 export const SUPER_GAIN = {
-  lightHit: 7,
-  heavyHit: 12,
-  specialEvent: 18, // wall juggle, dismount, armor break, just-evade
+  lightHit: 8,
+  heavyHit: 14,
+  specialEvent: 20, // wall juggle, dismount, armor break, just-evade
   damageTaken: 12,
-  comboTier: 16,
+  comboTier: 18,
   scorePickup: 24
 } as const;
 
 export type SuperGainKind = keyof typeof SUPER_GAIN;
 
 export class SuperMeterSystem {
-  private readonly meters: [number, number] = [SUPER_METER_MAX, SUPER_METER_MAX];
+  private readonly meters: [number, number] = [0, 0];
 
-  public reset(initial = SUPER_METER_MAX): void {
+  public reset(initial = 0): void {
     const clamped = Math.max(0, Math.min(SUPER_METER_MAX, Math.round(initial)));
     this.meters[0] = clamped;
     this.meters[1] = clamped;

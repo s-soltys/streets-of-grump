@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
-import { visualFlags } from '../systems/VisualFlags';
 import * as motion from '../systems/CombatMotion';
 import { BOSS_V4_FRAMES, BOSS_EXTENDED_FRAMES, ENEMY_EXTENDED_FRAMES, ENEMY_V4_FRAMES, ENEMY_FRAMES } from '../data/spriteFrames';
 import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
@@ -99,10 +98,6 @@ export class EnemyEntity {
   private slamWarningRing: Phaser.GameObjects.Ellipse | null = null;
   private telegraphGlint: Phaser.GameObjects.Graphics | null = null;
   private armorAuraRing: Phaser.GameObjects.Ellipse | null = null;
-  private underfootBg: Phaser.GameObjects.Rectangle | null = null;
-  private underfootFill: Phaser.GameObjects.Rectangle | null = null;
-  private spawnEntryInit = false;
-  private spawnDropActive = false;
   private stridePhase = 0;
   private strikeDuration = 0;
   private flightDuration = 0;
@@ -1235,39 +1230,9 @@ export class EnemyEntity {
       const centerX = (lockMinX + lockMaxX) * 0.5;
       const dir = this.worldX < centerX ? 1 : -1;
       this.facing = dir;
-      // Batch 10 P108: enemySpawnEntry
-      const entryMode = visualFlags.get('enemySpawnEntry');
-      if (!this.spawnEntryInit) {
-        this.spawnEntryInit = true;
-        if (!this.def.isBoss && entryMode === 'shadow_drop') {
-          this.worldX = Math.max(lockMinX + 42, Math.min(lockMaxX - 42, this.worldX + dir * 72));
-          this.z = 115;
-          this.vz = -40;
-          this.spawnDropActive = true;
-        }
-      }
-      if (this.spawnDropActive) {
-        this.vz -= 780 * dtSec;
-        this.z += this.vz * dtSec;
-        if (this.z <= 0) {
-          this.z = 0;
-          this.vz = 0;
-          this.spawnDropActive = false;
-          this.onGroundImpact?.(this.worldX, this.groundY, false);
-          this.state = 'idle';
-          this.playAnim('idle', true);
-        }
-        this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX - 64, lockMaxX + 64);
-        return;
-      }
-      const speedMult = !this.def.isBoss && entryMode === 'edge_dash' ? 1.62 : 1.15;
-      this.worldX += dir * this.def.walkSpeedX * speedMult * dtSec;
+      this.worldX += dir * this.def.walkSpeedX * 1.15 * dtSec;
       this.playAnim('walk', true);
       if (this.stateTimerMs <= 0 && this.worldX >= lockMinX + 28 && this.worldX <= lockMaxX - 28) {
-        if (!this.def.isBoss && entryMode === 'edge_dash') {
-          const dust = this.scene.add.rectangle(Math.round(this.worldX - dir * 8), Math.round(this.groundY - 1), 8, 3, 0xdbe4f5, 0.72).setDepth(this.groundY - 0.1);
-          this.scene.tweens.add({ targets: dust, x: dust.x - dir * 10, alpha: 0, duration: 180, onComplete: () => dust.destroy() });
-        }
         if (this.def.isBoss && !this.introRoarDone && this.playRoar(380)) {
           this.introRoarDone = true;
         } else {
@@ -1771,52 +1736,6 @@ export class EnemyEntity {
 
     this.updateBossPhaseAura(dtSec * 1000);
     this.updateArmorAura();
-    this.updateUnderfootPowerBar();
-  }
-
-  private updateUnderfootPowerBar(): void {
-    // Productized P101: slim 2px underfoot damage sliver (paired with compact top enemy bar)
-    if (this.dead || this.state === 'dying' || this.hp >= this.maxHp) {
-      if (this.underfootBg) this.underfootBg.setVisible(false);
-      if (this.underfootFill) this.underfootFill.setVisible(false);
-      return;
-    }
-
-    const rx = Math.round(this.worldX);
-    const by = Math.round(this.groundY + 7);
-    const barW = this.def.isBoss ? 34 : 22;
-    const barH = 2;
-
-    if (!this.underfootBg) {
-      this.underfootBg = this.scene.add
-        .rectangle(rx, by, barW + 2, barH + 2, 0x05060e, 0.9)
-        .setStrokeStyle(1, 0x3b4466, 0.95);
-    }
-    if (!this.underfootFill) {
-      this.underfootFill = this.scene.add
-        .rectangle(rx - barW * 0.5, by, barW, barH, 0xe63946, 0.98)
-        .setOrigin(0, 0.5);
-    }
-
-    const colors = [0xe63946, 0xffd633, 0x3be07e, 0xc084fc];
-    const bars = Math.max(1, this.def.bars);
-    const maxBarHp = this.maxHp / bars;
-    const barIdx = this.hp > 0 ? Math.min(bars - 1, Math.max(0, Math.floor((this.hp - 0.01) / maxBarHp))) : 0;
-    const inBar = this.hp > 0 ? this.hp - barIdx * maxBarHp : 0;
-    const frac = Math.max(0, Math.min(1, inBar / Math.max(1, maxBarHp)));
-    const fillW = Math.max(this.hp > 0 ? 1 : 0, Math.round(barW * frac));
-
-    this.underfootBg
-      .setVisible(true)
-      .setPosition(rx, by)
-      .setSize(barW + 2, barH + 2)
-      .setDepth(this.groundY + 0.15);
-    this.underfootFill
-      .setVisible(fillW > 0)
-      .setPosition(Math.round(rx - barW * 0.5), by)
-      .setSize(fillW, barH)
-      .setFillStyle(colors[Math.min(3, barIdx)], 0.98)
-      .setDepth(this.groundY + 0.16);
   }
 
   private getBossAuraColor(): number {
@@ -1915,10 +1834,6 @@ export class EnemyEntity {
       this.phaseRingGfx.destroy();
       this.phaseRingGfx = null;
     }
-    this.underfootBg?.destroy();
-    this.underfootBg = null;
-    this.underfootFill?.destroy();
-    this.underfootFill = null;
     this.sprite.destroy();
     this.shadow.destroy();
   }

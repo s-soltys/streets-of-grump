@@ -1,7 +1,7 @@
 /**
  * Multi-Batch Visual Pitch Registry (Studio-only, excluded from prod/standalone builds).
  *
- * Batches 01-09 are resolved & archived. Batch 10 (P103-P114) is active.
+ * Batches 01-10 are resolved & archived. No active visual pitches.
  */
 
 import type { VisualFlagKey } from '../systems/VisualFlags';
@@ -87,10 +87,10 @@ export const PITCH_BATCHES: readonly PitchBatchDef[] = [
   {
     id: 'batch-10',
     number: 10,
-    title: 'Batch 10: Hero Supers, Scenes, Co-Op & Boss Craft',
-    subtitle: 'Unique Brian & Arin supers, Character Select & World Map life, compact combo HUD, enemy spawns, co-op link cues, boss mood/finale/audio, pickups & race turbo feel.',
+    title: 'Batch 10: Hero Supers, Scenes, Co-Op & Boss Craft (Resolved)',
+    subtitle: 'Archived: 3 productized (P103 upgraded shuriken_vortex, P104 upgraded rage_quake, P106 route_pulse) · 9 rejected & stripped.',
     createdAt: '2026-12-21',
-    status: 'active',
+    status: 'resolved',
     pitchIds: ['P103', 'P104', 'P105', 'P106', 'P107', 'P108', 'P109', 'P110', 'P111', 'P112', 'P113', 'P114']
   },
   {
@@ -177,6 +177,18 @@ export const PITCH_BATCHES: readonly PitchBatchDef[] = [
 ];
 
 export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
+  { id: 'P103', batchId: 'batch-10', flagKey: 'brianSuperStyle', title: 'Brian Unique Super Finale', outcome: 'productized', variant: 'shuriken_vortex (upgraded)', note: 'Upgraded 3-wave 24-shuriken helix vortex, shadow dash slashes, 4 hit ticks & custom super_brian SFX.' },
+  { id: 'P104', batchId: 'batch-10', flagKey: 'arinSuperStyle', title: 'Arin Unique Super Finale', outcome: 'productized', variant: 'rage_quake (upgraded)', note: 'Upgraded 5 cascading magma fissure geysers, lava cracks, flying rock debris & custom super_arin SFX.' },
+  { id: 'P105', batchId: 'batch-10', flagKey: 'charSelectPolish', title: 'Character Select Stage Spotlight', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
+  { id: 'P106', batchId: 'batch-10', flagKey: 'worldMapLive', title: 'World Map Route Pulse & Clouds', outcome: 'productized', variant: 'route_pulse', note: 'Permanently promoted traveling gold route beacon dots on World Map.' },
+  { id: 'P107', batchId: 'batch-10', flagKey: 'comboStyleShift', title: 'Combo Counter Compact & Rank Glow', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
+  { id: 'P108', batchId: 'batch-10', flagKey: 'enemySpawnEntry', title: 'Enemy Spawn Entry Polish', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
+  { id: 'P109', batchId: 'batch-10', flagKey: 'coopLinkCue', title: 'Co-Op & Tag-Swap Link Cue', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
+  { id: 'P110', batchId: 'batch-10', flagKey: 'bossArenaMood', title: 'Boss Lock Arena Lighting Mood', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
+  { id: 'P111', batchId: 'batch-10', flagKey: 'pickupBeaconPolish', title: 'Pickup Bob & Shine Sweep', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
+  { id: 'P112', batchId: 'batch-10', flagKey: 'raceTurboFeel', title: 'Race Turbo Speedlines & Exhaust Trails', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
+  { id: 'P113', batchId: 'batch-10', flagKey: 'bossDefeatFinale', title: 'Boss Defeat Finale Flourish', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
+  { id: 'P114', batchId: 'batch-10', flagKey: 'bossVoiceAudio', title: 'Boss Warning & Armor Break Audio', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
   { id: 'P89', batchId: 'batch-09', flagKey: 'superCinema', title: 'Super Time-Slow & Darkening Drama', outcome: 'productized', variant: 'time_eclipse', note: '860ms 0.12x slow-mo, 0.84 veil darkening, 1.08x zoom, light-cut flash.' },
   { id: 'P90', batchId: 'batch-09', flagKey: 'superBlastStyle', title: 'Super Mega-Beam vs Global Nova', outcome: 'productized', variant: 'prism_cannon', note: 'Closed with recommended 58px Prism Cannon and golden ground scorch.' },
   { id: 'P91', batchId: 'batch-09', flagKey: 'superAuraStyle', title: 'Encore Power-Up Aura Signature', outcome: 'productized', variant: 'star_sovereign', note: '4 orbiting diamond stars and bolder 0.50-alpha Encore afterimages.' },
@@ -609,252 +621,7 @@ export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
   }
 ];
 
-export const VISUAL_PITCHES: readonly VisualPitchDef[] = [
-  {
-    id: 'P103',
-    batchId: 'batch-10',
-    flagKey: 'brianSuperStyle',
-    title: 'Brian Unique Super Finale',
-    tagline: 'Give Ninja Brian his own unmistakable Shadow Eclipse or Shuriken Vortex super.',
-    category: 'features',
-    scale: 'L',
-    status: 'proposed',
-    problemSolved: 'All three heroes currently share Danny Starlight Prism Cannon when holding Special at 3 pips.',
-    playtestTip: 'Start W1-1 as Brian and hold Special (C/L/H or Pad Y) at full 3 pips.',
-    launchQuery: 'stage=w1-1&hero=brian',
-    altLaunch: [{ label: 'Boss Room', query: 'stage=w1-3&hero=brian&boss=1' }],
-    variants: [
-      { id: 'off', label: 'Shared Prism Cannon', shortLabel: 'SHARED', description: 'Uses the shared productized Prism Cannon beam.' },
-      { id: 'shadow_eclipse', label: 'Shadow Eclipse', shortLabel: 'ECLIPSE', description: 'Deep indigo ink veil with crisp white/cyan horizontal iaijutsu slash arcs tearing across the wave.', recommended: true },
-      { id: 'shuriken_vortex', label: 'Shuriken Vortex', shortLabel: 'VORTEX', description: 'Orbiting cyan/violet shuriken ring spinning out from Brian and shredding nearby foes.' }
-    ],
-    files: ['src/systems/FighterController.ts', 'src/scenes/StageScene.ts'],
-    applyHint: 'Keep chosen Brian super choreography and retire brianSuperStyle.'
-  },
-  {
-    id: 'P104',
-    batchId: 'batch-10',
-    flagKey: 'arinSuperStyle',
-    title: 'Arin Unique Super Finale',
-    tagline: 'Give Arin an explosive Rage Quake or spinning Grump Cyclone super.',
-    category: 'features',
-    scale: 'L',
-    status: 'proposed',
-    problemSolved: 'Arin deserves a brawling, hot-headed signature payoff distinct from Danny and Brian.',
-    playtestTip: 'Start W1-1 as Arin and hold Special (C/L/H or Pad Y) at full 3 pips.',
-    launchQuery: 'stage=w1-1&hero=arin',
-    altLaunch: [{ label: 'Boss Room', query: 'stage=w1-3&hero=arin&boss=1' }],
-    variants: [
-      { id: 'off', label: 'Shared Prism Cannon', shortLabel: 'SHARED', description: 'Uses the shared productized Prism Cannon beam.' },
-      { id: 'rage_quake', label: 'Rage Quake', shortLabel: 'QUAKE', description: 'Ground-splitting crimson/gold shockwaves slamming outward with rising stone shards.', recommended: true },
-      { id: 'grump_cyclone', label: 'Grump Cyclone', shortLabel: 'CYCLONE', description: 'Towering swirling crimson/gold vortex column pulling debris up around Arin.' }
-    ],
-    files: ['src/systems/FighterController.ts', 'src/scenes/StageScene.ts'],
-    applyHint: 'Keep chosen Arin super choreography and retire arinSuperStyle.'
-  },
-  {
-    id: 'P105',
-    batchId: 'batch-10',
-    flagKey: 'charSelectPolish',
-    title: 'Character Select Stage Spotlight',
-    tagline: 'Elevate the arcade hero select screen with subtle spotlight framing or roster motion.',
-    category: 'ui',
-    scale: 'S',
-    status: 'proposed',
-    problemSolved: 'Hero selection cards sit evenly lit with minimal contrast between focused and idle fighters.',
-    playtestTip: 'Open CharacterSelectScene and cycle between Danny, Brian, and Arin.',
-    launchQuery: 'scene=CharacterSelectScene',
-    variants: [
-      { id: 'off', label: 'Current Grid', shortLabel: 'OFF', description: 'Existing static character select backdrop and cards.' },
-      { id: 'stage_spotlight', label: 'Stage Spotlight', shortLabel: 'SPOT', description: 'Soft gold/cyan vertical spotlight cone behind the focused hero card.', recommended: true },
-      { id: 'roster_preview', label: 'Roster Pulse Trim', shortLabel: 'PULSE', description: 'Crisp animated gold corner framing and subtle hover bounce on selection.' }
-    ],
-    files: ['src/scenes/CharacterSelectScene.ts'],
-    applyHint: 'Keep chosen select-screen framing and retire charSelectPolish.'
-  },
-  {
-    id: 'P106',
-    batchId: 'batch-10',
-    flagKey: 'worldMapLive',
-    title: 'World Map Route Pulse & Clouds',
-    tagline: 'Give the Glasgow-to-Spire campaign map living travel cues without UI noise.',
-    category: 'backgrounds',
-    scale: 'S',
-    status: 'proposed',
-    problemSolved: 'The overworld map image and route nodes sit completely still between stages.',
-    playtestTip: 'Open WorldMapScene and inspect the route line and upper sky band.',
-    launchQuery: 'scene=WorldMapScene',
-    variants: [
-      { id: 'off', label: 'Static Map', shortLabel: 'OFF', description: 'Existing static map nodes and background.' },
-      { id: 'route_pulse', label: 'Route Beacon Pulse', shortLabel: 'PULSE', description: 'Soft traveling gold beacon dots along the active campaign route.', recommended: true },
-      { id: 'sky_clouds', label: 'Drifting Cloud Wisps', shortLabel: 'CLOUDS', description: 'Low-alpha drifting sky wisps gliding across the top map horizon.' }
-    ],
-    files: ['src/scenes/WorldMapScene.ts'],
-    applyHint: 'Keep chosen world map ambience and retire worldMapLive.'
-  },
-  {
-    id: 'P107',
-    batchId: 'batch-10',
-    flagKey: 'comboStyleShift',
-    title: 'Combo Counter Compact & Rank Glow',
-    tagline: 'Refine the active hit-combo badge to feel sleeker and match the retro palette.',
-    category: 'ui',
-    scale: 'S',
-    status: 'proposed',
-    problemSolved: 'High combos can read louder and cleaner with tighter framing or rank-tinted glow.',
-    playtestTip: 'Chain 5-15 hits on W1-1 and watch the top combo badge update.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    variants: [
-      { id: 'off', label: 'Standard Badge', shortLabel: 'OFF', description: 'Existing combo counter plate and decay bar.' },
-      { id: 'compact_ticker', label: 'Compact Ticker', shortLabel: 'SLIM', description: 'Tighter #05060e ticker strip with a thin high-contrast cyan/gold decay line.', recommended: true },
-      { id: 'rank_glow', label: 'Rank-Tinted Glow', shortLabel: 'GLOW', description: 'Border and bar escalate cyan -> gold -> crimson as the hit count climbs.' }
-    ],
-    files: ['src/scenes/HudScene.ts'],
-    applyHint: 'Keep chosen combo badge style and retire comboStyleShift.'
-  },
-  {
-    id: 'P108',
-    batchId: 'batch-10',
-    flagKey: 'enemySpawnEntry',
-    title: 'Enemy Spawn Entry Polish',
-    tagline: 'Replace stiff walk-ins with snappy edge dashes or shadowy street drops.',
-    category: 'animation',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'Wave reinforcements walk onto screen slowly before engaging the brawl.',
-    playtestTip: 'Clear enemies on W1-1 and watch the next reinforcement wave enter the lane.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    variants: [
-      { id: 'off', label: 'Standard Walk-In', shortLabel: 'OFF', description: 'Existing constant-speed horizontal edge entry.' },
-      { id: 'edge_dash', label: 'Edge Dash Skid', shortLabel: 'DASH', description: 'Brisk horizontal dash entry with a subtle cyan/dust arrival cue.', recommended: true },
-      { id: 'shadow_drop', label: 'Sky Drop Entry', shortLabel: 'DROP', description: 'Vertical drop-in onto the shadow with a crisp touchdown dust puff.' }
-    ],
-    files: ['src/entities/Enemy.ts'],
-    applyHint: 'Keep chosen enemy entry choreography and retire enemySpawnEntry.'
-  },
-  {
-    id: 'P109',
-    batchId: 'batch-10',
-    flagKey: 'coopLinkCue',
-    title: 'Co-Op & Tag-Swap Link Cue',
-    tagline: 'Spotlight mid-combo tag swaps and simultaneous 2P double-team hits.',
-    category: 'features',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'Tagging mid-combo or landing a 2P pincer attack feels just like a normal single hit.',
-    playtestTip: 'Hit a foe then press Swap (E/U), or play 2P Co-Op and hit the same enemy within 400ms.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    altLaunch: [{ label: 'Boss Room', query: 'stage=w1-3&hero=danny&boss=1' }],
-    variants: [
-      { id: 'off', label: 'No Link Cue', shortLabel: 'OFF', description: 'Standard swap and independent 2P hit sparks.' },
-      { id: 'swap_tether', label: 'Swap Chain Tether', shortLabel: 'TETHER', description: 'Brief additive gold/cyan tether arc linking the outgoing and incoming hero on mid-combo swap.', recommended: true },
-      { id: 'assist_synergy', label: 'Cross-Hit Synergy Flash', shortLabel: 'SYNERGY', description: 'Crisp pixel burst and LINK +250 pop when both partners strike the same foe within 400ms.' }
-    ],
-    files: ['src/systems/FighterController.ts', 'src/scenes/StageScene.ts'],
-    applyHint: 'Keep chosen co-op/tag link cue and retire coopLinkCue.'
-  },
-  {
-    id: 'P110',
-    batchId: 'batch-10',
-    flagKey: 'bossArenaMood',
-    title: 'Boss Lock Arena Lighting Mood',
-    tagline: 'Shift the street lighting when a boss locks the screen so fights feel climactic.',
-    category: 'atmosphere',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'Boss rooms share the same ambient wash as regular street encounters.',
-    playtestTip: 'Load the Conehead boss fight on W1-3 and watch the backdrop and outer edges.',
-    launchQuery: 'stage=w1-3&hero=danny&boss=1',
-    variants: [
-      { id: 'off', label: 'Standard Lighting', shortLabel: 'OFF', description: 'Regular stage tinting and light pools during boss fights.' },
-      { id: 'eclipse_tint', label: 'Eclipse Backdrop Tint', shortLabel: 'ECLIPSE', description: 'Slightly deepens sky/midground contrast so fighter silhouettes and gold hits pop.', recommended: true },
-      { id: 'spotlight_lock', label: 'Edge Frame Beams', shortLabel: 'BEAMS', description: 'Subtle pooled vertical edge accent beams framing the locked arena sides.' }
-    ],
-    files: ['src/systems/StageParallaxRenderer.ts', 'src/scenes/StageScene.ts'],
-    applyHint: 'Keep chosen boss arena mood and retire bossArenaMood.'
-  },
-  {
-    id: 'P111',
-    batchId: 'batch-10',
-    flagKey: 'pickupBeaconPolish',
-    title: 'Pickup Bob & Shine Sweep',
-    tagline: 'Make dropped food and 1UP pickups gently catch the eye without floor clutter.',
-    category: 'readability',
-    scale: 'S',
-    status: 'proposed',
-    problemSolved: 'Idle food drops sit completely motionless on dark asphalt during hectic brawls.',
-    playtestTip: 'Break a crate on W1-1 and watch the dropped food pickup before grabbing it.',
-    launchQuery: 'stage=w1-1&hero=danny&demoHp=55',
-    variants: [
-      { id: 'off', label: 'Static Pickup', shortLabel: 'OFF', description: 'Existing beacon ring and stationary pickup sprite.' },
-      { id: 'gentle_bob', label: 'Gentle Float Bob', shortLabel: 'BOB', description: 'Subtle 2.2px sinusoidal hover keeping the item grounded above its shadow.', recommended: true },
-      { id: 'shine_sweep', label: 'Diagonal Glint Sweep', shortLabel: 'SHINE', description: 'Periodic crisp white glint bar sweeping across the pickup sprite.' }
-    ],
-    files: ['src/entities/Pickup.ts'],
-    applyHint: 'Keep chosen pickup polish and retire pickupBeaconPolish.'
-  },
-  {
-    id: 'P112',
-    batchId: 'batch-10',
-    flagKey: 'raceTurboFeel',
-    title: 'Race Turbo Speedlines & Exhaust Trails',
-    tagline: 'Amplify the rush of hitting Turbo in both highway and vertical spire races.',
-    category: 'combat',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'Boosting speeds up scrolling, but the outer frame and exhaust could sell the surge harder.',
-    playtestTip: 'Launch W2-R, collect charge/rings, and tap Special (C) or Dodge to fire Turbo.',
-    launchQuery: 'stage=w2-r&hero=danny',
-    altLaunch: [{ label: 'Vertical Spire', query: 'stage=w3-r&hero=danny' }],
-    variants: [
-      { id: 'off', label: 'Baseline Turbo', shortLabel: 'OFF', description: 'Existing bike/skiff boost and baseline sky speedlines.' },
-      { id: 'speed_vignette', label: 'Edge Speed Vignette', shortLabel: 'VIGNETTE', description: '6 pooled cyan/gold edge speed streaks zipping along the outer rails during boost.', recommended: true },
-      { id: 'boost_trails', label: 'Exhaust Ribbon Trails', shortLabel: 'TRAILS', description: 'Additive cyan/gold exhaust ribbons streaming behind boosting bikes and skiffs.' }
-    ],
-    files: ['src/scenes/HorizontalRaceScene.ts', 'src/scenes/VerticalRaceScene.ts'],
-    applyHint: 'Keep chosen turbo feedback and retire raceTurboFeel.'
-  },
-  {
-    id: 'P113',
-    batchId: 'batch-10',
-    flagKey: 'bossDefeatFinale',
-    title: 'Boss Defeat Finale Flourish',
-    tagline: 'Give clearing a boss stage an unmistakable arcade curtain call.',
-    category: 'combat',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'Once the boss KO explosion ends, victory hold settles calmly before StageClear.',
-    playtestTip: 'Defeat Conehead on W1-3 and watch the victory hold transition.',
-    launchQuery: 'stage=w1-3&hero=danny&boss=1',
-    variants: [
-      { id: 'off', label: 'Standard Victory Hold', shortLabel: 'OFF', description: 'Existing spotlight and victory spark rise.' },
-      { id: 'dramatic_fade', label: 'Dramatic Edge Fade', shortLabel: 'FADE', description: 'Clean dark-ink contrast curtain framing the victorious hero as embers fade.', recommended: true },
-      { id: 'gold_burst', label: 'Golden Starburst Wave', shortLabel: 'BURST', description: 'Radial golden confetti/star sparks and crisp dual expanding victory rings.' }
-    ],
-    files: ['src/scenes/StageScene.ts'],
-    applyHint: 'Keep chosen boss defeat flourish and retire bossDefeatFinale.'
-  },
-  {
-    id: 'P114',
-    batchId: 'batch-10',
-    flagKey: 'bossVoiceAudio',
-    title: 'Boss Warning & Armor Break Audio',
-    tagline: 'Compare heavier sub-bass boss roars against crisp arcade sting accents.',
-    category: 'sound',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'Boss warning sirens and armor shatter beats can punch harder in the modern FM mix.',
-    playtestTip: 'Use the A/B audio buttons below, then jump into W1-3 to trigger boss warning/break.',
-    launchQuery: 'stage=w1-3&hero=danny&boss=1',
-    variants: [
-      { id: 'off', label: 'Current Boss Mix', shortLabel: 'OFF', description: 'Existing warning siren and armor break noise crunch.' },
-      { id: 'sub_roar', label: 'Sub-Bass Roar Drop', shortLabel: 'ROAR', description: 'Adds a deep sub-bass drop beneath boss warnings and armor shatter hits.', recommended: true },
-      { id: 'arcade_sting', label: 'Sharp Arcade Sting', shortLabel: 'STING', description: 'Brighter brassy dual-pitch sting slicing cleanly over boss music.' }
-    ],
-    files: ['src/audio/sfx.ts'],
-    applyHint: 'Keep chosen boss audio layer and retire bossVoiceAudio.'
-  }
-];
+export const VISUAL_PITCHES: readonly VisualPitchDef[] = [];
 
 export function getPitchesForBatch(batchId: string): VisualPitchDef[] {
   return VISUAL_PITCHES.filter((p) => p.batchId === batchId);

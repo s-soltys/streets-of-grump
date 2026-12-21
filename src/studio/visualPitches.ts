@@ -40,13 +40,7 @@ interface AuditionCue {
   seq: readonly { sfx: SfxName; delay: number }[];
 }
 
-const PITCH_AUDITION_CUES: Partial<Record<VisualFlagKey, readonly AuditionCue[]>> = {
-  bossVoiceAudio: [
-    { label: 'BOSS WARNING', seq: [{ sfx: 'boss_warning', delay: 0 }] },
-    { label: 'ARMOR BREAK', seq: [{ sfx: 'armor_break', delay: 0 }] },
-    { label: 'WARN -> SHATTER', seq: [{ sfx: 'boss_warning', delay: 0 }, { sfx: 'armor_break', delay: 0.55 }] }
-  ]
-};
+const PITCH_AUDITION_CUES: Partial<Record<VisualFlagKey, readonly AuditionCue[]>> = {};
 
 function auditionSequence(seq: readonly { sfx: SfxName; delay: number }[], mode: string, baseDelay = 0): void {
   fmSynth.unlock();

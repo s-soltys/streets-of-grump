@@ -343,7 +343,7 @@ test('session visual flag overrides stay temporary and help reflects productized
   assert.equal(saved.crt, false);
   assert.equal(saved.vdpQuantize, true);
   assert.equal(await page.evaluate(() => localStorage.getItem('streets-of-grump-visual-flags-v1')), null);
-  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), 'bossArenaMood:eclipse_tint');
+  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), '');
   assert.equal(await page.locator('#screen-viewport').evaluate(el => el.classList.contains('bloom-off')), true);
   await page.locator('#btn-vdp').click();
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'false');
@@ -471,6 +471,17 @@ test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore s
   const { page, scene, advance } = await openGame(browser, t, '?stage=w1-1&hero=danny');
   assert.equal(await scene(), 'StageScene');
 
+  // Hard-earned meter starts at 0 (no free full super at stage start)
+  const startSnap = await page.evaluate(() => {
+    const sc = current();
+    return { meter: sc.superMeter.getValue(0), pips: sc.superMeter.getPips(0) };
+  });
+  assert.equal(startSnap.meter, 0);
+  assert.equal(startSnap.pips, 0);
+
+  // Refill to 120 for testing Quick Special cancel -> spends 40 (1 pip), leaves 80
+  await page.evaluate(() => { current().superMeter.refill(0, 120); });
+
   // 1. Tap Attack (z) then cancel straight into Quick Special (c) -> spends 40 (1 pip), leaves 80
   await page.keyboard.down('z');
   await advance(1);
@@ -525,10 +536,10 @@ test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore s
   assert.equal(superStart.meter, 0);
   assert.equal(superStart.tex, 'super-danny');
 
-  // Advance across shockwave/comet/Encore beats
+  // Advance across slower 1850ms shockwave/comet/Encore beats
   let sawComets = false;
-  for (let i = 0; i < 16; i++) {
-    await advance(5);
+  for (let i = 0; i < 24; i++) {
+    await advance(6);
     const hasComet = await page.evaluate(() => current().projectiles.some(p => p.kind === 'star_comet'));
     if (hasComet) sawComets = true;
   }
@@ -549,7 +560,7 @@ test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore s
   assert.ok(superEnd.encoreBuffMs > 0, 'expected Encore Groove buff active after Super Special');
   assert.ok(superEnd.hpAfter >= hpBeforeSuper + 18, `expected Encore rally heal >= +18 HP (${hpBeforeSuper} -> ${superEnd.hpAfter})`);
 
-  // Also verify Hold Special (>= 220ms at full 3 pips) launches Super Power-Up Mode & slow-mo!
+  // Also verify Hold Special (>= 480ms at full 3 pips) launches Super Power-Up Mode & extended slow-mo!
   await page.evaluate(() => {
     const sc = current();
     const f = sc.fighters[0];
@@ -561,7 +572,7 @@ test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore s
   });
   const hpBeforeHold = await page.evaluate(() => current().fighters[0].hp);
   await page.keyboard.down('c');
-  await advance(18);
+  await advance(34);
   await page.keyboard.up('c');
 
   const holdSnap = await page.evaluate(() => {
@@ -576,10 +587,10 @@ test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore s
   });
   assert.equal(holdSnap.state, 'super_special');
   assert.equal(holdSnap.meter, 0);
-  assert.ok(holdSnap.slowMoMs > 0, 'expected world slow-mo active on Hold Special Super');
+  assert.ok(holdSnap.slowMoMs > 1000, `expected extended world slow-mo > 1000ms, got ${holdSnap.slowMoMs}`);
   assert.equal(holdSnap.tex, 'super-danny');
 
-  await advance(80);
+  await advance(130);
   const holdEnd = await page.evaluate(() => {
     const f = current().fighters[0];
     return {
@@ -595,6 +606,24 @@ test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore s
   assert.ok(holdEnd.encoreBuffMs > 0);
   assert.ok(holdEnd.dmgMult > 1);
   assert.ok(holdEnd.hpAfter >= hpBeforeHold + 18, `expected Hold Super rally heal >= +18 HP (${hpBeforeHold} -> ${holdEnd.hpAfter})`);
+
+  // Verify Brian and Arin upgraded unique supers launch cleanly
+  for (const hero of ['brian', 'arin']) {
+    const s = await openGame(browser, t, `?stage=w1-1&hero=${hero}`);
+    await s.page.evaluate(() => { current().superMeter.refill(0, 120); });
+    await s.page.keyboard.down('c');
+    await s.page.keyboard.down('z');
+    await s.advance(3);
+    await s.page.keyboard.up('c');
+    await s.page.keyboard.up('z');
+    const hs = await s.page.evaluate(() => {
+      const sc = current();
+      return { state: sc.fighters[0].state, meter: sc.superMeter.getValue(0), slowMoMs: sc.superSlowMoMs };
+    });
+    assert.equal(hs.state, 'super_special', `${hero} super should launch`);
+    assert.equal(hs.meter, 0);
+    assert.ok(hs.slowMoMs > 1000, `${hero} super slow-mo ${hs.slowMoMs} <= 1000`);
+  }
 });
 
 test('forward-throwing Corner Punk uses airborne flight frames 30..33 with zero rigid rotation', async t => {
@@ -801,27 +830,14 @@ test('arcade step carries the hitbox and productized contact pose holds through 
   assert.equal(after.timeScale, 1);
 });
 
-test('Studio opens Batch 10 with audition controls, steps a paused loop and keeps archived batches accessible', async t => {
+test('Studio archives Batch 10 with 3 accepted and 9 rejected and exposes zero visual pitch flags', async t => {
   const { page } = await openGame(browser, t);
   await page.goto('https://cabinet.test/studio/index.html');
   await page.locator('#tab-pitches').click();
   const select = page.locator('#pitch-batch-select');
   assert.equal(await select.inputValue(), 'batch-10');
-  assert.equal(await page.locator('.pitch-card').count(), 12);
-  const pitch = page.locator('[data-pitch-id="P103"]');
-  await pitch.locator('.pitch-rate').click();
-  assert.equal(await pitch.locator('.pitch-rate').innerText(), '0.5×');
-  await pitch.locator('[data-step="1"]').click();
-  assert.equal(await pitch.locator('.pitch-play-btn').getAttribute('aria-pressed'), 'false');
-  const position = () => pitch.locator('.pitch-loop-fill').evaluate(el => parseFloat(el.style.width));
-  const now = await position();
-  await pitch.locator('[data-step="-1"]').click();
-  assert.ok(Math.abs(((now - await position() + 100) % 100) - 100 / 240) < 0.001);
-  await page.locator('[data-pitch-id="P114"] .pitch-audition-ab').click();
-  await pitch.locator('.pitch-sandbox-btn').click();
-  const iframe = page.frameLocator('#sb-iframe');
-  await iframe.locator('#screen-viewport[data-vf-active="brianSuperStyle:shadow_eclipse"]').waitFor();
-  await page.locator('#sb-close').click();
+  assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 3);
+  assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 9);
   await select.selectOption('batch-09');
   assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 9);
   assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 5);
@@ -835,9 +851,12 @@ test('Studio opens Batch 10 with audition controls, steps a paused loop and keep
   assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 10);
   await select.selectOption('batch-05');
   assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 12);
+  await page.locator('#tab-flags').click();
+  assert.match(await page.locator('[data-filter="visual_pitch"]').innerText(), /\(0\)/);
+  assert.equal(await page.locator('.vf-variant-select').count(), 0);
 });
 
-test('productized Batch 08/09 defaults run without flags and Batch 10 flags toggle cleanly', async t => {
+test('classic SoR2 HUD and productized Batch 08-10 defaults run with zero active visual flags', async t => {
   const { page, advance } = await openGame(browser, t, '?stage=w1-1&hero=brian&vfMode=preview');
   await page.keyboard.down('b');
   await advance(1);
@@ -852,11 +871,12 @@ test('productized Batch 08/09 defaults run without flags and Batch 10 flags togg
       angle: f.sprite.angle,
       alpha: f.sprite.alpha,
       hasPlumeTex: game.textures.exists('combat-footPlumes'),
-      hasLegacyEnemy: Boolean(h.enemyContainer),
-      hasLegacySuper: Boolean(h.p1SuperBack),
-      crestVisible: h.p1PowerUi.crestGems[0].visible,
+      hpBarH: h.p1HpFill.height,
+      segCount: h.p1PowerUi.segments.length,
+      segVisible: h.p1PowerUi.segments[0].visible,
       compactW: h.compactEnemyPanel.width,
-      compactH: h.compactEnemyPanel.height
+      compactH: h.compactEnemyPanel.height,
+      hasUnderfoot: f.underfootPowerPips !== undefined
     };
   });
   assert.equal(tuck.state, 'dodge');
@@ -864,10 +884,12 @@ test('productized Batch 08/09 defaults run without flags and Batch 10 flags togg
   assert.notEqual(tuck.angle, 0);
   assert.equal(tuck.alpha, 1);
   assert.equal(tuck.hasPlumeTex, true);
-  assert.equal(tuck.hasLegacyEnemy, false);
-  assert.equal(tuck.hasLegacySuper, false);
-  assert.equal(tuck.crestVisible, true);
-  assert.ok(tuck.compactW <= 150 && tuck.compactH <= 32, `unexpected 1P enemy bar ${tuck.compactW}x${tuck.compactH}`);
+  assert.ok(tuck.hpBarH >= 10, `expected bold SoR2 HP bar >= 10px, got ${tuck.hpBarH}`);
+  assert.equal(tuck.segCount, 3);
+  assert.equal(tuck.segVisible, true);
+  assert.equal(tuck.compactW, 190);
+  assert.ok(tuck.compactH <= 28, `unexpected 1P enemy bar height ${tuck.compactH}`);
+  assert.equal(tuck.hasUnderfoot, false);
 
   await page.evaluate(() => window.postMessage({
     type: 'sog:set-visual-flags',
@@ -877,21 +899,96 @@ test('productized Batch 08/09 defaults run without flags and Batch 10 flags togg
     },
     replaceAll: true
   }, location.origin));
-  await page.waitForFunction(() =>
-    document.querySelector('#screen-viewport').dataset.vfActive.includes('comboStyleShift:compact_ticker')
-  );
-  await advance(3);
-  const activeFlags = await page.evaluate(() =>
-    document.querySelector('#screen-viewport').dataset.vfActive
-  );
-  assert.match(activeFlags, /bossArenaMood:eclipse_tint/);
-
-  await page.evaluate(() => window.postMessage({
-    type: 'sog:set-visual-flags',
-    flags: {},
-    replaceAll: true
-  }, location.origin));
-  await page.waitForFunction(() => document.querySelector('#screen-viewport').dataset.vfActive === '');
   await advance(2);
   assert.equal(await page.evaluate(() => document.querySelector('#screen-viewport').dataset.vfActive), '');
+});
+
+test('Title and stage actors stay grounded, 2P HUD clears badges, and Corvid awakening hides persistent aura', async t => {
+  // 1. Title screen hero trio sits on lower sidewalks / wet cobblestones
+  const title = await openGame(browser, t);
+  const trio = await title.page.evaluate(() =>
+    current().heroSprites.map(h => ({ key: h.key, x: h.sprite.x, y: h.sprite.y }))
+  );
+  assert.equal(trio.length, 3);
+  for (const h of trio) {
+    assert.ok(h.x >= 68 && h.x <= 412, `${h.key} x=${h.x}`);
+    assert.ok(h.y >= 324 && h.y <= 352, `${h.key} y=${h.y}`);
+  }
+
+  // 2. Calibrated stage floor bounds & sprite foot-anchor alignment on w1-1, w2-2, w3-2
+  for (const stageId of ['w1-1', 'w2-2', 'w3-2']) {
+    const s = await openGame(browser, t, `?stage=${stageId}`);
+    await s.page.keyboard.down('d');
+    await s.advance(20);
+    await s.page.keyboard.up('d');
+    const report = await s.page.evaluate(() => {
+      const sc = current();
+      const { walkMinY, walkMaxY } = sc.stageDef;
+      const checks = [];
+      for (const f of sc.fighters) {
+        checks.push({ kind: 'fighter', y: f.groundY, z: f.z, sy: f.sprite.y, originY: f.sprite.originY, expectedOrigin: f.sizeProfile.footAnchorY / f.sizeProfile.frameHeight });
+      }
+      for (const e of sc.enemies) {
+        if (!e.dead) checks.push({ kind: 'enemy', y: e.groundY, z: e.z, sy: e.sprite.y, originY: e.sprite.originY, expectedOrigin: e.sizeProfile.footAnchorY / e.sizeProfile.frameHeight });
+      }
+      for (const p of sc.props) {
+        checks.push({ kind: 'prop', y: p.groundY });
+      }
+      for (const pk of sc.pickups) {
+        checks.push({ kind: 'pickup', y: pk.groundY });
+      }
+      return { walkMinY, walkMaxY, checks };
+    });
+    for (const c of report.checks) {
+      assert.ok(
+        c.y >= report.walkMinY - 1 && c.y <= report.walkMaxY + 1,
+        `${stageId} ${c.kind} groundY=${c.y} outside ${report.walkMinY}..${report.walkMaxY}`
+      );
+      if (c.sy !== undefined && c.z === 0) {
+        assert.ok(Math.abs(c.sy - (c.y - c.z)) <= 2, `${stageId} ${c.kind} sprite.y=${c.sy} vs groundY=${c.y}`);
+        assert.ok(Math.abs(c.originY - c.expectedOrigin) < 0.01, `${stageId} ${c.kind} originY=${c.originY} vs ${c.expectedOrigin}`);
+      }
+    }
+  }
+
+  // 3. Corvid awakening applies permanent cost/stat perk with zero persistent aura sprites
+  const corv = await openGame(browser, t, '?stage=w2-3&corvid=1');
+  const corvSnap = await corv.page.evaluate(() => {
+    const sc = current();
+    const f = sc.fighters[0];
+    const h = game.scene.keys.HudScene;
+    return {
+      superCost: sc.superMeter.getSuperCost(),
+      hasRing: f.corvidRing !== undefined,
+      hasFeathers: f.corvidFeathers !== undefined,
+      hasBadge: h.corvidBadge !== undefined
+    };
+  });
+  assert.equal(corvSnap.superCost, 90);
+  assert.equal(corvSnap.hasRing, false);
+  assert.equal(corvSnap.hasFeathers, false);
+  assert.equal(corvSnap.hasBadge, false);
+
+  // 4. 2P SoR2 enemy bar centers cleanly at (240, 69) with width <= 150
+  const coop = await openGame(browser, t);
+  await coop.selectCoop();
+  await coop.press('f');
+  await coop.press('ArrowRight');
+  await coop.press('j', 80);
+  await coop.press('Enter', 45);
+  assert.equal(await coop.scene(), 'StageScene');
+  await coop.page.keyboard.down('d');
+  await coop.advance(180);
+  await coop.page.keyboard.up('d');
+  const coopHud = await coop.page.evaluate(() => {
+    const sc = current();
+    if (!sc.lastHitEnemy && sc.enemies.length > 0) sc.lastHitEnemy = sc.enemies[0];
+    sc.emitHudSnapshot();
+    const p = game.scene.keys.HudScene.compactEnemyPanel;
+    return { hasEnemy: Boolean(sc.lastHitEnemy), x: p.x, y: p.y, w: p.width };
+  });
+  assert.equal(coopHud.hasEnemy, true);
+  assert.equal(coopHud.x, 240);
+  assert.equal(coopHud.y, 69);
+  assert.ok(coopHud.w <= 150, `expected 2P enemy pill width <= 150, got ${coopHud.w}`);
 });

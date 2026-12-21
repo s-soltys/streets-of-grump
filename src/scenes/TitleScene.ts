@@ -22,8 +22,8 @@ import { settingsStore } from '../systems/SettingsStore';
 
 type SubMode = 'main' | 'stage' | 'scores' | 'options' | 'controls';
 
-const MAIN_MENU_START_Y = 160;
-const MAIN_MENU_STEP_Y = 26;
+const MAIN_MENU_START_Y = 146;
+const MAIN_MENU_STEP_Y = 23;
 const OPTIONS_COUNT = 11;
 
 interface RainDropNode {
@@ -193,11 +193,11 @@ export class TitleScene extends Phaser.Scene {
 
     this.tweens.add({ targets: titleMain, y: 40, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 
-    // Slimmer centered main menu box so Ninja Brian never clips behind the left border
-    this.menuBg = this.add.rectangle(CENTER_X, 212, 220, 144, 0x0a0b14, 0.88).setDepth(10);
+    // Slimmer centered main menu box placed high enough to keep the cobblestone street & sidewalks wide open
+    this.menuBg = this.add.rectangle(CENTER_X, 192, 220, 136, 0x0a0b14, 0.88).setDepth(10);
     this.menuBg.setStrokeStyle(2, 0x454e72);
     this.menuActiveBar = this.add
-      .rectangle(CENTER_X, MAIN_MENU_START_Y, 198, 20, 0xffcf44, 0.16)
+      .rectangle(CENTER_X, MAIN_MENU_START_Y, 198, 19, 0xffcf44, 0.16)
       .setStrokeStyle(1, 0xffcf44, 0.5)
       .setDepth(11)
       .setVisible(false);
@@ -223,12 +223,12 @@ export class TitleScene extends Phaser.Scene {
       this.mainHitZones.push(hitZone);
     }
 
-    // All 3 heroes framing the cabinet menu cleanly with soft grounded shadows
+    // All 3 heroes grounded squarely on the lower wet sidewalks & cobblestone street (y=332..344)
     const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
     const trio: Array<{ key: string; x: number; y: number; flipX: boolean; depth: number; scale: number }> = [
-      { key: 'hero-danny', x: 44, y: 298, flipX: false, depth: 8, scale: 1 },
-      { key: 'hero-brian', x: 86, y: 316, flipX: false, depth: 9, scale: 0.94 },
-      { key: 'hero-arin', x: GAME_WIDTH - 52, y: 304, flipX: true, depth: 9, scale: 1 }
+      { key: 'hero-danny', x: 76, y: 332, flipX: false, depth: 8, scale: 0.96 },
+      { key: 'hero-brian', x: 118, y: 344, flipX: false, depth: 9, scale: 0.92 },
+      { key: 'hero-arin', x: 404, y: 332, flipX: true, depth: 9, scale: 0.96 }
     ];
     for (const h of trio) {
       this.addGroundedShadow(h.x, h.y + 1, 52 * h.scale, 14 * h.scale, h.depth - 1);
@@ -246,21 +246,21 @@ export class TitleScene extends Phaser.Scene {
 
     // Subtle dark contrast pills behind prompt and copyright so text reads crisply over neon street puddles
     this.promptPill = this.add
-      .rectangle(CENTER_X, 312, 268, 20, 0x070812, 0.78)
+      .rectangle(CENTER_X, 278, 268, 20, 0x070812, 0.78)
       .setStrokeStyle(1, 0x454e72, 0.65)
       .setDepth(11);
     this.promptText = this.add
-      .bitmapText(CENTER_X, 312, FONT_MED, this.getStartPromptLabel(), 12)
+      .bitmapText(CENTER_X, 278, FONT_MED, this.getStartPromptLabel(), 12)
       .setOrigin(0.5)
       .setTint(0xffdd66)
       .setDepth(12);
     this.tweens.add({ targets: this.promptText, alpha: 0.34, duration: 480, yoyo: true, repeat: -1 });
 
     this.add
-      .rectangle(CENTER_X, 342, 236, 14, 0x070812, 0.8)
+      .rectangle(CENTER_X, 346, 204, 14, 0x070812, 0.8)
       .setStrokeStyle(1, 0x2f3654, 0.55)
       .setDepth(10);
-    this.add.bitmapText(CENTER_X, 342, FONT_SMALL, '(C) 199X GRUMP & NSP ARCADE', 8).setOrigin(0.5).setTint(0xa9b3d1).setDepth(11);
+    this.add.bitmapText(CENTER_X, 346, FONT_SMALL, '(C) 199X GRUMP & NSP ARCADE', 8).setOrigin(0.5).setTint(0xa9b3d1).setDepth(11);
 
     this.refreshMainMenu();
   }

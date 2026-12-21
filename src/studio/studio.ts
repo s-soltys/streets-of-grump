@@ -465,18 +465,18 @@ const ART_CATALOG: ArtItem[] = [
   { title: 'FG: Retcon Cathedral Spires', path: '../assets/art/fg-fantasy-throne.png', group: 'parallax', note: '960×360 RGBA · 1.22x gothic columns', alphaBackdrop: true, badge: 'L4 FG' },
   { title: 'Wall: Spire Ascent Buttresses (W3-R)', path: '../assets/art/wall-spire-ascent.png', group: 'parallax', note: '96×256 RGBA · W3-R vertical side-wall parallax (mirrored right)', alphaBackdrop: true, badge: 'VERT WALL · V2.1' },
 
-  // ---- COHESIVE AI ROADS (HORIZONTAL 256x150-158 & VERTICAL 320x256) ----
-  { title: 'Road: Glasgow Cobbles', path: '../assets/art/road-glasgow.png', group: 'roads', note: '256×150 · Wet granite & sandstone curb' },
-  { title: 'Road: Clockwork Subway', path: '../assets/art/road-subway.png', group: 'roads', note: '256×150 · Flagstones & orange safety strip' },
-  { title: 'Road: Clyde Docks', path: '../assets/art/road-docks.png', group: 'roads', note: '256×150 · Wharf concrete, timber & rift glint' },
-  { title: 'Road: Berlin Kreuzberg', path: '../assets/art/road-berlin.png', group: 'roads', note: '256×150 · Wet asphalt & red bike lane' },
-  { title: 'Road: Berlin U8 Platform', path: '../assets/art/road-ubahn.png', group: 'roads', note: '256×150 · Terrazzo slabs & ribbed safety edge' },
-  { title: 'Road: Baki Fight Dome Pit', path: '../assets/art/road-baki-arena.png', group: 'roads', note: '256×150 · Packed sand & cracked concrete ring' },
+  // ---- COHESIVE AI ROADS (HORIZONTAL 1024x150 / 256x158 & VERTICAL 320x256) ----
+  { title: 'Road: Glasgow Cobbles', path: '../assets/art/road-glasgow.png', group: 'roads', note: '1024×150 · Wet granite & sandstone curb (4x anti-rep)' },
+  { title: 'Road: Clockwork Subway', path: '../assets/art/road-subway.png', group: 'roads', note: '1024×150 · Flagstones & orange safety strip (4x anti-rep)' },
+  { title: 'Road: Clyde Docks', path: '../assets/art/road-docks.png', group: 'roads', note: '1024×150 · Wharf concrete, timber & rift glint (4x anti-rep)' },
+  { title: 'Road: Berlin Kreuzberg', path: '../assets/art/road-berlin.png', group: 'roads', note: '1024×150 · Wet asphalt & red bike lane (4x anti-rep)' },
+  { title: 'Road: Berlin U8 Platform', path: '../assets/art/road-ubahn.png', group: 'roads', note: '1024×150 · Terrazzo slabs & ribbed safety edge (4x anti-rep)' },
+  { title: 'Road: Baki Fight Dome Pit', path: '../assets/art/road-baki-arena.png', group: 'roads', note: '1024×150 · Packed sand & cracked concrete ring (4x anti-rep)' },
   { title: 'Road: Rift Highway Deck', path: '../assets/art/road-rift-highway.png', group: 'roads', note: '256×158 · W2-R 5-lane high-speed neon astral highway', badge: 'V2.0' },
-  { title: 'Road: Emerald Ruins', path: '../assets/art/road-zelda.png', group: 'roads', note: '256×150 · Mossy flagstones & wildflower edge' },
-  { title: 'Road: Airship Timber Deck', path: '../assets/art/road-airship.png', group: 'roads', note: '256×150 · Sunlit planks & brass rail trim' },
+  { title: 'Road: Emerald Ruins', path: '../assets/art/road-zelda.png', group: 'roads', note: '1024×150 · Mossy flagstones & wildflower edge (4x anti-rep)' },
+  { title: 'Road: Airship Timber Deck', path: '../assets/art/road-airship.png', group: 'roads', note: '1024×150 · Sunlit planks & brass rail trim (4x anti-rep)' },
   { title: 'Road: Spire Ascent Skyway (W3-R)', path: '../assets/art/road-spire-ascent.png', group: 'roads', note: '320×256 RGB · W3-R vertical Gothic runic sky-bridge (5 lanes)', badge: 'VERT · V2.1' },
-  { title: 'Road: Retcon Spire Marble', path: '../assets/art/road-throne.png', group: 'roads', note: '256×150 · Obsidian slabs & royal runner' },
+  { title: 'Road: Retcon Spire Marble', path: '../assets/art/road-throne.png', group: 'roads', note: '1024×150 · Obsidian slabs & royal runner (4x anti-rep)' },
 
   // ---- COHESIVE WORLD, WEAPON RIG, CORVID & RACE SPRITESHEETS & FONTS ----
   { title: 'Held Weapons (12f · 4-Archetype Grips)', path: '../assets/sprites/held-weapons.png', group: 'sheets', note: '720×60 · 12×1 melee, guns & thrown packs w/ per-weapon grip & muzzle', alphaBackdrop: true, badge: 'V3.0' },
@@ -5395,7 +5395,7 @@ function initFlagsTab(): void {
 
   for (const key of VISUAL_FLAG_KEYS) {
     const pitch = pitchByFlag.get(key);
-    const variants = VISUAL_FLAG_VARIANTS[key] as readonly string[];
+    const variants = (VISUAL_FLAG_VARIANTS as Record<string, readonly string[]>)[key] ?? [];
     const curVal = visualFlags.get(key);
     const vCard = document.createElement('article');
     vCard.className = 'flag-card';

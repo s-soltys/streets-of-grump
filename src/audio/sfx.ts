@@ -1,4 +1,3 @@
-import { visualFlags } from '../systems/VisualFlags';
 import { FOLEY_NAMES, playFoley } from './combatFoley';
 import { hzOf } from './tracks';
 
@@ -65,6 +64,10 @@ export type SfxName =
   | 'assist_call'
   | 'super_burst'
   | 'super_danny'
+  | 'super_charge'
+  | 'super_beam'
+  | 'super_brian'
+  | 'super_arin'
   | 'bike_turbo'
   | 'rift_laser'
   | 'ramp_jump'
@@ -95,6 +98,10 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'assist_call', label: 'Team Assist', category: 'Combat' },
   { id: 'super_burst', label: 'Star Super Burst', category: 'Combat' },
   { id: 'super_danny', label: 'Unicorn Wizard Encore', category: 'Combat' },
+  { id: 'super_charge', label: 'Super Charge Swell', category: 'Combat' },
+  { id: 'super_beam', label: 'Prism Mega-Cannon', category: 'Combat' },
+  { id: 'super_brian', label: 'Shuriken Vortex Super', category: 'Combat' },
+  { id: 'super_arin', label: 'Rage Quake Super', category: 'Combat' },
   { id: 'sword_slash', label: 'Sword Slash', category: 'Weapons' },
   { id: 'weapon_swing_blunt', label: 'Blunt Swing', category: 'Weapons' },
   { id: 'weapon_cleave', label: 'Heavy Cleave', category: 'Weapons' },
@@ -199,6 +206,10 @@ const SFX_COOLDOWN_MS: Partial<Record<SfxName, number>> = {
   back_attack: 40,
   assist_call: 120,
   super_burst: 180,
+  super_charge: 180,
+  super_beam: 180,
+  super_brian: 180,
+  super_arin: 180,
   bike_turbo: 140,
   rift_laser: 45,
   gun_laser: 55,
@@ -634,42 +645,33 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
       break;
 
     case 'armor_break': {
-      const bossAudio = audition?.mode ?? visualFlags.get('bossVoiceAudio');
       if (m) {
         // Dramatic poise-shatter crack + sub drop + golden armor shards!
-        playSubImpact(
-          sc,
-          bossAudio === 'sub_roar' ? 160 : 185,
-          bossAudio === 'sub_roar' ? 24 : 34,
-          bossAudio === 'sub_roar' ? 0.36 : 0.26,
-          bossAudio === 'sub_roar' ? 0.68 : 0.56,
-          t,
-          0.16
-        );
+        playSubImpact(sc, 185, 34, 0.26, 0.56, t, 0.16);
         playNoiseSweep(sc, 4600, 480, 0.22, 'bandpass', 0.42, t, 1.1, 0.28);
         playFmVoice(
           sc,
-          bossAudio === 'sub_roar' ? 420 : 980,
+          980,
           0.28,
           'sawtooth',
           2.35,
-          bossAudio === 'sub_roar' ? 520 : 760,
+          760,
           0.24,
           t,
-          bossAudio === 'sub_roar' ? 140 : 175,
+          175,
           0.26,
           { type: 'lowpass', f0: 4200, f1: 720 }
         );
-        const shards = bossAudio === 'arcade_sting' ? [2600, 3900, 5200, 3100] : [1860, 2740, 3580, 2320];
+        const shards = [1860, 2740, 3580, 2320];
         shards.forEach((hz, idx) => {
           playFmVoice(
             sc,
             hz,
-            bossAudio === 'arcade_sting' ? 0.16 : 0.11,
+            0.11,
             'sine',
             2.76,
             hz * 0.45,
-            (bossAudio === 'arcade_sting' ? 0.18 : 0.14) - idx * 0.016,
+            0.14 - idx * 0.016,
             t + idx * 0.024,
             hz * 0.78,
             0.28
@@ -920,7 +922,6 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
       break;
 
     case 'boss_warning': {
-      const bossAudio = audition?.mode ?? visualFlags.get('bossVoiceAudio');
       if (m) {
         // Iconic 1.35s SoR2/4 WARNING! 3-pulse industrial klaxon siren + tension sub-heartbeat!
         for (let k = 0; k < 3; k++) {
@@ -939,15 +940,6 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
             q: 1.5
           });
           playFmVoice(sc, 1480, 0.14, 'sine', 2.0, 260, 0.09, st, undefined, 0.36);
-        }
-        if (bossAudio === 'sub_roar') {
-          playSubImpact(sc, 115, 28, 0.85, 0.62, t, 0.28);
-          playNoiseSweep(sc, 620, 90, 0.72, 'lowpass', 0.34, t + 0.05, 1.8, 0.24);
-        } else if (bossAudio === 'arcade_sting') {
-          ['C4', 'F#4', 'C5'].forEach((n, idx) => {
-            const hz = hzOf(n);
-            playFmVoice(sc, hz, 0.48, 'sawtooth', 2.0, hz * 1.1, 0.18, t + idx * 0.02, hz, 0.34);
-          });
         }
       } else {
         for (let k = 0; k < 3; k++) {
@@ -1238,79 +1230,172 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
     }
 
     case 'super_burst': {
-      // Productized P100: synth_surge shimmering A-major surge + sub punch
+      // Deepened A-major synth surge + sub punch (~0.75s)
       const chord = ['A4', 'C#5', 'E5', 'A5'];
       if (m) {
-        playSubImpact(sc, 180, 28, 0.34, 0.56, t, 0.22);
+        playSubImpact(sc, 190, 26, 0.56, 0.62, t, 0.26);
         chord.forEach((n, idx) => {
           const hz = hzOf(n);
           playFmVoice(
             sc,
             hz,
-            0.38,
+            0.58,
             idx === 0 ? 'sawtooth' : 'triangle',
             2.0,
-            hz * 1.05,
-            0.14,
-            t + idx * 0.018,
+            hz * 1.08,
+            0.16,
+            t + idx * 0.024,
             hz * 1.01,
-            0.38,
-            { type: 'lowpass', f0: 1400, f1: 5600, q: 1.4 }
+            0.40,
+            { type: 'lowpass', f0: 1200, f1: 6200, q: 1.5 }
           );
         });
         ['A5', 'C#6', 'E6', 'A6'].forEach((n, idx) => {
           const hz = hzOf(n);
-          playFmVoice(sc, hz, 0.2, 'triangle', 2.0, hz * 0.6, 0.12, t + 0.08 + idx * 0.042, hz * 1.02, 0.34);
+          playFmVoice(sc, hz, 0.28, 'triangle', 2.0, hz * 0.6, 0.14, t + 0.11 + idx * 0.055, hz * 1.02, 0.36);
         });
-        playNoiseSweep(sc, 5200, 2400, 0.22, 'highpass', 0.18, t + 0.02, 0.9, 0.34);
+        playNoiseSweep(sc, 2000, 6600, 0.42, 'bandpass', 0.22, t + 0.04, 1.8, 0.34);
+        playNoiseSweep(sc, 5600, 1800, 0.32, 'highpass', 0.20, t + 0.02, 0.9, 0.36);
       } else {
-        playSubImpact(sc, 175, 36, 0.28, 0.46, t);
+        playSubImpact(sc, 175, 36, 0.38, 0.50, t);
         ['A4', 'E5', 'A5'].forEach((n, idx) => {
           const hz = hzOf(n);
-          playFmVoice(sc, hz, 0.30, 'sawtooth', 2.0, hz * 1.2, 0.16, t + idx * 0.02);
+          playFmVoice(sc, hz, 0.42, 'sawtooth', 2.0, hz * 1.2, 0.16, t + idx * 0.03);
         });
-        playNoiseSweep(sc, 4200, 1800, 0.18, 'highpass', 0.16, t, 0.9);
+        playNoiseSweep(sc, 4200, 1800, 0.22, 'highpass', 0.18, t, 0.9);
       }
       break;
     }
 
     case 'super_danny': {
-      // Productized P100: synth_surge Unicorn Wizard Encore glam-rock fanfare
+      // Unicorn Wizard Encore glam-rock brass-synth fanfare swell (~0.85s)
       const chord = ['E4', 'G#4', 'B4', 'E5'];
-      const arp = ['E5', 'G#5', 'B5', 'E6', 'G#6', 'B5'];
+      const arp = ['E5', 'G#5', 'B5', 'E6', 'G#6', 'B6'];
       if (m) {
-        playSubImpact(sc, 195, 32, 0.42, 0.58, t, 0.24);
+        playSubImpact(sc, 210, 28, 0.68, 0.64, t, 0.26);
         chord.forEach((n, idx) => {
           const hz = hzOf(n);
           playFmVoice(
             sc,
             hz,
-            0.52,
+            0.78,
             idx < 2 ? 'sawtooth' : 'triangle',
             2.0,
-            hz * 1.15,
-            0.16,
-            t + idx * 0.022,
-            hz * 1.005,
-            0.40,
-            { type: 'lowpass', f0: 1200, f1: 6200, q: 1.6 }
+            hz * 1.18,
+            0.18,
+            t + idx * 0.028,
+            hz * 1.006,
+            0.42,
+            { type: 'lowpass', f0: 1000, f1: 6800, q: 1.7 }
           );
         });
         arp.forEach((n, idx) => {
           const hz = hzOf(n);
-          playFmVoice(sc, hz, 0.22, 'triangle', 3.0, hz * 0.5, 0.16, t + 0.09 + idx * 0.045, hz * 1.02, 0.34);
+          playFmVoice(sc, hz, 0.28, 'triangle', 3.0, hz * 0.5, 0.18, t + 0.12 + idx * 0.065, hz * 1.02, 0.36);
         });
-        playNoiseSweep(sc, 2200, 6800, 0.38, 'bandpass', 0.22, t + 0.06, 1.8, 0.34);
-        playNoiseSweep(sc, 6200, 2200, 0.28, 'highpass', 0.18, t + 0.02, 0.9, 0.36);
+        playNoiseSweep(sc, 1800, 7200, 0.56, 'bandpass', 0.24, t + 0.06, 1.9, 0.34);
+        playNoiseSweep(sc, 6400, 1800, 0.42, 'highpass', 0.20, t + 0.02, 0.9, 0.36);
       } else {
-        playSubImpact(sc, 180, 38, 0.34, 0.48, t);
+        playSubImpact(sc, 185, 34, 0.52, 0.52, t);
         ['E4', 'B4', 'E5'].forEach((n, idx) => {
           const hz = hzOf(n);
-          playFmVoice(sc, hz, 0.34, 'sawtooth', 2.0, hz * 1.1, 0.16, t + idx * 0.025);
+          playFmVoice(sc, hz, 0.58, 'sawtooth', 2.0, hz * 1.12, 0.18, t + idx * 0.032);
         });
         arp.forEach((n, idx) => {
-          playToneSweep(sc, hzOf(n), hzOf(n) * 1.02, 0.12, 'triangle', 0.14, t + 0.12 + idx * 0.05);
+          playToneSweep(sc, hzOf(n), hzOf(n) * 1.02, 0.16, 'triangle', 0.16, t + 0.14 + idx * 0.065);
         });
+      }
+      break;
+    }
+
+    case 'super_charge': {
+      // Hold-Special power-up swell (~0.45s): rising FM crystal tone + resonant bandpass sweep + sub hum
+      if (m) {
+        playSubImpact(sc, 68, 128, 0.44, 0.34, t, 0.14);
+        playFmVoice(sc, 220, 0.45, 'triangle', 2.0, 420, 0.20, t, 660, 0.30, {
+          type: 'bandpass',
+          f0: 500,
+          f1: 3800,
+          q: 2.2
+        });
+        playFmVoice(sc, 440, 0.42, 'sine', 3.0, 240, 0.12, t + 0.04, 1320, 0.26);
+        playNoiseSweep(sc, 900, 5200, 0.44, 'bandpass', 0.22, t, 2.4, 0.26);
+      } else {
+        playToneSweep(sc, 190, 740, 0.42, 'triangle', 0.22, t);
+        playNoiseSweep(sc, 800, 4400, 0.40, 'bandpass', 0.16, t, 2.0);
+      }
+      break;
+    }
+
+    case 'super_beam': {
+      // Blazing Starlight Prism Cannon beam discharge (~0.95s)
+      if (m) {
+        playSubImpact(sc, 195, 28, 0.72, 0.66, t, 0.26);
+        playFmVoice(sc, 110, 0.92, 'sawtooth', 1.5, 480, 0.32, t, 96, 0.36, {
+          type: 'lowpass',
+          f0: 3600,
+          f1: 980,
+          q: 1.8
+        });
+        playFmVoice(sc, 587, 0.88, 'triangle', 2.5, 620, 0.20, t + 0.03, 1175, 0.30);
+        playNoiseSweep(sc, 4200, 1200, 0.90, 'bandpass', 0.36, t, 1.5, 0.32);
+        playNoiseSweep(sc, 7000, 2600, 0.52, 'highpass', 0.18, t + 0.06, 1.0, 0.30);
+      } else {
+        playSubImpact(sc, 180, 36, 0.54, 0.52, t);
+        playToneSweep(sc, 140, 88, 0.84, 'sawtooth', 0.28, t);
+        playNoiseSweep(sc, 3800, 1200, 0.78, 'bandpass', 0.24, t, 1.4);
+      }
+      break;
+    }
+
+    case 'super_brian': {
+      // Ninja Shadow Shuriken Vortex (~1.05s): temple gong + whistling blade spins + razor cuts
+      if (m) {
+        playSubImpact(sc, 130, 30, 0.62, 0.58, t, 0.22);
+        playFmVoice(sc, 240, 0.95, 'sine', 2.76, 380, 0.22, t, 198, 0.36, {
+          type: 'lowpass',
+          f0: 2600,
+          f1: 720,
+          q: 1.4
+        });
+        for (let k = 0; k < 4; k++) {
+          const st = t + 0.1 + k * 0.21;
+          playNoiseSweep(sc, 2200 + k * 400, 6800, 0.16, 'bandpass', 0.24, st, 2.8, 0.26);
+          playFmVoice(sc, 1080 + k * 140, 0.13, 'triangle', 3.4, 480, 0.18, st, 520, 0.22);
+        }
+      } else {
+        playSubImpact(sc, 125, 34, 0.50, 0.48, t);
+        for (let k = 0; k < 4; k++) {
+          const st = t + 0.1 + k * 0.21;
+          playToneSweep(sc, 1200, 420, 0.12, 'sawtooth', 0.18, st);
+          playNoiseSweep(sc, 2800, 5600, 0.14, 'highpass', 0.16, st, 1.6);
+        }
+      }
+      break;
+    }
+
+    case 'super_arin': {
+      // Volcanic Rage Quake (~1.15s): tectonic sub drop + seismic rumble + 3 staggered eruption cracks
+      if (m) {
+        playSubImpact(sc, 118, 22, 0.95, 0.72, t, 0.30);
+        playNoiseSweep(sc, 980, 120, 1.05, 'lowpass', 0.42, t, 1.8, 0.32);
+        for (let k = 0; k < 3; k++) {
+          const st = t + 0.16 + k * 0.28;
+          playSubImpact(sc, 145 - k * 14, 24, 0.38, 0.62, st, 0.18);
+          playNoiseSweep(sc, 3200, 260, 0.24, 'bandpass', 0.38, st, 1.2, 0.28);
+          playFmVoice(sc, 130 - k * 10, 0.28, 'sawtooth', 1.8, 260, 0.28, st, 64, 0.28, {
+            type: 'lowpass',
+            f0: 2100,
+            f1: 380
+          });
+        }
+      } else {
+        playSubImpact(sc, 110, 28, 0.75, 0.60, t);
+        playNoiseSweep(sc, 900, 140, 0.92, 'lowpass', 0.30, t, 1.5);
+        for (let k = 0; k < 3; k++) {
+          const st = t + 0.16 + k * 0.28;
+          playToneSweep(sc, 150, 48, 0.22, 'sawtooth', 0.24, st);
+        }
       }
       break;
     }

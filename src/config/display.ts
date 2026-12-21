@@ -14,10 +14,10 @@ export const CENTER_Y = GAME_HEIGHT / 2; // 180
 export const RES_SCALE = 1.5;
 
 export const HUD_HEIGHT = 56;
-export const WALK_MIN_Y = 222;
-export const WALK_MAX_Y = 338;
-export const ARENA_WALK_MIN_Y = 218;
-export const ARENA_WALK_MAX_Y = 342;
+export const WALK_MIN_Y = 234;
+export const WALK_MAX_Y = 344;
+export const ARENA_WALK_MIN_Y = 238;
+export const ARENA_WALK_MAX_Y = 346;
 
 export const FONT_SMALL = 'arcade';
 export const FONT_MED = 'arcade12';

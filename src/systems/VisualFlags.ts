@@ -6,7 +6,7 @@
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Batches 01-09 are resolved & archived. Batch 10 is active.
+ *  - Batches 01-10 are resolved & archived. No active visual pitch flags.
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -18,72 +18,29 @@
 export const VISUAL_FLAGS_STORAGE_KEY = 'streets-of-grump-visual-flags-v1';
 export const VISUAL_FLAGS_MESSAGE_TYPE = 'sog:set-visual-flags';
 
-export const VISUAL_FLAG_VARIANTS = {
-  brianSuperStyle: ['off', 'shadow_eclipse', 'shuriken_vortex'],
-  arinSuperStyle: ['off', 'rage_quake', 'grump_cyclone'],
-  charSelectPolish: ['off', 'stage_spotlight', 'roster_preview'],
-  worldMapLive: ['off', 'route_pulse', 'sky_clouds'],
-  comboStyleShift: ['off', 'compact_ticker', 'rank_glow'],
-  enemySpawnEntry: ['off', 'edge_dash', 'shadow_drop'],
-  coopLinkCue: ['off', 'swap_tether', 'assist_synergy'],
-  bossArenaMood: ['off', 'eclipse_tint', 'spotlight_lock'],
-  pickupBeaconPolish: ['off', 'gentle_bob', 'shine_sweep'],
-  raceTurboFeel: ['off', 'speed_vignette', 'boost_trails'],
-  bossDefeatFinale: ['off', 'dramatic_fade', 'gold_burst'],
-  bossVoiceAudio: ['off', 'sub_roar', 'arcade_sting'],
-} as const;
+export const VISUAL_FLAG_VARIANTS = {} as const;
 
-export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
-export type VisualFlagVariant<K extends VisualFlagKey> = (typeof VISUAL_FLAG_VARIANTS)[K][number];
-export type VisualFlagState = {
-  [K in VisualFlagKey]: VisualFlagVariant<K>;
-};
+export type VisualFlagKey = string;
+export type VisualFlagVariant<_K extends VisualFlagKey = VisualFlagKey> = string;
+export type VisualFlagState = Record<string, string>;
 
-export const VISUAL_FLAG_KEYS: readonly VisualFlagKey[] = Object.keys(
-  VISUAL_FLAG_VARIANTS
-) as VisualFlagKey[];
+export const VISUAL_FLAG_KEYS: readonly VisualFlagKey[] = [];
 
-export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {
-  brianSuperStyle: 'batch-10',
-  arinSuperStyle: 'batch-10',
-  charSelectPolish: 'batch-10',
-  worldMapLive: 'batch-10',
-  comboStyleShift: 'batch-10',
-  enemySpawnEntry: 'batch-10',
-  coopLinkCue: 'batch-10',
-  bossArenaMood: 'batch-10',
-  pickupBeaconPolish: 'batch-10',
-  raceTurboFeel: 'batch-10',
-  bossDefeatFinale: 'batch-10',
-  bossVoiceAudio: 'batch-10',
-};
+export const VISUAL_FLAG_BATCHES: Readonly<Record<string, string>> = {};
 
-export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
-  brianSuperStyle: 'off',
-  arinSuperStyle: 'off',
-  charSelectPolish: 'off',
-  worldMapLive: 'off',
-  comboStyleShift: 'off',
-  enemySpawnEntry: 'off',
-  coopLinkCue: 'off',
-  bossArenaMood: 'off',
-  pickupBeaconPolish: 'off',
-  raceTurboFeel: 'off',
-  bossDefeatFinale: 'off',
-  bossVoiceAudio: 'off',
-};
+export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {};
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {
   return Object.prototype.hasOwnProperty.call(VISUAL_FLAG_VARIANTS, key);
 }
 
-export function isValidVisualVariant<K extends VisualFlagKey>(
-  key: K,
+export function isValidVisualVariant(
+  key: string,
   value: unknown
-): value is VisualFlagVariant<K> {
-  if (typeof value !== 'string') return false;
-  const allowed = VISUAL_FLAG_VARIANTS[key];
-  return Boolean(allowed && (allowed as readonly string[]).includes(value));
+): value is string {
+  if (typeof value !== 'string' || !isVisualFlagKey(key)) return false;
+  const allowed = (VISUAL_FLAG_VARIANTS as Record<string, readonly string[]>)[key];
+  return Boolean(allowed && allowed.includes(value));
 }
 
 export function parseVisualFlags(raw: unknown): VisualFlagState {
@@ -94,7 +51,7 @@ export function parseVisualFlags(raw: unknown): VisualFlagState {
     const key = VISUAL_FLAG_KEYS[i];
     const candidate = record[key];
     if (isValidVisualVariant(key, candidate)) {
-      (out as Record<VisualFlagKey, string>)[key] = candidate;
+      out[key] = candidate;
     }
   }
   return out;
@@ -102,27 +59,27 @@ export function parseVisualFlags(raw: unknown): VisualFlagState {
 
 export function parseVisualFlagQuery(raw: string | null | undefined): Partial<VisualFlagState> {
   const out: Partial<VisualFlagState> = {};
-  if (!raw || typeof raw !== 'string') return out;
-  const pairs = raw.split(',');
-  for (let i = 0; i < pairs.length; i++) {
-    const item = pairs[i].trim();
-    if (!item) continue;
-    const sep = item.indexOf(':');
-    if (sep <= 0) continue;
-    const key = item.slice(0, sep).trim();
-    const val = item.slice(sep + 1).trim();
-    if (isVisualFlagKey(key) && isValidVisualVariant(key, val)) {
-      (out as Record<VisualFlagKey, string>)[key] = val;
+  if (!raw) return out;
+  const parts = raw.split(',');
+  for (let i = 0; i < parts.length; i++) {
+    const piece = parts[i].trim();
+    if (!piece) continue;
+    const colon = piece.indexOf(':');
+    const key = (colon >= 0 ? piece.slice(0, colon) : piece).trim();
+    const val = colon >= 0 ? piece.slice(colon + 1).trim() : '';
+    if (!isVisualFlagKey(key)) continue;
+    if (isValidVisualVariant(key, val)) {
+      out[key] = val;
     }
   }
   return out;
 }
 
-export function serializeVisualFlagQuery(state: Partial<VisualFlagState>): string {
+export function serializeVisualFlagQuery(flags: Partial<VisualFlagState>): string {
   const parts: string[] = [];
   for (let i = 0; i < VISUAL_FLAG_KEYS.length; i++) {
     const key = VISUAL_FLAG_KEYS[i];
-    const val = state[key];
+    const val = flags[key];
     if (val && val !== 'off' && isValidVisualVariant(key, val)) {
       parts.push(`${key}:${val}`);
     }
@@ -130,59 +87,50 @@ export function serializeVisualFlagQuery(state: Partial<VisualFlagState>): strin
   return parts.join(',');
 }
 
-type VisualFlagListener = (state: VisualFlagState) => void;
+type VisualFlagsListener = (state: Readonly<VisualFlagState>) => void;
 
 class VisualFlagsStore {
   private state: VisualFlagState = { ...DEFAULT_VISUAL_FLAGS };
-  private readonly listeners = new Set<VisualFlagListener>();
-  private readonly previewIsolated: boolean;
+  private readonly listeners = new Set<VisualFlagsListener>();
+  private previewIsolated = false;
 
   constructor() {
-    this.previewIsolated = this.detectPreviewIsolated();
-    this.loadInitialState();
+    this.hydrateFromEnvironment();
   }
 
-  private detectPreviewIsolated(): boolean {
-    if (typeof window === 'undefined' || !window.location) return false;
+  private hydrateFromEnvironment(): void {
+    if (typeof window === 'undefined') return;
+    let params: URLSearchParams | null = null;
     try {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('vfMode') === 'preview';
+      params = new URLSearchParams(window.location.search);
     } catch {
-      return false;
+      params = null;
     }
-  }
 
-  private loadInitialState(): void {
+    this.previewIsolated = params?.get('vfMode') === 'preview';
     const next: VisualFlagState = { ...DEFAULT_VISUAL_FLAGS };
-    if (typeof window === 'undefined') {
-      this.state = next;
-      return;
-    }
 
     if (!this.previewIsolated) {
       try {
         const raw = window.localStorage.getItem(VISUAL_FLAGS_STORAGE_KEY);
         if (raw) {
-          const parsed = parseVisualFlags(JSON.parse(raw));
-          Object.assign(next, parsed);
+          Object.assign(next, parseVisualFlags(JSON.parse(raw)));
         }
       } catch {
-        // Ignore corrupt or unavailable localStorage
+        // Ignore storage read or parse errors
       }
     }
 
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const vfRaw = params.get('vf');
-      if (vfRaw) {
-        const overrides = parseVisualFlagQuery(vfRaw);
-        Object.assign(next, overrides);
-      }
-    } catch {
-      // Ignore URL parse errors
+    if (params) {
+      const overrides = parseVisualFlagQuery(params.get('vf'));
+      Object.assign(next, overrides);
     }
 
     this.state = next;
+  }
+
+  public isPreviewIsolated(): boolean {
+    return this.previewIsolated;
   }
 
   private persist(): void {
@@ -195,18 +143,16 @@ class VisualFlagsStore {
   }
 
   private emit(): void {
-    const snap = this.getAll();
-    for (const listener of this.listeners) {
-      listener(snap);
-    }
+    const snapshot = this.getAll();
+    this.listeners.forEach((listener) => listener(snapshot));
   }
 
-  public get<K extends VisualFlagKey>(key: K): VisualFlagVariant<K> {
-    return this.state[key];
+  public get(key: VisualFlagKey): string {
+    return this.state[key] ?? 'off';
   }
 
-  public isActive(key: VisualFlagKey): boolean {
-    return this.state[key] !== 'off';
+  public isOn(key: VisualFlagKey): boolean {
+    return this.get(key) !== 'off';
   }
 
   public getAll(): VisualFlagState {
@@ -221,15 +167,19 @@ class VisualFlagsStore {
     return count;
   }
 
-  public isPreviewIsolated(): boolean {
-    return this.previewIsolated;
+  public toQueryString(): string {
+    return serializeVisualFlagQuery(this.state);
   }
 
-  public set<K extends VisualFlagKey>(key: K, value: VisualFlagVariant<K>): void {
-    if (!isValidVisualVariant(key, value)) return;
-    if (this.state[key] === value) return;
-    this.state = { ...this.state, [key]: value };
-    this.persist();
+  public set(
+    key: VisualFlagKey,
+    variant: string,
+    opts?: { persist?: boolean }
+  ): void {
+    if (!isVisualFlagKey(key) || !isValidVisualVariant(key, variant)) return;
+    if (this.state[key] === variant) return;
+    this.state = { ...this.state, [key]: variant };
+    if (opts?.persist !== false) this.persist();
     this.emit();
   }
 
@@ -245,19 +195,15 @@ class VisualFlagsStore {
       if (Object.prototype.hasOwnProperty.call(patch, key)) {
         const candidate = patch[key];
         if (isValidVisualVariant(key, candidate)) {
-          (base as Record<VisualFlagKey, string>)[key] = candidate;
+          base[key] = candidate;
         }
       }
-      if (base[key] !== this.state[key]) {
-        changed = true;
-      }
+      if (base[key] !== this.state[key]) changed = true;
     }
 
     if (!changed) return;
     this.state = base;
-    if (opts?.persist !== false) {
-      this.persist();
-    }
+    if (opts?.persist !== false) this.persist();
     this.emit();
   }
 
@@ -265,11 +211,7 @@ class VisualFlagsStore {
     this.setMany({ ...DEFAULT_VISUAL_FLAGS }, { replaceAll: true, persist: true });
   }
 
-  public toQueryString(overrideState?: Partial<VisualFlagState>): string {
-    return serializeVisualFlagQuery(overrideState ?? this.state);
-  }
-
-  public subscribe(listener: VisualFlagListener): () => void {
+  public subscribe(listener: VisualFlagsListener): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
@@ -279,37 +221,39 @@ class VisualFlagsStore {
 
 export const visualFlags = new VisualFlagsStore();
 
-/**
- * Listens for live visual flag updates sent from the Dev Studio Playtest Sandbox
- * iframe host (`window.postMessage`). Never persists incoming preview messages.
- */
-export function attachVisualFlagsMessageBridge(): () => void {
-  if (typeof window === 'undefined') return () => {};
+let bridgeAttached = false;
 
-  const onMessage = (event: MessageEvent): void => {
-    const allowedOrigin = event.origin === window.location.origin || event.origin === 'null';
-    if (!allowedOrigin) return;
-    const data = event.data as { type?: unknown; flags?: unknown; replaceAll?: unknown } | null;
+export function attachVisualFlagsMessageBridge(): () => void {
+  if (bridgeAttached || typeof window === 'undefined') return () => {};
+  bridgeAttached = true;
+
+  const onMessage = (event: MessageEvent) => {
+    if (event.origin !== window.location.origin && event.origin !== 'null') return;
+    const data = event.data as {
+      type?: unknown;
+      flags?: unknown;
+      replaceAll?: unknown;
+    } | null;
     if (!data || typeof data !== 'object' || data.type !== VISUAL_FLAGS_MESSAGE_TYPE) return;
 
-    const rawFlags = data.flags;
-    if (!rawFlags || typeof rawFlags !== 'object') return;
     const validPatch: Partial<VisualFlagState> = {};
-    const record = rawFlags as Record<string, unknown>;
-    for (let i = 0; i < VISUAL_FLAG_KEYS.length; i++) {
-      const key = VISUAL_FLAG_KEYS[i];
-      if (Object.prototype.hasOwnProperty.call(record, key)) {
-        const val = record[key];
+    if (data.flags && typeof data.flags === 'object') {
+      const rec = data.flags as Record<string, unknown>;
+      for (let i = 0; i < VISUAL_FLAG_KEYS.length; i++) {
+        const key = VISUAL_FLAG_KEYS[i];
+        const val = rec[key];
         if (isValidVisualVariant(key, val)) {
-          (validPatch as Record<VisualFlagKey, string>)[key] = val;
+          validPatch[key] = val;
         }
       }
     }
+
     visualFlags.setMany(validPatch, { replaceAll: Boolean(data.replaceAll), persist: false });
   };
 
   window.addEventListener('message', onMessage);
   return () => {
     window.removeEventListener('message', onMessage);
+    bridgeAttached = false;
   };
 }

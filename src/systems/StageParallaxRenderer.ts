@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
 import { PARALLAX_BANDS } from '../data/stageTemplates';
 import type { AmbientPresetId, ParallaxLayerSpec, StageVisualTemplate } from '../types/game';
-import { visualFlags } from './VisualFlags';
 
 interface WeatherParticle {
   obj: Phaser.GameObjects.Rectangle;
@@ -156,7 +155,6 @@ export class StageParallaxRenderer {
   private roadLightPools: Array<{ obj: Phaser.GameObjects.Ellipse; offsetX: number; periodX: number; color: number }> = [];
   private rainRipples: Array<{ obj: Phaser.GameObjects.Ellipse; baseX: number; baseY: number; phase: number; speed: number }> = [];
   private storefrontGlows: Array<{ obj: Phaser.GameObjects.Rectangle; offsetX: number; baseY: number; periodX: number; phase: number }> = [];
-  private bossEdgeBeams: Phaser.GameObjects.Rectangle[] = [];
   private readonly isWetPreset: boolean;
 
   private curbShadows: Array<{ obj: Phaser.GameObjects.Rectangle; baseY: number }> = [];
@@ -356,18 +354,19 @@ export class StageParallaxRenderer {
       this.managedObjects.push(pool);
     }
 
-    // Productized P50: subtle_puddles pooled on wet/rain presets only
+    // Productized P50: subtle_puddles pooled on wet/rain presets only (kept strictly on walkable floor!)
     if (this.isWetPreset) {
       for (let i = 0; i < 5; i++) {
+        const ripY = 252 + i * 20;
         const rip = this.scene.add
-          .ellipse(0, 238 + i * 22, 16, 6, 0x000000, 0)
+          .ellipse(0, ripY, 16, 6, 0x000000, 0)
           .setStrokeStyle(1, i % 2 === 0 ? 0x48e0f0 : 0xffffff, 0.45)
           .setScrollFactor(0)
           .setDepth(STAGE_DEPTHS.ROAD_FX + 0.4);
         this.rainRipples.push({
           obj: rip,
           baseX: 64 + i * 86,
-          baseY: 238 + i * 22,
+          baseY: ripY,
           phase: i * 0.21,
           speed: 0.72 + (i % 3) * 0.16
         });
@@ -391,18 +390,6 @@ export class StageParallaxRenderer {
         phase: i * 1.45
       });
       this.managedObjects.push(glow);
-    }
-
-    // Batch 10 P110: bossArenaMood perimeter edge beams
-    for (let i = 0; i < 2; i++) {
-      const beam = this.scene.add
-        .rectangle(i === 0 ? 18 : GAME_WIDTH - 18, GAME_HEIGHT * 0.5, 34, GAME_HEIGHT, i === 0 ? 0xffcf44 : 0xe63946, 0.12)
-        .setScrollFactor(0)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(STAGE_DEPTHS.MIDGROUND + 0.6)
-        .setVisible(false);
-      this.bossEdgeBeams.push(beam);
-      this.managedObjects.push(beam);
     }
   }
 
@@ -1072,7 +1059,7 @@ export class StageParallaxRenderer {
     }
   }
 
-  public update(dtMs: number, scrollX: number, isLocked: boolean, shakeOy = 0, laneNorm = 0, isBossLock = false): void {
+  public update(dtMs: number, scrollX: number, isLocked: boolean, shakeOy = 0, laneNorm = 0): void {
     const dtSec = dtMs / 1000;
     const progress = Phaser.Math.Clamp(scrollX / Math.max(1, this.stageLength - GAME_WIDTH), 0, 1);
     this.elapsedSec += dtSec;
@@ -1130,19 +1117,13 @@ export class StageParallaxRenderer {
       this.midTile.y = this.midBaseY - worldShakeY + midShiftY;
     }
 
-    // Productized P17: slight progressive 3-stop RGB tinting (+ Batch 10 P110 bossArenaMood eclipse_tint)
-    const bossMood = isBossLock ? visualFlags.get('bossArenaMood') : 'off';
+    // Productized P17: slight progressive 3-stop RGB tinting
     const skyBase = this.visuals.sky.tint ?? 0xffffff;
     const farBase = this.visuals.farLandmark.tint ?? 0xffffff;
     const midBase = this.visuals.midground.tint ?? 0xffffff;
-    let skyTint = lerpRgb(skyBase, sampleThreeStop(this.journeyStops.sky, progress), 0.32);
-    let farTint = lerpRgb(farBase, sampleThreeStop(this.journeyStops.far, progress), 0.32);
-    let midTint = lerpRgb(midBase, sampleThreeStop(this.journeyStops.mid, progress), 0.26);
-    if (bossMood === 'eclipse_tint') {
-      skyTint = lerpRgb(skyTint, 0x5c3048, 0.36);
-      farTint = lerpRgb(farTint, 0x5c3048, 0.36);
-      midTint = lerpRgb(midTint, 0x6e3a52, 0.36);
-    }
+    const skyTint = lerpRgb(skyBase, sampleThreeStop(this.journeyStops.sky, progress), 0.32);
+    const farTint = lerpRgb(farBase, sampleThreeStop(this.journeyStops.far, progress), 0.32);
+    const midTint = lerpRgb(midBase, sampleThreeStop(this.journeyStops.mid, progress), 0.26);
     this.skyTile?.setTint(skyTint);
     this.farTile?.setTint(farTint);
     this.midTile?.setTint(midTint);
@@ -1182,16 +1163,6 @@ export class StageParallaxRenderer {
       const gx = (((g.offsetX - scrollX * 0.62) % g.periodX) + g.periodX) % g.periodX - 40;
       g.obj.setPosition(Math.round(gx), g.baseY - worldShakeY + midShiftY);
       g.obj.setAlpha(0.1 + 0.14 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 2.6 + g.phase)));
-    }
-
-    // Batch 10 P110: bossArenaMood spotlight_lock perimeter edge beams
-    const showEdgeBeams = bossMood === 'spotlight_lock';
-    for (let i = 0; i < this.bossEdgeBeams.length; i++) {
-      const b = this.bossEdgeBeams[i];
-      b.setVisible(showEdgeBeams);
-      if (showEdgeBeams) {
-        b.setAlpha(0.09 + 0.07 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 3.1 + i * 1.4)));
-      }
     }
 
     // Layer 4: Foreground Parallax Framing + combat-lock readability auto-dim (productized P41 silhouette_tint)
@@ -1406,7 +1377,6 @@ export class StageParallaxRenderer {
     this.roadLightPools = [];
     this.rainRipples = [];
     this.storefrontGlows = [];
-    this.bossEdgeBeams = [];
     this.skyTile = null;
     this.farTile = null;
     this.midDynamicTrain = null;

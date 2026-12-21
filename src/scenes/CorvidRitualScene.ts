@@ -1818,11 +1818,24 @@ export class CorvidRitualScene extends Phaser.Scene {
       });
     });
 
-    // 6. Activate permanent orbiting spectral feathers around each hero on touchdown (2120ms)
+    // 6. Brief empowerment jolt & flash on touchdown (permanent stat boost, zero persistent crow aura!)
     this.trackTimer(2120, () => {
       if (this.phase !== 'ritual') return;
       fmSynth.sfx('land_thud');
-      this.spawnHeroOrbitFeathers();
+      this.cameras?.main?.shake(220, 0.006);
+      this.cameras?.main?.flash(180, 255, 240, 200);
+      this.sanctuaryHeroes.forEach((hero, i) => {
+        this.heroAuras[i]?.setVisible(false);
+        if (hero?.active) {
+          this.trackTween({
+            targets: hero,
+            x: hero.x + (i % 2 === 0 ? -3 : 3),
+            duration: 50,
+            yoyo: true,
+            repeat: 2
+          });
+        }
+      });
     });
 
     // 7. Rising iridescent violet & gold feather shower throughout the climax
@@ -1977,23 +1990,10 @@ export class CorvidRitualScene extends Phaser.Scene {
   }
 
   private spawnHeroOrbitFeathers(): void {
-    if (this.heroOrbitFeathers.length > 0 || !this.textures.exists('corvid-fx')) return;
-    const perHero = false ? 2 : 3;
-    this.sanctuaryHeroes.forEach((_hero, hi) => {
-      for (let f = 0; f < perHero; f++) {
-        const sp = this.add
-          .sprite(CENTER_X, RUNE_CENTER_Y, 'corvid-fx', f % 2)
-          .setScale(0.68)
-          .setAlpha(0.88);
-        this.actorLayer.add(sp);
-        this.heroOrbitFeathers.push({
-          sprite: sp,
-          heroIdx: hi,
-          angleOffset: (f / perHero) * Math.PI * 2 + hi * 0.8,
-          speed: 2.3 + (hi % 2) * 0.3
-        });
-      }
-    });
+    // Persistent crow aura removed: permanent stat empowerment is signaled by the ritual shake & flash.
+    for (let i = 0; i < this.heroAuras.length; i++) {
+      this.heroAuras[i]?.setVisible(false);
+    }
   }
 
   private fastForwardRitualToComplete(): void {
@@ -2019,7 +2019,7 @@ export class CorvidRitualScene extends Phaser.Scene {
         if (sh instanceof Phaser.GameObjects.Image) sh.setDisplaySize(52, 14);
         else sh.setScale(1);
       }
-      this.heroAuras[i]?.setPosition(pos.x, pos.y + 1).setVisible(true).setDepth(pos.y - 0.5);
+      this.heroAuras[i]?.setPosition(pos.x, pos.y + 1).setVisible(false).setDepth(pos.y - 0.5);
       this.heroBeams[i]?.setVisible(false);
     });
 
@@ -2416,8 +2416,10 @@ export class CorvidRitualScene extends Phaser.Scene {
       if (this.phase === 'ritual' || this.phase === 'complete') {
         for (let i = 0; i < this.heroAuras.length; i++) {
           const aura = this.heroAuras[i];
-          if (aura.visible) {
+          if (aura.visible && this.phase === 'ritual') {
             aura.setScale(0.95 + Math.sin(this.ritualAngle * 2.2 + i) * 0.1);
+          } else if (this.phase === 'complete') {
+            aura.setVisible(false);
           }
         }
       }

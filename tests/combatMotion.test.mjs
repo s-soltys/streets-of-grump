@@ -109,10 +109,18 @@ function assertBatchPreviews(batchId, expectedCount) {
   }
 }
 
-test('each Batch 10 variant animates a distinct four-second preview and Batches 05/07/09 are archived', () => {
-  const firstActive = motion.PITCH_BATCHES.find(b => b.status === 'active');
-  assert.equal(firstActive.id, 'batch-10');
-  assertBatchPreviews('batch-10', 12);
+test('all visual pitch batches including Batch 10 are resolved and no active visual pitches remain', () => {
+  assert.equal(motion.PITCH_BATCHES.every(b => b.status === 'resolved'), true);
+  assert.equal(motion.VISUAL_PITCHES.length, 0);
+
+  const resolved10 = motion.getResolvedForBatch('batch-10');
+  assert.equal(resolved10.length, 12);
+  assert.deepEqual(
+    resolved10.filter(r => r.outcome === 'productized').map(r => r.id),
+    ['P103', 'P104', 'P106']
+  );
+  assert.equal(resolved10.filter(r => r.outcome === 'rejected').length, 9);
+  for (const r of resolved10) assert.equal(motion.isVisualFlagKey(r.flagKey), false);
 
   const resolved09 = motion.getResolvedForBatch('batch-09');
   assert.equal(resolved09.length, 14);

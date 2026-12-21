@@ -27,8 +27,8 @@ export const PARALLAX_BANDS = {
     height: GAME_HEIGHT,
     scrollFactorX: 1.22,
     depth: STAGE_DEPTHS.FOREGROUND,
-    alpha: 0.46,
-    lockDimAlpha: 0.14
+    alpha: 0.24,
+    lockDimAlpha: 0.08
   }
 } as const;
 
@@ -116,7 +116,7 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     farLandmark: farLayer('far-glasgow-skyline'),
     midground: midLayer('mid-glasgow-street'),
     road: roadLayer('road-glasgow'),
-    foreground: fgLayer('fg-glasgow-street', { alpha: 0.46, lockDimAlpha: 0.14 }),
+    foreground: fgLayer('fg-glasgow-street', { alpha: 0.24, lockDimAlpha: 0.08 }),
     ambientPreset: 'glasgow_neon_rain',
     curbShadowAlpha: 0.34
   },
@@ -125,7 +125,7 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     farLandmark: farLayer('far-glasgow-skyline'),
     midground: midLayer('mid-glasgow-subway'),
     road: roadLayer('road-subway'),
-    foreground: fgLayer('fg-glasgow-street', { alpha: 0.44, lockDimAlpha: 0.14 }),
+    foreground: fgLayer('fg-glasgow-street', { alpha: 0.22, lockDimAlpha: 0.08 }),
     ambientPreset: 'glasgow_subway_plaza',
     curbShadowAlpha: 0.32
   },
@@ -134,7 +134,7 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     farLandmark: farLayer('far-glasgow-skyline', { tint: 0xdcc8ff }),
     midground: midLayer('mid-glasgow-docks'),
     road: roadLayer('road-docks'),
-    foreground: fgLayer('fg-glasgow-docks', { alpha: 0.48, lockDimAlpha: 0.14 }),
+    foreground: fgLayer('fg-glasgow-docks', { alpha: 0.25, lockDimAlpha: 0.08 }),
     ambientPreset: 'glasgow_docks_rift',
     curbShadowAlpha: 0.34
   },
@@ -143,7 +143,7 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     farLandmark: farLayer('far-berlin-skyline'),
     midground: midLayer('mid-berlin-street'),
     road: roadLayer('road-berlin'),
-    foreground: fgLayer('fg-berlin-urban', { alpha: 0.46, lockDimAlpha: 0.14 }),
+    foreground: fgLayer('fg-berlin-urban', { alpha: 0.24, lockDimAlpha: 0.08 }),
     ambientPreset: 'berlin_kotti_night',
     curbShadowAlpha: 0.34
   },
@@ -159,7 +159,7 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     midDynamicKey: 'far-berlin-ubahn-train',
     midground: midLayer('mid-berlin-ubahn'),
     road: roadLayer('road-ubahn'),
-    foreground: fgLayer('fg-berlin-urban', { alpha: 0.44, lockDimAlpha: 0.14 }),
+    foreground: fgLayer('fg-berlin-urban', { alpha: 0.22, lockDimAlpha: 0.08 }),
     ambientPreset: 'berlin_ubahn_express',
     curbShadowAlpha: 0.36
   },
@@ -169,8 +169,8 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     midground: midLayer('mid-baki-arena'),
     road: roadLayer('road-baki-arena'),
     foreground: fgLayer('fg-berlin-urban', {
-      alpha: 0.42,
-      lockDimAlpha: 0.12,
+      alpha: 0.22,
+      lockDimAlpha: 0.08,
       tint: 0xffd8d8
     }),
     ambientPreset: 'berlin_fight_dome',
@@ -181,7 +181,7 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     farLandmark: farLayer('far-berlin-skyline', { scrollFactorX: 0.36, tint: 0xd8b4fe }),
     midground: midLayer('mid-berlin-street', { scrollFactorX: 0.68, alpha: 0.72, tint: 0xc4b5fd }),
     road: roadLayer('road-rift-highway'),
-    foreground: fgLayer('fg-berlin-urban', { alpha: 0.34, lockDimAlpha: 0.12, tint: 0xc084fc }),
+    foreground: fgLayer('fg-berlin-urban', { alpha: 0.20, lockDimAlpha: 0.08, tint: 0xc084fc }),
     ambientPreset: 'rift_highway',
     curbShadowAlpha: 0.28
   },
@@ -190,7 +190,7 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     farLandmark: farLayer('far-fantasy-castle'),
     midground: midLayer('mid-fantasy-zelda'),
     road: roadLayer('road-zelda'),
-    foreground: fgLayer('fg-fantasy-ruins', { alpha: 0.48, lockDimAlpha: 0.15 }),
+    foreground: fgLayer('fg-fantasy-ruins', { alpha: 0.26, lockDimAlpha: 0.08 }),
     ambientPreset: 'fantasy_emerald_meadow',
     curbShadowAlpha: 0.24
   },
@@ -199,7 +199,7 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     farLandmark: farLayer('far-fantasy-islands', { driftSpeedX: 14 }),
     midground: midLayer('mid-fantasy-airship'),
     road: roadLayer('road-airship'),
-    foreground: fgLayer('fg-fantasy-airship', { alpha: 0.46, lockDimAlpha: 0.14 }),
+    foreground: fgLayer('fg-fantasy-airship', { alpha: 0.24, lockDimAlpha: 0.08 }),
     ambientPreset: 'fantasy_sky_airship',
     curbShadowAlpha: 0.28
   },
@@ -208,7 +208,7 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     farLandmark: farLayer('far-fantasy-spires', { driftSpeedX: 6 }),
     midground: midLayer('mid-fantasy-throne'),
     road: roadLayer('road-throne'),
-    foreground: fgLayer('fg-fantasy-throne', { alpha: 0.46, lockDimAlpha: 0.14 }),
+    foreground: fgLayer('fg-fantasy-throne', { alpha: 0.24, lockDimAlpha: 0.08 }),
     ambientPreset: 'fantasy_retcon_throne',
     curbShadowAlpha: 0.36
   }

@@ -1,7 +1,6 @@
 import { emitParticle } from '../systems/CombatParticles';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
-import { STAGE_DEPTHS } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
 import { resolveEntitySize } from '../data/entitySizes';
 import { ITEM_DEFS } from '../data/items';
@@ -112,9 +111,6 @@ export class FighterEntity {
   private pedestalGfx: Phaser.GameObjects.Graphics | null = null;
   public weaponSprite: Phaser.GameObjects.Sprite | null = null;
   public handClaspSprite: Phaser.GameObjects.Sprite | null = null;
-  private readonly corvidRing: Phaser.GameObjects.Ellipse;
-  private readonly corvidFeathers: Phaser.GameObjects.Sprite[] = [];
-  private featherTrailAccum = 0;
 
   public worldX: number;
   public groundY: number;
@@ -136,14 +132,14 @@ export class FighterEntity {
   public encoreBuffMs = 0;
   public superPhaseFlags = 0;
   public specialHoldMs = 0;
+  public superChargeSfxPlayed = false;
   public specialChargeTriggered = false;
-  public hudSuperRatio = 1;
+  public hudSuperRatio = 0;
   public hudSuperThreshold = 1;
   public hitFlashMs = 0;
   public swapCooldownMs = 0;
   public dodgeCooldownMs = 0;
   public assistCooldownMs = 0;
-  public corvidSurgeCooldownMs = 0;
   public backAttackScoreCooldownMs = 0;
   public dodgeEvadedThisRoll = false;
   public attackHitId = 0;
@@ -193,8 +189,6 @@ export class FighterEntity {
   private chargeRing: Phaser.GameObjects.Ellipse | null = null;
   private encoreRing: Phaser.GameObjects.Ellipse | null = null;
   private chargeCueAccumMs = 0;
-  private underfootPowerPips: Phaser.GameObjects.Rectangle[] = [];
-  private underfootEncoreBar: Phaser.GameObjects.Rectangle | null = null;
   private readonly activeCasings: BrassCasing[] = [];
 
   // Very subtle kinetic squash-and-stretch (productized P05)
@@ -295,18 +289,6 @@ export class FighterEntity {
       );
     }
     this.shadow.setDepth(groundY - 1);
-
-    this.corvidRing = scene.add.ellipse(Math.round(x), Math.round(groundY + 2), 52, 14, 0x7e22ce, 0.24);
-    this.corvidRing.setStrokeStyle(1, 0xfacc15, 0.8);
-    this.corvidRing.setDepth(groundY - 0.8);
-    this.corvidRing.setVisible(false);
-
-    for (let i = 0; i < 3; i++) {
-      const f = scene.add.sprite(Math.round(x), Math.round(groundY - 38), 'corvid-fx', i === 2 ? 1 : 0);
-      f.setScale(0.8);
-      f.setVisible(false);
-      this.corvidFeathers.push(f);
-    }
 
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY), this.def.textureKey, HERO_FRAMES.idle[0]);
     this.sprite.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
@@ -416,6 +398,7 @@ export class FighterEntity {
     this.sprintDustAccumMs = 0;
     if (next === 'hurt' || next === 'knockdown' || next === 'ko' || next === 'super_special') {
       this.specialHoldMs = 0;
+      this.superChargeSfxPlayed = false;
       this.specialChargeTriggered = false;
     }
     if (next !== 'idle') {
@@ -545,6 +528,7 @@ export class FighterEntity {
     this.releaseGrapple();
     this.usingSuperSheet = false;
     this.specialHoldMs = 0;
+    this.superChargeSfxPlayed = false;
     this.specialChargeTriggered = false;
     this.fighterId = nextId;
     this.def = FIGHTER_MAP[nextId];
@@ -1310,7 +1294,6 @@ export class FighterEntity {
     if (this.dodgeCooldownMs > 0) this.dodgeCooldownMs = Math.max(0, this.dodgeCooldownMs - dtMs);
     if (this.assistCooldownMs > 0) this.assistCooldownMs = Math.max(0, this.assistCooldownMs - dtMs);
     if (this.respawnBlinkMs > 0) this.respawnBlinkMs = Math.max(0, this.respawnBlinkMs - dtMs);
-    if (this.corvidSurgeCooldownMs > 0) this.corvidSurgeCooldownMs = Math.max(0, this.corvidSurgeCooldownMs - dtMs);
     if (this.backAttackScoreCooldownMs > 0) {
       this.backAttackScoreCooldownMs = Math.max(0, this.backAttackScoreCooldownMs - dtMs);
     }
@@ -1758,18 +1741,18 @@ export class FighterEntity {
           this.sprite.setTexture('super-danny', 0);
         }
         const sf =
-          p < 0.14 ? 0
-            : p < 0.28 ? 1
-              : p < 0.42 ? 2
-                : p < 0.54 ? 3
-                  : p < 0.72 ? 4
-                    : p < 0.82 ? 5
-                      : p < 0.90 ? 6 : 7;
+          p < 0.11 ? 0
+            : p < 0.22 ? 1
+              : p < 0.32 ? 2
+                : p < 0.46 ? 3
+                  : p < 0.66 ? 4
+                    : p < 0.78 ? 5
+                      : p < 0.88 ? 6 : 7;
         this.sprite.setFrame(sf);
-        if (p >= 0.24 && p <= 0.48) {
-          superLiftY = -Math.round(Math.sin(((p - 0.24) / 0.24) * Math.PI) * 18);
+        if (p >= 0.20 && p <= 0.42) {
+          superLiftY = -Math.round(Math.sin(((p - 0.20) / 0.22) * Math.PI) * 16);
         }
-        if (p >= 0.50 && p <= 0.78) {
+        if (p >= 0.44 && p <= 0.78) {
           lungeX = this.facing * 8;
         }
       } else {
@@ -1933,10 +1916,10 @@ export class FighterEntity {
       this.handClaspSprite?.setVisible(false);
     }
 
-    // Hold-Special power-up charge ring (visible from 85ms..220ms) + Batch 09 P92 superChargeCue
+    // Hold-Special power-up charge ring (visible from 85ms..480ms) + converging sparks
     const charging = this.specialHoldMs >= 85 && !this.specialChargeTriggered && this.state !== 'ko';
     if (charging) {
-      const chargeT = Math.min(1, (this.specialHoldMs - 85) / 135);
+      const chargeT = Math.min(1, (this.specialHoldMs - 85) / 395);
       if (!this.chargeRing) {
         this.chargeRing = this.scene.add
           .ellipse(rx, ry + 2, 44, 14, 0xffcf44, 0.16)
@@ -2035,124 +2018,6 @@ export class FighterEntity {
       this.encoreGhostAccumMs = 0;
       if (this.encoreRing) this.encoreRing.setVisible(false);
     }
-
-    // Productized P102: compact_crest underfoot hero 3-pip micro-meter / Encore bar
-    const showUnderfootPower = this.state !== 'ko';
-    if (!showUnderfootPower) {
-      for (let i = 0; i < this.underfootPowerPips.length; i++) {
-        this.underfootPowerPips[i].setVisible(false);
-      }
-      if (this.underfootEncoreBar) this.underfootEncoreBar.setVisible(false);
-    } else {
-      if (this.underfootPowerPips.length === 0) {
-        for (let i = 0; i < 3; i++) {
-          const pip = this.scene.add
-            .rectangle(rx, ry + 7, 7, 2, 0x1a2036, 0.95)
-            .setStrokeStyle(1, 0x05060e, 0.95)
-            .setDepth(this.groundY + 0.18);
-          this.underfootPowerPips.push(pip);
-        }
-      }
-      if (!this.underfootEncoreBar) {
-        this.underfootEncoreBar = this.scene.add
-          .rectangle(rx - 12, ry + 7, 24, 2, 0xffcf44, 0.98)
-          .setOrigin(0, 0.5)
-          .setDepth(this.groundY + 0.18);
-      }
-      if (this.encoreBuffMs > 0) {
-        for (let i = 0; i < this.underfootPowerPips.length; i++) {
-          this.underfootPowerPips[i].setVisible(false);
-        }
-        const ew = Math.max(1, Math.round(24 * Math.min(1, this.encoreBuffMs / 8000)));
-        this.underfootEncoreBar
-          .setVisible(true)
-          .setPosition(rx - 12, ry + 7)
-          .setSize(ew, 2)
-          .setFillStyle(Math.floor(this.scene.time.now / 120) % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.98)
-          .setDepth(this.groundY + 0.18);
-      } else {
-        this.underfootEncoreBar.setVisible(false);
-        const fullReady = this.hudSuperRatio >= this.hudSuperThreshold;
-        const pulse = Math.floor(this.scene.time.now / 180) % 2 === 0;
-        for (let i = 0; i < this.underfootPowerPips.length; i++) {
-          const pip = this.underfootPowerPips[i];
-          const lit = this.hudSuperRatio >= (i + 1) / 3 - 0.001;
-          pip
-            .setVisible(true)
-            .setPosition(rx - 9 + i * 9, ry + 7)
-            .setFillStyle(fullReady ? (pulse ? 0xffcf44 : 0xffffff) : lit ? 0x48e0f0 : 0x1a2036, 0.96)
-            .setDepth(this.groundY + 0.18);
-        }
-      }
-    }
-
-    // ---- PERSISTENT CORVID SPIRIT AURA (Generic for ALL heroes #1-#6!) ----
-    const auraOn = sessionStore.getTeamModifiers().corvidAura && this.state !== 'ko';
-    this.corvidRing.setVisible(auraOn);
-    if (auraOn) {
-      const piPerf = false;
-      const t = this.scene.time.now * 0.004;
-      this.corvidRing.setPosition(rx, ry + 2);
-      this.corvidRing.setScale(0.95 + Math.sin(t * 2.2) * 0.08, 0.92 + Math.cos(t * 2.2) * 0.1);
-      this.corvidRing.setAlpha(0.55 + Math.sin(t * 3.0) * 0.2);
-      this.corvidRing.setDepth(this.groundY - 0.8);
-
-      for (let idx = 0; idx < this.corvidFeathers.length; idx++) {
-        const f = this.corvidFeathers[idx];
-        if (piPerf && idx > 0) {
-          f.setVisible(false);
-          continue;
-        }
-        const ang = t + idx * ((Math.PI * 2) / 3);
-        const ox = Math.cos(ang) * 28;
-        const oz = Math.sin(ang) * 7;
-        const oy = 38 + Math.sin(ang * 2 + idx) * 12;
-        f.setVisible(true);
-        f.setPosition(Math.round(rx + ox), Math.round(this.groundY - this.z - oy));
-        f.setAngle(Math.sin(ang) * 26);
-        f.setAlpha(oz >= 0 ? 0.95 : 0.45);
-        f.setDepth(oz >= 0 ? this.groundY + 1.2 : this.groundY - 0.5);
-      }
-
-      if (!piPerf) {
-        this.featherTrailAccum += dtMs;
-        const trailCadence =
-          this.state === 'walk' ||
-          this.state === 'sprint' ||
-          this.state === 'dodge' ||
-          this.state === 'blitz' ||
-          this.state === 'weapon_blitz' ||
-          this.state === 'finisher' ||
-          this.state === 'weapon_swing_3'
-            ? 140
-            : 420;
-        if (this.featherTrailAccum >= trailCadence) {
-          this.featherTrailAccum = 0;
-          const drift = this.scene.add.sprite(
-            Math.round(rx + (Math.random() - 0.5) * 26),
-            Math.round(this.groundY - this.z - 18 - Math.random() * 38),
-            'corvid-fx',
-            Math.random() < 0.3 ? 1 : 0
-          );
-          drift.setScale(0.7);
-          drift.setAlpha(0.8);
-          drift.setDepth(Math.min(STAGE_DEPTHS.POPUP - 5, this.groundY + 0.6));
-          this.scene.tweens.add({
-            targets: drift,
-            y: drift.y - 22,
-            x: drift.x + (Math.random() - 0.5) * 24,
-            alpha: 0,
-            angle: (Math.random() - 0.5) * 80,
-            duration: 540,
-            onComplete: () => drift.destroy()
-          });
-        }
-      }
-    } else {
-      for (let i = 0; i < this.corvidFeathers.length; i++) {
-        this.corvidFeathers[i].setVisible(false);
-      }
-    }
   }
 
   public destroy(): void {
@@ -2169,16 +2034,6 @@ export class FighterEntity {
     this.chargeRing = null;
     this.encoreRing?.destroy();
     this.encoreRing = null;
-    for (let i = 0; i < this.underfootPowerPips.length; i++) {
-      this.underfootPowerPips[i].destroy();
-    }
-    this.underfootPowerPips.length = 0;
-    this.underfootEncoreBar?.destroy();
-    this.underfootEncoreBar = null;
-    this.corvidRing.destroy();
-    for (let i = 0; i < this.corvidFeathers.length; i++) {
-      this.corvidFeathers[i].destroy();
-    }
     this.weaponSprite?.destroy();
     this.handClaspSprite?.destroy();
   }

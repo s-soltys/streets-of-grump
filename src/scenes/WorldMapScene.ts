@@ -9,7 +9,6 @@ import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
-import { visualFlags } from '../systems/VisualFlags';
 
 interface MapInitData {
   nextCutsceneId?: string;
@@ -40,7 +39,6 @@ export class WorldMapScene extends Phaser.Scene {
   private arrivalRing!: Phaser.GameObjects.Arc;
   private goPrompt!: Phaser.GameObjects.BitmapText;
   private routeBeads: Phaser.GameObjects.Rectangle[] = [];
-  private skyClouds: Array<{ obj: Phaser.GameObjects.Rectangle; speed: number }> = [];
   private mapElapsedSec = 0;
 
   constructor() {
@@ -55,7 +53,6 @@ export class WorldMapScene extends Phaser.Scene {
     this.travelDone = false;
     this.trailAccum = 0;
     this.routeBeads = [];
-    this.skyClouds = [];
     this.mapElapsedSec = 0;
   }
 
@@ -88,18 +85,12 @@ export class WorldMapScene extends Phaser.Scene {
 
     this.add.image(CENTER_X, CENTER_Y, 'world-map-bg').setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
 
-    // Batch 10 P106: worldMapLive pooled clouds & route beads
+    // Productized P106: worldMapLive route_pulse traveling gold beacon dots
     for (let i = 0; i < 4; i++) {
-      const cloud = this.add
-        .rectangle(60 + i * 130, 82 + (i % 2) * 28, 88 + (i % 3) * 18, 14, 0xdbeafe, 0.1)
-        .setDepth(1)
-        .setVisible(false);
-      this.skyClouds.push({ obj: cloud, speed: 12 + i * 4 });
       const bead = this.add
         .rectangle(0, 0, 5, 5, 0xffcf44, 0.92)
         .setAngle(45)
-        .setDepth(16)
-        .setVisible(false);
+        .setDepth(16);
       this.routeBeads.push(bead);
     }
 
@@ -269,28 +260,14 @@ export class WorldMapScene extends Phaser.Scene {
     const dtSec = dtMs / 1000;
     this.mapElapsedSec += dtSec;
 
-    const mapMode = visualFlags.get('worldMapLive');
-    const showBeads = mapMode === 'route_pulse';
-    const showClouds = mapMode === 'sky_clouds';
     for (let i = 0; i < this.routeBeads.length; i++) {
       const bead = this.routeBeads[i];
-      bead.setVisible(showBeads);
-      if (showBeads) {
-        const u = (this.mapElapsedSec * 0.55 + i * 0.25) % 1;
-        const inv = 1 - u;
-        bead.setPosition(
-          Math.round(inv * inv * this.fromPos.x + 2 * inv * u * this.ctrlPos.x + u * u * this.toPos.x),
-          Math.round(inv * inv * this.fromPos.y + 2 * inv * u * this.ctrlPos.y + u * u * this.toPos.y)
-        );
-      }
-    }
-    for (let i = 0; i < this.skyClouds.length; i++) {
-      const c = this.skyClouds[i];
-      c.obj.setVisible(showClouds);
-      if (showClouds) {
-        c.obj.x += c.speed * dtSec;
-        if (c.obj.x > GAME_WIDTH + 60) c.obj.x = -60;
-      }
+      const u = (this.mapElapsedSec * 0.55 + i * 0.25) % 1;
+      const inv = 1 - u;
+      bead.setPosition(
+        Math.round(inv * inv * this.fromPos.x + 2 * inv * u * this.ctrlPos.x + u * u * this.toPos.x),
+        Math.round(inv * inv * this.fromPos.y + 2 * inv * u * this.ctrlPos.y + u * u * this.toPos.y)
+      );
     }
 
     if (this.guardMs > 0) this.guardMs = Math.max(0, this.guardMs - dtMs);

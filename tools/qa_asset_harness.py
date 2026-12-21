@@ -1754,12 +1754,25 @@ def check_stages(verbose: bool = False) -> GateResult:
                 f"(rawA={a_seam_raw:.2f} > 2.0, slopePct={a_seam_slope_pct:.2f}%, cliff={max_cliff}px)"
             )
 
+        # Anti-repetition check: forbid exact repeating bays at lag 320 or 480
+        mid_l320 = sum(
+            ImageStat.Stat(ImageChops.difference(im.crop((0, 0, w - 320, h)), im.crop((320, 0, w, h)))).mean
+        ) / 4.0
+        mid_l480 = sum(
+            ImageStat.Stat(ImageChops.difference(im.crop((0, 0, w - 480, h)), im.crop((480, 0, w, h)))).mean
+        ) / 4.0
+        if mid_l320 < 1.2 or mid_l480 < 1.2:
+            ok = False
+            res.failures.append(
+                f"{path.name}: repeating midground clone detected (L320={mid_l320:.2f}, L480={mid_l480:.2f}; need >= 1.20)"
+            )
+
         if ok:
             res.passed += 1
             if verbose:
                 res.infos.append(
                     f"  [PASS] {path.name:<28} {w}x{h} aSeam={a_seam_raw:4.2f} "
-                    f"(slope={a_seam_slope_pct:.2f}%) cutout={trans_pct:4.1f}%"
+                    f"(slope={a_seam_slope_pct:.2f}%) cutout={trans_pct:4.1f}% L320={mid_l320:.2f} L480={mid_l480:.2f}"
                 )
 
     # Foregrounds (960x360 RGBA, transparency >= 80%)
@@ -1784,7 +1797,7 @@ def check_stages(verbose: bool = False) -> GateResult:
             if verbose:
                 res.infos.append(f"  [PASS] {path.name:<28} {w}x{h} transparent={trans_pct:4.1f}%")
 
-    # Roads (256x150 or 256x158 for rift-highway RGB, seamless 2x horizontal wrap)
+    # Roads (1024x150 for brawler roads, 256x158 for rift-highway RGB, seamless 2x horizontal wrap + anti-repetition)
     # Note: vertical-scrolling roads (e.g. road-spire-ascent.png) are validated along Y in Gate 3D.
     for path in sorted(ART_DIR.glob("road-*.png")):
         if path.name in VERTICAL_ROAD_ASSETS:
@@ -1797,7 +1810,8 @@ def check_stages(verbose: bool = False) -> GateResult:
         w, h = im.size
         px = im.load()
         ok = True
-        valid_road_sizes = {(256, 150), (256, 158)} if "rift-highway" in path.name else {(256, 150)}
+        is_rift = "rift-highway" in path.name
+        valid_road_sizes = {(256, 158)} if is_rift else {(1024, 150)}
         if (w, h) not in valid_road_sizes:
             ok = False
             res.failures.append(f"{path.name}: expected {sorted(valid_road_sizes)}, got {w}x{h}")
@@ -1824,15 +1838,29 @@ def check_stages(verbose: bool = False) -> GateResult:
                 f"{path.name}: visible 2x road wrap seam "
                 f"(wrapMAD={seam_mad:.2f}, innerMAD={inner_mad:.2f}, ratio={ratio:.2f}x)"
             )
+        lag_note = ""
+        if not is_rift and (w, h) == (1024, 150):
+            l256 = sum(
+                ImageStat.Stat(ImageChops.difference(im.crop((0, 0, w - 256, h)), im.crop((256, 0, w, h)))).mean
+            ) / 3.0
+            l512 = sum(
+                ImageStat.Stat(ImageChops.difference(im.crop((0, 0, w - 512, h)), im.crop((512, 0, w, h)))).mean
+            ) / 3.0
+            if l256 < 2.5 or l512 < 2.5:
+                ok = False
+                res.failures.append(
+                    f"{path.name}: repetitive brawler road tiles (L256={l256:.2f}, L512={l512:.2f}; need >= 2.50)"
+                )
+            lag_note = f" L256={l256:.2f} L512={l512:.2f}"
         if ok:
             res.passed += 1
             if verbose:
                 res.infos.append(
                     f"  [PASS] {path.name:<28} {w}x{h} wrapMAD={seam_mad:4.2f} "
-                    f"(inner={inner_mad:4.2f}, {ratio:.2f}x)"
+                    f"(inner={inner_mad:4.2f}, {ratio:.2f}x){lag_note}"
                 )
 
-    # Skies (768x156 RGB, seamless horizontal wrap)
+    # Skies (768x156 RGB, seamless horizontal wrap + anti-repetition at lag 384)
     for path in sorted(ART_DIR.glob("sky-*.png")):
         with Image.open(path) as raw:
             im = raw.convert("RGB")
@@ -1849,10 +1877,121 @@ def check_stages(verbose: bool = False) -> GateResult:
         if seam_mad > 12.0:
             ok = False
             res.failures.append(f"{path.name}: visible horizontal sky wrap seam (MAD={seam_mad:.2f} > 12.0)")
+        sky_l384 = sum(
+            ImageStat.Stat(ImageChops.difference(im.crop((0, 0, w - 384, h)), im.crop((384, 0, w, h)))).mean
+        ) / 3.0 if w > 384 else 99.0
+        if sky_l384 < 1.0:
+            ok = False
+            res.failures.append(f"{path.name}: repeating sky clone detected (L384={sky_l384:.2f} < 1.00)")
         if ok:
             res.passed += 1
             if verbose:
-                res.infos.append(f"  [PASS] {path.name:<28} {w}x{h} wrapMAD={seam_mad:4.2f}")
+                res.infos.append(f"  [PASS] {path.name:<28} {w}x{h} wrapMAD={seam_mad:4.2f} L384={sky_l384:.2f}")
+
+    # Far landmarks (768x164 RGBA, anti-repetition at lag 384)
+    for path in sorted(ART_DIR.glob("far-*.png")):
+        with Image.open(path) as raw:
+            im = raw.convert("RGBA")
+        w, h = im.size
+        if w <= 384:
+            continue
+        far_l384 = sum(
+            ImageStat.Stat(ImageChops.difference(im.crop((0, 0, w - 384, h)), im.crop((384, 0, w, h)))).mean
+        ) / 4.0
+        if far_l384 < 1.0:
+            res.failures.append(f"{path.name}: repeating far-landmark clone detected (L384={far_l384:.2f} < 1.00)")
+        else:
+            res.passed += 1
+            if verbose:
+                res.infos.append(f"  [PASS] {path.name:<28} {w}x{h} L384={far_l384:.2f}")
+
+    # Grounding & screen-placement contract:
+    # 1) Sprite footAnchorY drift <= 3px on grounded walk/idle frames using real sizeClass profiles
+    anchor_specs = [
+        ("hero-danny.png", 10, 120, 120, 114, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        ("hero-brian.png", 8, 120, 120, 114, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        ("hero-arin.png", 8, 120, 120, 114, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        ("enemy-corner.png", 6, 120, 120, 114, [0, 1, 2, 3, 4, 5]),
+        ("enemy-subcrawl.png", 6, 120, 120, 114, [0, 1, 2, 3, 4, 5]),
+        ("enemy-artgoth.png", 6, 120, 120, 114, [0, 1, 2, 3, 4, 5]),
+        ("enemy-spati.png", 6, 120, 120, 114, [0, 1, 2, 3, 4, 5]),
+        ("enemy-raver.png", 6, 120, 120, 114, [0, 1, 2, 3, 4, 5]),
+        ("enemy-blackmage.png", 6, 120, 120, 114, [0, 1, 2, 3, 4, 5]),
+        ("enemy-docker.png", 6, 144, 144, 136, [0, 1, 2, 3, 4, 5]),
+        ("enemy-darknut.png", 4, 144, 144, 136, [0, 1, 2, 3, 4, 5]),
+        ("miniboss-jock.png", 4, 144, 144, 136, [0, 1, 2, 3, 4, 5]),
+        ("boss-baki.png", 8, 144, 144, 136, [0, 1, 2, 3, 4, 5]),
+        ("boss-conehead.png", 4, 160, 160, 152, [0, 1, 2, 3, 4, 5]),
+        ("boss-sven.png", 4, 160, 160, 152, [0, 1, 2, 3, 4, 5]),
+        ("boss-yujiro.png", 4, 160, 160, 152, [0, 1, 2, 3, 4, 5]),
+        ("boss-jk.png", 4, 160, 160, 152, [0, 1, 2, 3, 4, 5]),
+    ]
+    anchor_drifts: List[str] = []
+    for fname, cols, fw, fh, anchor_y, frames in anchor_specs:
+        sp = SPRITES_DIR / fname
+        if not sp.exists():
+            continue
+        with Image.open(sp) as raw:
+            sim = raw.convert("RGBA")
+        if sim.width < cols * fw:
+            cols = max(1, sim.width // fw)
+        for fi in frames:
+            ox = (fi % cols) * fw
+            oy = (fi // cols) * fh
+            if ox + fw > sim.width or oy + fh > sim.height:
+                continue
+            bb = sim.crop((ox, oy, ox + fw, oy + fh)).getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox()
+            if not bb:
+                continue
+            max_y = bb[3] - 1
+            if abs(max_y - anchor_y) > 3:
+                anchor_drifts.append(f"{fname}:f{fi}(maxY={max_y},anchor={anchor_y})")
+    if anchor_drifts:
+        res.failures.append(f"Grounded footAnchorY drift > 3px: {', '.join(anchor_drifts[:8])}")
+    else:
+        res.passed += 1
+        if verbose:
+            res.infos.append(f"  [PASS] footAnchorY grounding    {len(anchor_specs)}/{len(anchor_specs)} sheets within +/-3px")
+
+    # 2) worlds.ts per-stage walkMinY / walkMaxY calibrated floor minimums
+    worlds_src = (SRC_DIR / "data" / "worlds.ts").read_text(encoding="utf-8")
+    stage_mins = {
+        "w1-1": 232, "w1-2": 238, "w1-3": 238,
+        "w2-1": 238, "w2-2": 256, "w2-3": 238,
+        "w3-1": 238, "w3-2": 254, "w3-3": 238,
+    }
+    bound_issues: List[str] = []
+    for sid, min_req in stage_mins.items():
+        m = re.search(rf"id:\s*'{sid}'.*?walkMinY:\s*(\d+).*?walkMaxY:\s*(\d+)", worlds_src, re.S)
+        if not m:
+            bound_issues.append(f"{sid}:missing")
+            continue
+        wmin, wmax = int(m.group(1)), int(m.group(2))
+        if wmin < min_req or wmax > 348:
+            bound_issues.append(f"{sid}({wmin}..{wmax},need>={min_req}..<=348)")
+    if bound_issues:
+        res.failures.append(f"src/data/worlds.ts walk bounds out of floor range: {', '.join(bound_issues)}")
+    else:
+        res.passed += 1
+        if verbose:
+            res.infos.append("  [PASS] worlds.ts walk bounds     9/9 brawler stages grounded below curbs/tracks/rails")
+
+    # 3) TitleScene.ts hero trio grounded on lower sidewalks / cobblestones
+    title_src = (SRC_DIR / "scenes" / "TitleScene.ts").read_text(encoding="utf-8")
+    trio_matches = re.findall(r"key:\s*'(hero-[a-z]+)',\s*x:\s*(\d+),\s*y:\s*(\d+)", title_src)
+    title_issues: List[str] = []
+    if len(trio_matches) < 3:
+        title_issues.append(f"parsed {len(trio_matches)}/3 heroes")
+    for key, xs, ys in trio_matches:
+        hx, hy = int(xs), int(ys)
+        if not (68 <= hx <= 412 and 324 <= hy <= 352):
+            title_issues.append(f"{key}({hx},{hy})")
+    if title_issues:
+        res.failures.append(f"TitleScene.ts hero trio floating/misplaced (need x in 68..412, y in 324..352): {', '.join(title_issues)}")
+    else:
+        res.passed += 1
+        if verbose:
+            res.infos.append("  [PASS] TitleScene hero grounding 3/3 heroes on lower wet street/sidewalks")
 
     return res
 

@@ -43,7 +43,6 @@ import {
   type RaceProjectileShape
 } from '../systems/RaceWeaponPatterns';
 import { sessionStore } from '../systems/SessionStore';
-import { visualFlags } from '../systems/VisualFlags';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
@@ -356,8 +355,6 @@ export class VerticalRaceScene extends Phaser.Scene {
   private leftWallTile: Phaser.GameObjects.TileSprite | null = null;
   private rightWallTile: Phaser.GameObjects.TileSprite | null = null;
   private speedStreaks: SpeedStreak[] = [];
-  private turboVignetteRects: Phaser.GameObjects.Rectangle[] = [];
-  private turboTrailAccumMs = 0;
   private sparks: SparkParticle[] = [];
 
   // Entities
@@ -669,8 +666,6 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.enemies.length = 0;
     this.projectiles.length = 0;
     this.speedStreaks.length = 0;
-    this.turboVignetteRects.length = 0;
-    this.turboTrailAccumMs = 0;
     this.sparks.length = 0;
     this.hitSetPool.length = 0;
     this.boss = null;
@@ -790,23 +785,6 @@ export class VerticalRaceScene extends Phaser.Scene {
         speedMult: 1.4 + Math.random() * 0.6,
         baseLen: len
       });
-    }
-
-    for (let i = 0; i < this.turboVignetteRects.length; i++) {
-      this.turboVignetteRects[i].destroy();
-    }
-    this.turboVignetteRects.length = 0;
-    for (let i = 0; i < 6; i++) {
-      const leftSide = i < 3;
-      const laneIdx = i % 3;
-      const x = leftSide ? 64 + laneIdx * 8 : 400 + laneIdx * 8;
-      const col = i % 2 === 0 ? 0x48e0f0 : 0xffcf44;
-      const rect = this.add
-        .rectangle(x, PLAYFIELD_TOP_Y + laneIdx * 108, 3, 38, col, 0.88)
-        .setDepth(STAGE_DEPTHS.FOREGROUND + 1)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setVisible(false);
-      this.turboVignetteRects.push(rect);
     }
   }
 
@@ -2246,15 +2224,11 @@ export class VerticalRaceScene extends Phaser.Scene {
     // Scroll speed schedule + Wind Boost + Turbo Ram surge
     const baseSpeed = this.getScheduledScrollSpeed(this.raceTimeSec);
     let extraScroll = 0;
-    let anyTurbo = false;
     for (let i = 0; i < this.skiffs.length; i++) {
       const sk = this.skiffs[i];
       if (sk.downWaiting) continue;
       if (sk.windBoostMs > 0) extraScroll = Math.max(extraScroll, WIND_BOOST_SCROLL_PX);
-      if (sk.turboActiveMs > 0) {
-        extraScroll = Math.max(extraScroll, TURBO_SCROLL_BOOST_PX);
-        anyTurbo = true;
-      }
+      if (sk.turboActiveMs > 0) extraScroll = Math.max(extraScroll, TURBO_SCROLL_BOOST_PX);
     }
     const targetScroll = baseSpeed + extraScroll;
     this.scrollSpeedPx += (targetScroll - this.scrollSpeedPx) * Math.min(1, 6.8 * dtSec);
@@ -2278,7 +2252,6 @@ export class VerticalRaceScene extends Phaser.Scene {
 
     // 6. Update World, Players & Entities
     this.updateCorridorScroll(dtSec, this.scrollSpeedPx);
-    this.updateRaceTurboFeel(dtSec, dtMs, anyTurbo);
     this.updateTopWarnings(dtMs);
 
     if (this.skiffs[0]) this.updatePlayerSkiff(this.skiffs[0], inp1, dtSec, dtMs);
@@ -2328,48 +2301,6 @@ export class VerticalRaceScene extends Phaser.Scene {
         const leftFlank = i % 2 === 0;
         st.rect.x = leftFlank ? 12 + Math.random() * 62 : 406 + Math.random() * 62;
       }
-    }
-  }
-
-  private updateRaceTurboFeel(dtSec: number, dtMs: number, anyTurbo: boolean): void {
-    const mode = visualFlags.get('raceTurboFeel');
-    const showVignette = mode === 'speed_vignette' && anyTurbo;
-    for (let i = 0; i < this.turboVignetteRects.length; i++) {
-      const r = this.turboVignetteRects[i];
-      r.setVisible(showVignette);
-      if (showVignette) {
-        r.y += this.scrollSpeedPx * (2.6 + (i % 3) * 0.35) * dtSec;
-        if (r.y > GAME_HEIGHT + 44) {
-          r.y = PLAYFIELD_TOP_Y - 36 - (i % 3) * 24;
-        }
-      }
-    }
-
-    if (mode === 'boost_trails' && anyTurbo) {
-      this.turboTrailAccumMs += dtMs;
-      if (this.turboTrailAccumMs >= 35) {
-        this.turboTrailAccumMs = 0;
-        for (let i = 0; i < this.skiffs.length; i++) {
-          const sk = this.skiffs[i];
-          if (sk.downWaiting || sk.turboActiveMs <= 0) continue;
-          const col = i % 2 === 0 ? 0x48e0f0 : 0xffcf44;
-          const ribbon = this.add
-            .rectangle(sk.x, sk.y + 18, 4, 20, col, 0.85)
-            .setDepth(sk.y - 1)
-            .setBlendMode(Phaser.BlendModes.ADD);
-          this.trackTween({
-            targets: ribbon,
-            y: ribbon.y + 46,
-            alpha: 0,
-            duration: 160,
-            onComplete: () => {
-              if (ribbon.active) ribbon.destroy();
-            }
-          });
-        }
-      }
-    } else {
-      this.turboTrailAccumMs = 0;
     }
   }
 

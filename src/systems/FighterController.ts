@@ -13,7 +13,6 @@ import type { InputManager } from './InputManager';
 import { sessionStore } from './SessionStore';
 import type { SuperMeterSystem } from './SuperMeterSystem';
 import type { TeamAssistSystem } from './TeamAssistSystem';
-import { visualFlags } from './VisualFlags';
 
 /**
  * Modular Brawler Player State Machine & Moveset Controller (v3.0).
@@ -43,9 +42,8 @@ export interface FighterControllerContext {
   onSuperBeam?: (fighter: FighterEntity) => void;
   onHeroCustomSuper?: (
     fighter: FighterEntity,
-    kind: 'brian_shadow_eclipse' | 'brian_shuriken_vortex' | 'arin_rage_quake' | 'arin_grump_cyclone'
+    kind: 'brian_shuriken_vortex' | 'arin_rage_quake'
   ) => void;
-  onTagSwapChain?: (fighter: FighterEntity, fromX: number, fromY: number) => void;
   isScriptedDefeatTriggered: () => boolean;
   isPlayerDownWaiting: (playerIndex: 0 | 1) => boolean;
   clearPlayerDownWaiting: (playerIndex: 0 | 1) => void;
@@ -54,7 +52,6 @@ export interface FighterControllerContext {
   registerComboHit: (playerIndex: 0 | 1, grantSuperMeter?: boolean) => void;
   handleFighterKO: (fighter: FighterEntity) => void;
   spawnPopup: (text: string, x: number, y: number, color: number) => void;
-  spawnCorvidSurge: (fighter: FighterEntity, fromSpecial?: boolean) => void;
   onSpecialSpotlight?: (fighter: FighterEntity) => void;
   emitBanter: (trigger: BanterTrigger, key?: string, preferHeroId?: FighterId) => void;
 }
@@ -111,11 +108,14 @@ export class FighterController {
     fighter.quickSpecialCooldownMs = 260;
 
     if (fighter.fighterId === 'danny') {
-      fighter.invulnMs = 1120;
-      fighter.setState('super_special', 1020);
+      fighter.invulnMs = 2050;
+      fighter.setState('super_special', 1850);
+    } else if (fighter.fighterId === 'brian') {
+      fighter.invulnMs = 1950;
+      fighter.setState('super_special', 1750);
     } else {
-      fighter.invulnMs = 760;
-      fighter.setState('super_special', 640);
+      fighter.invulnMs = 2000;
+      fighter.setState('super_special', 1800);
     }
     this.ctx.onSuperSpecialStart?.(fighter);
     this.spawnSpecialCastRipple(fighter);
@@ -425,7 +425,6 @@ export class FighterController {
           armorDamage: 2
         }
       );
-      this.ctx.spawnCorvidSurge(fighter, false);
     }
   }
 
@@ -827,23 +826,6 @@ export class FighterController {
         canBreakBlock: true
       });
     }
-
-    if (sessionStore.getTeamModifiers().corvidAura && !false) {
-      const blitzFrame = HERO_FRAMES.blitz[HERO_FRAMES.blitz.length - 1];
-      for (let g = 1; g <= 3; g++) {
-        this.ctx.scene.time.delayedCall(g * 45, () => {
-          if (!fighter.sprite.active) return;
-          const ghost = this.ctx.scene.add.sprite(fighter.sprite.x, fighter.sprite.y, fighter.def.textureKey, blitzFrame);
-          ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
-          ghost.setFlipX(fighter.facing === -1);
-          ghost.setScale(fighter.sprite.scaleX, fighter.sprite.scaleY);
-          ghost.setTint(g % 2 === 0 ? 0x48e0f0 : 0xc084fc);
-          ghost.setAlpha(0.52);
-          ghost.setDepth(fighter.groundY - 0.6);
-          this.ctx.scene.tweens.add({ targets: ghost, alpha: 0, duration: 220, onComplete: () => ghost.destroy() });
-        });
-      }
-    }
   }
 
   private findNearestPickup(fighter: FighterEntity): PickupEntity | null {
@@ -933,61 +915,61 @@ export class FighterController {
     const laneOffsets = (dy: number) => this.clampWalkY(fighter.groundY + dy);
 
     if (fighter.fighterId === 'danny') {
-      if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.44) {
+      if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.32) {
         fighter.superPhaseFlags |= 1;
         fighter.triggerHitbox(190, 56, fighter.def.damage.superSpecial + 4, false, true, {
-          activeStartPct: 0.42,
-          activeEndPct: 0.68,
+          activeStartPct: 0.30,
+          activeEndPct: 0.72,
           armorDamage: 4,
           canBreakBlock: true,
           centered: true
         });
+        fmSynth.sfx('super_beam');
         this.ctx.onSuperBeam?.(fighter);
         this.ctx.combat.spawnFx('star_burst', fighter.worldX, fighter.groundY - 36, false, 0xffcf44, fighter.groundY + 8, 1.55);
         this.ctx.combat.spawnFx('shock_ring', fighter.worldX, fighter.groundY - 8, false, 0x48e0f0, fighter.groundY + 7, 1.65);
-        this.ctx.scene.cameras.main.shake(220, 0.0085);
+        this.ctx.scene.cameras.main.shake(260, 0.0085);
       }
-      if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.50) {
+      if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.42) {
         fighter.superPhaseFlags |= 2;
         const cometDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * dmgScale));
         for (const dy of [-38, -24, 24, 38]) {
           const comet = new ProjectileEntity(
             this.ctx.scene, 'player', 'star_comet', fighter.playerIndex,
             fighter.worldX + fighter.facing * 30, laneOffsets(dy), 36, fighter.facing, cometDmg,
-            { speed: 460, armorDamage: 3, canBreakBlock: true, bossDamageMult: 0.78 }
+            { speed: 440, armorDamage: 3, canBreakBlock: true, bossDamageMult: 0.78 }
           );
           this.ctx.markSpecialProjectile?.(comet);
           this.ctx.getProjectiles().push(comet);
         }
       }
-      if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.60) {
+      if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.56) {
         fighter.superPhaseFlags |= 4;
         const cometDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * dmgScale));
         for (const dy of [-12, 12]) {
           const comet = new ProjectileEntity(
             this.ctx.scene, 'player', 'star_comet', fighter.playerIndex,
             fighter.worldX + fighter.facing * 34, laneOffsets(dy), 40, fighter.facing, cometDmg,
-            { speed: 490, armorDamage: 3, canBreakBlock: true, bossDamageMult: 0.78 }
+            { speed: 470, armorDamage: 3, canBreakBlock: true, bossDamageMult: 0.78 }
           );
           this.ctx.markSpecialProjectile?.(comet);
           this.ctx.getProjectiles().push(comet);
         }
       }
-      if ((fighter.superPhaseFlags & 8) === 0 && p >= 0.68) {
+      if ((fighter.superPhaseFlags & 8) === 0 && p >= 0.70) {
         fighter.superPhaseFlags |= 8;
         const leadDmg = Math.max(1, Math.round(fighter.def.damage.superSpecial * 1.4 * dmgScale));
         const lead = new ProjectileEntity(
           this.ctx.scene, 'player', 'star_comet', fighter.playerIndex,
           fighter.worldX + fighter.facing * 38, fighter.groundY, 38, fighter.facing, leadDmg,
-          { speed: 520, armorDamage: 4, canBreakBlock: true, bossDamageMult: 0.85 }
+          { speed: 500, armorDamage: 4, canBreakBlock: true, bossDamageMult: 0.85 }
         );
         this.ctx.markSpecialProjectile?.(lead);
         this.ctx.getProjectiles().push(lead);
-        this.ctx.spawnCorvidSurge(fighter, true);
       }
-      if ((fighter.superPhaseFlags & 16) === 0 && p >= 0.82) {
+      if ((fighter.superPhaseFlags & 16) === 0 && p >= 0.86) {
         fighter.superPhaseFlags |= 16;
-        const healed = fighter.activateEncoreGroove(8000);
+        const healed = fighter.activateEncoreGroove(10000);
         const msg = healed > 0 ? `ENCORE POWER! +${healed} HP` : 'ENCORE POWER!';
         this.ctx.spawnPopup(msg, fighter.worldX, fighter.groundY - 98, 0xffcf44);
         fmSynth.sfx('pickup_score');
@@ -995,86 +977,31 @@ export class FighterController {
       return;
     }
 
-    // Batch 10 P103 (brianSuperStyle) & P104 (arinSuperStyle)
+    // Permanently promoted & upgraded P103 (Brian Shuriken Vortex) & P104 (Arin Rage Quake)
     if (fighter.fighterId === 'brian') {
-      const bMode = visualFlags.get('brianSuperStyle');
-      if (bMode !== 'off') {
-        if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.25) {
-          fighter.superPhaseFlags |= 1;
-          this.ctx.onHeroCustomSuper?.(fighter, bMode === 'shadow_eclipse' ? 'brian_shadow_eclipse' : 'brian_shuriken_vortex');
-        }
-        if (bMode === 'shadow_eclipse' && (fighter.superPhaseFlags & 2) === 0 && p >= 0.55) {
-          fighter.superPhaseFlags |= 2;
-          const dmg = Math.max(1, Math.round(fighter.def.damage.specialOff * 1.35 * dmgScale));
-          for (const dy of [-32, -16, 0, 16, 32]) {
-            const sp = new ProjectileEntity(
-              this.ctx.scene, 'player', fighter.def.offProjectileKind, fighter.playerIndex,
-              fighter.worldX + fighter.facing * 28, laneOffsets(dy), 38, fighter.facing, dmg
-            );
-            this.ctx.markSpecialProjectile?.(sp);
-            this.ctx.getProjectiles().push(sp);
-          }
-          this.ctx.spawnCorvidSurge(fighter, true);
-        }
-        if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.8) {
-          fighter.superPhaseFlags |= 4;
-          fighter.activateEncoreGroove(6000);
-          this.ctx.spawnPopup('SUPER POWER!', fighter.worldX, fighter.groundY - 98, 0xffcf44);
-          fmSynth.sfx('pickup_score');
-        }
-        return;
+      if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.24) {
+        fighter.superPhaseFlags |= 1;
+        this.ctx.onHeroCustomSuper?.(fighter, 'brian_shuriken_vortex');
       }
-    } else if (fighter.fighterId === 'arin') {
-      const aMode = visualFlags.get('arinSuperStyle');
-      if (aMode !== 'off') {
-        if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.28) {
-          fighter.superPhaseFlags |= 1;
-          this.ctx.onHeroCustomSuper?.(fighter, aMode === 'rage_quake' ? 'arin_rage_quake' : 'arin_grump_cyclone');
-        }
-        if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.8) {
-          fighter.superPhaseFlags |= 4;
-          fighter.activateEncoreGroove(6000);
-          this.ctx.spawnPopup('SUPER POWER!', fighter.worldX, fighter.groundY - 98, 0xffcf44);
-          fmSynth.sfx('pickup_score');
-        }
-        return;
+      if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.86) {
+        fighter.superPhaseFlags |= 4;
+        const healed = fighter.activateEncoreGroove(8000);
+        const msg = healed > 0 ? `SUPER POWER! +${healed} HP` : 'SUPER POWER!';
+        this.ctx.spawnPopup(msg, fighter.worldX, fighter.groundY - 98, 0xffcf44);
+        fmSynth.sfx('pickup_score');
       }
+      return;
     }
 
-    // Brian & Arin default Super Special
-    if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.25) {
+    if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.24) {
       fighter.superPhaseFlags |= 1;
-      fighter.triggerHitbox(168, 44, fighter.def.damage.superSpecial, true, true, {
-        activeStartPct: 0.22,
-        activeEndPct: 0.56,
-        armorDamage: 3,
-        canBreakBlock: true,
-        centered: true
-      });
-      this.ctx.combat.spawnFx(
-        fighter.fighterId === 'arin' ? 'rage_ring' : 'smoke',
-        fighter.worldX,
-        fighter.groundY - 34
-      );
+      this.ctx.onHeroCustomSuper?.(fighter, 'arin_rage_quake');
     }
-    if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.45) {
-      fighter.superPhaseFlags |= 2;
-      this.ctx.onSuperBeam?.(fighter);
-      const dmg = Math.max(1, Math.round(fighter.def.damage.specialOff * 1.4 * dmgScale));
-      for (const dy of [-20, 0, 20]) {
-        const sp = new ProjectileEntity(
-          this.ctx.scene, 'player', fighter.def.offProjectileKind, fighter.playerIndex,
-          fighter.worldX + fighter.facing * 32, laneOffsets(dy), 40, fighter.facing, dmg
-        );
-        this.ctx.markSpecialProjectile?.(sp);
-        this.ctx.getProjectiles().push(sp);
-      }
-      this.ctx.spawnCorvidSurge(fighter, true);
-    }
-    if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.8) {
+    if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.86) {
       fighter.superPhaseFlags |= 4;
-      fighter.activateEncoreGroove(6000);
-      this.ctx.spawnPopup('SUPER POWER!', fighter.worldX, fighter.groundY - 98, 0xffcf44);
+      const healed = fighter.activateEncoreGroove(8000);
+      const msg = healed > 0 ? `SUPER POWER! +${healed} HP` : 'SUPER POWER!';
+      this.ctx.spawnPopup(msg, fighter.worldX, fighter.groundY - 98, 0xffcf44);
       fmSynth.sfx('pickup_score');
     }
   }
@@ -1158,11 +1085,7 @@ export class FighterController {
       }
     }
 
-    const wasMidCombo = fighter.hitConnectedThisState;
     fighter.swapTo(next);
-    if (wasMidCombo && visualFlags.get('coopLinkCue') === 'swap_tether') {
-      this.ctx.onTagSwapChain?.(fighter, oldX, oldY);
-    }
     fmSynth.sfx('swap');
 
     // Hero-accent vertical Tag Flash Beam (32x110, 180ms ease-out) + incoming squash-pop (1.08 -> 1.0)!
@@ -1564,7 +1487,6 @@ export class FighterController {
           );
           this.ctx.markSpecialProjectile?.(spProj);
           this.ctx.getProjectiles().push(spProj);
-          this.ctx.spawnCorvidSurge(fighter, true);
         }
 
         if (fighter.shouldFireWeaponThrow()) {
@@ -1605,7 +1527,6 @@ export class FighterController {
               armorDamage: 2,
               canBreakBlock: true
             });
-            this.ctx.spawnCorvidSurge(fighter, false);
           } else {
             fighter.setState('idle', 0);
             fighter.playAnim('idle', true);
@@ -1812,11 +1733,12 @@ export class FighterController {
       return;
     }
 
-    // Hold Special (220ms at full 3 pips) -> Super Power-Up Mode!
-    // Tap Special (< 220ms or when < max pips) -> instant Quick Special (1 pip).
+    // Hold Special (480ms at full 3 pips) -> Super Power-Up Mode!
+    // Tap Special (< 480ms or when < max pips) -> instant Quick Special (1 pip).
     if (!inp.special) {
       if (fighter.specialHoldMs > 0 && !fighter.specialChargeTriggered) {
         fighter.specialHoldMs = 0;
+        fighter.superChargeSfxPlayed = false;
         if (inp.moveX !== 0) {
           this.triggerOffensiveSpecial(fighter, inp.moveX);
         } else {
@@ -1825,12 +1747,18 @@ export class FighterController {
         return;
       }
       fighter.specialHoldMs = 0;
+      fighter.superChargeSfxPlayed = false;
       fighter.specialChargeTriggered = false;
     } else if (this.ctx.superMeter.canSpendSuper(fighter.playerIndex)) {
       if (!fighter.specialChargeTriggered) {
         fighter.specialHoldMs += dtMs;
-        if (fighter.specialHoldMs >= 220) {
+        if (fighter.specialHoldMs >= 85 && !fighter.superChargeSfxPlayed) {
+          fighter.superChargeSfxPlayed = true;
+          fmSynth.sfx('super_charge');
+        }
+        if (fighter.specialHoldMs >= 480) {
           fighter.specialHoldMs = 0;
+          fighter.superChargeSfxPlayed = false;
           fighter.specialChargeTriggered = true;
           this.triggerSuperSpecial(fighter, inp.moveX);
           return;

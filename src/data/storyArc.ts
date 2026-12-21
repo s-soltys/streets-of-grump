@@ -86,13 +86,13 @@ export const STORY_PHASES: Record<StoryPhaseId, StoryPhaseModifier> = {
     shortBadge: 'CORVID',
     accentHex: '#a855f7',
     description:
-      'Blessed by the Berlin Corvid Council: glowing violet-gold aura, +15% damage, +12% speed, -25% Special HP cost, faster tag swaps, and piercing raven surge on finishers & specials.',
+      'Blessed by the Berlin Corvid Council: permanently empowered with +15% damage, +12% speed, -25% Special cost, and faster tag swaps (no persistent crow aura).',
     damageMultiplier: 1.15,
     speedMultiplier: 1.12,
     specialHpCostMultiplier: 0.75,
     swapCooldownMs: 1100,
-    corvidAura: true,
-    corvidSurgeFinisher: true
+    corvidAura: false,
+    corvidSurgeFinisher: false
   },
   hanma_respect: {
     id: 'hanma_respect',

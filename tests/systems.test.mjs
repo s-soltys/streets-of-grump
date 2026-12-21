@@ -88,6 +88,17 @@ test('two-player stage baseline survives one matching boss handoff and resets on
 test('super 3-pip cost and readiness agree before and after the Corvid unlock', () => {
   const meter = new SuperMeterSystem();
   sessionStore.startNewCampaign(true, 'danny', 'brian');
+  assert.equal(meter.getValue(0), 0);
+  assert.equal(meter.getPips(0), 0);
+  assert.equal(meter.canSpendQuick(0), false);
+  assert.equal(meter.canSpendSuper(0), false);
+  meter.add(0, 'scorePickup');
+  assert.equal(meter.getValue(0), 24);
+  meter.add(0, 'specialEvent');
+  assert.equal(meter.getValue(0), 44);
+  assert.equal(meter.canSpendQuick(0), true);
+  assert.equal(meter.getPips(0), 1);
+  meter.refill(0, 120);
   assert.equal(meter.getValue(0), 120);
   assert.equal(meter.getPips(0), 3);
   assert.equal(meter.spendQuick(0), true);
@@ -105,7 +116,12 @@ test('super 3-pip cost and readiness agree before and after the Corvid unlock', 
   assert.equal(meter.canSpendSuper(0), true);
   assert.equal(meter.spend(0), true);
   assert.equal(meter.getValue(0), 0);
-  assert.equal(meter.getValue(1), 120);
+  assert.equal(meter.getValue(1), 0);
+  const mods = sessionStore.getTeamModifiers();
+  assert.ok(mods.damageMultiplier > 1);
+  assert.ok(mods.speedMultiplier > 1);
+  assert.equal(mods.corvidAura, false);
+  assert.equal(mods.corvidSurgeFinisher, false);
 });
 
 test('every shared keyboard prompt is a real binding and keyboard sides are disjoint', () => {
@@ -184,66 +200,23 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   assert.equal(sessionStore.results.bestStageGrade, null);
 });
 
-test('visual flags expose Batch 10 pitches, default to off, and reject archived or unknown values', () => {
-  const expectedKeys = [
-    'brianSuperStyle',
-    'arinSuperStyle',
-    'charSelectPolish',
-    'worldMapLive',
-    'comboStyleShift',
-    'enemySpawnEntry',
-    'coopLinkCue',
-    'bossArenaMood',
-    'pickupBeaconPolish',
-    'raceTurboFeel',
-    'bossDefeatFinale',
-    'bossVoiceAudio'
-  ];
-  assert.deepEqual(VISUAL_FLAG_KEYS, expectedKeys);
-  for (const key of expectedKeys) {
-    assert.equal(DEFAULT_VISUAL_FLAGS[key], 'off');
-  }
+test('visual flags are empty after Batch 10 resolution and reject archived or unknown values', () => {
+  assert.deepEqual(VISUAL_FLAG_KEYS, []);
+  assert.deepEqual(DEFAULT_VISUAL_FLAGS, {});
   assert.equal(visualFlags.getActiveCount(), 0);
   assert.equal(visualFlags.toQueryString(), '');
 
   const parsed = parseVisualFlags({
-    brianSuperStyle: 'shadow_eclipse',
+    brianSuperStyle: 'shuriken_vortex',
     comboStyleShift: 'rank_glow',
-    bossArenaMood: 'bogus_value',
-    rainFloorRipples: 'subtle_puddles',
-    comboPoses: 'contact_lock',
-    superCinema: 'time_eclipse',
-    enemyPowerDisplay: 'top_compact',
-    throwImpactSpec: 'bowling_shock'
+    bossArenaMood: 'eclipse_tint',
+    superCinema: 'time_eclipse'
   });
-  assert.equal(parsed.brianSuperStyle, 'shadow_eclipse');
-  assert.equal(parsed.comboStyleShift, 'rank_glow');
-  assert.equal(parsed.bossArenaMood, 'off');
-  assert.equal('rainFloorRipples' in parsed, false);
-  assert.equal('comboPoses' in parsed, false);
-  assert.equal('superCinema' in parsed, false);
-  assert.equal('enemyPowerDisplay' in parsed, false);
-  assert.equal('throwImpactSpec' in parsed, false);
+  assert.deepEqual(parsed, {});
 
-  const q = parseVisualFlagQuery('coopLinkCue:swap_tether,bossVoiceAudio:sub_roar,foo:bar');
-  assert.deepEqual(q, {
-    coopLinkCue: 'swap_tether',
-    bossVoiceAudio: 'sub_roar'
-  });
-  assert.equal(
-    serializeVisualFlagQuery(q),
-    'coopLinkCue:swap_tether,bossVoiceAudio:sub_roar'
-  );
-
-  const events = [];
-  const off = visualFlags.subscribe(state => events.push(state));
-  visualFlags.setMany({ pickupBeaconPolish: 'gentle_bob' }, { persist: false });
-  assert.equal(visualFlags.getActiveCount(), 1);
-  assert.equal(visualFlags.toQueryString(), 'pickupBeaconPolish:gentle_bob');
-  visualFlags.resetAll();
-  off();
-  assert.equal(visualFlags.getActiveCount(), 0);
-  assert.equal(events.length, 2);
+  const q = parseVisualFlagQuery('brianSuperStyle:shuriken_vortex,foo:bar');
+  assert.deepEqual(q, {});
+  assert.equal(serializeVisualFlagQuery(q), '');
 });
 
 test('AssetRegistry covers every stage, race, cutscene, sanctuary, and ending with disjoint pools', () => {
