@@ -81,6 +81,7 @@ import {
   type InspectorCharacterSpec
 } from './characterInspector';
 import { VISUAL_PITCHES } from './pitchCatalog';
+import { initStoryPitchTab } from './storyPitch';
 import { initVisualPitchesTab } from './visualPitches';
 import type {
   EnemyType,
@@ -153,7 +154,7 @@ function subscribeVramTelemetry(listener: () => void): void {
 // Shared Studio Activity, Reduced-Motion & Game Launch URL Helpers
 // ---------------------------------------------------------------------------
 
-type StudioTabId = 'tab-characters' | 'tab-screens' | 'tab-audio' | 'tab-story' | 'tab-pitches' | 'tab-flags';
+type StudioTabId = 'tab-characters' | 'tab-screens' | 'tab-audio' | 'tab-story' | 'tab-storypitch' | 'tab-pitches' | 'tab-flags';
 
 let activeTabId: StudioTabId = 'tab-characters';
 const tabChangeListeners = new Set<(tabId: StudioTabId) => void>();
@@ -5690,6 +5691,7 @@ initParallaxPreviewer();
 initArtTab();
 initAudioTab();
 initStoryTab();
+initStoryPitchTab({ subscribeTabChange, subscribeVisibility, subscribeReducedMotion });
 initVisualPitchesTab({
   subscribeTabChange,
   subscribeVisibility,

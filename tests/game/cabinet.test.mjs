@@ -830,6 +830,32 @@ test('arcade step carries the hitbox and productized contact pose holds through 
   assert.equal(after.timeScale, 1);
 });
 
+test('Studio story pitch previews every scene and keeps decisions after a reload', async t => {
+  const { page } = await openGame(browser, t);
+  await page.goto('https://cabinet.test/studio/index.html');
+  await page.locator('#tab-storypitch').click();
+  const stops = page.locator('.sp-stop');
+  const count = await stops.count();
+  assert.ok(count >= 20);
+  const frames = new Set();
+  await page.locator('#sp-play').click();
+  for (let i = 0; i < count; i++) {
+    await stops.nth(i).click();
+    assert.ok((await page.locator('#sp-info h3').textContent()).length > 0);
+    frames.add(await page.locator('#sp-canvas').evaluate((c) => c.toDataURL().slice(-400)));
+  }
+  assert.equal(frames.size, count);
+  await stops.nth(0).click();
+  await page.locator('#sp-info [data-verdict="accept"]').click();
+  await page.locator('#sp-info [data-choice="unseen"]').click();
+  await page.reload();
+  await page.locator('#tab-storypitch').click();
+  assert.equal(await stops.nth(0).getAttribute('data-verdict'), 'accept');
+  assert.equal(await page.locator('#sp-info [data-choice="unseen"]').getAttribute('aria-pressed'), 'true');
+  await page.locator('[data-view="bosses"]').click();
+  assert.equal(await page.locator('#sp-style-list [data-style]').count(), 4);
+});
+
 test('Studio archives Batch 10 with 3 accepted and 9 rejected and exposes zero visual pitch flags', async t => {
   const { page } = await openGame(browser, t);
   await page.goto('https://cabinet.test/studio/index.html');
