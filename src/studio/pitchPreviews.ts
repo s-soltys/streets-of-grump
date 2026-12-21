@@ -5,18 +5,37 @@
  * game sprites and art for crisp Before/After Split-Wipe comparisons.
  */
 
-import { HERO_V4_FRAMES } from '../data/spriteFrames';
+import {
+  FX_FRAMES,
+  HELD_WEAPON_FRAMES,
+  HERO_V4_FRAMES,
+  PROP_FRAMES
+} from '../data/spriteFrames';
+import { foleySamples } from '../audio/combatFoley';
+import type { SfxName } from '../audio/sfx';
 import * as motion from '../systems/CombatMotion';
+import { PARTICLE_MS, paintParticle, type ParticleKind } from '../systems/CombatParticles';
 import { VISUAL_FLAG_BATCHES, type VisualFlagKey } from '../systems/VisualFlags';
 
 const CELL = 120;
 const DANNY_COLS = 10;
+const HERO_V3_COLS = 8;
 const CORNER_COLS = 6;
+const ENEMY_EXT_COLS = 4;
+const BOSS_EXT_COLS = 4;
+const PROPS_COLS = 17;
+const FX_COLS = 6;
+const WEAPONS_COLS = 12;
 
 const dannyImg = new Image();
 const brianImg = new Image();
+const arinImg = new Image();
 const cornerImg = new Image();
+const subcrawlImg = new Image();
 const bossImg = new Image();
+const propsImg = new Image();
+const fxImg = new Image();
+const weaponsImg = new Image();
 const itemsImg = new Image();
 const dannyPortImg = new Image();
 const conePortImg = new Image();
@@ -29,8 +48,13 @@ export function ensurePreviewAssetsLoaded(): void {
   assetsStarted = true;
   dannyImg.src = '../assets/sprites/hero-danny.png';
   brianImg.src = '../assets/sprites/hero-brian.png';
+  arinImg.src = '../assets/sprites/hero-arin.png';
   cornerImg.src = '../assets/sprites/enemy-corner.png';
+  subcrawlImg.src = '../assets/sprites/enemy-subcrawl.png';
   bossImg.src = '../assets/sprites/boss-conehead.png';
+  propsImg.src = '../assets/sprites/props.png';
+  fxImg.src = '../assets/sprites/fx.png';
+  weaponsImg.src = '../assets/sprites/held-weapons.png';
   itemsImg.src = '../assets/sprites/items.png';
   dannyPortImg.src = '../assets/art/portrait-danny-anim.png';
   conePortImg.src = '../assets/art/portrait-boss-conehead-anim.png';
@@ -51,7 +75,8 @@ function drawCell(
   alpha = 1,
   cellW = CELL,
   cellH = CELL,
-  footY = 114
+  footY = 114,
+  pivotY = -34
 ): void {
   if (!img.complete || img.naturalWidth <= 0) return;
   const sx = (frame % cols) * cellW;
@@ -61,13 +86,578 @@ function drawCell(
   ctx.imageSmoothingEnabled = false;
   ctx.translate(Math.round(x), Math.round(groundY - z));
   if (angleDeg !== 0) {
-    ctx.translate(0, -34);
+    if (pivotY !== 0) ctx.translate(0, pivotY);
     ctx.rotate((angleDeg * Math.PI) / 180);
-    ctx.translate(0, 34);
+    if (pivotY !== 0) ctx.translate(0, -pivotY);
   }
   ctx.scale(facing, 1);
   ctx.drawImage(img, sx, sy, cellW, cellH, -cellW / 2, -footY, cellW, cellH);
   ctx.restore();
+}
+
+function drawTintedGhost(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  cols: number,
+  frame: number,
+  x: number,
+  groundY: number,
+  facing: 1 | -1,
+  angleDeg: number,
+  alpha: number
+): void {
+  if (alpha <= 0.01) return;
+  drawCell(ctx, img, cols, frame, x, groundY, 0, facing, angleDeg, alpha, CELL, CELL, 114, 0);
+  ctx.save();
+  ctx.fillStyle = `rgba(72, 224, 240, ${alpha * 0.42})`;
+  ctx.beginPath();
+  ctx.ellipse(Math.round(x), groundY - 26, 15, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFxFrame(
+  ctx: CanvasRenderingContext2D,
+  frame: number,
+  x: number,
+  y: number,
+  scaleX: number,
+  scaleY: number,
+  alpha: number
+): void {
+  if (!fxImg.complete || fxImg.naturalWidth <= 0 || alpha <= 0.01) return;
+  const sx = (frame % FX_COLS) * 72;
+  const sy = Math.floor(frame / FX_COLS) * 72;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.scale(scaleX, scaleY);
+  ctx.drawImage(fxImg, sx, sy, 72, 72, -36, -36, 72, 72);
+  ctx.restore();
+}
+
+function drawPixelImpactBurst(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  dir: 1 | -1,
+  color: string,
+  heavy: boolean,
+  t: number
+): void {
+  if (t < 0 || t >= 1) return;
+  const rx = Math.round(x + dir * (heavy ? 5 : 3));
+  const ry = Math.round(y);
+  const arm = heavy ? 22 : 14;
+  const thick = heavy ? 4 : 3;
+  const diag = heavy ? 11 : 7;
+  const sc = 0.65 + (heavy ? 0.53 : 0.43) * (1 - (1 - t) ** 2);
+  ctx.save();
+  ctx.globalAlpha = 1 - t;
+  ctx.translate(rx, ry);
+  ctx.scale(sc, sc);
+  ctx.fillStyle = '#05060e';
+  ctx.fillRect(-arm - 1, -thick / 2 - 1, arm * 2 + 2, thick + 2);
+  ctx.fillRect(-thick / 2 - 1, -arm - 1, thick + 2, arm * 2 + 2);
+  ctx.fillRect(-diag - 1, -diag - 1, diag * 2 + 2, diag * 2 + 2);
+  ctx.fillStyle = color;
+  ctx.fillRect(-arm + (dir === 1 ? 2 : -4), -Math.floor(thick / 2), arm * 2 + (dir === 1 ? 4 : 2), thick);
+  ctx.fillRect(-Math.floor(thick / 2), -arm, thick, arm * 2);
+  const dInner = heavy ? 8 : 5;
+  ctx.fillRect(-dInner, -dInner, dInner * 2, dInner * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-dInner + 2, -dInner + 2, (dInner - 2) * 2, (dInner - 2) * 2);
+  ctx.fillRect(-arm + 4, -1, arm * 2 - 8, 2);
+  ctx.fillRect(-1, -arm + 4, 2, arm * 2 - 8);
+  const tickOff = heavy ? 15 : 10;
+  ctx.fillStyle = '#ffcf44';
+  ctx.fillRect(-tickOff, -tickOff, 3, 3);
+  ctx.fillRect(tickOff - 2, -tickOff, 3, 3);
+  ctx.fillRect(-tickOff, tickOff - 2, 3, 3);
+  ctx.fillRect(tickOff - 2, tickOff - 2, 3, 3);
+  ctx.restore();
+}
+
+function drawPixelSparks(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  dir: 1 | -1,
+  color: string,
+  burst: boolean,
+  t: number
+): void {
+  if (t < 0 || t >= 1) return;
+  const n = burst ? 7 : 5;
+  const u = 1 - (1 - t) ** 2;
+  for (let i = 0; i < n; i++) {
+    const ang = burst
+      ? (i / n) * Math.PI * 2 + 0.15
+      : (dir === 1 ? 0 : Math.PI) + ((i / (n - 1)) - 0.5) * 1.15;
+    const dist = (burst ? 26 : 30) + ((i * 11) % 18);
+    const sx = Math.round(x + Math.cos(ang) * dist * u);
+    const sy = Math.round(y + Math.sin(ang) * dist * u + (burst ? 12 * u : 0));
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.translate(sx, sy);
+    ctx.rotate(ang);
+    ctx.fillStyle = i % 2 === 0 ? '#ffffff' : color;
+    const bw = (burst ? 4 : 7) * (1 - 0.65 * t);
+    const bh = burst ? 4 : 2;
+    ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+    ctx.restore();
+  }
+}
+
+function drawSmoothParticle(
+  ctx: CanvasRenderingContext2D,
+  kind: ParticleKind,
+  mode: string,
+  x: number,
+  y: number,
+  dir: 1 | -1,
+  t: number,
+  scale = 1
+): void {
+  if (t < 0 || t >= 1) return;
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.scale(dir * scale, scale);
+  paintParticle(ctx, kind, mode, t);
+  ctx.restore();
+}
+
+const envelopeCache = new Map<string, number[]>();
+
+function getWaveformEnvelope(name: SfxName, mode: string, bins = 64): number[] {
+  const key = `${name}:${mode}:${bins}`;
+  const cached = envelopeCache.get(key);
+  if (cached) return cached;
+  const out: number[] = [];
+  if (mode === 'off') {
+    // Baseline synthetic FM sweep envelope for clear visual comparison against foley PCM
+    for (let i = 0; i < bins; i++) {
+      const u = i / bins;
+      const decay =
+        name === 'weapon_hit_blade' ? 3.8 : name === 'weapon_hit_metal' ? 4.4 : name === 'hit_heavy' ? 4.1 : name === 'dodge_roll' ? 5.0 : 6.2;
+      const mod = 0.72 + 0.28 * Math.sin(u * 26);
+      out.push(Math.min(1, Math.exp(-u * decay) * mod * (name === 'punch_light' ? 0.62 : 0.9)));
+    }
+  } else {
+    const pcm = foleySamples(name, mode);
+    const step = Math.floor(pcm.length / bins);
+    for (let i = 0; i < bins; i++) {
+      let peak = 0;
+      const start = i * step;
+      for (let j = 0; j < step; j++) {
+        const v = Math.abs(pcm[start + j] ?? 0);
+        if (v > peak) peak = v;
+      }
+      out.push(peak);
+    }
+  }
+  envelopeCache.set(key, out);
+  return out;
+}
+
+function drawFoleyMonitor(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  name: SfxName,
+  mode: string,
+  progress: number,
+  label: string
+): void {
+  const bx = 10;
+  const by = h - 42;
+  const bw = w - 20;
+  const bh = 36;
+  ctx.fillStyle = '#070a14';
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = mode === 'off' ? '#475569' : '#48e0f0';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx, by, bw, bh);
+
+  const env = getWaveformEnvelope(name, mode, 64);
+  const midY = by + bh * 0.54;
+  const barW = (bw - 12) / env.length;
+  for (let i = 0; i < env.length; i++) {
+    const u = i / env.length;
+    const amp = Math.max(1, Math.round(env[i] * (bh * 0.4)));
+    ctx.fillStyle = u <= progress ? (mode === 'off' ? '#94a3b8' : '#ffcf44') : mode === 'off' ? '#334155' : '#256b7d';
+    ctx.fillRect(Math.round(bx + 6 + i * barW), Math.round(midY - amp), Math.max(1, Math.floor(barW) - 1), amp * 2);
+  }
+
+  const headX = Math.round(bx + 6 + Math.min(1, Math.max(0, progress)) * (bw - 12));
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(headX, by + 2, 1, bh - 4);
+
+  ctx.font = 'bold 8px monospace';
+  ctx.fillStyle = mode === 'off' ? '#cbd5e1' : '#48e0f0';
+  ctx.fillText(label, bx + 6, by + 10);
+}
+
+function rollTravel(p: number): number {
+  return (Math.min(p, 0.65) + Math.max(0, p - 0.65) * 0.55) / 0.8425;
+}
+
+function renderBatch08Preview(
+  ctx: CanvasRenderingContext2D,
+  flagKey: VisualFlagKey,
+  variant: string,
+  tSec: number,
+  w: number,
+  h: number,
+  cx: number,
+  groundY: number
+): void {
+  const half = tSec % 2;
+  const second = (tSec % 4) >= 2;
+
+  if (flagKey === 'rollAxis') {
+    const hero: 'brian' | 'danny' = second ? 'danny' : 'brian';
+    const dir: 1 | -1 = second ? -1 : 1;
+    const img = hero === 'danny' ? dannyImg : brianImg;
+    const cols = hero === 'danny' ? DANNY_COLS : HERO_V3_COLS;
+    const p = Math.min(0.999, Math.max(0, (half - 0.25) / 1.35));
+    const idle = half < 0.25 || half > 1.6;
+    const travel = rollTravel(p);
+    const x = cx + dir * (-56 + travel * 112);
+
+    // Road contact guideline so grounding differences read clearly
+    ctx.fillStyle = 'rgba(72, 224, 240, 0.45)';
+    ctx.fillRect(16, groundY, w - 32, 1);
+
+    drawShadow(ctx, x, groundY);
+    if (idle) {
+      drawCell(ctx, img, cols, 8, x, groundY, 0, dir, 0, 1, CELL, CELL, 114, 0);
+    } else {
+      const pose = variant !== 'off'
+        ? motion.shoulderRoll(p, hero, variant)
+        : motion.rollPose(p, hero === 'danny');
+      drawCell(ctx, img, cols, pose.frame, x + pose.x * dir, groundY + (pose.y ?? 0), 0, dir, (pose.tilt ?? 0) * dir, 1, CELL, CELL, 114, 0);
+    }
+    ctx.font = 'bold 8px monospace';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(hero.toUpperCase(), 8, h - 6);
+    return;
+  }
+
+  if (flagKey === 'rollTrace') {
+    const dir: 1 | -1 = second ? -1 : 1;
+    const p = Math.min(0.999, Math.max(0, (half - 0.25) / 1.2));
+    const idle = half < 0.25 || half > 1.45;
+    const xAt = (q: number) => cx + dir * (-58 + rollTravel(q) * 116);
+    const x = idle ? (half < 0.25 ? cx - dir * 58 : cx + dir * 58) : xAt(p);
+    drawShadow(ctx, x, groundY);
+    if (!idle && variant !== 'clean') {
+      const ghosts = variant === 'brief' ? [0.42] : [0.16, 0.42];
+      const life = variant === 'brief' ? 0.28 : 0.69;
+      const baseAlpha = variant === 'brief' ? 0.22 : 0.42;
+      for (const gp of ghosts) {
+        const age = p - gp;
+        if (age >= 0 && age < life) {
+          const gPose = motion.rollPose(gp, true);
+          drawTintedGhost(ctx, dannyImg, DANNY_COLS, gPose.frame, xAt(gp) + gPose.x * dir, groundY, dir, 0, baseAlpha * (1 - age / life));
+        }
+      }
+    }
+    if (idle) {
+      drawCell(ctx, dannyImg, DANNY_COLS, 8, x, groundY, 0, dir, 0, 1, CELL, CELL, 114, 0);
+    } else {
+      const pose = motion.rollPose(p, true);
+      drawCell(ctx, dannyImg, DANNY_COLS, pose.frame, x + pose.x * dir, groundY, 0, dir, 0, variant === 'clean' ? 1 : 0.88, CELL, CELL, 114, 0);
+    }
+    return;
+  }
+
+  if (flagKey === 'airAnchor') {
+    const hero = second ? 'arin' : 'brian';
+    const img = second ? arinImg : brianImg;
+    const dir: 1 | -1 = second ? -1 : 1;
+    const dur = 0.71;
+    const tAir = half - 0.35;
+    const airborne = tAir >= 0 && tAir < dur;
+    const v0 = 367.425;
+    const g = 1035;
+    const z = airborne ? Math.max(0, v0 * tAir - 0.5 * g * tAir * tAir) : 0;
+    const vz = airborne ? v0 - g * tAir : 0;
+    const x = cx + dir * (-34 + Math.max(0, Math.min(1, tAir / dur)) * 68);
+    let frame = 8;
+    let dx = 0;
+    if (airborne) {
+      const pAir = tAir / dur;
+      if (pAir >= 0.28 && pAir <= 0.82) {
+        const kp = (pAir - 0.28) / 0.54;
+        const ap = motion.airPose(kp, 0.16, 0.78, z, vz, false, false);
+        frame = ap.frame;
+        dx = ap.x;
+      } else {
+        frame = tAir < 0.055 ? 32 : vz > 85 ? 11 : Math.abs(vz) <= 85 ? 33 : 12;
+      }
+    }
+    const shiftY = airborne ? motion.airShift(hero, frame, z, variant) : 0;
+    drawShadow(ctx, x, groundY, z);
+    drawCell(ctx, img, HERO_V3_COLS, frame, x + dx * dir, groundY + shiftY, z, dir);
+    ctx.fillStyle = 'rgba(255, 207, 68, 0.45)';
+    ctx.fillRect(Math.round(x - 18), Math.round(groundY - z - 47), 36, 1);
+    ctx.font = 'bold 8px monospace';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(hero.toUpperCase(), 8, h - 6);
+    return;
+  }
+
+  if (flagKey === 'foeFollowThrough') {
+    const boss = second;
+    const duration = boss ? 440 : 360;
+    const threshold = boss ? 240 : 200;
+    const elapsedMs = (half - 0.35) * 1000;
+    const attacking = elapsedMs >= 0 && elapsedMs < duration;
+    const remaining = duration - elapsedMs;
+    const fx = cx + 26;
+    drawShadow(ctx, cx - 36, groundY);
+    drawCell(ctx, dannyImg, DANNY_COLS, attacking && remaining < threshold ? 15 : 8, cx - 36, groundY, 0, 1);
+    drawShadow(ctx, fx, groundY);
+    if (attacking) {
+      const pose = variant !== 'off'
+        ? motion.compactStrike(remaining, duration, threshold, boss, boss, variant)
+        : { frame: boss ? 5 : 4, x: 0 };
+      if (boss) {
+        drawCell(ctx, bossImg, BOSS_EXT_COLS, pose.frame, fx - pose.x, groundY, 0, -1, 0, 1, 160, 160, 152);
+      } else {
+        drawCell(ctx, subcrawlImg, ENEMY_EXT_COLS, pose.frame, fx - pose.x, groundY, 0, -1);
+      }
+      if (remaining < threshold && remaining > threshold - 90) {
+        drawCross(ctx, cx - 12, groundY - 40, '#ffcf44', 8);
+      }
+    } else if (boss) {
+      drawCell(ctx, bossImg, BOSS_EXT_COLS, 0, fx, groundY, 0, -1, 0, 1, 160, 160, 152);
+    } else {
+      drawCell(ctx, subcrawlImg, ENEMY_EXT_COLS, 0, fx, groundY, 0, -1);
+    }
+    return;
+  }
+
+  if (flagKey === 'specialMotion') {
+    const defensive = second;
+    const duration = defensive ? 360 : 420;
+    const elapsedMs = (half - 0.25) * 1000;
+    const active = elapsedMs >= 0 && elapsedMs < duration;
+    const p = Math.min(0.999, Math.max(0, elapsedMs / duration));
+    const released = !defensive && elapsedMs >= 180;
+    let frame = 8;
+    let dx = 0;
+    if (active) {
+      if (variant !== 'off') {
+        const sp = motion.specialPose(defensive, p, released, true, variant);
+        frame = sp.frame;
+        dx = sp.x;
+      } else {
+        const seq = defensive ? HERO_V4_FRAMES.special_def : HERO_V4_FRAMES.special_off;
+        frame = clip(seq, elapsedMs, 20);
+      }
+    }
+    drawShadow(ctx, cx, groundY);
+    drawCell(ctx, dannyImg, DANNY_COLS, frame, cx + dx, groundY, 0, 1);
+    if (!defensive && released && elapsedMs < 420) {
+      const bx = cx + 24 + ((elapsedMs - 180) / 240) * 90;
+      ctx.fillStyle = '#48e0f0';
+      ctx.beginPath();
+      ctx.ellipse(Math.round(bx), groundY - 38, 12, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (defensive && active) {
+      ctx.strokeStyle = 'rgba(255, 207, 68, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY - 32, 26 + p * 22, 16 + p * 12, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (flagKey === 'sparkTrails') {
+    const heavy = second;
+    const hitT = (half - 0.35) / (PARTICLE_MS.sparkTrails / 1000 * 1.45);
+    const hit = hitT >= 0 && hitT < 1;
+    drawShadow(ctx, cx - 28, groundY);
+    drawShadow(ctx, cx + 28, groundY);
+    drawCell(ctx, dannyImg, DANNY_COLS, half >= 0.3 && half < 0.65 ? (heavy ? 20 : 17) : 8, cx - 28, groundY, 0, 1);
+    drawCell(ctx, cornerImg, CORNER_COLS, hit ? 6 : 0, cx + 28, groundY, 0, -1);
+    if (hit) {
+      if (variant === 'off') {
+        drawPixelSparks(ctx, cx + 10, groundY - 40, 1, heavy ? '#ffcf44' : '#99eeff', heavy, hitT);
+      } else {
+        drawSmoothParticle(ctx, 'sparkTrails', variant, cx + 10, groundY - 40, 1, hitT, heavy ? 1.1 : 0.9);
+      }
+    }
+    return;
+  }
+
+  if (flagKey === 'footPlumes') {
+    const rolling = second;
+    const prog = Math.min(1, half / 1.8);
+    const hx = cx - 64 + prog * 128;
+    drawShadow(ctx, hx, groundY);
+    if (rolling) {
+      const rp = (half % 0.9) / 0.9;
+      const pose = motion.shoulderRoll(rp, 'danny', 'shoulder');
+      drawCell(ctx, dannyImg, DANNY_COLS, pose.frame, hx + pose.x, groundY + (pose.y ?? 0), 0, 1, pose.tilt ?? 0, 1, CELL, CELL, 114, 0);
+    } else {
+      const seq = HERO_V4_FRAMES.sprint;
+      drawCell(ctx, dannyImg, DANNY_COLS, seq[Math.floor(half * 14) % seq.length], hx, groundY, 0, 1);
+    }
+    for (let i = 0; i < 3; i++) {
+      const spawn = 0.15 + i * 0.45;
+      const dt = (half - spawn) / (PARTICLE_MS.footPlumes / 1000 * 1.45);
+      if (dt >= 0 && dt < 1) {
+        const sx = cx - 64 + Math.min(1, spawn / 1.8) * 128 - 10;
+        if (variant === 'off') {
+          drawFxFrame(ctx, FX_FRAMES.dust_puff[0], sx, groundY - 6 - dt * 4, 0.75 + dt * 0.65, 0.8 + dt * 0.35, 0.85 * (1 - dt));
+        } else {
+          drawSmoothParticle(ctx, 'footPlumes', variant, sx, groundY - 2, 1, dt, 1);
+        }
+      }
+    }
+    return;
+  }
+
+  if (flagKey === 'contactLight') {
+    const heavy = second;
+    const hitT = (half - 0.32) / (PARTICLE_MS.contactLight / 1000 * 1.8);
+    const hit = hitT >= 0 && hitT < 1;
+    drawShadow(ctx, cx - 28, groundY);
+    drawShadow(ctx, cx + 28, groundY);
+    drawCell(ctx, dannyImg, DANNY_COLS, half >= 0.25 && half < 0.65 ? (heavy ? 20 : 23) : 8, cx - 28, groundY, 0, 1);
+    if (!heavy && weaponsImg.complete && weaponsImg.naturalWidth > 0) {
+      drawCell(ctx, weaponsImg, WEAPONS_COLS, HELD_WEAPON_FRAMES.hero_sword, cx - 8, groundY - 40, 0, 1, 56, 1, 60, 60, 48, 0);
+    }
+    drawCell(ctx, cornerImg, CORNER_COLS, hit ? 6 : 0, cx + 28, groundY, 0, -1);
+    if (hit) {
+      if (variant === 'off') {
+        drawPixelImpactBurst(ctx, cx + 8, groundY - 40, 1, heavy ? '#ffcf44' : '#48e0f0', heavy, hitT);
+      } else {
+        drawSmoothParticle(ctx, 'contactLight', variant, cx + 8, groundY - 40, 1, hitT, heavy ? 1 : 0.8);
+      }
+    }
+    return;
+  }
+
+  if (flagKey === 'landingCloud') {
+    const enemy = second;
+    const fallT = Math.min(1, half / 0.48);
+    const falling = half < 0.48;
+    const z = falling ? Math.round((1 - fallT * fallT) * 48) : 0;
+    const cloudT = (half - 0.48) / (PARTICLE_MS.landingCloud / 1000 * 1.6);
+    drawShadow(ctx, cx, groundY, z);
+    if (enemy) {
+      drawCell(ctx, cornerImg, CORNER_COLS, falling ? 23 : 7, cx, groundY, z, -1);
+    } else {
+      drawCell(ctx, dannyImg, DANNY_COLS, falling ? 12 : half < 0.62 ? 32 : 8, cx, groundY, z, 1);
+    }
+    if (cloudT >= 0 && cloudT < 1) {
+      if (variant === 'off') {
+        const base = enemy ? 1.05 : 0.55;
+        drawFxFrame(ctx, FX_FRAMES.dust_puff[0], cx, groundY - 4 - cloudT * 4, base * (0.75 + cloudT * 0.65), base * (0.8 + cloudT * 0.35), 0.85 * (1 - cloudT));
+      } else {
+        drawSmoothParticle(ctx, 'landingCloud', variant, cx, groundY, 1, cloudT, enemy ? 1.2 : 0.8);
+      }
+    }
+    return;
+  }
+
+  if (flagKey === 'fragmentFlight') {
+    const crate = second;
+    const hitT = (half - 0.34) / (PARTICLE_MS.fragmentFlight / 1000 * 1.6);
+    const broken = half >= 0.34;
+    const propFrame = crate
+      ? (broken ? PROP_FRAMES.crate[1] : PROP_FRAMES.crate[0])
+      : (broken ? PROP_FRAMES.phone_booth[2] : PROP_FRAMES.phone_booth[0]);
+    drawShadow(ctx, cx - 36, groundY);
+    drawShadow(ctx, cx + 22, groundY);
+    drawCell(ctx, dannyImg, DANNY_COLS, half >= 0.25 && half < 0.62 ? 20 : 8, cx - 36, groundY, 0, 1);
+    drawCell(ctx, propsImg, PROPS_COLS, propFrame, cx + 22, groundY, 0, 1, 0, 1, 72, 96, 88);
+    if (hitT >= 0 && hitT < 1) {
+      if (variant === 'off') {
+        const df = crate ? FX_FRAMES.debris_wood[0] : FX_FRAMES.debris_glass[0];
+        drawFxFrame(ctx, df, cx + 22, groundY - 34 + hitT * 14, 0.72 + hitT * 0.63, 0.72 + hitT * 0.63, 1 - hitT);
+      } else {
+        drawSmoothParticle(ctx, 'fragmentFlight', variant, cx + 22, groundY - 34, 1, hitT, 1);
+      }
+    }
+    return;
+  }
+
+  // Sound pitches (P86 bodyFoley, P87 steelFoley, P88 floorFoley)
+  const stageGround = groundY - 26;
+  drawStreet(ctx, w, h - 42, stageGround);
+  if (flagKey === 'bodyFoley') {
+    const cue: SfxName = second ? 'hit_heavy' : 'hit_light';
+    const hitT = Math.min(1, Math.max(0, (half - 0.35) / 0.85));
+    const impact = half >= 0.35 && half < 0.7;
+    drawShadow(ctx, cx - 28, stageGround);
+    drawShadow(ctx, cx + 28, stageGround);
+    drawCell(ctx, dannyImg, DANNY_COLS, impact ? (second ? 20 : 17) : 8, cx - 28, stageGround, 0, 1);
+    drawCell(ctx, cornerImg, CORNER_COLS, impact ? 6 : 0, cx + 28, stageGround, 0, -1);
+    if (impact) drawCross(ctx, cx + 8, stageGround - 38, second ? '#ffcf44' : '#48e0f0', second ? 10 : 7);
+    drawFoleyMonitor(ctx, w, h, cue, variant, hitT, second ? 'HEAVY HIT' : 'LIGHT HIT');
+    return;
+  }
+
+  if (flagKey === 'steelFoley') {
+    const pipe = second;
+    const cue: SfxName = pipe ? 'weapon_hit_metal' : 'weapon_hit_blade';
+    const hitT = Math.min(1, Math.max(0, (half - 0.35) / 0.9));
+    const impact = half >= 0.35 && half < 0.7;
+    drawShadow(ctx, cx - 28, stageGround);
+    drawShadow(ctx, cx + 28, stageGround);
+    drawCell(ctx, dannyImg, DANNY_COLS, impact ? 23 : 56, cx - 28, stageGround, 0, 1);
+    drawCell(
+      ctx,
+      weaponsImg,
+      WEAPONS_COLS,
+      pipe ? HELD_WEAPON_FRAMES.lead_pipe : HELD_WEAPON_FRAMES.hero_sword,
+      cx - 8,
+      stageGround - 36,
+      0,
+      1,
+      impact ? 68 : -16,
+      1,
+      60,
+      60,
+      48,
+      0
+    );
+    drawCell(ctx, cornerImg, CORNER_COLS, impact ? 6 : 0, cx + 28, stageGround, 0, -1);
+    if (impact) drawCross(ctx, cx + 10, stageGround - 36, pipe ? '#ffcf44' : '#48e0f0', 9);
+    drawFoleyMonitor(ctx, w, h, cue, variant, hitT, pipe ? 'PIPE HIT' : 'SWORD HIT');
+    return;
+  }
+
+  // floorFoley
+  const isLand = second;
+  const cue: SfxName = isLand ? 'land_thud' : 'dodge_roll';
+  const hitT = Math.min(1, Math.max(0, (half - 0.32) / 0.95));
+  if (isLand) {
+    const falling = half < 0.32;
+    const z = falling ? Math.round((1 - (half / 0.32) ** 2) * 38) : 0;
+    drawShadow(ctx, cx, stageGround, z);
+    drawCell(ctx, dannyImg, DANNY_COLS, falling ? 12 : 32, cx, stageGround, z, 1);
+  } else {
+    const rp = Math.min(0.999, Math.max(0, (half - 0.25) / 1.0));
+    const idle = half < 0.25 || half > 1.25;
+    const rx = cx - 42 + rp * 84;
+    drawShadow(ctx, rx, stageGround);
+    if (idle) {
+      drawCell(ctx, dannyImg, DANNY_COLS, 8, rx, stageGround, 0, 1);
+    } else {
+      const pose = motion.shoulderRoll(rp, 'danny', 'shoulder');
+      drawCell(ctx, dannyImg, DANNY_COLS, pose.frame, rx + pose.x, stageGround + (pose.y ?? 0), 0, 1, pose.tilt ?? 0, 1, CELL, CELL, 114, 0);
+    }
+  }
+  drawFoleyMonitor(ctx, w, h, cue, variant, hitT, isLand ? 'LANDING' : 'DODGE ROLL');
 }
 
 function drawStreet(ctx: CanvasRenderingContext2D, w: number, h: number, groundY: number): void {
@@ -147,6 +737,10 @@ export function renderPitchPreviewFrame(
   const u = (tSec % 3.2) / 3.2;
 
   drawStreet(ctx, w, h, groundY);
+  if (VISUAL_FLAG_BATCHES[flagKey] === 'batch-08') {
+    renderBatch08Preview(ctx, flagKey, variant, tSec, w, h, cx, groundY);
+    return;
+  }
   if (VISUAL_FLAG_BATCHES[flagKey] === 'batch-07') {
     comboPreview(ctx, variant, tSec, cx, groundY);
     return;

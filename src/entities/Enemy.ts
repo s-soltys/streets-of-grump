@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
+import { visualFlags } from '../systems/VisualFlags';
 import * as motion from '../systems/CombatMotion';
 import { BOSS_V4_FRAMES, BOSS_EXTENDED_FRAMES, ENEMY_EXTENDED_FRAMES, ENEMY_V4_FRAMES, ENEMY_FRAMES } from '../data/spriteFrames';
 import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
@@ -1616,9 +1617,13 @@ export class EnemyEntity {
       return { frame: gait.frame, x: 0 };
     }
     if (this.state === 'attack1' || this.state === 'attack2') {
-      if (total < (boss ? 48 : 24)) return;
-      const seq = (boss ? BOSS_V4_FRAMES : ENEMY_V4_FRAMES)[this.state];
       const threshold = this.state === 'attack1' ? 200 : this.def.role === 'boss_baki' ? 220 : 240;
+      if (total < (boss ? 48 : 24)) {
+        const mode = visualFlags.get('foeFollowThrough');
+        if (mode === 'off' || total < 16) return;
+        return motion.compactStrike(this.stateTimerMs, this.strikeDuration, threshold, boss, this.state === 'attack2', mode);
+      }
+      const seq = (boss ? BOSS_V4_FRAMES : ENEMY_V4_FRAMES)[this.state];
       return motion.enemyStrike(seq, this.stateTimerMs, this.strikeDuration, threshold);
     }
     if (boss) return;

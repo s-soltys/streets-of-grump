@@ -1,3 +1,4 @@
+import { emitParticle } from '../systems/CombatParticles';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import {
@@ -413,7 +414,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private handleGroundImpact(x: number, groundY: number, heavy: boolean): void {
-    if (true) {
+    if (!emitParticle(this, 'landingCloud', x, groundY, groundY - 0.3, 1, heavy ? 1.2 : 0.8)) {
       this.combat.spawnFx('dust_puff', x, groundY - 2, false, undefined, groundY - 0.3, heavy ? 1.05 : 0.55);
     }
     fmSynth.sfx('land_thud');

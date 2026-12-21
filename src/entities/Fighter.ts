@@ -1,3 +1,4 @@
+import { emitParticle } from '../systems/CombatParticles';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { STAGE_DEPTHS } from '../config/display';
@@ -1112,9 +1113,9 @@ export class FighterEntity {
   }
 
   public spawnFootDust(scale = 0.55): void {
-    if (!true || false) return;
     const dx = Math.round(this.worldX - this.facing * 10);
     const dy = Math.round(this.groundY - 2);
+    if (emitParticle(this.scene, 'footPlumes', dx, dy, this.groundY - 0.4, this.facing, scale / 0.55)) return;
     if (this.scene.textures.exists('fx')) {
       const puff = this.scene.add.sprite(dx, dy, 'fx', FX_FRAMES.dust_puff[0]);
       puff.setScale(scale);
@@ -1148,6 +1149,8 @@ export class FighterEntity {
   }
 
   private spawnDodgeAfterimage(): void {
+    const mode = visualFlags.get('rollTrace');
+    if (mode === 'clean' || (mode === 'brief' && this.dodgeAfterimageCount === 1)) return;
     if (false || !this.sprite?.active) return;
     const ghost = this.scene.add.sprite(
       this.sprite.x,
@@ -1159,12 +1162,13 @@ export class FighterEntity {
     ghost.setFlipX(this.sprite.flipX);
     ghost.setScale(this.sprite.scaleX, this.sprite.scaleY);
     ghost.setTint(0x48e0f0);
-    ghost.setAlpha(0.42);
+    ghost.setAngle(this.sprite.angle);
+    ghost.setAlpha(mode === 'brief' ? 0.22 : 0.42);
     ghost.setDepth(this.groundY - 0.5);
     this.scene.tweens.add({
       targets: ghost,
       alpha: 0,
-      duration: 180,
+      duration: mode === 'brief' ? 75 : 180,
       onComplete: () => ghost.destroy()
     });
   }
@@ -1233,7 +1237,12 @@ export class FighterEntity {
         return motion.comboPose(state, p, hit.activeStartPct ?? 0.14, hit.activeEndPct ?? 0.72, this.comboQueued, v4, mode);
       }
     } else if (state === 'dodge') {
+      const mode = visualFlags.get('rollAxis');
+      if (mode !== 'off') return motion.shoulderRoll(p, this.fighterId, mode);
       return motion.rollPose(p, v4);
+    } else if (state === 'special_off' || state === 'special_def') {
+      const mode = visualFlags.get('specialMotion');
+      if (mode !== 'off') return motion.specialPose(state === 'special_def', p, this.specialProjectileFired, v4, mode);
     } else if (state === 'weapon_swing_1' || state === 'weapon_swing_2' || state === 'weapon_swing_3') {
       if (hit && this.equippedWeapon && this.isV3Hero) {
         const heavy = ITEM_DEFS[this.equippedWeapon].gripArchetype === 'melee_heavy';
@@ -1392,7 +1401,7 @@ export class FighterEntity {
       }
       this.sprite.setAngle(this.isV2Hero ? 0 : this.facing * 6);
     } else if (this.state === 'dodge') {
-      // handled above
+      this.sprite.setAngle(0);
     } else {
       if (this.state === 'knockdown' && this.z > 2) {
         const pitch = Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing;
@@ -1716,13 +1725,16 @@ export class FighterEntity {
     }
 
     const legacyBackFlip = this.state === 'back_attack' && !this.isV2Hero && p >= 0.14 && p <= 0.76;
-    const visualY = Math.round(this.groundY - this.z + this.swapEntryOffsetY);
+    const shiftY = this.state === 'jump' || this.state === 'jump_kick'
+      ? motion.airShift(this.fighterId, Number(this.sprite.frame.name), this.z, visualFlags.get('airAnchor'))
+      : pose?.y ?? 0;
+    const visualY = Math.round(this.groundY - this.z + this.swapEntryOffsetY + shiftY);
     this.sprite.setPosition(rx + lungeX, visualY);
     this.sprite.setFlipX(legacyBackFlip ? this.facing === 1 : this.facing === -1);
     this.sprite.setDepth(this.state === 'grapple' || this.state === 'throw' ? this.groundY + 0.35 : this.groundY);
 
     if (this.state === 'dodge' && this.invulnMs > 0) {
-      this.sprite.setAlpha(0.88);
+      this.sprite.setAlpha(visualFlags.get('rollTrace') === 'clean' ? 1 : 0.88);
     } else if (this.invulnMs > 0 && this.state !== 'special_def' && this.state !== 'hurt') {
       this.sprite.setAlpha(Math.floor(this.invulnMs / 55) % 2 === 0 ? 0.55 : 1);
     } else if (this.respawnBlinkMs > 0) {
@@ -1754,7 +1766,7 @@ export class FighterEntity {
       inp.timeMs = this.scene.time.now;
       inp.facing = this.facing;
       inp.anchorX = rx + lungeX;
-      inp.anchorY = Math.round(this.groundY - this.z);
+      inp.anchorY = Math.round(this.groundY - this.z + shiftY);
       inp.spriteScale = this.sizeProfile.displayScale;
       inp.gripArchetype = arch;
       inp.weaponId = this.equippedWeapon;

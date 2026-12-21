@@ -2443,6 +2443,50 @@ dialog::backdrop {
   padding: 0.3rem 0.48rem;
 }
 
+.pitch-audition-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.pitch-audition-label {
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-inline-end: 0.15rem;
+}
+
+.pitch-audition-btn {
+  appearance: none;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  padding: 0.2rem 0.45rem;
+  background: #101628;
+  color: var(--accent-cyan);
+  border: 1px solid #35526b;
+  cursor: pointer;
+}
+
+.pitch-audition-btn:hover {
+  background: #17273b;
+  border-color: var(--accent-cyan);
+  color: #cffafe;
+}
+
+.pitch-audition-ab {
+  border-color: var(--accent-amber);
+  color: #fef08a;
+  background: #312510;
+}
+
+.pitch-audition-ab:hover {
+  background: #473617;
+  border-color: var(--accent-amber);
+}
+
 .pitch-copy {
   display: flex;
   flex-direction: column;

@@ -6,7 +6,7 @@
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Batches 05 and 07 are active. Batches 01-04 and 06 are archived.
+ *  - Batches 05, 07 and 08 are active. Batches 01-04 and 06 are archived.
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -32,6 +32,19 @@ export const VISUAL_FLAG_VARIANTS = {
   titleBackdropAlive: ['off', 'neon_breathe', 'spotlight_sweep'],
   knockdownDustWave: ['off', 'crisp_ring', 'impact_flash'],
   comboPoses: ['off', 'contact_lock', 'power_hold'],
+  rollAxis: ['off', 'shoulder', 'tight_spin'],
+  rollTrace: ['off', 'clean', 'brief'],
+  airAnchor: ['off', 'balanced', 'steady'],
+  foeFollowThrough: ['off', 'guard_return', 'step_through'],
+  specialMotion: ['off', 'cast_sync', 'full_reach'],
+  sparkTrails: ['off', 'silk', 'spray'],
+  footPlumes: ['off', 'haze', 'billow'],
+  contactLight: ['off', 'lens', 'star'],
+  landingCloud: ['off', 'split', 'settle'],
+  fragmentFlight: ['off', 'shards', 'chips'],
+  bodyFoley: ['off', 'leather', 'cinema'],
+  steelFoley: ['off', 'forged', 'ringing'],
+  floorFoley: ['off', 'canvas', 'grit'],
 } as const;
 
 export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
@@ -58,6 +71,19 @@ export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {
   titleBackdropAlive: 'batch-05',
   knockdownDustWave: 'batch-05',
   comboPoses: 'batch-07',
+  rollAxis: 'batch-08',
+  rollTrace: 'batch-08',
+  airAnchor: 'batch-08',
+  foeFollowThrough: 'batch-08',
+  specialMotion: 'batch-08',
+  sparkTrails: 'batch-08',
+  footPlumes: 'batch-08',
+  contactLight: 'batch-08',
+  landingCloud: 'batch-08',
+  fragmentFlight: 'batch-08',
+  bodyFoley: 'batch-08',
+  steelFoley: 'batch-08',
+  floorFoley: 'batch-08',
 };
 
 export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
@@ -74,6 +100,19 @@ export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
   titleBackdropAlive: 'off',
   knockdownDustWave: 'off',
   comboPoses: 'off',
+  rollAxis: 'off',
+  rollTrace: 'off',
+  airAnchor: 'off',
+  foeFollowThrough: 'off',
+  specialMotion: 'off',
+  sparkTrails: 'off',
+  footPlumes: 'off',
+  contactLight: 'off',
+  landingCloud: 'off',
+  fragmentFlight: 'off',
+  bodyFoley: 'off',
+  steelFoley: 'off',
+  floorFoley: 'off',
 };
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {

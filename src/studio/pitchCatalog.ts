@@ -2,12 +2,13 @@
  * Multi-Batch Visual Pitch Registry (Studio-only, excluded from prod/standalone builds).
  *
  * Batch 01 (P01-P12), Batch 02 (P13-P24), Batch 03 (P25-P30), and Batch 04 (P32-P42) are resolved & archived.
- * Batch 05 (P31 + P43-P53) and Batch 07 (P66-P75) are active. Batch 06 is resolved.
+ * Batch 05 (P31 + P43-P53), Batch 07 (P66) and Batch 08 (P76-P88) are active. Batch 06 is resolved.
  */
 
 import type { VisualFlagKey } from '../systems/VisualFlags';
 
 export type PitchCategory =
+  | 'sound'
   | 'animation'
   | 'backgrounds'
   | 'features'
@@ -72,6 +73,7 @@ export interface PitchBatchDef {
 }
 
 export const PITCH_CATEGORY_LABELS: Readonly<Record<PitchCategory, string>> = {
+  sound: 'Combat SFX',
   animation: 'Animation Craft',
   backgrounds: 'Backgrounds & Pacing',
   features: 'New Features',
@@ -83,6 +85,15 @@ export const PITCH_CATEGORY_LABELS: Readonly<Record<PitchCategory, string>> = {
 };
 
 export const PITCH_BATCHES: readonly PitchBatchDef[] = [
+  {
+    id: 'batch-08',
+    number: 8,
+    title: 'Batch 08: Motion, particles and combat sound',
+    subtitle: 'Five animation studies, five particle treatments and three sound comparisons. Audio plays on request.',
+    createdAt: '2026-12-21',
+    status: 'active',
+    pitchIds: ['P76', 'P77', 'P78', 'P79', 'P80', 'P81', 'P82', 'P83', 'P84', 'P85', 'P86', 'P87', 'P88']
+  },
   {
     id: 'batch-07',
     number: 7,
@@ -542,6 +553,272 @@ export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
 ];
 
 export const VISUAL_PITCHES: readonly VisualPitchDef[] = [
+  {
+    id: 'P76',
+    batchId: 'batch-08',
+    flagKey: 'rollAxis',
+    title: 'Grounded shoulder roll',
+    tagline: 'Follow the shoulder over the pavement into a planted exit.',
+    category: 'animation',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'The tucked drawing floats 15 pixels above the street on Brian and Arin. Danny jumps between silhouettes during the tuck.',
+    playtestTip: 'Roll both ways, then try Brian and Arin. Watch the lowest point of the back against the road.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }, { label: 'Arin', query: 'stage=w1-1&hero=arin' }],
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'shoulder', label: 'Shoulder turn', shortLabel: 'SHOULDER', description: 'Roll over the shoulder around a measured body pivot. Follow the floor through the tuck, then bring the feet underneath.', recommended: true },
+      { id: 'tight_spin', label: 'Tight spin', shortLabel: 'TIGHT', description: 'Enter earlier and rotate farther before a short crouch and stand.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the chosen rollAxis variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P77',
+    batchId: 'batch-08',
+    flagKey: 'rollTrace',
+    title: 'Readable dodge silhouette',
+    tagline: 'Keep one body readable during a fast roll.',
+    category: 'animation',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'Two cyan copies linger for 180 ms each. At the end of a 260 ms dodge they still show the starting stance.',
+    playtestTip: 'Repeat a roll across a bright street and compare the amount of overlap. Combine with P76.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }, { label: 'Arin', query: 'stage=w1-1&hero=arin' }],
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'clean', label: 'Clean silhouette', shortLabel: 'CLEAN', description: 'Remove both duplicate bodies and keep the dodging hero fully opaque. Dust still marks movement.', recommended: true },
+      { id: 'brief', label: 'Short echo', shortLabel: 'SHORT', description: 'Leave one restrained 75 ms echo in the middle of the roll.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the chosen rollTrace variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P78',
+    batchId: 'batch-08',
+    flagKey: 'airAnchor',
+    title: 'Continuous jump arc',
+    tagline: 'Keep the center of the body on its flight path as the kick extends.',
+    category: 'animation',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'Frame changes shift the torso by up to 18 pixels on the shorter sheets, especially during takeoff and kick extension.',
+    playtestTip: 'Jump and attack near the apex, then repeat just before landing. Follow the hips on Brian.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }, { label: 'Arin', query: 'stage=w1-1&hero=arin' }],
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'balanced', label: 'Balanced arc', shortLabel: 'BALANCED', description: 'Correct most of the vertical jump between drawings while preserving some leg-driven movement.', recommended: true },
+      { id: 'steady', label: 'Steady center', shortLabel: 'STEADY', description: 'Lock the body center more tightly to the arc and blend out the correction at the floor.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the chosen airAnchor variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P79',
+    batchId: 'batch-08',
+    flagKey: 'foeFollowThrough',
+    title: 'Full strikes on smaller sheets',
+    tagline: 'Give older enemies a load, a contact and a return.',
+    category: 'animation',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'Most enemies and four bosses have one drawing per attack. They can look fully extended for the whole attack.',
+    playtestTip: 'Let the first Subcrawl fighter swing or fight Conehead. Watch for extension at damage time.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Boss', query: 'stage=w1-3&hero=danny&boss=1' }],
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'guard_return', label: 'Guard return', shortLabel: 'GUARD', description: 'Shift back through guard, step into contact and retreat through guard again.', recommended: true },
+      { id: 'step_through', label: 'Step through', shortLabel: 'STEP', description: 'Use a passing stride as the lead-in and hold a deeper lunge after contact.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Enemy.ts'],
+    applyHint: 'Keep the chosen foeFollowThrough variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P80',
+    batchId: 'batch-08',
+    flagKey: 'specialMotion',
+    title: 'Special move phrasing',
+    tagline: 'Wind up, release and recover with the actual special move.',
+    category: 'animation',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'The special animation can run out before the action ends, leaving a static recovery.',
+    playtestTip: 'Use Special with and without a direction. Watch the hands at projectile release.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Brian', query: 'stage=w1-1&hero=brian' }, { label: 'Arin', query: 'stage=w1-1&hero=arin' }],
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'cast_sync', label: 'Cast sync', shortLabel: 'CAST', description: 'Plant before release and let the arms fold back to neutral. Align the defensive spin to its active window.', recommended: true },
+      { id: 'full_reach', label: 'Full reach', shortLabel: 'FULL', description: 'Push the body farther through release and hang on the extended pose.' }
+    ],
+    files: ['src/systems/CombatMotion.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the chosen specialMotion variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P81',
+    batchId: 'batch-08',
+    flagKey: 'sparkTrails',
+    title: 'Tapered contact sparks',
+    tagline: 'Replace shrinking rectangles with bright tips and fading curved tails.',
+    category: 'combat',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'Tiny straight bars lose their shape as they shrink, especially on repeated light punches.',
+    playtestTip: 'Jab, then finish a combo. Compare the direction and fade of the sparks.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'silk', label: 'Silk trails', shortLabel: 'SILK', description: 'Draw a narrow fan of curved hot trails with translucent edges and a soft fall.', recommended: true },
+      { id: 'spray', label: 'Wide spray', shortLabel: 'WIDE', description: 'Spread a denser fan across a wider angle with more downward pull.' }
+    ],
+    files: ['src/systems/CombatParticles.ts', 'src/systems/CombatSystem.ts'],
+    applyHint: 'Keep the chosen sparkTrails variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P82',
+    batchId: 'batch-08',
+    flagKey: 'footPlumes',
+    title: 'Soft street dust',
+    tagline: 'Let shoes lift several layers of dust that settle at different speeds.',
+    category: 'combat',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'One stretched sprite repeats at every roll and sprint step.',
+    playtestTip: 'Sprint, brake and roll. Watch the dust at the back foot.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'haze', label: 'Low haze', shortLabel: 'LOW', description: 'Leave a translucent rolling wake close to the floor.', recommended: true },
+      { id: 'billow', label: 'High billow', shortLabel: 'HIGH', description: 'Lift a taller cluster of overlapping clouds behind the shoe.' }
+    ],
+    files: ['src/systems/CombatParticles.ts', 'src/entities/Fighter.ts'],
+    applyHint: 'Keep the chosen footPlumes variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P83',
+    batchId: 'batch-08',
+    flagKey: 'contactLight',
+    title: 'Soft impact core',
+    tagline: 'Let the hit flare expand and decay through several layers.',
+    category: 'combat',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'The heavy hit cross uses solid bars, square corners and four disconnected ticks.',
+    playtestTip: 'Land a finisher or sword hit. Check the visibility of the target behind the flash.',
+    launchQuery: 'stage=w1-1&hero=danny&weapon=hero_sword',
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'lens', label: 'Warm lens', shortLabel: 'WARM', description: 'A small hot core blooms outward with a short lateral flare.', recommended: true },
+      { id: 'star', label: 'Star flare', shortLabel: 'STAR', description: 'Four tapered rays open around the contact point with a wider halo.' }
+    ],
+    files: ['src/systems/CombatParticles.ts', 'src/systems/CombatSystem.ts'],
+    applyHint: 'Keep the chosen contactLight variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P84',
+    batchId: 'batch-08',
+    flagKey: 'landingCloud',
+    title: 'Landing pressure wave',
+    tagline: 'Split the dust to both sides of a landing.',
+    category: 'combat',
+    scale: 'M',
+    status: 'proposed',
+    problemSolved: 'The same flat puff scales up for a jump or a body hitting the floor.',
+    playtestTip: 'Jump in place and then knock down an enemy. Compare footprint and duration.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'split', label: 'Split plume', shortLabel: 'SPLIT', description: 'Two low dust fronts roll away from the contact and leave the middle clear.', recommended: true },
+      { id: 'settle', label: 'Heavy settle', shortLabel: 'HEAVY', description: 'A broader cushion lifts slowly and disperses in place.' }
+    ],
+    files: ['src/systems/CombatParticles.ts', 'src/scenes/StageScene.ts'],
+    applyHint: 'Keep the chosen landingCloud variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P85',
+    batchId: 'batch-08',
+    flagKey: 'fragmentFlight',
+    title: 'Shattering materials',
+    tagline: 'Give broken props independent fragments and gravity.',
+    category: 'combat',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'One debris drawing grows and slides down as a unit.',
+    playtestTip: 'Break the phone booth near the start, then try a crate.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Current look', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'shards', label: 'Long shards', shortLabel: 'LONG', description: 'Slivers turn independently on staggered arcs and fade near the ground.', recommended: true },
+      { id: 'chips', label: 'Short chips', shortLabel: 'SHORT', description: 'A denser scatter of short pieces with a low secondary bounce.' }
+    ],
+    files: ['src/systems/CombatParticles.ts', 'src/systems/CombatSystem.ts'],
+    applyHint: 'Keep the chosen fragmentFlight variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P86',
+    batchId: 'batch-08',
+    flagKey: 'bodyFoley',
+    title: 'Fists and body contact',
+    tagline: 'Hear a sleeve cut through air and a separate impact on contact.',
+    category: 'sound',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'Pitched sweeps on a miss and a hit can make both sound equally heavy.',
+    playtestTip: 'Compare the light and heavy hits with the audio buttons, then punch empty air and connect in play.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Current sound', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'leather', label: 'Leather', shortLabel: 'LEATHER', description: 'Dry leather snap over a short chest thump. Misses get a quiet cloth swish.', recommended: true },
+      { id: 'cinema', label: 'Cinema', shortLabel: 'CINEMA', description: 'A deeper body resonance with a second slap and a longer low tail.' }
+    ],
+    files: ['src/audio/combatFoley.ts', 'src/audio/sfx.ts', 'src/audio/fmSynth.ts'],
+    applyHint: 'Keep the chosen bodyFoley variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P87',
+    batchId: 'batch-08',
+    flagKey: 'steelFoley',
+    title: 'Blade and pipe contact',
+    tagline: 'Separate the sharp edge of steel from the hollow knock of a pipe.',
+    category: 'sound',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'Falling electronic tones make metal hits sound similar to power effects.',
+    playtestTip: 'Compare sword and pipe impacts with the buttons, then try both weapons.',
+    launchQuery: 'stage=w1-1&hero=danny&weapon=hero_sword',
+    altLaunch: [{ label: 'Pipe', query: 'stage=w1-1&hero=danny&weapon=lead_pipe' }],
+    variants: [
+      { id: 'off', label: 'Current sound', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'forged', label: 'Forged steel', shortLabel: 'FORGED', description: 'Short irregular metal resonances over a dense impact. The pipe sounds lower and hollower.', recommended: true },
+      { id: 'ringing', label: 'Ringing steel', shortLabel: 'RINGING', description: 'Let the metal partials ring longer with a stronger upper edge.' }
+    ],
+    files: ['src/audio/combatFoley.ts', 'src/audio/sfx.ts', 'src/audio/fmSynth.ts'],
+    applyHint: 'Keep the chosen steelFoley variant, remove its alternate and retire the flag.'
+  },
+  {
+    id: 'P88',
+    batchId: 'batch-08',
+    flagKey: 'floorFoley',
+    title: 'Cloth, boots and pavement',
+    tagline: 'Hear the shoulder brush the road before the boot plants.',
+    category: 'sound',
+    scale: 'L',
+    status: 'proposed',
+    problemSolved: 'A rising tone runs through the roll and the landing lacks a clear surface texture.',
+    playtestTip: 'Compare roll and landing sounds. Try a dodge followed by a jump.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Current sound', shortLabel: 'OFF', description: 'Use the existing game behavior.' },
+      { id: 'canvas', label: 'Canvas', shortLabel: 'CANVAS', description: 'Dry fabric friction, a soft shoulder knock and a late shoe scuff.', recommended: true },
+      { id: 'grit', label: 'Street grit', shortLabel: 'STREET', description: 'More abrasive road texture and a firmer heel impact.' }
+    ],
+    files: ['src/audio/combatFoley.ts', 'src/audio/sfx.ts', 'src/audio/fmSynth.ts'],
+    applyHint: 'Keep the chosen floorFoley variant, remove its alternate and retire the flag.'
+  },
   {
     id: 'P66',
     batchId: 'batch-07',

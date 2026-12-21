@@ -1,3 +1,4 @@
+import { emitParticle } from './CombatParticles';
 import { settingsStore } from './SettingsStore';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
@@ -69,7 +70,8 @@ export class CombatSystem {
     scale = 1
   ): void {
     const isDebris = animName === 'debris_wood' || animName === 'debris_glass' || animName === 'debris_crystal';
-    if (isDebris && !true) return;
+    if (isDebris && emitParticle(this.scene, 'fragmentFlight', x, y, depth ?? STAGE_DEPTHS.POPUP - 4,
+      flipX ? -1 : 1, scale, tint ?? (animName === 'debris_wood' ? 0xefab67 : 0xb5f8ff))) return;
 
     const singleFrame = SINGLE_FRAME_FX[animName];
     if (singleFrame !== undefined) {
@@ -146,7 +148,7 @@ export class CombatSystem {
 
   /** Directional impact sparks & material shatter shards (gated by hitSparksAndTrails & capped for Pi perf). */
   public spawnImpactSparks(x: number, y: number, dir: 1 | -1, color: number, count = 5, burst = false): void {
-    if (!true) return;
+    if (emitParticle(this.scene, 'sparkTrails', x, y, STAGE_DEPTHS.POPUP - 2, dir, burst ? 1.1 : 0.9)) return;
     const piPerf = false;
     const maxConcurrent = piPerf ? 6 : 16;
     const available = Math.max(0, maxConcurrent - this.activeSparks);
@@ -184,6 +186,7 @@ export class CombatSystem {
   public spawnImpactBurst(x: number, y: number, dir: 1 | -1, color: number, heavy: boolean): void {
     const rx = Math.round(x + dir * (heavy ? 5 : 3));
     const ry = Math.round(y);
+    if (emitParticle(this.scene, 'contactLight', rx, ry, STAGE_DEPTHS.POPUP - 1, dir, heavy ? 1 : 0.78)) return;
     const arm = heavy ? 22 : 14;
     const thick = heavy ? 4 : 3;
     const diag = heavy ? 11 : 7;

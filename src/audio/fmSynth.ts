@@ -1991,16 +1991,16 @@ class FmSynthEngine {
     }
   }
 
-  public sfx(name: SfxName): void {
+  public sfx(name: SfxName, audition?: { mode: string; delay: number }): void {
     this.unlock();
-    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.muted || this.ctx.state !== 'running') return;
+    if (!this.ctx || !this.sfxGain || !this.noiseBuffer || this.muted || (!audition && this.ctx.state !== 'running')) return;
     triggerSfx(name, {
       ctx: this.ctx,
       noiseBuffer: this.noiseBuffer,
       dryDest: this.sfxGain,
       verbDest: this.mixMode === 'modern' ? this.sfxReverbBus : null,
       modern: this.mixMode === 'modern'
-    });
+    }, audition);
   }
 
   // -------------------------------------------------------------------------

@@ -1,3 +1,5 @@
+import { visualFlags } from '../systems/VisualFlags';
+import { FOLEY_GROUP, playFoley } from './combatFoley';
 import { hzOf } from './tracks';
 
 /**
@@ -395,16 +397,27 @@ function playSubImpact(
   playToneSweep(sc, f0, f1, dur, 'sine', peak, t, verbAmt);
 }
 
-export function triggerSfx(name: SfxName, sc: SfxContext): void {
+export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: string; delay: number }): void {
   const nowMs = performance.now();
   const minCooldown = SFX_COOLDOWN_MS[name] ?? 25;
   const prevMs = lastTriggerMs.get(name) ?? 0;
-  if (nowMs - prevMs < minCooldown) return;
-  lastTriggerMs.set(name, nowMs);
+  if (!audition) {
+    if (nowMs - prevMs < minCooldown) return;
+    lastTriggerMs.set(name, nowMs);
+  }
 
-  const t = sc.ctx.currentTime;
+  const t = sc.ctx.currentTime + (audition?.delay ?? 0);
   const m = sc.modern;
-  const p = m && COMBAT_PITCH_VARIED.has(name) ? 0.96 + Math.random() * 0.08 : 1.0;
+  const p = !audition && m && COMBAT_PITCH_VARIED.has(name) ? 0.96 + Math.random() * 0.08 : 1.0;
+
+  const group = FOLEY_GROUP[name];
+  if (group) {
+    const mode = audition?.mode ?? visualFlags.get(group);
+    if (mode !== 'off') {
+      playFoley(sc.ctx, sc.dryDest, name, mode, p, t);
+      return;
+    }
+  }
 
   switch (name) {
     case 'punch_light':

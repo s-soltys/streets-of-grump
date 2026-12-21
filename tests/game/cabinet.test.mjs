@@ -619,14 +619,14 @@ test('arcade step carries the hitbox and the optional contact pose holds through
   assert.equal(await page.evaluate(() => current().fighters[0].sprite.anims.timeScale), 1);
 });
 
-test('Studio opens Batch 07, steps a paused loop and keeps the previous batches accessible', async t => {
+test('Studio opens Batch 08 with audition controls, steps a paused loop and keeps previous batches accessible', async t => {
   const { page } = await openGame(browser, t);
   await page.goto('https://cabinet.test/studio/index.html');
   await page.locator('#tab-pitches').click();
   const select = page.locator('#pitch-batch-select');
-  assert.equal(await select.inputValue(), 'batch-07');
-  assert.equal(await page.locator('.pitch-card').count(), 1);
-  const pitch = page.locator('[data-pitch-id="P66"]');
+  assert.equal(await select.inputValue(), 'batch-08');
+  assert.equal(await page.locator('.pitch-card').count(), 13);
+  const pitch = page.locator('[data-pitch-id="P76"]');
   await pitch.locator('.pitch-rate').click();
   assert.equal(await pitch.locator('.pitch-rate').innerText(), '0.5×');
   await pitch.locator('[data-step="1"]').click();
@@ -635,8 +635,15 @@ test('Studio opens Batch 07, steps a paused loop and keeps the previous batches 
   const now = await position();
   await pitch.locator('[data-step="-1"]').click();
   assert.ok(Math.abs(((now - await position() + 100) % 100) - 100 / 240) < 0.001);
+  await page.locator('[data-pitch-id="P86"] .pitch-audition-ab').click();
   await pitch.locator('.pitch-sandbox-btn').click();
-  const iframe = page.frameLocator('#sb-iframe');
+  let iframe = page.frameLocator('#sb-iframe');
+  await iframe.locator('#screen-viewport[data-vf-active="rollAxis:shoulder"]').waitFor();
+  await page.locator('#sb-close').click();
+  await select.selectOption('batch-07');
+  assert.equal(await page.locator('.pitch-card').count(), 1);
+  await page.locator('[data-pitch-id="P66"] .pitch-sandbox-btn').click();
+  iframe = page.frameLocator('#sb-iframe');
   await iframe.locator('#screen-viewport[data-vf-active="comboPoses:contact_lock"]').waitFor();
   await page.locator('#sb-close').click();
   await select.selectOption('batch-06');
@@ -644,4 +651,40 @@ test('Studio opens Batch 07, steps a paused loop and keeps the previous batches 
   assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 10);
   await select.selectOption('batch-05');
   assert.equal(await page.locator('.pitch-card').count(), 12);
+});
+
+test('Batch 08 grounded shoulder roll, clean trace, and smooth foot plumes activate cleanly and reset on off', async t => {
+  const { page, advance } = await openGame(
+    browser,
+    t,
+    '?stage=w1-1&hero=brian&vfMode=preview&vf=rollAxis:shoulder,rollTrace:clean,footPlumes:haze,floorFoley:canvas'
+  );
+  await page.keyboard.down('b');
+  await advance(1);
+  await page.keyboard.up('b');
+  await advance(6);
+  const tuck = await page.evaluate(() => {
+    const f = current().fighters[0];
+    return {
+      state: f.state,
+      frame: Number(f.sprite.frame.name),
+      angle: f.sprite.angle,
+      alpha: f.sprite.alpha,
+      hasPlumeTex: game.textures.exists('combat-footPlumes-haze')
+    };
+  });
+  assert.equal(tuck.state, 'dodge');
+  assert.equal(tuck.frame, 41);
+  assert.notEqual(tuck.angle, 0);
+  assert.equal(tuck.alpha, 1);
+  assert.equal(tuck.hasPlumeTex, true);
+
+  await page.evaluate(() => window.postMessage({
+    type: 'sog:set-visual-flags',
+    flags: { rollAxis: 'off', rollTrace: 'off', footPlumes: 'off', floorFoley: 'off' },
+    replaceAll: true
+  }, location.origin));
+  await page.waitForFunction(() => document.querySelector('#screen-viewport').dataset.vfActive === '');
+  await advance(2);
+  assert.equal(await page.evaluate(() => current().fighters[0].sprite.angle), 0);
 });

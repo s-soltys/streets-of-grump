@@ -5359,7 +5359,7 @@ function initFlagsTab(): void {
   grid.appendChild(ffCard);
   cards.push({ kind: 'settings', el: ffCard });
 
-  // 2. All Visual Experiment Multi-Variant Flags (Batch 05 + Batch 07)
+  // 2. All Visual Experiment Multi-Variant Flags (Batches 05, 07 and 08)
   const selects = new Map<string, HTMLSelectElement>();
   const pitchByFlag = new Map(VISUAL_PITCHES.map((p) => [p.flagKey, p]));
 

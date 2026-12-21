@@ -10,6 +10,7 @@
  *   future agents can productize chosen picks, strip rejected code, and ship Batch 02+.
  */
 
+import { fmSynth, type SfxName } from '../audio/fmSynth';
 import {
   VISUAL_FLAGS_MESSAGE_TYPE,
   serializeVisualFlagQuery,
@@ -33,6 +34,49 @@ const DECISIONS_STORAGE_KEY = 'streets-of-grump-pitch-decisions-v1';
 const GITHUB_REPO_SLUG = 's-soltys/streets-of-grump';
 const MAX_ENCODED_ISSUE_BODY_CHARS = 3600;
 const LOOP_DURATION_SEC = 4.0;
+
+interface AuditionCue {
+  label: string;
+  seq: readonly { sfx: SfxName; delay: number }[];
+}
+
+const PITCH_AUDITION_CUES: Partial<Record<VisualFlagKey, readonly AuditionCue[]>> = {
+  bodyFoley: [
+    { label: 'WHIFF', seq: [{ sfx: 'punch_light', delay: 0 }, { sfx: 'punch_heavy', delay: 0.28 }] },
+    { label: 'LIGHT HIT', seq: [{ sfx: 'punch_light', delay: 0 }, { sfx: 'hit_light', delay: 0.05 }] },
+    { label: 'HEAVY HIT', seq: [{ sfx: 'punch_heavy', delay: 0 }, { sfx: 'hit_heavy', delay: 0.07 }] },
+    {
+      label: '3-HIT COMBO',
+      seq: [
+        { sfx: 'punch_light', delay: 0 },
+        { sfx: 'hit_light', delay: 0.04 },
+        { sfx: 'punch_light', delay: 0.22 },
+        { sfx: 'hit_light', delay: 0.26 },
+        { sfx: 'punch_heavy', delay: 0.46 },
+        { sfx: 'hit_heavy', delay: 0.52 }
+      ]
+    }
+  ],
+  steelFoley: [
+    { label: 'SWORD HIT', seq: [{ sfx: 'weapon_hit_blade', delay: 0 }] },
+    { label: 'PIPE HIT', seq: [{ sfx: 'weapon_hit_metal', delay: 0 }] },
+    { label: 'SWORD → PIPE', seq: [{ sfx: 'weapon_hit_blade', delay: 0 }, { sfx: 'weapon_hit_metal', delay: 0.42 }] }
+  ],
+  floorFoley: [
+    { label: 'ROLL', seq: [{ sfx: 'dodge_roll', delay: 0 }] },
+    { label: 'LANDING', seq: [{ sfx: 'land_thud', delay: 0 }] },
+    { label: 'ROLL → LAND', seq: [{ sfx: 'dodge_roll', delay: 0 }, { sfx: 'land_thud', delay: 0.46 }] }
+  ]
+};
+
+function auditionSequence(seq: readonly { sfx: SfxName; delay: number }[], mode: string, baseDelay = 0): void {
+  fmSynth.unlock();
+  fmSynth.setMuted(false);
+  fmSynth.setModernMix(true);
+  for (const step of seq) {
+    fmSynth.sfx(step.sfx, { mode, delay: baseDelay + step.delay });
+  }
+}
 
 interface StoredPitchDecision {
   decision: PitchDecision;
@@ -841,6 +885,20 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
 
         <div class="pitch-variant-row" role="group" aria-label="Choose variant for ${escapeHtml(pitch.title)}"></div>
         <p class="pitch-variant-desc"></p>
+        ${
+          PITCH_AUDITION_CUES[pitch.flagKey]
+            ? `<div class="pitch-audition-row" role="group" aria-label="Audition sound effects for ${escapeHtml(pitch.title)}">
+                <span class="pitch-audition-label">LISTEN:</span>
+                ${PITCH_AUDITION_CUES[pitch.flagKey]!
+                  .map(
+                    (cue, i) =>
+                      `<button type="button" class="pitch-audition-btn" data-audition-cue="${i}">${escapeHtml(cue.label)}</button>`
+                  )
+                  .join('')}
+                <button type="button" class="pitch-audition-btn pitch-audition-ab" title="Play OFF then selected variant">A/B</button>
+              </div>`
+            : ''
+        }
 
         <div class="pitch-copy">
           <p><strong>Why:</strong> ${escapeHtml(pitch.problemSolved)}</p>
@@ -973,6 +1031,22 @@ export function initVisualPitchesTab(opts: VisualPitchesInitOpts): void {
         syncPlayback(rt);
         ensureLoop();
       });
+      const cues = PITCH_AUDITION_CUES[pitch.flagKey];
+      if (cues) {
+        card.querySelectorAll<HTMLButtonElement>('[data-audition-cue]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const cue = cues[Number(btn.dataset.auditionCue)];
+            if (cue) auditionSequence(cue.seq, getState(pitch).selectedVariant);
+          });
+        });
+        card.querySelector<HTMLButtonElement>('.pitch-audition-ab')?.addEventListener('click', () => {
+          const st = getState(pitch);
+          const compareMode = st.selectedVariant === 'off' ? getRecommendedVariantId(pitch) : st.selectedVariant;
+          const primaryCue = cues[Math.min(1, cues.length - 1)];
+          auditionSequence(primaryCue.seq, 'off', 0);
+          auditionSequence(primaryCue.seq, compareMode, 0.55);
+        });
+      }
       sandboxBtn.addEventListener('click', () => openSandbox(pitch));
       card.querySelectorAll<HTMLButtonElement>('.pitch-alt-btn').forEach((ab) => {
         ab.addEventListener('click', () => openSandbox(pitch, ab.dataset.altQuery));
