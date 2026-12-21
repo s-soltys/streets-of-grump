@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { PROPS_SHEET, PROP_FRAMES } from '../data/spriteFrames';
-import { visualFlags } from '../systems/VisualFlags';
 import type { ItemType, PropType } from '../types/game';
 
 export type PropMaterial = 'wood' | 'glass' | 'crystal' | 'metal';
@@ -59,21 +58,9 @@ export class PropEntity {
     this.hp -= Math.max(1, dmg > 18 ? 2 : 1);
     this.flashTimer = 90;
     this.shakeTimer = 140;
-    const spec = visualFlags.get('propBreakSpectacle');
-    if (spec !== 'off') {
-      this.recoilTiltMs = 150;
-      this.recoilSign = Math.random() < 0.5 ? -1 : 1;
-      if (spec === 'comic_pop') {
-        this.sprite.setScale(1.14, 0.88);
-        this.sprite.scene.tweens.add({
-          targets: this.sprite,
-          scaleX: 1,
-          scaleY: 1,
-          duration: 140,
-          ease: 'Quad.easeOut'
-        });
-      }
-    }
+    // Productized P33: material_burst recoil tilt
+    this.recoilTiltMs = 150;
+    this.recoilSign = Math.random() < 0.5 ? -1 : 1;
     this.sprite.setTint(0xffffff);
     this.sprite.setTintMode(Phaser.TintModes.FILL);
 

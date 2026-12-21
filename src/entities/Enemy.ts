@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
 import { ENEMY_FRAMES } from '../data/spriteFrames';
-import { visualFlags } from '../systems/VisualFlags';
 import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
 import type { FighterEntity } from './Fighter';
 
@@ -132,8 +131,6 @@ export class EnemyEntity {
   private grappleBreakMs = 0;
   private thrownEchoAccumMs = 0;
   private thrownSpinDeg = 0;
-  private wallReboundEchoMs = 0;
-  private wallReboundEchoAccumMs = 0;
 
   public dead = false;
   private knockedFlat = false;
@@ -300,10 +297,6 @@ export class EnemyEntity {
       if (this.hasThrownTumbleV4Sprites()) {
         this.playAnim('thrown_rebound', false);
       }
-      if (visualFlags.get('wallBounceImpact') === 'rebound_echo') {
-        this.wallReboundEchoMs = 220;
-        this.wallReboundEchoAccumMs = 0;
-      }
       this.onWallBounce?.(wallMinX, this.groundY, this.z, -1);
     } else if (this.vx > 0 && this.worldX >= wallMaxX) {
       this.worldX = wallMaxX;
@@ -315,10 +308,6 @@ export class EnemyEntity {
       this.facing = -1;
       if (this.hasThrownTumbleV4Sprites()) {
         this.playAnim('thrown_rebound', false);
-      }
-      if (visualFlags.get('wallBounceImpact') === 'rebound_echo') {
-        this.wallReboundEchoMs = 220;
-        this.wallReboundEchoAccumMs = 0;
       }
       this.onWallBounce?.(wallMaxX, this.groundY, this.z, 1);
     }
@@ -1642,31 +1631,6 @@ export class EnemyEntity {
 
     const rx = Math.round(this.worldX);
     const ry = Math.round(this.groundY);
-    if (this.wallReboundEchoMs > 0) {
-      this.wallReboundEchoMs = Math.max(0, this.wallReboundEchoMs - dtSec * 1000);
-      this.wallReboundEchoAccumMs += dtSec * 1000;
-      if (this.wallReboundEchoAccumMs >= 75) {
-        this.wallReboundEchoAccumMs = 0;
-        const eg = this.scene.add.sprite(
-          this.sprite.x,
-          this.sprite.y,
-          this.def.textureKey,
-          this.sprite.frame?.name ?? ENEMY_FRAMES.knockdown[0]
-        );
-        eg.setOrigin(0.5, this.sizeProfile.footAnchorY / this.sizeProfile.frameHeight);
-        eg.setFlipX(this.sprite.flipX);
-        eg.setScale(this.sprite.scaleX, this.sprite.scaleY);
-        eg.setTint(0xffcf44);
-        eg.setAlpha(0.45);
-        eg.setDepth(this.groundY - 0.5);
-        this.scene.tweens.add({
-          targets: eg,
-          alpha: 0,
-          duration: 180,
-          onComplete: () => eg.destroy()
-        });
-      }
-    }
     this.shadow.setPosition(rx, ry + 2);
     const sc = Math.max(0.45, 1 - this.z / 165);
     this.shadow.setScale(this.shadowBaseScaleX * sc, this.shadowBaseScaleY * sc);

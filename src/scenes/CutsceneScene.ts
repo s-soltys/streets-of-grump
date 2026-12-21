@@ -20,6 +20,7 @@ import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffec
 import { isSceneTransitioning } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
 import { advanceAfterCutscene } from '../systems/StageRouter';
+import { visualFlags } from '../systems/VisualFlags';
 import type { CutsceneDef } from '../types/game';
 
 interface CutsceneInitData {
@@ -42,6 +43,9 @@ export class CutsceneScene extends Phaser.Scene {
   private readonly portraitTalk = new PortraitTalkController();
 
   private panelImage!: Phaser.GameObjects.Image;
+  private panelTrimTop: Phaser.GameObjects.Rectangle | null = null;
+  private panelTrimBot: Phaser.GameObjects.Rectangle | null = null;
+  private prevSpeaker = '';
   private speakerText!: Phaser.GameObjects.BitmapText;
   private bodyText!: Phaser.GameObjects.BitmapText;
   private lineCounterText!: Phaser.GameObjects.BitmapText;
@@ -65,6 +69,9 @@ export class CutsceneScene extends Phaser.Scene {
     this.guardMs = 220;
     this.elapsedSec = 0;
     this.nextHintTween = null;
+    this.panelTrimTop = null;
+    this.panelTrimBot = null;
+    this.prevSpeaker = '';
   }
 
   public create(): void {
@@ -96,6 +103,8 @@ export class CutsceneScene extends Phaser.Scene {
 
     this.add.bitmapText(CENTER_X, 14, FONT_MED, this.def.title, 12).setOrigin(0.5).setTint(0xffcf44);
     this.panelImage = this.add.image(PANEL_BASE_X, PANEL_BASE_Y, this.def.panelKey).setDisplaySize(GAME_WIDTH, 168);
+    this.panelTrimTop = this.add.rectangle(CENTER_X, 28, GAME_WIDTH, 1, 0xffcf44, 0.9).setVisible(false);
+    this.panelTrimBot = this.add.rectangle(CENTER_X, 196, GAME_WIDTH, 1, 0xffcf44, 0.9).setVisible(false);
 
     const dlgBox = this.add
       .rectangle(CENTER_X, 268, 456, 122, 0x101324, 0.96)
@@ -206,6 +215,30 @@ export class CutsceneScene extends Phaser.Scene {
     this.frameBorder.setStrokeStyle(2, line.accentColor);
     this.portrait.setPosition(px, PORTRAIT_BASE_Y);
 
+    // Visual Pitch P43: cutscenePanelMotion (speaker_pulse)
+    const speakerSwitched = this.prevSpeaker !== '' && this.prevSpeaker !== line.speaker;
+    this.prevSpeaker = line.speaker;
+    if (speakerSwitched && visualFlags.get('cutscenePanelMotion') === 'speaker_pulse') {
+      this.frameBorder.setScale(1.12).setStrokeStyle(3, 0xffffff, 1);
+      this.portrait.setDisplaySize(Math.round(PORTRAIT_SIZE * 1.06), Math.round(PORTRAIT_SIZE * 1.06));
+      this.tweens.add({
+        targets: this.frameBorder,
+        scaleX: 1,
+        scaleY: 1,
+        duration: 180,
+        ease: 'Back.easeOut'
+      });
+      this.tweens.add({
+        targets: this.portrait,
+        displayWidth: PORTRAIT_SIZE,
+        displayHeight: PORTRAIT_SIZE,
+        duration: 180,
+        ease: 'Back.easeOut'
+      });
+    } else {
+      this.frameBorder.setScale(1);
+    }
+
     const isHeroPortrait =
       line.portraitKey.includes('danny') || line.portraitKey.includes('arin') || line.portraitKey.includes('brian');
     this.portrait.setFlipX(!leftSide && isHeroPortrait);
@@ -268,12 +301,19 @@ export class CutsceneScene extends Phaser.Scene {
     this.elapsedSec += dtMs / 1000;
     if (this.guardMs > 0) this.guardMs = Math.max(0, this.guardMs - dtMs);
 
-    // Subtle Ken Burns breathing drift on storyboard panel (enhancedAtmosphere + non-Pi)
-    if (true && !false) {
+    // Subtle Ken Burns breathing drift on storyboard panel (+ P43 cutscenePanelMotion)
+    const panelMode = visualFlags.get('cutscenePanelMotion');
+    const isSlowPan = panelMode === 'slow_pan';
+    this.panelTrimTop?.setVisible(isSlowPan);
+    this.panelTrimBot?.setVisible(isSlowPan);
+    if (isSlowPan) {
+      this.panelImage.setDisplaySize(Math.round(GAME_WIDTH * 1.035), Math.round(168 * 1.035));
+      this.panelImage.x = PANEL_BASE_X + Math.sin(this.elapsedSec * 0.38) * 5.0;
+      this.panelImage.y = PANEL_BASE_Y + Math.cos(this.elapsedSec * 0.28) * 1.8;
+    } else {
+      this.panelImage.setDisplaySize(GAME_WIDTH, 168);
       this.panelImage.x = PANEL_BASE_X + Math.sin(this.elapsedSec * 0.45) * 2.5;
       this.panelImage.y = PANEL_BASE_Y + Math.cos(this.elapsedSec * 0.35) * 1.2;
-    } else {
-      this.panelImage.setPosition(PANEL_BASE_X, PANEL_BASE_Y);
     }
 
     const line = this.def.lines[this.lineIdx];

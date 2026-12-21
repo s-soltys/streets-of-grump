@@ -9,6 +9,7 @@ import { ProjectileEntity } from '../entities/Projectile';
 import type { FighterId } from '../types/game';
 import type { CombatSystem } from './CombatSystem';
 import { sessionStore } from './SessionStore';
+import { visualFlags } from './VisualFlags';
 
 /**
  * Drive-By Tag Assist Strike System (v2.0 — gated by `teamAssist`).
@@ -205,6 +206,68 @@ export class TeamAssistSystem {
         ease: 'Quad.easeOut',
         onComplete: () => ghost.destroy()
       });
+    }
+
+    // Visual Pitch P46: assistCallFlash
+    const assistFlash = visualFlags.get('assistCallFlash');
+    if (assistFlash === 'accent_beam') {
+      const beamOuter = this.scene.add
+        .rectangle(Math.round(spawnX), Math.round(spawnY - 62), 26, 130, def.accentColor, 0.56)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(spawnY + 6);
+      const beamCore = this.scene.add
+        .rectangle(Math.round(spawnX), Math.round(spawnY - 62), 8, 130, 0xffffff, 0.78)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(spawnY + 6.5);
+      const ring = this.scene.add
+        .ellipse(Math.round(spawnX), Math.round(spawnY + 1), 36, 12, 0x000000, 0)
+        .setStrokeStyle(2, def.accentColor, 0.9)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(spawnY - 0.4);
+      this.scene.tweens.add({
+        targets: [beamOuter, beamCore],
+        scaleX: 0.08,
+        alpha: 0,
+        duration: 220,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          beamOuter.destroy();
+          beamCore.destroy();
+        }
+      });
+      this.scene.tweens.add({
+        targets: ring,
+        scaleX: 1.75,
+        scaleY: 1.75,
+        alpha: 0,
+        duration: 240,
+        ease: 'Quad.easeOut',
+        onComplete: () => ring.destroy()
+      });
+    } else if (assistFlash === 'twin_echo') {
+      for (let e = 0; e < 2; e++) {
+        const echo = this.scene.add.sprite(
+          Math.round(spawnX - facing * (14 + e * 14)),
+          Math.round(spawnY - spawnZ - (10 + e * 14)),
+          def.textureKey,
+          initFrame
+        );
+        echo.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+        echo.setScale(size.displayScale * (1 + e * 0.06));
+        echo.setFlipX(facing === -1);
+        echo.setTint(e === 0 ? def.accentColor : 0xffffff);
+        echo.setAlpha(0.58 - e * 0.14);
+        echo.setBlendMode(Phaser.BlendModes.ADD);
+        echo.setDepth(spawnY - 0.35);
+        this.scene.tweens.add({
+          targets: echo,
+          y: echo.y - 12,
+          alpha: 0,
+          duration: 260,
+          ease: 'Quad.easeOut',
+          onComplete: () => echo.destroy()
+        });
+      }
     }
 
     this.active.push({

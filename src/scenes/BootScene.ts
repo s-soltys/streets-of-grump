@@ -129,6 +129,14 @@ export class BootScene extends Phaser.Scene {
         startSceneWithAssets(this, 'CorvidRitualScene', { defeatedFighterIds: [heroLead], stageId: 'w2-2' });
         return;
       }
+      if (sceneParam === 'StageClearScene') {
+        startSceneWithAssets(this, 'StageClearScene', {
+          stageId: stageParam ?? 'w1-1',
+          timeLeft: 48,
+          stageScore: 8400
+        });
+        return;
+      }
       if (sceneParam === 'HorizontalRaceScene') {
         const sid = stageParam ?? 'w2-r';
         startSceneWithAssets(this, resolveStageSceneKey(sid, this.scene), {

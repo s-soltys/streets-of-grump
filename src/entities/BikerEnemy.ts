@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { FONT_SMALL, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
 import { BIKER_FRAMES, BIKER_SHEET } from '../data/spriteFrames';
-import { visualFlags } from '../systems/VisualFlags';
 import type { BikerKind, EnemyType } from '../types/game';
 
 export class BikerEnemy {
@@ -23,7 +22,6 @@ export class BikerEnemy {
   public hitPlayerSet = new Set<object>();
   public dead = false;
   private puffAccum = 0;
-  private juiceAccumMs = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -99,22 +97,6 @@ export class BikerEnemy {
     this.sprite.stop();
     this.sprite.setFrame(BIKER_FRAMES.empty_skid[0]);
     if (this.warningText.active) this.warningText.destroy();
-    if (visualFlags.get('bikerEntranceJuice') !== 'off') {
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
-        const sp = this.scene.add
-          .rectangle(Math.round(this.worldX), Math.round(this.groundY - 24), 4, 2, i % 2 === 0 ? 0xffffff : 0xffcf44, 0.95)
-          .setDepth(this.groundY + 3);
-        this.scene.tweens.add({
-          targets: sp,
-          x: Math.round(this.worldX + Math.cos(ang) * 28),
-          y: Math.round(this.groundY - 24 + Math.sin(ang) * 20),
-          alpha: 0,
-          duration: 190,
-          onComplete: () => sp.destroy()
-        });
-      }
-    }
     return true;
   }
 
@@ -166,40 +148,6 @@ export class BikerEnemy {
       this.timerMs -= dtMs;
       this.sprite.setAlpha(Math.floor(this.timerMs / 50) % 2 === 0 ? 0.55 : 1);
       if (this.headlightCone) this.headlightCone.setAlpha(0.1);
-    }
-
-    // Visual Pitch P40: bikerEntranceJuice
-    const bikerJuice = visualFlags.get('bikerEntranceJuice');
-    if (bikerJuice !== 'off') {
-      this.juiceAccumMs += dtMs;
-      if (this.state === 'charge' && this.juiceAccumMs >= 65) {
-        this.juiceAccumMs = 0;
-        const sp = this.scene.add
-          .rectangle(Math.round(this.worldX - this.dir * 32), Math.round(this.groundY - 4), 4, 2, 0xffcf44, 0.9)
-          .setDepth(this.groundY + 1);
-        this.scene.tweens.add({
-          targets: sp,
-          x: sp.x - this.dir * 16,
-          y: sp.y - 8,
-          alpha: 0,
-          duration: 150,
-          onComplete: () => sp.destroy()
-        });
-      } else if (bikerJuice === 'tire_skid_fade' && this.state === 'empty_skid' && this.juiceAccumMs >= 45) {
-        this.juiceAccumMs = 0;
-        const skid = this.scene.add
-          .rectangle(Math.round(this.worldX - this.dir * 18), Math.round(this.groundY + 1), 10, 2, 0x05060e, 0.55)
-          .setDepth(this.groundY - 1.5);
-        this.scene.tweens.add({
-          targets: skid,
-          alpha: 0,
-          duration: 600,
-          onComplete: () => skid.destroy()
-        });
-      }
-      if (this.headlightCone && this.state === 'charge') {
-        this.headlightCone.setAlpha(0.28);
-      }
     }
 
     const rx = Math.round(this.worldX);

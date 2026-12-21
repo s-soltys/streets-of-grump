@@ -154,6 +154,9 @@ export class StageParallaxRenderer {
   private roadTile: Phaser.GameObjects.TileSprite | null = null;
   private fgTile: Phaser.GameObjects.TileSprite | null = null;
   private roadLightPools: Array<{ obj: Phaser.GameObjects.Ellipse; offsetX: number; periodX: number; color: number }> = [];
+  private rainRipples: Array<{ obj: Phaser.GameObjects.Ellipse; baseX: number; baseY: number; phase: number; speed: number }> = [];
+  private mistSheens: Array<{ obj: Phaser.GameObjects.Rectangle; offsetX: number; baseY: number; periodX: number; phase: number }> = [];
+  private readonly isWetPreset: boolean;
 
   private curbShadows: Array<{ obj: Phaser.GameObjects.Rectangle; baseY: number }> = [];
   private skyFlashOverlay: Phaser.GameObjects.Rectangle | null = null;
@@ -223,6 +226,11 @@ export class StageParallaxRenderer {
     this.fgEnabled = true;
     this.atmoEnabled = true;
     this.piPerfMode = false;
+    this.isWetPreset =
+      visuals.ambientPreset === 'glasgow_neon_rain' ||
+      visuals.ambientPreset === 'glasgow_subway_plaza' ||
+      visuals.ambientPreset === 'berlin_kotti_night' ||
+      visuals.ambientPreset === 'glasgow_docks_rift';
 
     this.buildParallaxLayers(fallbackKeys);
     this.buildCurbShadow();
@@ -329,7 +337,7 @@ export class StageParallaxRenderer {
     this.curbShadows.push({ obj: upper, baseY: 209 }, { obj: lower, baseY: 214 });
     this.managedObjects.push(upper, lower);
 
-    // Visual Pitch P37: atmosphericLightingPools (reusable additive street pools, toggled dynamically)
+    // Productized P37: soft_pools additive street light pools
     const preset = this.visuals.ambientPreset;
     const poolColors = preset.startsWith('berlin')
       ? [0x48e0f0, 0xf472b6, 0x48e0f0]
@@ -342,21 +350,45 @@ export class StageParallaxRenderer {
         .ellipse(0, 268 + (i % 2) * 28, 138, 42, col, 0.14)
         .setScrollFactor(0)
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setDepth(STAGE_DEPTHS.ROAD_FX + 0.5)
-        .setVisible(false);
+        .setDepth(STAGE_DEPTHS.ROAD_FX + 0.5);
       this.roadLightPools.push({ obj: pool, offsetX: 110 + i * 240, periodX: 720, color: col });
       this.managedObjects.push(pool);
     }
-  }
 
-  public getLightPoolTintAt(worldX: number, scrollX: number): number | null {
-    if (visualFlags.get('atmosphericLightingPools') === 'off') return null;
-    const sx = worldX - scrollX;
-    for (let i = 0; i < this.roadLightPools.length; i++) {
-      const p = this.roadLightPools[i];
-      if (Math.abs(sx - p.obj.x) <= 64) return p.color;
+    // Visual Pitch P50: rainFloorRipples (pooled on wet/rain presets only)
+    if (this.isWetPreset) {
+      for (let i = 0; i < 5; i++) {
+        const rip = this.scene.add
+          .ellipse(0, 238 + i * 22, 16, 6, 0x000000, 0)
+          .setStrokeStyle(1, i % 2 === 0 ? 0x48e0f0 : 0xffffff, 0.45)
+          .setScrollFactor(0)
+          .setDepth(STAGE_DEPTHS.ROAD_FX + 0.4)
+          .setVisible(false);
+        this.rainRipples.push({
+          obj: rip,
+          baseX: 64 + i * 86,
+          baseY: 238 + i * 22,
+          phase: i * 0.21,
+          speed: 0.72 + (i % 3) * 0.16
+        });
+        this.managedObjects.push(rip);
+
+        const sheen = this.scene.add
+          .rectangle(0, 246 + i * 20, 26, 1, i % 2 === 0 ? 0x48e0f0 : 0xffcf44, 0.24)
+          .setScrollFactor(0)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(STAGE_DEPTHS.ROAD_FX + 0.45)
+          .setVisible(false);
+        this.mistSheens.push({
+          obj: sheen,
+          offsetX: 52 + i * 140,
+          baseY: 246 + i * 20,
+          periodX: 680,
+          phase: i * 1.3
+        });
+        this.managedObjects.push(sheen);
+      }
     }
-    return null;
   }
 
   private addWeatherRect(
@@ -1100,34 +1132,48 @@ export class StageParallaxRenderer {
       shadow.obj.y = shadow.baseY - worldShakeY;
     }
 
-    // Visual Pitch P37: atmosphericLightingPools
-    const showPools = visualFlags.get('atmosphericLightingPools') !== 'off';
+    // Productized P37: soft_pools additive street light pools
     for (let i = 0; i < this.roadLightPools.length; i++) {
       const p = this.roadLightPools[i];
-      p.obj.setVisible(showPools);
-      if (showPools) {
-        const wx = (((p.offsetX - scrollX) % p.periodX) + p.periodX) % p.periodX - 100;
-        p.obj.x = Math.round(wx);
-        p.obj.y = (i % 2 === 0 ? 268 : 296) - worldShakeY;
+      const wx = (((p.offsetX - scrollX) % p.periodX) + p.periodX) % p.periodX - 100;
+      p.obj.x = Math.round(wx);
+      p.obj.y = (i % 2 === 0 ? 268 : 296) - worldShakeY;
+    }
+
+    // Visual Pitch P50: rainFloorRipples
+    if (this.isWetPreset && this.rainRipples.length > 0) {
+      const rippleMode = visualFlags.get('rainFloorRipples');
+      const showRings = rippleMode === 'subtle_puddles';
+      const showSheen = rippleMode === 'mist_shimmer';
+      for (let i = 0; i < this.rainRipples.length; i++) {
+        const r = this.rainRipples[i];
+        r.obj.setVisible(showRings);
+        if (showRings) {
+          const cycle = (this.elapsedSec * r.speed + r.phase) % 1;
+          const wrapX = (((r.baseX - scrollX) % 520) + 520) % 520 - 20;
+          r.obj.setPosition(Math.round(wrapX), r.baseY - worldShakeY);
+          r.obj.setScale(0.35 + cycle * 1.15, 0.35 + cycle * 0.9);
+          r.obj.setAlpha((1 - cycle) * 0.52);
+        }
+        const sh = this.mistSheens[i];
+        sh.obj.setVisible(showSheen);
+        if (showSheen) {
+          const sx = (((sh.offsetX - scrollX + Math.sin(this.elapsedSec * 1.1 + sh.phase) * 14) % sh.periodX) + sh.periodX) % sh.periodX - 40;
+          sh.obj.setPosition(Math.round(sx), sh.baseY - worldShakeY);
+          sh.obj.setAlpha(0.12 + 0.16 * (0.5 + 0.5 * Math.sin(this.elapsedSec * 2.8 + sh.phase)));
+        }
       }
     }
 
-    // Layer 4: Foreground Parallax Framing + combat-lock readability auto-dim (+ P41 foregroundDepthBlur)
+    // Layer 4: Foreground Parallax Framing + combat-lock readability auto-dim (productized P41 silhouette_tint)
     if (this.fgTile && this.fgEnabled) {
-      const fgMode = visualFlags.get('foregroundDepthBlur');
       this.fgTile.tilePositionX = Math.round(scrollX * (this.visuals.foreground?.scrollFactorX ?? 1.22));
       this.fgTile.y = this.fgBaseY - worldShakeY + fgShiftY;
-      const lockedTarget = fgMode === 'cinema_fade' ? 0.24 : this.fgLockDimAlpha;
-      const freeTarget = fgMode === 'cinema_fade' ? 0.85 : this.fgBaseAlpha;
-      const targetAlpha = isLocked ? lockedTarget : freeTarget;
+      const targetAlpha = isLocked ? this.fgLockDimAlpha : this.fgBaseAlpha;
       const ease = 1 - Math.exp(-9 * dtSec);
       this.fgCurrentAlpha += (targetAlpha - this.fgCurrentAlpha) * ease;
       this.fgTile.setAlpha(this.fgCurrentAlpha);
-      if (fgMode === 'silhouette_tint') {
-        this.fgTile.setTint(0x181c30);
-      } else {
-        this.fgTile.clearTint();
-      }
+      this.fgTile.setTint(0x181c30);
     }
 
     if (!this.atmoEnabled) return;
@@ -1329,6 +1375,8 @@ export class StageParallaxRenderer {
     this.crowdFlashbulbs = [];
     this.subwaySweepParts = [];
     this.roadLightPools = [];
+    this.rainRipples = [];
+    this.mistSheens = [];
     this.skyTile = null;
     this.farTile = null;
     this.midDynamicTrain = null;

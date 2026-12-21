@@ -336,14 +336,14 @@ test('Normal reaches the ending through all 11 stages on shared keys', t => play
 test('Normal reaches the ending through all 11 stages on simulated gamepads', t => playCampaign(t, true));
 
 test('session visual flag overrides stay temporary and help reflects productized controls', async t => {
-  const { page } = await openGame(browser, t, '?vfMode=preview&vf=propBreakSpectacle:material_burst');
+  const { page } = await openGame(browser, t, '?vfMode=preview&vf=rainFloorRipples:subtle_puddles');
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'true');
   await page.locator('#btn-scanlines').click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
   assert.equal(saved.crt, false);
   assert.equal(saved.vdpQuantize, true);
   assert.equal(await page.evaluate(() => localStorage.getItem('streets-of-grump-visual-flags-v1')), null);
-  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), 'propBreakSpectacle:material_burst');
+  assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), 'rainFloorRipples:subtle_puddles');
   assert.equal(await page.locator('#screen-viewport').evaluate(el => el.classList.contains('bloom-off')), true);
   await page.locator('#btn-vdp').click();
   assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'false');

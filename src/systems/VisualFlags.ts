@@ -6,7 +6,7 @@
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Batch 01, Batch 02, and Batch 03 are resolved; Batch 04 is active.
+ *  - Batch 01, Batch 02, Batch 03, and Batch 04 are resolved; Batch 05 is active.
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -20,17 +20,17 @@ export const VISUAL_FLAGS_MESSAGE_TYPE = 'sog:set-visual-flags';
 
 export const VISUAL_FLAG_VARIANTS = {
   perfectEvadeDrama: ['off', 'time_snap', 'mirror_phantom'],
-  wallBounceImpact: ['off', 'edge_crackle', 'rebound_echo'],
-  propBreakSpectacle: ['off', 'material_burst', 'comic_pop'],
-  rangedProjectileTrails: ['off', 'luminous_streak', 'ember_ribbon'],
-  stageIntroReveal: ['off', 'arcade_walk_in', 'curtain_zoom'],
-  bossKoDrama: ['off', 'arcade_slowmo', 'strobe_silhouette'],
-  atmosphericLightingPools: ['off', 'soft_pools', 'hero_rim_pass'],
-  weaponDurabilityCue: ['off', 'last_hit_glint', 'crit_final_swing'],
-  comboMomentumGlow: ['off', 'foot_sparks', 'overdrive_aura'],
-  bikerEntranceJuice: ['off', 'headlight_sparks', 'tire_skid_fade'],
-  foregroundDepthBlur: ['off', 'cinema_fade', 'silhouette_tint'],
-  victoryStageFlourish: ['off', 'hero_spotlight', 'team_salute']
+  cutscenePanelMotion: ['off', 'slow_pan', 'speaker_pulse'],
+  stageClearRankSlam: ['off', 'stamp_slam', 'neon_halo'],
+  bossSplashDrama: ['off', 'diagonal_cut', 'roar_shake'],
+  assistCallFlash: ['off', 'accent_beam', 'twin_echo'],
+  guardClashSparks: ['off', 'shield_clash', 'knock_wave'],
+  healPickupAura: ['off', 'emerald_rise', 'soft_glow'],
+  specialCastRipple: ['off', 'bloom_ripple', 'flash_frame'],
+  rainFloorRipples: ['off', 'subtle_puddles', 'mist_shimmer'],
+  heavyHitCameraKick: ['off', 'directional_kick', 'punch_zoom'],
+  titleBackdropAlive: ['off', 'neon_breathe', 'spotlight_sweep'],
+  knockdownDustWave: ['off', 'crisp_ring', 'impact_flash']
 } as const;
 
 export type VisualFlagKey = keyof typeof VISUAL_FLAG_VARIANTS;
@@ -44,33 +44,33 @@ export const VISUAL_FLAG_KEYS: readonly VisualFlagKey[] = Object.keys(
 ) as VisualFlagKey[];
 
 export const VISUAL_FLAG_BATCHES: Readonly<Record<VisualFlagKey, string>> = {
-  perfectEvadeDrama: 'batch-04',
-  wallBounceImpact: 'batch-04',
-  propBreakSpectacle: 'batch-04',
-  rangedProjectileTrails: 'batch-04',
-  stageIntroReveal: 'batch-04',
-  bossKoDrama: 'batch-04',
-  atmosphericLightingPools: 'batch-04',
-  weaponDurabilityCue: 'batch-04',
-  comboMomentumGlow: 'batch-04',
-  bikerEntranceJuice: 'batch-04',
-  foregroundDepthBlur: 'batch-04',
-  victoryStageFlourish: 'batch-04'
+  perfectEvadeDrama: 'batch-05',
+  cutscenePanelMotion: 'batch-05',
+  stageClearRankSlam: 'batch-05',
+  bossSplashDrama: 'batch-05',
+  assistCallFlash: 'batch-05',
+  guardClashSparks: 'batch-05',
+  healPickupAura: 'batch-05',
+  specialCastRipple: 'batch-05',
+  rainFloorRipples: 'batch-05',
+  heavyHitCameraKick: 'batch-05',
+  titleBackdropAlive: 'batch-05',
+  knockdownDustWave: 'batch-05'
 };
 
 export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {
   perfectEvadeDrama: 'off',
-  wallBounceImpact: 'off',
-  propBreakSpectacle: 'off',
-  rangedProjectileTrails: 'off',
-  stageIntroReveal: 'off',
-  bossKoDrama: 'off',
-  atmosphericLightingPools: 'off',
-  weaponDurabilityCue: 'off',
-  comboMomentumGlow: 'off',
-  bikerEntranceJuice: 'off',
-  foregroundDepthBlur: 'off',
-  victoryStageFlourish: 'off'
+  cutscenePanelMotion: 'off',
+  stageClearRankSlam: 'off',
+  bossSplashDrama: 'off',
+  assistCallFlash: 'off',
+  guardClashSparks: 'off',
+  healPickupAura: 'off',
+  specialCastRipple: 'off',
+  rainFloorRipples: 'off',
+  heavyHitCameraKick: 'off',
+  titleBackdropAlive: 'off',
+  knockdownDustWave: 'off'
 };
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {

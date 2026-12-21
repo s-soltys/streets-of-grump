@@ -1,8 +1,8 @@
 /**
  * Multi-Batch Visual Pitch Registry (Studio-only, excluded from prod/standalone builds).
  *
- * Batch 01 (P01-P12), Batch 02 (P13-P24), and Batch 03 (P25-P30) are resolved & archived.
- * Batch 04 (P31-P42) is active: Combat Craft, World Polish & Arcade Drama.
+ * Batch 01 (P01-P12), Batch 02 (P13-P24), Batch 03 (P25-P30), and Batch 04 (P32-P42) are resolved & archived.
+ * Batch 05 (P31 + P43-P53) is active: Scenes, Hit Feel, Atmosphere & Combat Polish.
  */
 
 import type { VisualFlagKey } from '../systems/VisualFlags';
@@ -84,13 +84,22 @@ export const PITCH_CATEGORY_LABELS: Readonly<Record<PitchCategory, string>> = {
 
 export const PITCH_BATCHES: readonly PitchBatchDef[] = [
   {
-    id: 'batch-04',
-    number: 4,
-    title: 'Batch 04: Combat Craft, World Polish & Arcade Drama',
-    subtitle: '12 subtle, UI-clean combat, lighting, prop, biker, and cinema flourishes behind VisualFlags.',
+    id: 'batch-05',
+    number: 5,
+    title: 'Batch 05: Scenes, Hit Feel, Atmosphere & Combat Polish',
+    subtitle: '12 subtle, UI-clean flourishes across cutscenes, clear screen, bosses, title, and brawling (includes carried-over P31).',
     createdAt: '2026-12-21',
     status: 'active',
-    pitchIds: ['P31', 'P32', 'P33', 'P34', 'P35', 'P36', 'P37', 'P38', 'P39', 'P40', 'P41', 'P42']
+    pitchIds: ['P31', 'P43', 'P44', 'P45', 'P46', 'P47', 'P48', 'P49', 'P50', 'P51', 'P52', 'P53']
+  },
+  {
+    id: 'batch-04',
+    number: 4,
+    title: 'Batch 04: Combat Craft, World Polish & Arcade Drama (Resolved)',
+    subtitle: 'Archived: 8 productized (P32-P37, P41, P42) · 3 rejected & stripped (P38-P40) · P31 carried over to Batch 05.',
+    createdAt: '2026-12-21',
+    status: 'resolved',
+    pitchIds: ['P32', 'P33', 'P34', 'P35', 'P36', 'P37', 'P38', 'P39', 'P40', 'P41', 'P42']
   },
   {
     id: 'batch-03',
@@ -391,16 +400,115 @@ export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
     outcome: 'productized',
     variant: 'subtle_crunch',
     note: 'Promoted #ffcf44/#05060e pixel cross-glint, 52ms hitstop & crisp knee/throw shake.'
+  },
+  {
+    id: 'P32',
+    batchId: 'batch-04',
+    flagKey: 'wallBounceImpact',
+    title: 'Corner Wall-Bounce Crackle & Rebound Echo',
+    outcome: 'productized',
+    variant: 'edge_crackle',
+    note: 'Promoted vertical #ffcf44/#05060e flash bar, 6 sparks & 55ms hitstop on wall bounce.'
+  },
+  {
+    id: 'P33',
+    batchId: 'batch-04',
+    flagKey: 'propBreakSpectacle',
+    title: 'Material Prop Recoil & Break Shards',
+    outcome: 'productized',
+    variant: 'material_burst',
+    note: 'Promoted hit recoil tilt and 7 material-tuned shards (lift 22) without comic scale bounce.'
+  },
+  {
+    id: 'P34',
+    batchId: 'batch-04',
+    flagKey: 'rangedProjectileTrails',
+    title: 'Luminous Projectile & Thrown Trails',
+    outcome: 'productized',
+    variant: 'luminous_streak',
+    note: 'Promoted additive motion dash trails every 26ms matched to weapon slash color.'
+  },
+  {
+    id: 'P35',
+    batchId: 'batch-04',
+    flagKey: 'stageIntroReveal',
+    title: 'Zero-Wait Arcade Stage Intro Framing',
+    outcome: 'productized',
+    variant: 'arcade_walk_in',
+    note: 'Promoted non-blocking 14px #05060e/#ffcf44 opening cinema strips sliding away over 420ms.'
+  },
+  {
+    id: 'P36',
+    batchId: 'batch-04',
+    flagKey: 'bossKoDrama',
+    title: 'Boss KO Letterbox & Strobe Finish',
+    outcome: 'productized',
+    variant: 'strobe_silhouette',
+    note: 'Promoted 140ms Capcom-style dark-ink/white contrast strobe behind final boss blow.'
+  },
+  {
+    id: 'P37',
+    batchId: 'batch-04',
+    flagKey: 'atmosphericLightingPools',
+    title: 'World-Tuned Street Light Pools',
+    outcome: 'productized',
+    variant: 'soft_pools',
+    note: 'Promoted 3 scrolling additive road light pools matched to Glasgow, Berlin & Fantasy palettes.'
+  },
+  {
+    id: 'P38',
+    batchId: 'batch-04',
+    flagKey: 'weaponDurabilityCue',
+    title: 'Last-Hit Weapon Glint & Break Pop',
+    outcome: 'rejected',
+    variant: 'off',
+    note: 'Stripped glint & extra break burst cleanly from Fighter and CombatSystem.'
+  },
+  {
+    id: 'P39',
+    batchId: 'batch-04',
+    flagKey: 'comboMomentumGlow',
+    title: 'High-Combo Foot Sparks & Pedestal Aura',
+    outcome: 'rejected',
+    variant: 'off',
+    note: 'Stripped foot sparks and overdrive aura ring cleanly from Fighter and StageScene.'
+  },
+  {
+    id: 'P40',
+    batchId: 'batch-04',
+    flagKey: 'bikerEntranceJuice',
+    title: 'Biker Headlight Sparks & Tire Skids',
+    outcome: 'rejected',
+    variant: 'off',
+    note: 'Stripped sparks, headlight boost & tire skids cleanly from BikerEnemy.'
+  },
+  {
+    id: 'P41',
+    batchId: 'batch-04',
+    flagKey: 'foregroundDepthBlur',
+    title: 'Smart Foreground Lock Fade & Tint',
+    outcome: 'productized',
+    variant: 'silhouette_tint',
+    note: 'Promoted deep #181c30 twilight silhouette tint on foreground parallax.'
+  },
+  {
+    id: 'P42',
+    batchId: 'batch-04',
+    flagKey: 'victoryStageFlourish',
+    title: 'Stage Clear Spotlight & Team Salute',
+    outcome: 'productized',
+    variant: 'hero_spotlight',
+    note: 'Promoted subtle #05060e backdrop spotlight and 14 rising gold/cyan victory sparks.'
   }
 ];
 
 export const VISUAL_PITCHES: readonly VisualPitchDef[] = [
   {
     id: 'P31',
-    batchId: 'batch-04',
+    batchId: 'batch-05',
     flagKey: 'perfectEvadeDrama',
     title: 'Perfect Dodge Time-Snap & Mirror Phantom',
-    tagline: 'Reward crisp Just-Evades with brief slowdown or a shattering echo.',
+    tagline: 'Carried over from Batch 04 — reward crisp Just-Evades with slowdown or a shattering echo.',
     category: 'combat',
     scale: 'S',
     status: 'proposed',
@@ -416,228 +524,225 @@ export const VISUAL_PITCHES: readonly VisualPitchDef[] = [
     applyHint: 'Promote chosen Just-Evade feedback and remove perfectEvadeDrama flag.'
   },
   {
-    id: 'P32',
-    batchId: 'batch-04',
-    flagKey: 'wallBounceImpact',
-    title: 'Corner Wall-Bounce Crackle & Rebound Echo',
-    tagline: 'Make screen-edge rebounds pop cleanly for juggle follow-ups.',
-    category: 'combat',
+    id: 'P43',
+    batchId: 'batch-05',
+    flagKey: 'cutscenePanelMotion',
+    title: 'Cutscene Panel Pan & Speaker Pulse',
+    tagline: 'Give storyboard cutscenes subtle film motion and crisp speaker turn cues.',
+    category: 'animation',
     scale: 'S',
     status: 'proposed',
-    problemSolved: 'Enemies bouncing off screen edges blend into the arena border without clear rebound read.',
-    playtestTip: 'Back-throw or finisher-kick a Corner Punk into the left or right arena edge.',
-    launchQuery: 'stage=w1-1&hero=danny',
+    problemSolved: 'Storyboard panels drift minimally and speaker transitions feel abrupt without frame polish.',
+    playtestTip: 'Open the intro cutscene and click through a few lines to watch speaker switches.',
+    launchQuery: 'cutscene=intro&hero=danny',
     variants: [
-      { id: 'off', label: 'Standard Dust & Ring', shortLabel: 'OFF', description: 'Default wall dust puff and small yellow ring.' },
-      { id: 'edge_crackle', label: 'Edge Impact Bar + Hitstop', shortLabel: 'CRACKLE', description: 'Crisp vertical #ffcf44/#05060e flash bar, 6 sparks & 55ms hitstop.', recommended: true },
-      { id: 'rebound_echo', label: 'Gold Rebound Afterimages', shortLabel: 'ECHO', description: 'Trailing #ffcf44 ghosts during the post-wall bounce arc.' }
+      { id: 'off', label: 'Standard Subtle Drift', shortLabel: 'OFF', description: 'Existing 2.5px breathing drift and static border swap.' },
+      { id: 'slow_pan', label: 'Cinematic Pan + Gold Trim', shortLabel: 'PAN', description: '1.035x slow film pan with crisp 1px #ffcf44 horizontal trims.', recommended: true },
+      { id: 'speaker_pulse', label: 'Speaker Switch Pulse', shortLabel: 'PULSE', description: 'Portrait & border pop (1.12 -> 1.0) with white flash on speaker change.' }
     ],
-    files: ['src/scenes/StageScene.ts', 'src/entities/Enemy.ts'],
-    applyHint: 'Promote chosen wall-bounce polish and remove wallBounceImpact flag.'
+    files: ['src/scenes/CutsceneScene.ts'],
+    applyHint: 'Promote chosen cutscene motion and remove cutscenePanelMotion flag.'
   },
   {
-    id: 'P33',
-    batchId: 'batch-04',
-    flagKey: 'propBreakSpectacle',
-    title: 'Material Prop Recoil & Break Shards',
-    tagline: 'Give crates, bins, booths, and pots distinct tactile destruction.',
+    id: 'P44',
+    batchId: 'batch-05',
+    flagKey: 'stageClearRankSlam',
+    title: 'Stage Clear Rank Stamp Slam & Halo',
+    tagline: 'Make the S/A/B/C rank reveal land like a classic arcade payoff.',
+    category: 'ui',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'The grade badge scales in quietly without a punchy celebratory stamp or luminous aura.',
+    playtestTip: 'Press Attack or wait for the bonus drain on StageClearScene to watch the rank reveal.',
+    launchQuery: 'scene=StageClearScene&stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Standard Rank Scale', shortLabel: 'OFF', description: 'Default 2.1 -> 1.0 ease with 8 tiny sparks.' },
+      { id: 'stamp_slam', label: 'Slam + Shake + 10 Sparks', shortLabel: 'SLAM', description: '2.5 -> 1.0 Back.easeOut slam, subtle shake & 10 radial sparks.', recommended: true },
+      { id: 'neon_halo', label: 'Pulsing Rank Neon Halo', shortLabel: 'HALO', description: 'Grade-colored additive pulsing halo behind the rank badge.' }
+    ],
+    files: ['src/scenes/StageClearScene.ts'],
+    applyHint: 'Promote chosen rank reveal and remove stageClearRankSlam flag.'
+  },
+  {
+    id: 'P45',
+    batchId: 'batch-05',
+    flagKey: 'bossSplashDrama',
+    title: 'Boss Splash Diagonal Cut & Roar Shake',
+    tagline: 'Amplify the 0.9s boss challenger freeze-frame with clean graphic contrast.',
+    category: 'animation',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Boss splash portraits look clean but sit flatly over the center slash ribbon.',
+    playtestTip: 'Jump directly into the W1-3 boss encounter to trigger the splash card.',
+    launchQuery: 'stage=w1-3&hero=danny&boss=1',
+    variants: [
+      { id: 'off', label: 'Current Splash Card', shortLabel: 'OFF', description: 'Standard flat ribbon and steady boss portrait.' },
+      { id: 'diagonal_cut', label: 'Diagonal Ink Cut + Stripe', shortLabel: 'CUT', description: 'Angled #05060e panel cut & accent speed stripe behind portrait.', recommended: true },
+      { id: 'roar_shake', label: 'Roar Micro-Jitter + Pulse', shortLabel: 'ROAR', description: '1.5px fierce jitter & 1.04 scale pulse during the 0.9s hold.' }
+    ],
+    files: ['src/systems/BossEventDirector.ts'],
+    applyHint: 'Promote chosen boss splash drama and remove bossSplashDrama flag.'
+  },
+  {
+    id: 'P46',
+    batchId: 'batch-05',
+    flagKey: 'assistCallFlash',
+    title: 'Tag Assist Arrival Beam & Twin Echo',
+    tagline: 'Make drive-by partner cameos read immediately inside crowded brawls.',
     category: 'features',
     scale: 'S',
     status: 'proposed',
-    problemSolved: 'Props flash white and swap frame cleanly, but wood, glass, crystal & metal break similarly.',
-    playtestTip: 'Smash the wooden crate or phone booth in W1-1.',
+    problemSolved: 'When pressing Assist amidst chaos, the arriving teammate can briefly blend into the crowd.',
+    playtestTip: 'Press Assist (Q/L/R/K or tag assist key) during Wave 1 on W1-1.',
     launchQuery: 'stage=w1-1&hero=danny',
     variants: [
-      { id: 'off', label: 'Standard Prop Break', shortLabel: 'OFF', description: 'White flash, horizontal shake, and single debris frame.' },
-      { id: 'material_burst', label: 'Recoil Tilt + Material Shards', shortLabel: 'SHARDS', description: 'Hit recoil tilt and color-tuned wood/glass/crystal/metal shards.', recommended: true },
-      { id: 'comic_pop', label: 'Arcade Pop + High Fountain', shortLabel: 'POP', description: 'Adds elastic scale pop on hit, higher shard fountain & white ring.' }
+      { id: 'off', label: 'Standard Dash Ghosts', shortLabel: 'OFF', description: 'Default 3 horizontal accent dash-in ghosts.' },
+      { id: 'accent_beam', label: 'Vertical Arrival Beam', shortLabel: 'BEAM', description: 'Crisp additive vertical arrival beam + expanding landing ring.', recommended: true },
+      { id: 'twin_echo', label: 'Rising Twin Silhouettes', shortLabel: 'ECHO', description: '2 glowing silhouette echoes rising behind the arriving teammate.' }
     ],
-    files: ['src/entities/Prop.ts', 'src/systems/CombatSystem.ts'],
-    applyHint: 'Promote chosen prop break feedback and remove propBreakSpectacle flag.'
+    files: ['src/systems/TeamAssistSystem.ts'],
+    applyHint: 'Promote chosen assist entry cue and remove assistCallFlash flag.'
   },
   {
-    id: 'P34',
-    batchId: 'batch-04',
-    flagKey: 'rangedProjectileTrails',
-    title: 'Luminous Projectile & Thrown Trails',
-    tagline: 'Give guns, thrown weapons, and specials crisp readable streaks.',
-    category: 'readability',
-    scale: 'S',
-    status: 'proposed',
-    problemSolved: 'Fast laser bolts, kunai, and thrown pipes can get lost over busy neon backgrounds.',
-    playtestTip: 'Test with Synth Blaster or Kunai Pack in W1-1.',
-    launchQuery: 'stage=w1-1&hero=danny&weapon=synth_blaster',
-    altLaunch: [{ label: 'With Kunai Pack', query: 'stage=w1-1&hero=danny&weapon=kunai_pack' }],
-    variants: [
-      { id: 'off', label: 'No Extra Trail', shortLabel: 'OFF', description: 'Bare projectile sprites only.' },
-      { id: 'luminous_streak', label: 'Luminous Dash Streak', shortLabel: 'STREAK', description: 'Crisp additive motion dashes matched to weapon slash color.', recommended: true },
-      { id: 'ember_ribbon', label: 'Rising Ember Motes', shortLabel: 'EMBERS', description: 'Trailing 2x2 glowing sparks behind bolts, grenades & throws.' }
-    ],
-    files: ['src/entities/Projectile.ts'],
-    applyHint: 'Promote chosen projectile trail and remove rangedProjectileTrails flag.'
-  },
-  {
-    id: 'P35',
-    batchId: 'batch-04',
-    flagKey: 'stageIntroReveal',
-    title: 'Zero-Wait Arcade Stage Intro Framing',
-    tagline: 'Non-blocking cinema strips or zoom settle on stage entry.',
-    category: 'backgrounds',
-    scale: 'S',
-    status: 'proposed',
-    problemSolved: 'Stages currently snap straight from wipe-in to full screen without a stylish opening beat.',
-    playtestTip: 'Reload the sandbox to watch the first 420ms opening frame without losing control.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    altLaunch: [{ label: 'Berlin U-Bahn', query: 'stage=w2-2&hero=brian' }],
-    variants: [
-      { id: 'off', label: 'Standard Wipe Only', shortLabel: 'OFF', description: 'Existing quick camera wipe only.' },
-      { id: 'arcade_walk_in', label: 'Gold-Edged Cinema Strips', shortLabel: 'STRIPS', description: 'Slim 14px #05060e/#ffcf44 letterbox bars slide away over 420ms.', recommended: true },
-      { id: 'curtain_zoom', label: 'Zoom Settle + Cyan Sweep', shortLabel: 'ZOOM', description: 'Gentle 1.045 -> 1.0 camera settle with crisp #48e0f0 sweep.' }
-    ],
-    files: ['src/scenes/StageScene.ts'],
-    applyHint: 'Promote chosen stage intro reveal and remove stageIntroReveal flag.'
-  },
-  {
-    id: 'P36',
-    batchId: 'batch-04',
-    flagKey: 'bossKoDrama',
-    title: 'Boss KO Letterbox & Strobe Finish',
-    tagline: 'Elevate final boss KOs into classic Sega/Capcom climax frames.',
-    category: 'animation',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'Boss defeat slow-mo is already live; framing it with clean contrast makes the win unforgettable.',
-    playtestTip: 'Jump straight into the W1-3 boss fight and land the final blow.',
-    launchQuery: 'stage=w1-3&hero=danny&boss=1',
-    variants: [
-      { id: 'off', label: 'Current Slow-Mo Collapse', shortLabel: 'OFF', description: 'Existing 0.28x slow-mo burst collapse without bars or strobe.' },
-      { id: 'arcade_slowmo', label: 'Cinema Bars + Cross Flash', shortLabel: 'BARS', description: '22px #05060e letterbox bars plus white/gold pixel burst crosses.', recommended: true },
-      { id: 'strobe_silhouette', label: 'Capcom 2-Frame KO Strobe', shortLabel: 'STROBE', description: '140ms dark-ink/white contrast flash behind the final blow.' }
-    ],
-    files: ['src/scenes/StageScene.ts'],
-    applyHint: 'Promote chosen boss KO framing and remove bossKoDrama flag.'
-  },
-  {
-    id: 'P37',
-    batchId: 'batch-04',
-    flagKey: 'atmosphericLightingPools',
-    title: 'World-Tuned Street Light Pools',
-    tagline: 'Soft scrolling sodium, neon, and rune floor washes with optional hero rim.',
-    category: 'backgrounds',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'Road asphalt stays evenly lit; pools anchor characters visually into each world.',
-    playtestTip: 'Walk along the street in Glasgow, Berlin, or Fantasy to pass through pools.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    altLaunch: [{ label: 'Berlin Neon', query: 'stage=w2-1&hero=brian' }],
-    variants: [
-      { id: 'off', label: 'Flat Road Lighting', shortLabel: 'OFF', description: 'Uniform road illumination without pools.' },
-      { id: 'soft_pools', label: 'Soft Additive Pools', shortLabel: 'POOLS', description: 'Subtle world-colored light ellipses scrolling along the street.', recommended: true },
-      { id: 'hero_rim_pass', label: 'Pools + Hero Floor Sheen', shortLabel: 'RIM', description: 'Adds subtle matching floor halo under heroes standing inside a pool.' }
-    ],
-    files: ['src/systems/StageParallaxRenderer.ts', 'src/scenes/StageScene.ts'],
-    applyHint: 'Promote chosen street light pool mode and remove atmosphericLightingPools flag.'
-  },
-  {
-    id: 'P38',
-    batchId: 'batch-04',
-    flagKey: 'weaponDurabilityCue',
-    title: 'Last-Hit Weapon Glint & Break Pop',
-    tagline: 'Signal final melee durability right on the blade instead of HUD clutter.',
-    category: 'readability',
-    scale: 'S',
-    status: 'proposed',
-    problemSolved: 'Players often miss when a sword/pipe is on its final swing before shattering.',
-    playtestTip: 'Swing the Hero Sword until 1 durability remains to watch the tip glint & break.',
-    launchQuery: 'stage=w1-1&hero=danny&weapon=hero_sword',
-    variants: [
-      { id: 'off', label: 'Subtle Amber Tint Only', shortLabel: 'OFF', description: 'Existing amber blink tint on low durability.' },
-      { id: 'last_hit_glint', label: 'Blade Glint + Gold Shatter', shortLabel: 'GLINT', description: 'Periodic #ffcf44 cross glint at 1 use + extra gold break sparks.', recommended: true },
-      { id: 'crit_final_swing', label: 'Glint + Final Swing Flash', shortLabel: 'CRIT', description: 'Adds white shock ring and 1.02 micro-zoom when the weapon shatters.' }
-    ],
-    files: ['src/entities/Fighter.ts', 'src/systems/CombatSystem.ts'],
-    applyHint: 'Promote chosen weapon durability cue and remove weaponDurabilityCue flag.'
-  },
-  {
-    id: 'P39',
-    batchId: 'batch-04',
-    flagKey: 'comboMomentumGlow',
-    title: 'High-Combo Foot Sparks & Pedestal Aura',
-    tagline: 'Make 8+ hit streaks glow subtly on your hero without extra HUD popups.',
-    category: 'animation',
-    scale: 'S',
-    status: 'proposed',
-    problemSolved: 'Style ranks live in the corner HUD; your hero sprite feels identical at 1x vs 16x combo.',
-    playtestTip: 'Chain grapples, knees, and throws on a Wave 1 crowd to pass 8-10 hits.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    variants: [
-      { id: 'off', label: 'Standard Pedestal', shortLabel: 'OFF', description: 'Uniform pedestal ring regardless of combo streak.' },
-      { id: 'foot_sparks', label: 'Rising Step Sparks (8+)', shortLabel: 'SPARKS', description: 'Subtle 2x2 #48e0f0/#ffcf44 sparks rising off high-combo movement.', recommended: true },
-      { id: 'overdrive_aura', label: 'Tiered Pedestal Halo (10+)', shortLabel: 'HALO', description: 'Pulsing cyan/pink/gold outer ring matched to your style rank.' }
-    ],
-    files: ['src/entities/Fighter.ts', 'src/scenes/StageScene.ts'],
-    applyHint: 'Promote chosen combo glow and remove comboMomentumGlow flag.'
-  },
-  {
-    id: 'P40',
-    batchId: 'batch-04',
-    flagKey: 'bikerEntranceJuice',
-    title: 'Biker Headlight Sparks & Tire Skids',
-    tagline: 'Punch up speeding e-bikes and Vespas when charging and dismounting.',
+    id: 'P47',
+    batchId: 'batch-05',
+    flagKey: 'guardClashSparks',
+    title: 'Guard Clash Cross & Armor-Break Wave',
+    tagline: 'Give blocked swings and shattered super armor sharper pixel-snapped clarity.',
     category: 'combat',
     scale: 'S',
     status: 'proposed',
-    problemSolved: 'Bikes cross fast; brighter beams, rear sparks, and skid fades sell their speed cleanly.',
-    playtestTip: 'Fight into the biker wave in W1-1 or W2-1.',
-    launchQuery: 'stage=w1-1&hero=danny',
-    altLaunch: [{ label: 'Berlin Vespa', query: 'stage=w2-1&hero=brian' }],
+    problemSolved: 'Blocks and armor breaks trigger sparks, but lack a crisp geometric clash signature.',
+    playtestTip: 'Fight a blocking or armored enemy / boss on W1-3.',
+    launchQuery: 'stage=w1-3&hero=danny&boss=1',
     variants: [
-      { id: 'off', label: 'Standard Dust Puffs', shortLabel: 'OFF', description: 'Default headlight cone and exhaust puffs.' },
-      { id: 'headlight_sparks', label: 'Bright Beam + Sparks', shortLabel: 'SPARKS', description: 'Brighter headlight cone, amber tire sparks & 8-spark knockoff burst.', recommended: true },
-      { id: 'tire_skid_fade', label: 'Sparks + Rubber Skid Fade', shortLabel: 'SKIDS', description: 'Also paints fading #05060e skid dashes while an empty bike slides.' }
+      { id: 'off', label: 'Standard Block Sparks', shortLabel: 'OFF', description: 'Existing hit sparks and cyan/gold popup only.' },
+      { id: 'shield_clash', label: 'Deflection X + 8 Shards', shortLabel: 'CLASH', description: 'Cyan/white X clash on block & 8 angular gold shards on break.', recommended: true },
+      { id: 'knock_wave', label: 'Clash + Break Shock Ring', shortLabel: 'WAVE', description: 'Adds expanding #ffcf44 shock ring when breaking super armor.' }
     ],
-    files: ['src/entities/BikerEnemy.ts'],
-    applyHint: 'Promote chosen biker FX and remove bikerEntranceJuice flag.'
+    files: ['src/systems/CombatSystem.ts'],
+    applyHint: 'Promote chosen guard/armor clash visual and remove guardClashSparks flag.'
   },
   {
-    id: 'P41',
-    batchId: 'batch-04',
-    flagKey: 'foregroundDepthBlur',
-    title: 'Smart Foreground Lock Fade & Tint',
-    tagline: 'Deepen foreground separation during brawls so fighters stay razor-clear.',
+    id: 'P48',
+    batchId: 'batch-05',
+    flagKey: 'healPickupAura',
+    title: 'Heal & 1UP Pickup Rise Aura',
+    tagline: 'Reward grabbing haggis, Irn-Bru, or 1UPs with a crisp restorative lift.',
+    category: 'readability',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Healing feels instant and flat beyond the text popup and pickup frame.',
+    playtestTip: 'Start W1-1 hurt (demoHp=55) and smash a crate or grab dropped food.',
+    launchQuery: 'stage=w1-1&hero=danny&demoHp=55',
+    variants: [
+      { id: 'off', label: 'Popup Text Only', shortLabel: 'OFF', description: 'Standard collect flash and +HP popup.' },
+      { id: 'emerald_rise', label: 'Rising Restorative Motes', shortLabel: 'RISE', description: '6 pixel-snapped emerald/white (gold for 1UP) sparks lifting skyward.', recommended: true },
+      { id: 'soft_glow', label: 'Soft Ground Pulse Ring', shortLabel: 'GLOW', description: 'Expanding additive restorative ground ring around feet.' }
+    ],
+    files: ['src/systems/FighterController.ts'],
+    applyHint: 'Promote chosen heal aura and remove healPickupAura flag.'
+  },
+  {
+    id: 'P49',
+    batchId: 'batch-05',
+    flagKey: 'specialCastRipple',
+    title: 'Special Cast Bloom Ripple & Contrast Flash',
+    tagline: 'Give defensive and offensive specials an unmistakable launch beat.',
+    category: 'combat',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Specials spawn a burst FX sprite, but lack a crisp shockwave or brief dark contrast beat.',
+    playtestTip: 'Trigger defensive or offensive special (Special key) on W1-1.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Standard Burst FX', shortLabel: 'OFF', description: 'Default hero burst sprite and subtle spotlight.' },
+      { id: 'bloom_ripple', label: 'Concentric Bloom Ripples', shortLabel: 'RIPPLE', description: '2 concentric additive rings plus 6 radial hero-accent sparks.', recommended: true },
+      { id: 'flash_frame', label: 'Brief Contrast Flash', shortLabel: 'FLASH', description: 'Subtle 75ms #05060e backdrop flash (0.24 alpha) behind hero.' }
+    ],
+    files: ['src/systems/FighterController.ts'],
+    applyHint: 'Promote chosen special cast flourish and remove specialCastRipple flag.'
+  },
+  {
+    id: 'P50',
+    batchId: 'batch-05',
+    flagKey: 'rainFloorRipples',
+    title: 'Wet Pavement Ripples & Mist Sheen',
+    tagline: 'Subtle grounded life on rainy Glasgow and Berlin streets without clutter.',
     category: 'backgrounds',
     scale: 'S',
     status: 'proposed',
-    problemSolved: 'Foreground poles/railings can compete visually with enemies in locked arenas.',
-    playtestTip: 'Compare scrolling between waves vs standing inside a locked W1-1 arena.',
+    problemSolved: 'Falling rain passes through the street cleanly, but the asphalt shows zero raindrop contact.',
+    playtestTip: 'Walk down rainy Glasgow W1-1 or neon Kreuzberg W2-1.',
     launchQuery: 'stage=w1-1&hero=danny',
+    altLaunch: [{ label: 'Berlin Rain', query: 'stage=w2-1&hero=brian' }],
     variants: [
-      { id: 'off', label: 'Standard FG Opacity', shortLabel: 'OFF', description: 'Default subtle foreground lock alpha dimming.' },
-      { id: 'cinema_fade', label: 'Deep Combat Fade (0.24)', shortLabel: 'FADE', description: 'Rich 0.85 foreground while scrolling; fades down to 0.24 during brawls.', recommended: true },
-      { id: 'silhouette_tint', label: 'Twilight Silhouette Tint', shortLabel: 'TINT', description: 'Tints foreground deep #181c30 so bright heroes and bloom pop cleanly.' }
+      { id: 'off', label: 'Static Wet Road', shortLabel: 'OFF', description: 'Existing rain streaks and soft pools only.' },
+      { id: 'subtle_puddles', label: 'Expanding Puddle Ripples', shortLabel: 'RIPPLES', description: '5 pooled expanding cyan/white ellipses on wet street presets.', recommended: true },
+      { id: 'mist_shimmer', label: 'Drifting Neon Sheen', shortLabel: 'SHEEN', description: '5 subtle horizontal 26x1 additive pavement sheen glints.' }
     ],
     files: ['src/systems/StageParallaxRenderer.ts'],
-    applyHint: 'Promote chosen foreground treatment and remove foregroundDepthBlur flag.'
+    applyHint: 'Promote chosen wet pavement micro-FX and remove rainFloorRipples flag.'
   },
   {
-    id: 'P42',
-    batchId: 'batch-04',
-    flagKey: 'victoryStageFlourish',
-    title: 'Stage Clear Spotlight & Team Salute',
-    tagline: 'Turn the final victory freeze into a quick celebratory squad moment.',
-    category: 'features',
-    scale: 'M',
+    id: 'P51',
+    batchId: 'batch-05',
+    flagKey: 'heavyHitCameraKick',
+    title: 'Directional Heavy-Hit Camera Kick',
+    tagline: 'Add crisp horizontal recoil along the punch direction on finishers and armor breaks.',
+    category: 'combat',
+    scale: 'S',
     status: 'proposed',
-    problemSolved: 'Clearing a stage currently plays the pose alone over empty asphalt before the clear screen.',
-    playtestTip: 'Finish the W1-3 boss fight to watch the victory hold celebration.',
-    launchQuery: 'stage=w1-3&hero=danny&boss=1',
+    problemSolved: 'Omnidirectional shake feels noisy; a directional 2.8px kick sells weighty momentum.',
+    playtestTip: 'Land heavy unarmed finishers, step-3 weapon hits, or armor breaks in W1-1.',
+    launchQuery: 'stage=w1-1&hero=danny',
     variants: [
-      { id: 'off', label: 'Current Solo Pose', shortLabel: 'OFF', description: 'Default victory pose and STAGE CLEAR! popup.' },
-      { id: 'hero_spotlight', label: 'Spotlight + Pixel Confetti', shortLabel: 'SPOT', description: 'Subtle #05060e backdrop spotlight and 14 rising gold/cyan sparks.', recommended: true },
-      { id: 'team_salute', label: 'Spotlight + Bench Salute', shortLabel: 'SQUAD', description: 'Benched teammates hop in beside you for the victory freeze.' }
+      { id: 'off', label: 'Omnidirectional Shake Only', shortLabel: 'OFF', description: 'Existing random camera shake without directional bias.' },
+      { id: 'directional_kick', label: 'Directional 2.8px Kick', shortLabel: 'KICK', description: 'Snaps camera +/-2.8px along hit direction, decaying over 90ms.', recommended: true },
+      { id: 'punch_zoom', label: 'Kick + Micro Hit Zoom', shortLabel: 'ZOOM', description: 'Pairs directional kick with crisp 1.018 zoom pulse (120ms).' }
+    ],
+    files: ['src/scenes/StageScene.ts', 'src/systems/CombatSystem.ts'],
+    applyHint: 'Promote chosen heavy-hit camera kick and remove heavyHitCameraKick flag.'
+  },
+  {
+    id: 'P52',
+    batchId: 'batch-05',
+    flagKey: 'titleBackdropAlive',
+    title: 'Title Screen Glow & Sweeping Spotlights',
+    tagline: 'Subtle ambient polish behind the arcade title menu and hero trio.',
+    category: 'atmosphere',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'The static painted title backdrop sits calmly behind animated heroes and rain.',
+    playtestTip: 'Inspect the Title Screen and move the menu cursor up and down.',
+    launchQuery: 'scene=TitleScene',
+    variants: [
+      { id: 'off', label: 'Static Title Backdrop', shortLabel: 'OFF', description: 'Current rain streaks and bitmap menu cursor only.' },
+      { id: 'neon_breathe', label: 'Horizon Glow + Menu Bar', shortLabel: 'GLOW', description: 'Breathing cyan horizon wash + gold active row highlight bar.', recommended: true },
+      { id: 'spotlight_sweep', label: 'Sweeping Stage Beams', shortLabel: 'BEAMS', description: '2 low-alpha additive sweeping triangles behind the hero trio.' }
+    ],
+    files: ['src/scenes/TitleScene.ts'],
+    applyHint: 'Promote chosen title backdrop polish and remove titleBackdropAlive flag.'
+  },
+  {
+    id: 'P53',
+    batchId: 'batch-05',
+    flagKey: 'knockdownDustWave',
+    title: 'Heavy Knockdown Shock Ring & Contact Flash',
+    tagline: 'Ground hard slam landings with a crisp expanding ring and pebbles.',
+    category: 'combat',
+    scale: 'S',
+    status: 'proposed',
+    problemSolved: 'Heavy knockdowns trigger dust and a small shake, which reads mildly during busy fights.',
+    playtestTip: 'Finish a combo or back-throw a Corner Punk onto the asphalt in W1-1.',
+    launchQuery: 'stage=w1-1&hero=danny',
+    variants: [
+      { id: 'off', label: 'Dust Puff Only', shortLabel: 'OFF', description: 'Standard land thud, dust puff and light shake.' },
+      { id: 'crisp_ring', label: 'Gold Ring + Hop Pebbles', shortLabel: 'RING', description: 'Expanding #ffcf44 ground ellipse plus 3 hopping 2x2 pebbles.', recommended: true },
+      { id: 'impact_flash', label: 'Ring + Contact Line Flash', shortLabel: 'FLASH', description: 'Adds crisp 65ms 28x2 white/ink impact line on heavy touch.' }
     ],
     files: ['src/scenes/StageScene.ts'],
-    applyHint: 'Promote chosen victory flourish and remove victoryStageFlourish flag.'
+    applyHint: 'Promote chosen heavy knockdown ground FX and remove knockdownDustWave flag.'
   }
 ];
 

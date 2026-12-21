@@ -12,6 +12,7 @@ import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffec
 import { isSceneTransitioning } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
 import { advanceAfterStageClear } from '../systems/StageRouter';
+import { visualFlags } from '../systems/VisualFlags';
 import type { StageClearData } from '../types/game';
 
 type TallyPhase = 'clear' | 'time' | 'hp' | 'done';
@@ -46,6 +47,8 @@ export class StageClearScene extends Phaser.Scene {
   private totalText!: Phaser.GameObjects.BitmapText;
   private p2ScoreText: Phaser.GameObjects.BitmapText | null = null;
   private rankBadge!: Phaser.GameObjects.Container;
+  private rankHaloTween: Phaser.Tweens.Tween | null = null;
+  private gradeColor = 0xffcf44;
   private newBestBadge: Phaser.GameObjects.Container | null = null;
   private readyPrompt!: Phaser.GameObjects.BitmapText;
   private ready = false;
@@ -133,6 +136,8 @@ export class StageClearScene extends Phaser.Scene {
       unsub();
       unsubPad();
       detachToast();
+      this.rankHaloTween?.stop();
+      this.rankHaloTween = null;
     });
 
     const stage = getStageDef(this.stageId);
@@ -227,6 +232,8 @@ export class StageClearScene extends Phaser.Scene {
           : this.gradeLetter === 'B'
             ? 0x48e0f0
             : 0xf97316;
+    this.gradeColor = gradeColor;
+    this.rankHaloTween = null;
     this.rankBadge = this.add.container(88, 130).setVisible(false);
     const badgeBg = this.add.rectangle(0, 0, 56, 40, 0x0b0d18, 0.96).setStrokeStyle(2, gradeColor);
     const badgeLbl = this.add.bitmapText(0, -12, FONT_SMALL, 'RANK', 8).setOrigin(0.5).setTint(0x9ca4c0);
@@ -282,15 +289,51 @@ export class StageClearScene extends Phaser.Scene {
     this.p2ScoreText?.setText(String(this.p2ShownScore).padStart(6, '0'));
 
     fmSynth.sfx('combo_cheer');
-    this.rankBadge.setVisible(true).setScale(2.1).setAlpha(0);
+    const slamMode = visualFlags.get('stageClearRankSlam');
+    if (slamMode === 'neon_halo') {
+      const halo = this.add
+        .ellipse(88, 130, 74, 54, this.gradeColor, 0.22)
+        .setStrokeStyle(2, this.gradeColor, 0.85)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.children.moveBelow(halo, this.rankBadge);
+      this.rankHaloTween = this.tweens.add({
+        targets: halo,
+        scaleX: 1.22,
+        scaleY: 1.22,
+        alpha: 0.35,
+        duration: 540,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut'
+      });
+    }
+    this.rankBadge.setVisible(true).setScale(slamMode === 'stamp_slam' ? 2.5 : 2.1).setAlpha(0);
     this.tweens.add({
       targets: this.rankBadge,
       scale: 1,
       alpha: 1,
-      duration: 240,
+      duration: slamMode === 'stamp_slam' ? 220 : 240,
       ease: 'Back.easeOut'
     });
-    if (!false) {
+    if (slamMode === 'stamp_slam') {
+      this.cameras?.main?.shake(110, 0.004);
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2;
+        const col = i % 3 === 0 ? 0xffcf44 : i % 3 === 1 ? 0xffffff : 0x48e0f0;
+        const sp = this.add.rectangle(88, 130, 4, 2, col, 0.96).setAngle((ang * 180) / Math.PI);
+        this.tweens.add({
+          targets: sp,
+          x: 88 + Math.cos(ang) * 44,
+          y: 130 + Math.sin(ang) * 32,
+          alpha: 0,
+          duration: 360,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            if (sp.active) sp.destroy();
+          }
+        });
+      }
+    } else if (!false) {
       for (let i = 0; i < 8; i++) {
         const ang = (i / 8) * Math.PI * 2;
         const spark = this.add.rectangle(88, 130, 3, 3, i % 2 === 0 ? 0xffcf44 : 0x48e0f0, 0.95);

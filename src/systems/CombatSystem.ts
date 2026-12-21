@@ -24,6 +24,7 @@ export interface CombatCallbacks {
   onComboHit: (playerIndex: 0 | 1, grantSuperMeter?: boolean) => void;
   onExplosion: (x: number, groundY: number, playerIndex: 0 | 1) => void;
   onHitZoom?: (scale: number, durationMs: number) => void;
+  onCameraKick?: (dir: 1 | -1) => void;
   onArmorBreak?: (enemy: EnemyEntity, playerIndex: 0 | 1) => void;
   onThrownWeaponBounce?: (
     weaponType: WeaponType,
@@ -316,35 +317,29 @@ export class CombatSystem {
         6,
         true
       );
-      // Visual Pitch P33: propBreakSpectacle
-      const breakSpec = visualFlags.get('propBreakSpectacle');
-      if (breakSpec !== 'off') {
-        const shardCount = breakSpec === 'comic_pop' ? 10 : 7;
-        const shardCol =
-          mat === 'crystal' ? 0xc084fc : mat === 'glass' ? 0x48e0f0 : mat === 'metal' ? 0xffcf44 : 0xd97706;
-        const shardW = mat === 'wood' ? 6 : 4;
-        const lift = breakSpec === 'comic_pop' ? 38 : 22;
-        for (let s = 0; s < shardCount; s++) {
-          const sx = Math.round(prop.worldX + (Math.random() - 0.5) * 14);
-          const sy = Math.round(prop.groundY - 30);
-          const sh = this.scene.add
-            .rectangle(sx, sy, shardW, 2, s % 2 === 0 ? shardCol : 0xffffff, 0.95)
-            .setDepth(prop.groundY + 7);
-          const dx = facing * (12 + Math.random() * 26) + (Math.random() - 0.5) * 20;
-          this.scene.tweens.add({
-            targets: sh,
-            x: Math.round(sx + dx),
-            y: Math.round(sy - lift - Math.random() * 14),
-            angle: (Math.random() - 0.5) * 260,
-            alpha: 0,
-            duration: 280 + Math.random() * 90,
-            ease: 'Quad.easeOut',
-            onComplete: () => sh.destroy()
-          });
-        }
-        if (breakSpec === 'comic_pop') {
-          this.spawnFx('shock_ring', prop.worldX, prop.groundY - 28, false, 0xffffff, prop.groundY + 8, 1.0);
-        }
+      // Productized P33: material_burst prop shards
+      const shardCount = 7;
+      const shardCol =
+        mat === 'crystal' ? 0xc084fc : mat === 'glass' ? 0x48e0f0 : mat === 'metal' ? 0xffcf44 : 0xd97706;
+      const shardW = mat === 'wood' ? 6 : 4;
+      const lift = 22;
+      for (let s = 0; s < shardCount; s++) {
+        const sx = Math.round(prop.worldX + (Math.random() - 0.5) * 14);
+        const sy = Math.round(prop.groundY - 30);
+        const sh = this.scene.add
+          .rectangle(sx, sy, shardW, 2, s % 2 === 0 ? shardCol : 0xffffff, 0.95)
+          .setDepth(prop.groundY + 7);
+        const dx = facing * (12 + Math.random() * 26) + (Math.random() - 0.5) * 20;
+        this.scene.tweens.add({
+          targets: sh,
+          x: Math.round(sx + dx),
+          y: Math.round(sy - lift - Math.random() * 14),
+          angle: (Math.random() - 0.5) * 260,
+          alpha: 0,
+          duration: 280 + Math.random() * 90,
+          ease: 'Quad.easeOut',
+          onComplete: () => sh.destroy()
+        });
       }
       this.awardScoreAndCheck1Up(playerIndex, 250, prop.worldX, prop.groundY - 82);
       if (prop.propType === 'hazard_drum') {
@@ -431,6 +426,7 @@ export class CombatSystem {
         if (res.blocked) {
           this.spawnFx('hit_light', fxX, fxY, hitDir === -1, 0x99eeff, enemy.groundY + 8, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0x99eeff, 4);
+          this.spawnGuardClash(fxX, fxY, hitDir, false, enemy.groundY + 9);
           fmSynth.sfx('block_clang');
           this.cb.onPopup('BLOCK!', enemy.worldX, popY, 0x99eeff);
           this.cb.onHitstop(38);
@@ -469,6 +465,7 @@ export class CombatSystem {
           this.spawnFx('hit_heavy', fxX, fxY, hitDir === -1, 0xfacc15, enemy.groundY + 10, sp.hitFlashScale * 1.15);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xfacc15, 7, true);
           this.spawnImpactBurst(fxX, fxY, hitDir, 0xfacc15, true);
+          this.spawnGuardClash(fxX, fxY, hitDir, true, enemy.groundY + 11);
           fmSynth.sfx('armor_break');
           if (true) {
             this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
@@ -479,6 +476,7 @@ export class CombatSystem {
           this.showDamageNumber(dmg, fxX, fxY - 14, true);
           this.cb.onHitstop(92);
           this.cb.onShake(3.8, 175);
+          this.cb.onCameraKick?.(hitDir);
           this.maybeHitZoom(1.028, 120);
           this.cb.onArmorBreak?.(enemy, fighter.playerIndex);
           if (!isSpecialAttack) {
@@ -513,6 +511,7 @@ export class CombatSystem {
           this.cb.onPopup('SHATTER!', enemy.worldX, popY, 0xfacc15);
           this.cb.onHitstop(86);
           this.cb.onShake(3.6, 160);
+          this.cb.onCameraKick?.(hitDir);
           this.maybeHitZoom(1.028, 110);
           if (!isSpecialAttack) {
             this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'heavyHit');
@@ -542,6 +541,7 @@ export class CombatSystem {
                 : (weaponTiming?.hitstop1Ms ?? 50);
           this.cb.onHitstop(hs);
           this.cb.onShake(step === 3 ? 3.4 : step === 2 ? 2.1 : 1.5, step === 3 ? 155 : 85);
+          if (step === 3) this.cb.onCameraKick?.(hitDir);
           // Strict spectacle-only hit-zoom (#163 Sec 3A #2): heavy weapon_swing_3 killing blows only!
           if (step === 3 && weaponProfile?.weaponClass === 'heavy' && res.killed) {
             this.maybeHitZoom(1.024, 110);
@@ -556,6 +556,7 @@ export class CombatSystem {
           fmSynth.sfx('hit_heavy');
           this.cb.onHitstop(74);
           this.cb.onShake(2.8, 130);
+          this.cb.onCameraKick?.(hitDir);
           if (fighter.state === 'back_attack' && fighter.backAttackScoreCooldownMs <= 0) {
             fighter.backAttackScoreCooldownMs = 450;
             this.awardScoreAndCheck1Up(fighter.playerIndex, 100, enemy.worldX, popY - 12);
@@ -659,15 +660,6 @@ export class CombatSystem {
         const by = fighter.groundY - 40;
         this.spawnFx('smoke', bx, by);
         this.spawnImpactSparks(bx, by, fighter.facing, breakColor, 6, true);
-        // Visual Pitch P38: weaponDurabilityCue break spectacle
-        const durCue = visualFlags.get('weaponDurabilityCue');
-        if (durCue !== 'off') {
-          this.spawnImpactSparks(bx, by, fighter.facing, 0xffcf44, 8, true);
-          if (durCue === 'crit_final_swing') {
-            this.spawnFx('shock_ring', bx, by, false, 0xffffff, fighter.groundY + 9, 1.15);
-            this.cb.onHitZoom?.(1.02, 160);
-          }
-        }
         if (isFinalShatter && !shatterFxPlayed) {
           this.spawnFx('debris_glass', bx, by, fighter.facing === -1, breakColor, fighter.groundY + 11);
           fmSynth.sfx('prop_glass_smash');
@@ -763,6 +755,7 @@ export class CombatSystem {
         this.spawnFx('hit_heavy', en.worldX, fxY, dir === -1, 0xf97316, en.groundY + 9, sp.hitFlashScale);
         this.showDamageNumber(effDmg, en.worldX, fxY - 12, true);
         if (res.armorBroken) {
+          this.spawnGuardClash(en.worldX, fxY, dir, true, en.groundY + 10);
           fmSynth.sfx('armor_break');
           if (true) {
             this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
@@ -892,6 +885,7 @@ export class CombatSystem {
         if (res.blocked) {
           this.spawnFx('hit_light', proj.worldX, fxY, proj.facing === -1, 0x99eeff, en.groundY + 8, 0.85);
           this.spawnImpactSparks(proj.worldX, fxY, proj.facing, 0x99eeff, 3);
+          this.spawnGuardClash(proj.worldX, fxY, proj.facing, false, en.groundY + 9);
           fmSynth.sfx('block_clang');
           this.cb.onPopup('BLOCK!', en.worldX, popY, 0x99eeff);
           proj.destroy();
@@ -910,6 +904,7 @@ export class CombatSystem {
         this.spawnImpactSparks(proj.worldX, fxY, proj.facing, color, isKunai ? 4 : 3);
 
         if (res.armorBroken) {
+          this.spawnGuardClash(proj.worldX, fxY, proj.facing, true, en.groundY + 9);
           fmSynth.sfx('armor_break');
           if (true) {
             this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
@@ -1071,6 +1066,7 @@ export class CombatSystem {
           this.cb.onConeTossHit?.(enemy.worldX, popY - 14, proj.playerIndex);
         }
         if (res.armorBroken) {
+          this.spawnGuardClash(enemy.worldX, fxY, proj.facing, true, enemy.groundY + 9);
           fmSynth.sfx('armor_break');
           if (true) {
             this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
@@ -1178,6 +1174,7 @@ export class CombatSystem {
           this.cb.onHitstop(32);
           this.cb.onShake(3.2, 120);
           if (res.armorBroken) {
+            this.spawnGuardClash(other.worldX, fxY, dir, true, other.groundY + 9);
             fmSynth.sfx('armor_break');
             if (true) {
               this.cb.onPopup('ARMOR BREAK!', other.worldX, other.groundY - sp.popupOffsetY, 0xfacc15);
@@ -1199,6 +1196,58 @@ export class CombatSystem {
           this.cb.onEnemyHit(other, res.killed, thrown.throwOwner);
         }
       }
+    }
+  }
+
+  /** Visual Pitch P47: guardClashSparks (shield_clash / knock_wave). */
+  private spawnGuardClash(x: number, y: number, dir: 1 | -1, isBreak: boolean, depth: number): void {
+    const mode = visualFlags.get('guardClashSparks');
+    if (mode === 'off') return;
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    if (!isBreak) {
+      const a = this.scene.add
+        .rectangle(rx, ry, 24, 3, 0x48e0f0, 0.95)
+        .setAngle(45)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(depth);
+      const b = this.scene.add
+        .rectangle(rx, ry, 24, 3, 0xffffff, 0.95)
+        .setAngle(-45)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(depth + 0.1);
+      this.scene.tweens.add({
+        targets: [a, b],
+        scaleX: 1.45,
+        scaleY: 0.35,
+        alpha: 0,
+        duration: 130,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          a.destroy();
+          b.destroy();
+        }
+      });
+      return;
+    }
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + (dir === -1 ? 0.2 : 0);
+      const shard = this.scene.add
+        .rectangle(rx, ry, 6, 2, i % 2 === 0 ? 0xffcf44 : 0xffffff, 0.96)
+        .setAngle((ang * 180) / Math.PI)
+        .setDepth(depth);
+      this.scene.tweens.add({
+        targets: shard,
+        x: Math.round(rx + Math.cos(ang) * 32),
+        y: Math.round(ry + Math.sin(ang) * 24),
+        alpha: 0,
+        duration: 220,
+        ease: 'Quad.easeOut',
+        onComplete: () => shard.destroy()
+      });
+    }
+    if (mode === 'knock_wave') {
+      this.spawnFx('shock_ring', rx, ry, false, 0xffcf44, depth + 0.2, 1.18);
     }
   }
 }

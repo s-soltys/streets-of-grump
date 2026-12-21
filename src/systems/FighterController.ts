@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import type { BanterTrigger } from '../data/banter';
 import { ITEM_DEFS, getWeaponTiming } from '../data/items';
@@ -13,6 +13,7 @@ import type { InputManager } from './InputManager';
 import { sessionStore } from './SessionStore';
 import type { SuperMeterSystem } from './SuperMeterSystem';
 import type { TeamAssistSystem } from './TeamAssistSystem';
+import { visualFlags } from './VisualFlags';
 
 /**
  * Modular Brawler Player State Machine & Moveset Controller (v3.0).
@@ -872,6 +873,7 @@ export class FighterController {
       fighter.worldX,
       fighter.groundY - 34
     );
+    this.spawnSpecialCastRipple(fighter);
     return true;
   }
 
@@ -890,7 +892,63 @@ export class FighterController {
       fighter.groundY - 38,
       fighter.facing === -1
     );
+    this.spawnSpecialCastRipple(fighter);
     return true;
+  }
+
+  /** Visual Pitch P49: specialCastRipple (bloom_ripple / flash_frame). */
+  private spawnSpecialCastRipple(fighter: FighterEntity): void {
+    const mode = visualFlags.get('specialCastRipple');
+    if (mode === 'off') return;
+    const sc = this.ctx.scene;
+    const rx = Math.round(fighter.worldX);
+    const ry = Math.round(fighter.groundY - 30);
+    const col = fighter.def.accentColor;
+    if (mode === 'bloom_ripple') {
+      for (let i = 0; i < 2; i++) {
+        const ring = sc.add
+          .ellipse(rx, ry, 28 + i * 14, 18 + i * 10, 0x000000, 0)
+          .setStrokeStyle(2, i === 0 ? 0xffffff : col, 0.9)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(fighter.groundY + 7 + i * 0.2);
+        sc.tweens.add({
+          targets: ring,
+          scaleX: 2.6 + i * 0.55,
+          scaleY: 2.2 + i * 0.45,
+          alpha: 0,
+          duration: 280,
+          delay: i * 45,
+          ease: 'Quad.easeOut',
+          onComplete: () => ring.destroy()
+        });
+      }
+      for (let s = 0; s < 6; s++) {
+        const ang = (s / 6) * Math.PI * 2;
+        const sp = sc.add
+          .rectangle(rx, ry, 4, 2, s % 2 === 0 ? col : 0xffffff, 0.95)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(fighter.groundY + 8);
+        sc.tweens.add({
+          targets: sp,
+          x: Math.round(rx + Math.cos(ang) * 44),
+          y: Math.round(ry + Math.sin(ang) * 32),
+          alpha: 0,
+          duration: 240,
+          ease: 'Quad.easeOut',
+          onComplete: () => sp.destroy()
+        });
+      }
+    } else if (mode === 'flash_frame') {
+      const dim = sc.add
+        .rectangle(rx, ry, 480, 360, 0x05060e, 0.24)
+        .setDepth(fighter.groundY - 0.9);
+      sc.tweens.add({
+        targets: dim,
+        alpha: 0,
+        duration: 75,
+        onComplete: () => dim.destroy()
+      });
+    }
   }
 
   private performHeroSwap(fighter: FighterEntity): boolean {
@@ -1001,6 +1059,7 @@ export class FighterController {
         fmSynth.sfx('pickup_food');
         this.ctx.spawnPopup(def.value >= 100 ? 'FULL HP!' : `+${def.value} HP`, fighter.worldX, fighter.groundY - 82, 0x3be07e);
       }
+      this.spawnHealPickupAura(fighter, false);
     } else if (def.kind === 'score') {
       this.ctx.combat.awardScoreAndCheck1Up(fighter.playerIndex, def.value, fighter.worldX, fighter.groundY - 96);
       this.ctx.superMeter.add(fighter.playerIndex, 'scorePickup');
@@ -1010,6 +1069,7 @@ export class FighterController {
       sessionStore.state.players[fighter.playerIndex].lives = Math.min(9, sessionStore.state.players[fighter.playerIndex].lives + 1);
       fmSynth.sfx('oneup_fanfare');
       this.ctx.spawnPopup('1UP!', fighter.worldX, fighter.groundY - 86, 0xffcf44);
+      this.spawnHealPickupAura(fighter, true);
     } else if (def.kind === 'weapon') {
       // Safe weapon swap: drop previous weapon cleanly preserving remaining uses & bouncing inward!
       if (fighter.equippedWeapon && fighter.weaponUses > 0) {
@@ -1029,6 +1089,49 @@ export class FighterController {
       this.ctx.emitBanter('weapon_pickup', def.type, fighter.fighterId);
     }
     pk.destroy();
+  }
+
+  /** Visual Pitch P48: healPickupAura (emerald_rise / soft_glow). */
+  private spawnHealPickupAura(fighter: FighterEntity, isOneUp: boolean): void {
+    const mode = visualFlags.get('healPickupAura');
+    if (mode === 'off') return;
+    const sc = this.ctx.scene;
+    const rx = Math.round(fighter.worldX);
+    const ry = Math.round(fighter.groundY);
+    const baseCol = isOneUp ? 0xffcf44 : 0x3be07e;
+    if (mode === 'emerald_rise') {
+      for (let i = 0; i < 6; i++) {
+        const px = rx + Math.round((i - 2.5) * 7 + (Math.random() - 0.5) * 4);
+        const py = ry - 8 - Math.round(Math.random() * 14);
+        const mote = sc.add
+          .rectangle(px, py, 3, 3, i % 2 === 0 ? baseCol : 0xffffff, 0.95)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(fighter.groundY + 5);
+        sc.tweens.add({
+          targets: mote,
+          y: py - 28 - Math.round(Math.random() * 16),
+          alpha: 0,
+          duration: 420,
+          ease: 'Quad.easeOut',
+          onComplete: () => mote.destroy()
+        });
+      }
+    } else if (mode === 'soft_glow') {
+      const ring = sc.add
+        .ellipse(rx, ry + 1, 28, 10, baseCol, 0.18)
+        .setStrokeStyle(2, baseCol, 0.85)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(fighter.groundY - 0.5);
+      sc.tweens.add({
+        targets: ring,
+        scaleX: 72 / 28,
+        scaleY: 26 / 10,
+        alpha: 0,
+        duration: 340,
+        ease: 'Quad.easeOut',
+        onComplete: () => ring.destroy()
+      });
+    }
   }
 
   public handlePlayerControl(

@@ -19,7 +19,6 @@ import {
   type WeaponRigTransform
 } from '../data/weaponSockets';
 import { sessionStore } from '../systems/SessionStore';
-import { visualFlags } from '../systems/VisualFlags';
 import type {
   EntitySizeProfile,
   FighterDef,
@@ -193,10 +192,6 @@ export class FighterEntity {
   private momentumGhostAccumMs = 0;
   private swapEntryOffsetY = 0;
   private swapEntryDurMs = 120;
-  // Batch 04 P38/P39 runtime fields
-  public activeComboCount = 0;
-  private comboSparkAccumMs = 0;
-  private lastHitGlintAccumMs = 0;
 
   private prevWorldX: number;
   private prevGroundY: number;
@@ -1594,69 +1589,6 @@ export class FighterEntity {
       pg.lineStyle(1.5, col, 0.9);
       pg.lineBetween(chevX - this.facing * 2, ry - 2, chevX + this.facing * 3, ry + 2);
       pg.lineBetween(chevX + this.facing * 3, ry + 2, chevX - this.facing * 2, ry + 6);
-
-      // Visual Pitch P39: comboMomentumGlow (overdrive_aura)
-      if (visualFlags.get('comboMomentumGlow') === 'overdrive_aura' && this.activeComboCount >= 10) {
-        const tierCol = this.activeComboCount >= 16 ? 0xffcf44 : this.activeComboCount >= 12 ? 0xf472b6 : 0x48e0f0;
-        const pulse = 1 + 0.1 * Math.sin(this.scene.time.now * 0.012);
-        pg.lineStyle(1.5, tierCol, 0.55);
-        pg.strokeEllipse(rx, ry + 2, rw * 1.18 * pulse, rh * 1.18 * pulse);
-      }
-    }
-
-    // Visual Pitch P39: comboMomentumGlow (foot_sparks)
-    if (
-      visualFlags.get('comboMomentumGlow') === 'foot_sparks' &&
-      this.activeComboCount >= 8 &&
-      (this.state === 'walk' || this.state === 'sprint' || this.isAttackLockedState())
-    ) {
-      this.comboSparkAccumMs += dtMs;
-      if (this.comboSparkAccumMs >= 95) {
-        this.comboSparkAccumMs = 0;
-        const scCol = this.activeComboCount >= 12 ? 0xffcf44 : 0x48e0f0;
-        const sx = rx + Math.round((Math.random() - 0.5) * 20);
-        const sy = ry - Math.round(Math.random() * 14);
-        const sp = this.scene.add.rectangle(sx, sy, 2, 2, scCol, 0.9).setBlendMode(Phaser.BlendModes.ADD).setDepth(this.groundY + 1);
-        this.scene.tweens.add({
-          targets: sp,
-          y: sy - 14,
-          alpha: 0,
-          duration: 180,
-          onComplete: () => sp.destroy()
-        });
-      }
-    } else {
-      this.comboSparkAccumMs = 0;
-    }
-
-    // Visual Pitch P38: weaponDurabilityCue glint on last-hit melee weapon
-    if (
-      visualFlags.get('weaponDurabilityCue') !== 'off' &&
-      this.equippedWeapon &&
-      this.weaponUses === 1 &&
-      (ITEM_DEFS[this.equippedWeapon].gripArchetype ?? 'melee_light').startsWith('melee')
-    ) {
-      this.lastHitGlintAccumMs += dtMs;
-      if (this.lastHitGlintAccumMs >= 420) {
-        this.lastHitGlintAccumMs = 0;
-        const gx = Math.round(this.lastMuzzleX || rx + this.facing * 20);
-        const gy = Math.round(this.lastMuzzleY || ry - 36);
-        const h = this.scene.add.rectangle(gx, gy, 10, 2, 0xffcf44, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(this.groundY + 4);
-        const v = this.scene.add.rectangle(gx, gy, 2, 10, 0xffffff, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(this.groundY + 4);
-        this.scene.tweens.add({
-          targets: [h, v],
-          scaleX: 1.4,
-          scaleY: 1.4,
-          alpha: 0,
-          duration: 150,
-          onComplete: () => {
-            h.destroy();
-            v.destroy();
-          }
-        });
-      }
-    } else {
-      this.lastHitGlintAccumMs = 0;
     }
 
     // Single composed scale pass: P05 squash-stretch -> P14 get-up rise -> P13 very subtle idle breathing
