@@ -167,12 +167,6 @@ const keepUncollectedPickup = (pk: PickupEntity): boolean => !pk.collected;
 const keepActiveProjectile = (p: ProjectileEntity): boolean => p.active;
 const compareEligible = (a: { dist: number }, b: { dist: number }): number => a.dist - b.dist;
 
-interface CurbPropGroundShadow {
-  prop: PropEntity;
-  shadow: Phaser.GameObjects.Ellipse;
-  dimmed: boolean;
-}
-
 interface CorvidIdleCameo {
   sprite: Phaser.GameObjects.Sprite;
   fighter: FighterEntity;
@@ -199,7 +193,6 @@ export class StageScene extends Phaser.Scene {
   private enemies: EnemyEntity[] = [];
   private bikers: BikerEnemy[] = [];
   private props: PropEntity[] = [];
-  private curbShadows: CurbPropGroundShadow[] = [];
   private pickups: PickupEntity[] = [];
   private projectiles: ProjectileEntity[] = [];
   private readonly noSuperMeterProjectiles = new WeakSet<ProjectileEntity>();
@@ -357,7 +350,6 @@ export class StageScene extends Phaser.Scene {
     this.activeTipBeat = 0;
     this.w1Beat2Shown = false;
     this.fgTileRef = null;
-    this.curbShadows = [];
     this.corvidCameo = null;
     this.corvidCameoCooldownMs = 0;
     this.popups = new StagePopups(this);
@@ -870,7 +862,6 @@ export class StageScene extends Phaser.Scene {
     this.enemies = [];
     this.bikers = [];
     this.props = [];
-    this.curbShadows = [];
     this.pickups = [];
     this.projectiles = [];
     this.buildHoistedEnemyCallbacks();
@@ -914,10 +905,6 @@ export class StageScene extends Phaser.Scene {
         if (this.corvidCameo.sprite.active) this.corvidCameo.sprite.destroy();
         this.corvidCameo = null;
       }
-      for (let i = 0; i < this.curbShadows.length; i++) {
-        if (this.curbShadows[i].shadow.active) this.curbShadows[i].shadow.destroy();
-      }
-      this.curbShadows.length = 0;
       this.bossDirector?.destroy();
       this.teamAssist?.destroy();
       this.parallax?.destroy();
@@ -1203,22 +1190,12 @@ export class StageScene extends Phaser.Scene {
 
     const diff = settingsStore.get().difficulty;
     for (const p of this.pacedLayout.props) {
-      // Nudge curb props +6px onto road edge & strengthen contact shadows (alpha 0.72, +8px width, #169 Sec 2A #5)
+      // Nudge curb props +6px onto the road edge; PropEntity plants every prop on its measured
+      // footprint (soft shadow + contact ellipse), curb props get a wider, darker footprint.
       const isCurbProp = p.groundY <= 236;
       const resolvedY = isCurbProp ? p.groundY + 6 : p.groundY;
       const prop = new PropEntity(this, p.type, p.x, resolvedY, p.drop);
-      if (isCurbProp) {
-        if (prop.shadow instanceof Phaser.GameObjects.Ellipse) {
-          prop.shadow.setSize(50, 13);
-          prop.shadow.setFillStyle(0x05050a, 0.72);
-        } else {
-          prop.shadow.setScale(54 / 64, 15 / 24);
-          const extraShadow = this.add
-            .ellipse(prop.worldX, prop.groundY + 2, 50, 12, 0x05050a, 0.42)
-            .setDepth(prop.groundY - 1.1);
-          this.curbShadows.push({ prop, shadow: extraShadow, dimmed: false });
-        }
-      }
+      if (isCurbProp) prop.setCurbEmphasis(true);
       this.props.push(prop);
     }
     for (const pk of this.pacedLayout.pickups) {
@@ -2026,16 +2003,6 @@ export class StageScene extends Phaser.Scene {
     this.events.emit('hud:update', snapshot);
   }
 
-  private updateCurbPropShadows(): void {
-    for (let i = 0; i < this.curbShadows.length; i++) {
-      const cs = this.curbShadows[i];
-      if (!cs.dimmed && cs.prop.broken) {
-        cs.dimmed = true;
-        if (cs.shadow.active) cs.shadow.setAlpha(0.14);
-      }
-    }
-  }
-
   /**
    * Advances the live non-freezing Boss & Final-Enemy Defeat Drama (#166 / #169 Sec 1B):
    * rain, camera shake decay, enemy physics/collapse, boss bursts, hero landing, and HUD all stay live!
@@ -2115,7 +2082,6 @@ export class StageScene extends Phaser.Scene {
     }
     this.teamAssist.update(simDtSec, simDtMs, this.enemies);
     for (let i = 0; i < this.props.length; i++) this.props[i].update(dtMs);
-    this.updateCurbPropShadows();
     for (let i = 0; i < this.pickups.length; i++) this.pickups[i].update(simDtSec, simDtMs, minPX, maxPX);
     compactInPlace(this.pickups, keepUncollectedPickup);
     for (let i = 0; i < this.projectiles.length; i++) {
@@ -2493,7 +2459,6 @@ export class StageScene extends Phaser.Scene {
 
     this.combat.resolveThrownBowling(this.enemies);
     for (let i = 0; i < this.props.length; i++) this.props[i].update(dtMs);
-    this.updateCurbPropShadows();
 
     // Sync active fighter positions for 44px score/heal pickup magnetism
     for (let i = 0; i < 2; i++) {
