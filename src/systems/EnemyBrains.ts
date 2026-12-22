@@ -2,6 +2,7 @@ import { fmSynth } from '../audio/fmSynth';
 import type { EnemyEntity } from '../entities/Enemy';
 import type { FighterEntity } from '../entities/Fighter';
 import type { EnemyBrainId, EnemyShotKind } from '../types/game';
+import { CHIN_BRAIN } from './ChinMove';
 
 /** What a brain may do to the world around its enemy. Implemented by StageScene. */
 export interface EnemyWorld {
@@ -13,6 +14,11 @@ export interface EnemyWorld {
   takeScore(fighter: FighterEntity, amount: number): number;
   slow(fighter: FighterEntity, ms: number): void;
   say(enemy: EnemyEntity, text: string, color?: number): void;
+  popup(text: string, x: number, y: number, color: number): void;
+  /** One of the heroes comments on it. */
+  banter(key: string): void;
+  /** Connects through jumps, dodges and wake-up frames, but leaves the last hit point. False while down. */
+  hitForSure(fighter: FighterEntity, damage: number, dir: 1 | -1): boolean;
   shoot(kind: EnemyShotKind, x: number, groundY: number, dir: 1 | -1, damage: number): void;
   flash(ms: number, color: number): void;
   /** What everybody can currently see. */
@@ -20,6 +26,8 @@ export interface EnemyWorld {
 }
 
 export interface EnemyBrain {
+  /** While a rooted boss comes up through the floor. */
+  rise?(en: EnemyEntity): void;
   /** Every frame, whatever it is doing. */
   tick?(en: EnemyEntity, w: EnemyWorld, dtMs: number): void;
   /** Free to act. Return true to keep the normal AI out of it. */
@@ -158,6 +166,8 @@ export const ENEMY_BRAINS: Readonly<Record<EnemyBrainId, EnemyBrain>> = {
       fmSynth.sfx('seagull');
     }
   },
+
+  epilogue: CHIN_BRAIN,
 
   buzzkill: {
     onHit(en, _victim, w) {

@@ -313,7 +313,8 @@ const LOOKS: Record<EnemyType, string> = {
   cliffhanger: 'A dashing sky pirate captain with a feathered hat, long red coat with gold trim, eye patch, a hook in one hand and a cutlass in the other.',
   jk_draft: 'Ordinary-looking woman in a navy coat with a handbag and a very long quill. Leaves before the fight is over.',
   jk: 'Same navy coat, now serious: quill strikes, meteors and teleports. Turns into ROWLING UNCUT.',
-  jk_beast: 'Fleshy many-headed abomination with book pages for skin and quills for ribs.'
+  jk_beast: 'Fleshy many-headed abomination with book pages for skin and quills for ribs.',
+  jk_head: 'One giant head in a hole in the deck, brick-square chin on a bellows of manuscript pages. The chin move cannot be avoided, but it never kills.'
 };
 
 function stagesWith(type: EnemyType): string {

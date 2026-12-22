@@ -255,6 +255,17 @@ export class EnemyEntity {
     this.sprite.setDepth(groundY);
     this.playAnim('walk', true);
     this.stateTimerMs = 360;
+    if (this.def.rooted) {
+      this.z = -this.sizeProfile.targetHeightPx;
+      this.shadow.setVisible(false);
+      this.cropAtFloor();
+    }
+  }
+
+  /** Rooted bosses only show what is above the floor. */
+  private cropAtFloor(): void {
+    const { frameWidth, footAnchorY } = this.sizeProfile;
+    this.sprite.setCrop(0, 0, frameWidth, Math.max(0, footAnchorY + 1 + Math.min(0, Math.round(this.z))));
   }
 
   public getMaxSuperArmor(): number {
@@ -371,6 +382,7 @@ export class EnemyEntity {
 
   /** Scripted entrance walk. Returns true once the boss stands on its mark. */
   public walkToMark(markX: number, dtSec: number, bounds: readonly [number, number, number, number]): boolean {
+    if (this.def.rooted) return this.riseAt(markX, dtSec, bounds);
     const dx = markX - this.worldX;
     const step = this.def.walkSpeedX * 2 * dtSec;
     const arrived = Math.abs(dx) <= step;
@@ -380,6 +392,17 @@ export class EnemyEntity {
     this.playAnim(arrived ? 'idle' : 'walk', true);
     this.syncVisuals(dtSec, bounds[0], bounds[1], bounds[2], bounds[3]);
     return arrived;
+  }
+
+  private riseAt(markX: number, dtSec: number, bounds: readonly [number, number, number, number]): boolean {
+    this.worldX = this.wanderX = markX;
+    this.z = Math.min(0, this.z + 150 * dtSec);
+    this.facing = -1;
+    this.state = 'idle';
+    this.playAnim('idle', true);
+    this.brain?.rise?.(this);
+    this.syncVisuals(dtSec, bounds[0], bounds[1], bounds[2], bounds[3]);
+    return this.z === 0;
   }
 
   /** Black cut-out while the boss is still walking on. */
@@ -783,8 +806,10 @@ export class EnemyEntity {
       this.defeatSubPhase = 'boss_stagger';
       this.deathTimerMs = 1550;
       this.vx = dirFrom * Math.max(58, Math.round(126 * (1 - resist * 0.45)));
-      this.vz = 195;
-      this.z = Math.max(this.z, 4);
+      if (!this.def.rooted) {
+        this.vz = 195;
+        this.z = Math.max(this.z, 4);
+      }
       this.playAnim('hurt', false);
     } else {
       this.defeatSubPhase = 'normal_fall';
@@ -1040,6 +1065,11 @@ export class EnemyEntity {
     if (this.dead) return;
     this.world = callbacks.world;
     this.frameSec = dtSec;
+    if (this.def.rooted) {
+      this.vx = 0;
+      this.worldX = this.wanderX;
+      if (this.state === 'enter') this.riseAt(lockMaxX - 88, 60, [walkMinY, walkMaxY, lockMinX, lockMaxX]);
+    }
     this.brain?.tick?.(this, callbacks.world, dtMs);
 
     if (this.partnerBusyMs > 0) this.partnerBusyMs = Math.max(0, this.partnerBusyMs - dtMs);
@@ -1129,6 +1159,7 @@ export class EnemyEntity {
             this.vz = Math.min(this.vz, -40);
           }
         } else {
+          if (this.def.rooted) this.z = -Math.max(0, this.defeatElapsedMs - 850) * 0.28;
           // Phase 2 (750..1550ms): heavy road crash + rebound + 2 defeat spark puffs + smooth dissolve
           this.worldX += this.vx * dtSec;
           this.vx *= Math.pow(0.08, dtSec);
@@ -2001,6 +2032,11 @@ export class EnemyEntity {
         : 0;
     this.sprite.setPosition(rx + this.jitterOffsetX + (pose?.x ?? 0) * this.facing, Math.round(this.groundY - this.z - hover));
     this.sprite.setFlipX(this.facing === -1);
+    if (this.def.rooted) {
+      this.cropAtFloor();
+      // She fills a third of the screen: a warm tint instead of a full white flash.
+      if (this.hitFlashMs > 0) this.sprite.setTint(0xffa07a).setTintMode(Phaser.TintModes.MULTIPLY);
+    }
     this.sprite.setDepth(this.state === 'grappled' ? this.groundY - 0.35 : this.groundY);
 
     // Productized P14 + P29: use hand-drawn 4f hurdled somersault on 36f V4 sheets, rigid spin fallback otherwise

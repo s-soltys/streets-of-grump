@@ -9,7 +9,7 @@ A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling b
 - **Play Game:** https://s-soltys.github.io/streets-of-grump/
 - **Dev Content Studio:** https://s-soltys.github.io/streets-of-grump/studio/
 - **Music Lab (old vs new soundtrack, seam check):** https://s-soltys.github.io/streets-of-grump/music-lab/
-- **Direct Test Shortcuts:** [Crow ceremony](https://s-soltys.github.io/streets-of-grump/?scene=CorvidRitualScene) · [Baki and Yujiro at Kottbusser Tor](https://s-soltys.github.io/streets-of-grump/?stage=w1-4&boss=1&corvid=1) · [Final boss](https://s-soltys.github.io/streets-of-grump/?stage=w4-2&boss=1&corvid=1)
+- **Direct Test Shortcuts:** [Crow ceremony](https://s-soltys.github.io/streets-of-grump/?scene=CorvidRitualScene) · [Baki and Yujiro at Kottbusser Tor](https://s-soltys.github.io/streets-of-grump/?stage=w1-4&boss=1&corvid=1) · [Final boss](https://s-soltys.github.io/streets-of-grump/?stage=w4-2&boss=1&corvid=1) · [The Epilogue](https://s-soltys.github.io/streets-of-grump/?stage=w4-2&boss=2&corvid=1)
 
 > Published from `main` to the `gh-pages` branch root by `.github/workflows/deploy-pages.yml`. Every open pull request also gets its own preview at `https://s-soltys.github.io/streets-of-grump/pr-preview/pr-<N>/` (link posted as a PR comment); it is deleted automatically when the PR is merged or closed. Manual production deploy: `gh workflow run deploy-pages.yml --ref main` (or `bash tools/publish_pages.sh`).
 

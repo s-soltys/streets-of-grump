@@ -125,6 +125,7 @@ export class BossEventDirector {
     this.entrance = new BossEntrance(this.scene, def, {
       getBoss: findBoss,
       getMarkX: () => {
+        if (ENEMY_DEFS[type].rooted) return camDir.lockMaxX - 88;
         if (present) return present.worldX;
         const heroX = Math.max(...this.cb.getFighters().map((f) => f.worldX));
         return Math.min(Math.max(camDir.scrollX + 350, heroX + 120), camDir.scrollX + 420, camDir.lockMaxX - 60);
@@ -132,6 +133,10 @@ export class BossEventDirector {
       getBounds: () => {
         const stage = this.cb.getStageDef();
         return [stage.walkMinY, stage.walkMaxY, camDir.lockMinX, camDir.lockMaxX + 80];
+      },
+      onRise: () => {
+        this.cb.addShake(1.8, 90);
+        fmSynth.sfx('colossus_stomp');
       },
       onName: (d) => {
         this.bossBanner = d.name;
@@ -274,6 +279,18 @@ export class BossEventDirector {
     }
 
     return false;
+  }
+
+  /** The boss is down but the street goes on. The ship does not take it well. */
+  public onBossWaveCleared(): void {
+    this.cb.onBossBanter('escape');
+    for (const delay of [700, 1900, 3100, 4300]) {
+      this.trackTimer(delay, () => {
+        if (this.entrance || this.cb.isStageClearOrContinue()) return;
+        this.cb.addShake(1.6, 320);
+        fmSynth.sfx('colossus_stomp');
+      });
+    }
   }
 
   /** First form beaten: the next one is born on the same spot, with its own full health bar. */
@@ -448,7 +465,7 @@ export class BossEventDirector {
     const stageDef = this.cb.getStageDef();
     if (this.yujiroEntered) {
       fmSynth.playTrack('yujiro_ogre');
-    } else if (this.cb.getEnemies().some((e) => e.def.role === 'boss_beast')) {
+    } else if (this.cb.getEnemies().some((e) => e.def.type === 'jk_beast')) {
       fmSynth.playTrack('colossus_arena');
     } else if (this.cb.getCameraDirector().activeWave?.isBossWave && stageDef.bossMusic) {
       fmSynth.playTrack(stageDef.bossMusic);

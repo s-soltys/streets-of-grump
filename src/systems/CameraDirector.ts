@@ -116,6 +116,7 @@ export class CameraDirector implements StageBoundsProvider {
     const wave = this.waves[bossWaveIndex];
     if (!wave) return;
     this.preBossTriggered = true;
+    this.hasPreBossCutscene = false;
     this.scrollX = Math.max(0, Math.min(this.stageLength - this.viewWidth, wave.lockMinX));
     this.startWave(wave);
   }

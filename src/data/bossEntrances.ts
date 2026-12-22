@@ -37,7 +37,8 @@ const ENTRANCES: Readonly<Record<string, BossEntranceDef>> = {
   uglysonic: boss('UGLY SONIC', 'AS SEEN IN THE FIRST TRAILER', 'uglysonic', 0x60a5fa, 'I CAN SMILE NOW. LOOK.', arin('PLEASE NO.')),
   sephiganon: boss('SEPHIGANON', 'TWO VILLAINS, ONE BUDGET', 'sephiganon', 0x4ade80, 'WAIT FOR THE CHOIR. ...NOW.', danny('THEY ARE REALLY GOOD!')),
   cliffhanger: boss('CAPTAIN CLIFFHANGER', 'TO BE CONTINUED', 'captain', 0x48e0f0, 'AND THEN, SUDDENLY...', arin('HE NEVER FINISHES A SENTENCE!')),
-  jk: boss('J.K. ROWLING', 'AUTHOR OF ALL THIS', 'jk', 0xc084fc, 'YOU SHOULD HAVE QUIT IN CHAPTER TWO.', danny('WE SKIPPED TO THE END!'))
+  jk: boss('J.K. ROWLING', 'AUTHOR OF ALL THIS', 'jk', 0xc084fc, 'YOU SHOULD HAVE QUIT IN CHAPTER TWO.', danny('WE SKIPPED TO THE END!')),
+  jk_head: boss('THE EPILOGUE', 'NOBODY ASKED FOR ONE', 'jk-head', 0xc084fc, 'NOBODY LEAVES BEFORE THE EPILOGUE.', arin('LOOK AT THE SIZE OF THAT CHIN!'))
 };
 
 export function getBossEntrance(type: EnemyType, stageId: string): BossEntranceDef | undefined {

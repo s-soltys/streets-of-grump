@@ -32,6 +32,8 @@ export interface BossEntranceCallbacks {
   getBoss: () => EnemyEntity | undefined;
   getMarkX: () => number;
   getBounds: () => readonly [number, number, number, number];
+  /** Every frame while a rooted boss is still coming up. */
+  onRise?: () => void;
   onName: (def: BossEntranceDef) => void;
 }
 
@@ -72,6 +74,7 @@ export class BossEntrance {
       const rushed = skipped || this.stepMs >= WALK_LIMIT_MS;
       const arrived = boss.walkToMark(this.cb.getMarkX(), rushed ? 60 : dtSec, this.cb.getBounds());
       boss.setSilhouette(!arrived);
+      if (boss.def.rooted && !arrived) this.cb.onRise?.();
       if (arrived) this.sayLine('lineA', this.def.lines[0], boss);
       return true;
     }

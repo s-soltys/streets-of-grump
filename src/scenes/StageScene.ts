@@ -204,6 +204,8 @@ export class StageScene extends Phaser.Scene {
   private timeLeft = 99;
   private timeAccum = 0;
   private startAtBoss = false;
+  /** Wave a boss start jumps to. */
+  private bossWaveIndex = 0;
   private sandboxHero: FighterId | null = null;
   private sandboxWeapon: WeaponType | null = null;
   private demoHpPct: number | null = null;
@@ -286,6 +288,8 @@ export class StageScene extends Phaser.Scene {
     this.slowedMs.fill(0);
     sessionStore.state.currentStageId = this.stageDef.id;
     this.startAtBoss = Boolean(data?.startAtBoss);
+    const bossWaves = this.pacedLayout.waves.flatMap((w, i) => (w.isBossWave ? [i] : []));
+    this.bossWaveIndex = bossWaves[Number(data?.startAtBoss ?? 1) - 1] ?? bossWaves[0] ?? this.pacedLayout.waves.length - 1;
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const urlStage = urlParams?.get('stage') ?? null;
     const allowUrlFallback = Boolean(urlParams && urlStage === this.stageDef.id);
@@ -1213,6 +1217,16 @@ export class StageScene extends Phaser.Scene {
           this.slowedMs[f.playerIndex] = Math.max(this.slowedMs[f.playerIndex], ms);
         },
         say: (en, text, color) => this.sayOver(en, text, color),
+        popup: (text, x, y, color) => this.popups.show(text, x, y, color),
+        banter: (key) => this.emitBanter('boss_phase', key),
+        hitForSure: (f, damage, dir) => {
+          if (!f.takeUnavoidable(damage, dir)) return false;
+          this.addSuperMeter(f.playerIndex, 'damageTaken');
+          fmSynth.sfx('hit_heavy');
+          this.combat.spawnFx('hit_heavy', f.worldX, f.groundY - 40 - f.z, dir === -1);
+          this.addShake(3.4, 170);
+          return true;
+        },
         shoot: (kind, x, groundY, dir, damage) => {
           this.projectiles.push(new ProjectileEntity(this, 'enemy', kind, 0, x, groundY, ENEMY_SHOTS[kind].z, dir, damage));
         },
@@ -1524,6 +1538,10 @@ export class StageScene extends Phaser.Scene {
         },
         onWaveCleared: (wave) => {
           for (const e of this.enemies) if (e.isBystander()) e.vanish();
+          if (wave.isBossWave && this.cameraDirector.currentWaveIndex < this.pacedLayout.waves.length) {
+            this.timeLeft = this.stageDef.timeLimit;
+            this.bossDirector.onBossWaveCleared();
+          }
           if (!wave.isBossWave && this.cameraDirector.currentWaveIndex < this.pacedLayout.waves.length) {
             fmSynth.sfx('go_chime');
             this.emitBanter('wave_clear');
@@ -1586,7 +1604,7 @@ export class StageScene extends Phaser.Scene {
       sessionStore.results.beginAttempt();
     }
 
-    const startX = this.startAtBoss ? this.pacedLayout.waves[this.pacedLayout.waves.length - 1].lockMinX + 80 : 96;
+    const startX = this.startAtBoss ? this.pacedLayout.waves[this.bossWaveIndex].lockMinX + 80 : 96;
     if (!carry) {
       sessionStore.resetTeamHealthForStage(0);
       if (this.sandboxHero) {
@@ -1668,7 +1686,7 @@ export class StageScene extends Phaser.Scene {
       fmSynth.prefetchTrack('yujiro_ogre');
     }
 
-    if (this.startAtBoss) this.cameraDirector.jumpToBossWave(this.pacedLayout.waves.length - 1);
+    if (this.startAtBoss) this.cameraDirector.jumpToBossWave(this.bossWaveIndex);
 
     this.hud = new BrawlerHud(
       this.stageDef.stageNumber, this.fighters, this.playerDownWaiting, this.cameraDirector,
@@ -2397,7 +2415,7 @@ export class StageScene extends Phaser.Scene {
     const waveLabel = cam.activeWave?.isBossWave ? 'BOSS' : `WAVE ${Math.min(cam.currentWaveIndex + 1, this.stageDef.waves.length)}`;
     return {
       summary: `${this.stageDef.stageNumber} ${this.stageDef.title} / ${waveLabel}`,
-      replay: `?stage=${this.stageDef.id}${cam.activeWave?.isBossWave ? '&boss=1' : ''}`,
+      replay: `?stage=${this.stageDef.id}${cam.activeWave?.isBossWave ? `&boss=${this.stageDef.waves.slice(0, cam.currentWaveIndex + 1).filter((w) => w.isBossWave).length}` : ''}`,
       wave: cam.activeWave?.id ?? wave?.id,
       cameraX: Math.round(cam.scrollX),
       timeLeft: Math.floor(this.timeLeft),

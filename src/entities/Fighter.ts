@@ -937,6 +937,16 @@ export class FighterEntity {
     return true;
   }
 
+  /** For the one move that cannot be avoided: cuts through jumps, dodges and wake-up frames, never kills. */
+  public takeUnavoidable(dmg: number, dirFrom: 1 | -1): boolean {
+    if (this.hp <= 0) return false;
+    const invuln = this.invulnMs;
+    this.invulnMs = 0;
+    const hit = this.takeDamage(Math.min(dmg, Math.max(0, this.hp - 1)), dirFrom, true);
+    if (!hit) this.invulnMs = invuln;
+    return hit;
+  }
+
   public activateEncoreGroove(durationMs = 8000): number {
     this.encoreBuffMs = Math.max(this.encoreBuffMs, durationMs);
     const pState = sessionStore.state.players[this.playerIndex];

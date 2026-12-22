@@ -118,7 +118,7 @@ This document locks the canonical visual briefings, color palettes, unified `480
 
 - **Large Bosses (`large_boss`, `160×160`, `4×4` 16-frame `640×640`, `footAnchorY: 152`):**
   - **The Duke (`boss-duke-horse`, then `boss-duke`, `118 px`):** a living 19th century bronze statue with sabre and medals, serious in every pose, an ordinary orange-and-white traffic cone on his head. The cone is never mentioned in text.
-  - **J.K. Rowling (`boss-jk`, `122 px`):** a normal-looking woman in a tailored navy coat with a purple quill. Mutates into **Rowling Uncut** (`boss-jk-beast`, `colossus`): a many-headed mass, still wearing the coat.
+  - **J.K. Rowling (`boss-jk`, `122 px`):** a normal-looking woman in a tailored navy coat with a purple quill. Mutates into **Rowling Uncut** (`boss-jk-beast`, `colossus`): a many-headed mass, still wearing the coat. Last form **The Epilogue** (`boss-jk-head`, `colossus`): one giant head in a hole in the deck, brick-square chin that stretches on a bellows of manuscript pages (`chin-parts`). Keep the chin angular.
 - **Heavy Bruisers & Mini-Bosses (`heavy`, `144×144`, `footAnchorY: 136`):**
   - **Auld Jock (`miniboss-jock`, `106 px`, `4×2` 8-pose):** Burly Barras market bruiser in flat cap and heavy vintage jacket.
   - **Rupee Darknut (`enemy-darknut`, `100 px`, `4×2` 8-pose):** Armored emerald-and-steel temple guardian with shield block.

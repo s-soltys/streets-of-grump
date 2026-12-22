@@ -97,7 +97,7 @@ export type EnemyType =
   | 'chicken' | 'tonberry' | 'cactus' | 'darknut' | 'blackmage' | 'sephiganon'
   | 'floridaman' | 'streamer' | 'rolex' | 'segwey'
   // Finale
-  | 'ghostwriter' | 'cliffhanger' | 'jk_draft' | 'jk' | 'jk_beast';
+  | 'ghostwriter' | 'cliffhanger' | 'jk_draft' | 'jk' | 'jk_beast' | 'jk_head';
 
 export type BikerKind = 'glasgow' | 'berlin' | 'fantasy';
 
@@ -320,7 +320,7 @@ export type EnemyRole =
 
 export type EnemyBrainId =
   | 'ram' | 'fine' | 'quiet_hours' | 'sleeper' | 'thief' | 'cucco' | 'buzzkill' | 'slowmo' | 'phase'
-  | 'leeroy' | 'pinball' | 'longsword';
+  | 'leeroy' | 'pinball' | 'longsword' | 'epilogue';
 
 export interface EnemyTuning {
   windupMs?: number;
@@ -378,6 +378,8 @@ export interface EnemyDef {
   brain?: EnemyBrainId;
   /** Never needed to clear a wave. */
   bystander?: boolean;
+  /** Stuck in the floor: comes up through it, never walks and sinks back when beaten. */
+  rooted?: boolean;
   /** Beaten, but gets away in a puff of smoke. */
   escapes?: boolean;
   /** Shouted once, on the first attack. */
@@ -939,7 +941,8 @@ export interface PlayerInputState {
 
 export interface StageInitData {
   stageId?: string;
-  startAtBoss?: boolean;
+  /** true for the first boss of the stage, a number for a later one (2 = second). */
+  startAtBoss?: boolean | number;
   hero?: FighterId;
   weapon?: WeaponType;
   startWeapon?: WeaponType | string;

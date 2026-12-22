@@ -263,6 +263,44 @@ test('boss walks on, talks, then fights, and Rowling mutates into a second fight
   assert.equal(await page.evaluate(() => current().scene.key), 'StageScene');
   await advance(260);
   await page.evaluate(() => { current().enemies.find(e => e.def.type === 'jk_beast').takeDamage(9999, 1, true); });
+  await advance(150);
+  // She is down, but the stage is not over: the way to the car is open.
+  assert.deepEqual(await page.evaluate(() => [current().scene.key, current().cameraDirector.locked, current().cameraDirector.showGoArrow]),
+    ['StageScene', false, true]);
+});
+
+test('the chin move hits everybody, never kills, and leaves the epilogue open to attack', async t => {
+  const { page, advance, press } = await openGame(browser, t, '?stage=w4-2&boss=2');
+  const state = () => page.evaluate(() => {
+    const s = current(), e = s.enemies.find(e => e.def.type === 'jk_head'), f = s.fighters[0];
+    return { scene: s.scene.key, talking: s.bossDirector.isEntranceActive(), z: e?.z, boss: e?.state, hp: e?.hp, max: e?.maxHp, x: e?.worldX, hero: f?.state, heroHp: f?.hp, heroX: f?.worldX };
+  });
+  await advance(2);
+  assert.ok((await state()).z < 0, 'She comes up through the deck');
+  await advance(100);
+  assert.equal((await state()).z, 0);
+  for (let i = 0; i < 6 && (await state()).talking; i++) await press('f', 20);
+
+  // Nearly dead, untouchable and still hit. Before that she cannot be rushed down.
+  await page.evaluate(() => {
+    const s = current();
+    s.enemies.find(e => e.def.type === 'jk_head').takeDamage(9999, 1, true);
+    s.fighters[0].hp = 4;
+  });
+  assert.equal((await state()).hp, (await state()).max / 2);
+  for (let i = 0; i < 400 && (await state()).hero !== 'knockdown'; i++) {
+    await page.evaluate(() => { current().fighters[0].invulnMs = 500; step(2); });
+  }
+  const hit = await state();
+  assert.deepEqual([hit.hero, hit.heroHp], ['knockdown', 1]);
+  await advance(20);
+  assert.equal((await state()).boss, 'hurt', 'The chin is stuck');
+
+  const { x } = hit;
+  await page.evaluate(() => { current().fighters[0].worldX += 900; });
+  await advance(2);
+  assert.ok((await state()).heroX < x, 'Nobody walks past her');
+  await page.evaluate(() => { current().enemies.find(e => e.def.type === 'jk_head').takeDamage(9999, 1, true); });
   await page.waitForFunction(async () => { await stepAsync(20); return current().scene.key !== 'StageScene'; });
 });
 

@@ -94,6 +94,8 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   // ---- boss_phase (5) ----
   { id: 'boss_jk_mutate', trigger: 'boss_phase', key: 'jk_mutate', speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', accentColor: 0xc084fc, text: 'THEN I SHALL CHANGE THE GENRE.', mood: 2, priority: true },
   { id: 'boss_jk_beast', trigger: 'boss_phase', key: 'jk_beast', ...ARIN, text: 'WHICH HEAD DO I PUNCH?! WHICH HEAD?!', mood: 2, priority: true },
+  { id: 'boss_escape', trigger: 'boss_phase', key: 'escape', ...DANNY, text: 'SHE IS DOWN! TO THE CAR! RUN!', mood: 2, priority: true },
+  { id: 'boss_epilogue_chin', trigger: 'boss_phase', key: 'epilogue_chin', ...ARIN, text: 'YOU CANNOT DODGE IT! IT IS UNAVOIDABLE!', mood: 2, priority: true },
   { id: 'boss_duke', trigger: 'boss_phase', key: 'duke', ...DANNY, text: 'HE IS OFF THE HORSE! STILL DO NOT MENTION IT!', mood: 2, priority: true },
   { id: 'boss_turret', trigger: 'boss_phase', key: 'turret', ...ARIN, text: 'WE HAVE NOTHING TO DECLARE EXCEPT VIOLENCE!', mood: 2, priority: true },
   { id: 'boss_golem', trigger: 'boss_phase', key: 'golem', speaker: 'LUCIA', portraitKey: 'portrait-lucia', accentColor: 0xfb7185, text: 'THAT IS A SHIP. IN THE SKY. SHOOT IT.', mood: 1, priority: true },

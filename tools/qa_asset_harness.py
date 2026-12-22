@@ -1096,6 +1096,7 @@ def check_characters(
         "boss-yujiro.png": (160, "skull_top", 1.5, True),
         "boss-jk.png": (160, "jk_face", 1.5, True),
         "boss-jk-beast.png": (208, "skull_top", 1.5, True),
+        "boss-jk-head.png": (208, "skull_top", 1.5, True),  # rooted, the walk slots hold the idle pose
         "boss-duke.png": (144, "skull_top", 1.5, True),
         "boss-duke-horse.png": (208, "skull_top", 1.5, True),
         "boss-leeroy.png": (160, "skull_top", 1.5, True),
@@ -1931,6 +1932,7 @@ def check_stages(verbose: bool = False) -> GateResult:
         ("boss-yujiro.png", 4, 160, 160, 152, [0, 1, 2, 3, 4, 5]),
         ("boss-jk.png", 4, 160, 160, 152, [0, 1, 2, 3, 4, 5]),
         ("boss-jk-beast.png", 4, 208, 208, 198, [0, 1, 2, 3, 4, 5]),
+        ("boss-jk-head.png", 4, 208, 208, 198, [0, 1, 2, 3, 4, 5]),
     ]
     anchor_drifts: List[str] = []
     for fname, cols, fw, fh, anchor_y, frames in anchor_specs:

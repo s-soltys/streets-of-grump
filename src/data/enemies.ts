@@ -664,5 +664,34 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     isFinalBoss: true,
     canBeGrappled: false,
     role: 'boss_beast'
+  },
+  /** She is beaten, the crew runs for the car, and then there is an epilogue. */
+  jk_head: {
+    type: 'jk_head',
+    displayName: 'THE EPILOGUE',
+    variants: ['THE EPILOGUE'],
+    textureKey: 'boss-jk-head',
+    portraitKey: 'portrait-jk-head',
+    hudKey: 'hud-jk-head',
+    sizeClass: 'colossus',
+    // The hole is as deep as the deck, so she can be reached from nearly every lane.
+    sizeOverride: { hurtboxDepthY: 58, hurtboxRadiusX: 82 },
+    frameWidth: 208,
+    frameHeight: 208,
+    footAnchorY: 198,
+    maxHp: 520,
+    bars: 4,
+    scoreValue: 20000,
+    walkSpeedX: 0,
+    walkSpeedY: 0,
+    attackRangeX: 0,
+    attackDamage: 11,
+    attackCooldownMs: 1000,
+    isBoss: true,
+    isFinalBoss: true,
+    canBeGrappled: false,
+    rooted: true,
+    brain: 'epilogue',
+    role: 'boss_beast'
   }
 };

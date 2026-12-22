@@ -187,6 +187,10 @@ function buildStreamableAssets(): Record<string, AssetSpec> {
     add(imgSpec(`hud-${id}`, `assets/art/hud-${id}.png`));
     add(sheetSpec(anim, `assets/art/${anim}.png`, HERO_PORTRAIT_ANIM_SHEET.frameWidth, HERO_PORTRAIT_ANIM_SHEET.frameHeight));
   }
+  // The giant head has a still face only, and brings its own chin.
+  add(imgSpec('portrait-jk-head', 'assets/art/portrait-jk-head.png'));
+  add(imgSpec('hud-jk-head', 'assets/art/hud-jk-head.png'));
+  add(sheetSpec('chin-parts', 'assets/sprites/chin-parts.png', 208, 208));
   for (const def of Object.values(ENEMY_DEFS)) {
     const size = resolveEntitySize(def);
     for (const key of [def.textureKey, def.rageTextureKey]) {
@@ -267,6 +271,7 @@ function addEnemyBundle(keys: Set<string>, enemyType: EnemyType): void {
   pushStreamableKey(keys, def.rageTextureKey);
   if (def.portraitKey) addPortraitBundle(keys, def.portraitKey);
   if (def.hudKey) pushStreamableKey(keys, def.hudKey);
+  if (def.brain === 'epilogue') pushStreamableKey(keys, 'chin-parts');
   if (def.nextForm === 'jk_beast') pushStreamableKey(keys, 'mutation-jk');
   if (def.nextForm) addEnemyBundle(keys, def.nextForm);
 }

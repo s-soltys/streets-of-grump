@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the Birthday Heist enemy and boss sheets and portraits from assets-src/sprites/cast.
 
-    python3 tools/build_cast_sprites.py [enemy | boss | horse | portrait | name ...]
+    python3 tools/build_cast_sprites.py [enemy | boss | horse | head | portrait | name ...]
 
 Enemy sources are 4x2 grids: idle, walk A, passing, walk B / wind-up, strike, hurt, down.
 Outputs follow the 16-frame layouts in src/data/spriteFrames.ts; enemy frame 3 is the wind-up.
@@ -217,6 +217,38 @@ def duke_horse(_: str = "") -> str:
     return f"duke-horse: {cell}"
 
 
+def epilogue(_: str = "") -> str:
+    """The giant head, the parts of its stretching chin and the still faces for box and health bar."""
+    cell, foot, height = 208, 198, 176
+    art = cut("jk-head")
+    p = [shrink(a, height / art[0].shape[0]) for a in art]
+    # Everything hangs on the neck, which never leaves its hole in the deck.
+    neck = lambda q: place(cell, foot, q, band_x(q, 0.9, 1), 96)
+    idle, windup, strike, shout, hurt, beaten, dizzy, laugh = (neck(q) for q in p)
+    out = [idle] * 16 + [breathe(idle, foot - 60), breathe(windup, foot - 60), breathe(laugh, foot - 60), dizzy]
+    out[3], out[4], out[5], out[6], out[7], out[14], out[15] = windup, strike, shout, hurt, beaten, dizzy, laugh
+    write(out, SPRITES / "boss-jk-head.png")
+
+    rgba = key_out(Image.open(SRC / "jk-chin.webp"), "green")
+    parts = []
+    for i, size in enumerate((86, 40, 200)):  # tip, bellows, broken deck: width in game pixels
+        third = rgba[:, i * rgba.shape[1] // 3:(i + 1) * rgba.shape[1] // 3]
+        ys, xs = np.nonzero(third[..., 3] > 100)
+        one = third[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        one = shrink(one, size / one.shape[1])
+        parts.append(place(208, 104 + one.shape[0] // 2, one, one.shape[1] / 2, 104))
+    write([*parts, np.zeros_like(parts[0])], SPRITES / "chin-parts.png")
+
+    # Face only, on the same dark tile as the other portraits.
+    face = Image.fromarray(art[0].clip(0, 255).astype(np.uint8))
+    tile = Image.new("RGBA", (face.height, face.height), (12, 10, 28, 255))
+    tile.alpha_composite(face, ((face.height - face.width) // 2, 0))
+    h = face.height
+    for file, size, box in (("portrait-jk-head", 96, (0, 0, h, h)), ("hud-jk-head", 36, (h // 4, h // 6, h, h * 11 // 12))):
+        bevel(tile.convert("RGB").crop(box).resize((size, size), Image.LANCZOS)).save(ART / f"{file}.png", optimize=True)
+    return "jk-head: 208"
+
+
 def portrait(name: str) -> str:
     source, row, talk, hud = FACES[name]
     src = Image.open(SRC / f"{source}.webp").convert("RGB")
@@ -246,13 +278,13 @@ def portrait(name: str) -> str:
 
 def run(job: tuple) -> str:
     kind, name = job
-    return {"enemy": enemy, "boss": boss, "horse": duke_horse, "portrait": portrait}[kind](name)
+    return {"enemy": enemy, "boss": boss, "horse": duke_horse, "head": epilogue, "portrait": portrait}[kind](name)
 
 
 if __name__ == "__main__":
     want = sys.argv[1:]
     jobs = [("enemy", n) for n, j in JOBS.items() if j["kind"] == "enemy"]
-    jobs += [("boss", n) for n in BOSSES] + [("horse", "duke-horse")]
+    jobs += [("boss", n) for n in BOSSES] + [("horse", "duke-horse"), ("head", "jk-head")]
     jobs += [("portrait", n) for n in FACES]
     if want:
         jobs = [j for j in jobs if j[1] in want or j[0] in want]

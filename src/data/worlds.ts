@@ -687,14 +687,21 @@ const W4_2 = brawler({
     { type: 'crystal_pedestal', x: 1820, groundY: 244, drop: 'buster_blade' }
   ],
   // Hard mode turns this one into half a heal, see StageScene.
-  pickups: [{ type: 'doner', x: 1360, groundY: 314 }],
+  pickups: [
+    { type: 'doner', x: 1360, groundY: 314 },
+    { type: 'haggis', x: 2300, groundY: 300 },
+    { type: 'club_mate', x: 2760, groundY: 270 }
+  ],
   waves: [
     wave(0, 'w4-2-guard', [foe('ghostwriter', 'right', 266, 250), foe('blackmage', 'right', 314, 750), foe('darknut', 'left', 288, 1500)]),
     wave(1, 'w4-2-boss', [foe('jk', 'right', 284, 450)], {
       isBossWave: true,
       midReinforcements: [foe('ghostwriter', 'left', 254, 300), foe('blackmage', 'right', 320, 950)]
-    })
+    }),
+    // Far enough away for the crew to believe it is over. One screen wide, so the chin reaches everywhere.
+    wave(3, 'w4-2-epilogue', [foe('jk_head', 'right', 288, 100)], { isBossWave: true, lockMaxX: 3580 })
   ],
+  length: 3780,
   nextCutsceneId: 'grand_ending'
 });
 

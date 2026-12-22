@@ -22,6 +22,7 @@ The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss ent
 | W3-7, R | Vice-ish City | Lucia and Jason lend the car, the car can fly | HMS Subtext |
 | W4-1 | The armada | Boarding party | Cpt. Cliffhanger |
 | W4-2 | The bridge | She looks normal, then she does not | Rowling, then Rowling Uncut |
+| W4-2, second half | On the way to the car | The deck bursts open: one giant head and the Unavoidable Chin Move | The Epilogue |
 | Ending | Party | The birthday girl appears as an outline only, and the sequel is teased | |
 
 ## Rules that must not change
@@ -30,6 +31,7 @@ The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss ent
 - Sven speaks German only. Nobody corrects Arin.
 - The Duke is serious. The cone is not in his name, his title or his health bar.
 - Rowling starts as a normal-looking person in a navy coat. The horror comes later.
+- The chin move always connects and never kills. That is the whole joke.
 - Boss conversations are one or two lines. A boss walks on, talks, then fights.
 - Enemies belong to their world and have joke names of their own.
 

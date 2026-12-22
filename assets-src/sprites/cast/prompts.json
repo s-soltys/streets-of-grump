@@ -896,6 +896,32 @@
     0.5
    ],
    "key": "green"
+  },
+  "jk-head": {
+   "kind": "free",
+   "where": "Sprite sheet for the last boss of a 2D side-scrolling arcade beat-em-up, crisp 32-bit pixel art with hue-tinted dark outlines, funny horror cartoon caricature. One character: the woman of the reference image turned into ONE single gigantic head without a body. Clearly the same woman: feminine face, arched eyebrows, blue eyes with eyeliner, rose lipstick, wavy shoulder-length strawberry blonde hair. The joke is her JAW: a comically oversized, long, angular, bony lantern jaw like a crescent moon or a cartoon witch, ending in one square solid chin with hard straight edges and corners. The chin is smooth and flat in front, NO cleft, NO dimple, NO fold, NO round shapes. Torn manuscript pages and purple ink stains grow out of the skin along the jaw line and cheeks. At the bottom a short neck in a torn navy blue coat collar and cream blouse. Wide 16:9 image, exact grid of 4 columns by 2 rows, 8 poses, one per cell, generous empty space between them, nothing crossing cells, identical design, colours and scale in every cell, neck on the same line in each row, always facing the RIGHT edge of the image in three-quarter side view.\nRow 1: (1) smug calm glare, mouth closed; (2) wind-up: head tilted back, jaw pulled in, chin raised high; (3) the chin move: face pushed forward to the RIGHT, teeth clenched, jaw thrust out horizontally to the RIGHT as far as it goes; (4) shouting: mouth wide open to the RIGHT.\nRow 2: (5) recoiling from a hit, eyes squeezed shut; (6) defeated: eyes rolled up, mouth hanging open, head sunk to one side; (7) dizzy: crossed eyes, mouth crooked; (8) roaring with laughter, teeth visible. No spit, no tongue.",
+   "ref": "sheet:boss-jk",
+   "crop": [
+    0.03,
+    0,
+    0.22,
+    0.12
+   ],
+   "key": "green"
+  },
+  "jk-chin": {
+   "kind": "grid",
+   "cols": 3,
+   "rows": 1,
+   "what": "Parts for a jaw that stretches out like an accordion, belonging to the giant head in the reference image, same skin colours, light and pixel style. (1) the front end of a long bony lantern jaw seen from the side, pointing to the RIGHT: one solid angular block with hard straight edges and square corners like an anvil, smooth flat front, lower lip and lower teeth on top, torn manuscript pages around its cut left end, NO cleft, NO fold, NO round shapes; (2) one upright accordion bellows ring made of folded cream manuscript pages with purple handwriting and a thin navy blue leather binding edge, taller than wide, seen from the side; (3) a wide low ragged hole in a wooden ship deck seen from the side at a shallow angle: only the FRONT edge of it, a row of broken upward splintered dark brown planks, twice as wide as high.",
+   "ref": "cast:jk-head",
+   "crop": [
+    0,
+    0,
+    1,
+    0.5
+   ],
+   "key": "green"
   }
  },
  "mid": "Scenery layer for a 2D side-scrolling arcade beat-em-up, crisp detailed 32-bit pixel art, rich colours, cinematic light. {where} Wide 16:9 image made of EXACTLY TWO full-width horizontal strips of equal height stacked on top of each other with one hard straight cut in the middle; the lower strip continues the upper strip to the right. Each strip is a flat straight-on view of: {mid}\nSCALE IS CRITICAL: this stands directly behind fighters. A normal door or a standing person would fill 60 percent of the height of its strip. So show only the ground floor and the lower part of the first floor of buildings, large and close, few big objects instead of many small ones. The base of everything runs along the bottom edge of its strip.\n{sky}\nNo characters, no people, no user interface, no real brand logos, no large text. The left and right ends of both strips are plain so that the layer can repeat.",
