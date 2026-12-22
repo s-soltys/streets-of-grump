@@ -12,7 +12,7 @@
 
 **ALWAYS run `npm run verify` locally before pushing to `main` or opening/updating a pull request.**
 
-This command replicates the exact CI gate defined in `.github/workflows/deploy-pages.yml` (`build` job):
+This command replicates the exact CI gate defined in `.github/workflows/deploy-pages.yml` (jobs `checks` and `game`):
 
 ```bash
 npm run verify
@@ -26,11 +26,13 @@ Which runs, in order:
 5. `npm run build` (`vite build`)
 6. `npm run test:game` (`node --test tests/game/*.test.mjs`)
 
+CI runs steps 1-4 (`npm run verify:checks`) and 5-6 (`npm run verify:game`) at the same time. Change the steps in `package.json`, not in the workflow. The files in `tests/game/` run in parallel, so put a long new test into the file that finishes first. Python packages for CI are pinned in `tools/requirements-ci.txt`.
+
 ### Strict Rules
 - **Do not push failing code** or bypass checks with `--no-verify` or `SKIP_VERIFY=1` unless the user explicitly instructs you to.
 - When refactoring or deleting features/flags (e.g., `?ff=` or `?vf=`), update affected unit and Playwright tests in `tests/` as part of the same change so `npm run verify` stays green.
 - A local git hook at `.githooks/pre-push` enforces `npm run verify` automatically before `git push` (installed via `npm install` / `npm run hooks:install`).
-- GitHub repository ruleset **Protect main (CI verify)** requires the `build` status check (GitHub Actions) on `main` and blocks branch deletion and force-pushes.
+- GitHub repository ruleset **Protect main (CI verify)** requires the `build` status check (GitHub Actions) on `main`, which passes only when `checks` and `game` pass, and blocks branch deletion and force-pushes.
 
 ## Key Repository Invariants
 

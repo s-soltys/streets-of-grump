@@ -1,0 +1,5 @@
+# Python packages for `npm run verify:checks`. Pinned, so CI can cache them and results cannot drift.
+numpy==2.5.5
+pillow==13.0.0
+# A ready-made ffmpeg for the audio check. Only CI uses it; locally any ffmpeg on PATH is fine.
+imageio-ffmpeg==0.8.2
