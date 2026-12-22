@@ -5,11 +5,10 @@
 
   scene-<id>.png          480x360  cutscene art, shown through a slowly panning window
   scene-berlin-u8.png     480x360  the calm before Baki, set up from game sprites
-  jimothy.png             4x2 of 72   Dev Studio pitch P115: trot, trot, trot, hop, stand, eat, roll, shout
   title-bg, world-map-bg, bg-alexanderplatz, ending-outline   480x360
   enemy-shots.png         4x3 of 48   everything enemies throw
   race-hazards.png        6x2 of 96   Brexit tunnel
-  vertical-bikes.png      4x3 of 64   pink convertible
+  vertical-bikes.png      4x3 of 64   pink convertible (run build_jimothy.py afterwards, it adds row 4)
   vertical-hazards.png    5x2 of 96   Vice sky highway
   road-vice-sky.png, wall-vice-sky.png   vertically looping
 """
@@ -152,22 +151,6 @@ def grid(name: str, cols: int, rows: int, cell: int, fit: int, out: str, groups:
     save(clean(grade(sheet)), f"../sprites/{out}")
 
 
-def jimothy() -> None:
-    """One scale for all poses, everybody on the same ground line (y 68) except in the hop."""
-    grid("jimothy", 4, 2, 72, 68, "jimothy.png", [range(8)])
-    path = ART / "../sprites/jimothy.png"
-    px = np.asarray(Image.open(path).convert("RGBA")).copy()
-    leak = px[..., 1] > np.maximum(px[..., 0], px[..., 2]).astype(int) + 14
-    leak[72:, 72:144] = False  # the salad in the kebab may stay green
-    px[leak, :3] = px[leak, :3].min(-1, keepdims=True)
-    for i in range(8):
-        y, x = i // 4 * 72, i % 4 * 72
-        cell = px[y:y + 72, x:x + 72].copy()
-        bottom = np.nonzero(cell[..., 3].any(1))[0].max()
-        px[y:y + 72, x:x + 72] = np.roll(cell, (64 if i == 3 else 68) - bottom, axis=0)
-    save(px, "../sprites/jimothy.png")
-
-
 def brexit() -> None:
     grid("race-brexit", 6, 2, 96, 88, "race-hazards.png", [(7, 8), (10, 11)])
     path = ART / "../sprites/race-hazards.png"
@@ -212,7 +195,6 @@ def vice_road() -> None:
 JOBS = {
     "scenes": scenes,
     "u8": u8_standoff,
-    "jimothy": jimothy,
     "title": lambda: flat(cover(source("title-berlin")), "title-bg.png"),
     "map": world_map,
     "alexanderplatz": lambda: flat(cover(source("bg-alexanderplatz")), "bg-alexanderplatz.png"),

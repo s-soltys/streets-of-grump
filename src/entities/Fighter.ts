@@ -100,6 +100,8 @@ export class FighterEntity {
   public isV2Hero = false;
   /** True when the active fighter's texture is a v3.0 64-frame weapon-mastery sheet (`frameTotal - 1 >= 64`). */
   public isV3Hero = false;
+  /** Where the ball is during Jimothy's super. */
+  public superRollX = 0;
   /** True when the active fighter's texture is a v4.0 100-frame expanded sheet (`frameTotal - 1 >= 100`). */
   public isV4Hero = false;
 
@@ -1234,6 +1236,7 @@ export class FighterEntity {
   }
 
   private sampleMotion(p: number, dtMs: number, turned: boolean): motion.Pose | undefined {
+    const armedOnFour = Boolean(this.def.armedTextureKey && this.equippedWeapon);
     const { state, isV4Hero: v4, activeHitbox: hit } = this;
     const wasMoving = this.lastMotionState === 'walk' || this.lastMotionState === 'sprint';
     const moving = state === 'walk' || state === 'sprint';
@@ -1252,7 +1255,8 @@ export class FighterEntity {
     }
     if (this.plantElapsed < 90) {
       const transition = motion.plantPose(this.plantElapsed, this.pivoting);
-      if (transition) return transition;
+      // The braking poses put every paw on the ground, but one of them is busy.
+      if (transition) return armedOnFour ? { ...transition, frame: 56 } : transition;
     }
 
     if (moving) {
@@ -1282,6 +1286,9 @@ export class FighterEntity {
   }
 
   public updateVisuals(dtSec: number, dtMs: number, walkMinY: number, walkMaxY: number, minX: number, maxX: number): void {
+    const armedKey = this.def.armedTextureKey;
+    if (armedKey && this.sprite.texture.key === armedKey) this.sprite.setTexture(this.def.textureKey, 56);
+
     // Bench teammate regen
     const pState = sessionStore.state.players[this.playerIndex];
     for (let i = 0; i < pState.team.length; i++) {
@@ -1737,7 +1744,14 @@ export class FighterEntity {
     if (pose) {
       // The stride pass restores timeScale every tick. Hold this drawing through hitstop.
       this.sprite.anims.timeScale = 0;
-      this.sprite.setFrame(pose.frame);
+      const stepping = armedKey && this.equippedWeapon && this.plantElapsed >= 90;
+      if (stepping && (this.state === 'walk' || this.state === 'sprint')) {
+        const sprint = this.state === 'sprint';
+        const count = sprint ? 8 : 10;
+        this.sprite.setTexture(armedKey, (sprint ? 10 : 0) + (Math.floor(this.stridePhase * count) % count));
+      } else {
+        this.sprite.setFrame(pose.frame);
+      }
       lungeX = this.facing * pose.x;
       if (pose.tilt !== undefined) this.sprite.setAngle(pose.tilt * this.facing);
     }
@@ -1765,6 +1779,12 @@ export class FighterEntity {
         if (p >= 0.44 && p <= 0.78) {
           lungeX = this.facing * 8;
         }
+      } else if (this.fighterId === 'jimothy') {
+        const ball = motion.superRoll(p, rx, this.facing, minX, maxX);
+        this.superRollX = ball?.x ?? rx;
+        this.sprite.setFrame(ball?.frame ?? (p < 0.5 ? (p < 0.07 ? 92 : 47) : 55));
+        lungeX = Math.round(this.superRollX - rx);
+        this.shadow.setPosition(rx + lungeX, ry + 2);
       } else {
         const fallback = [19, 25, 53, 24, 47, 28];
         this.sprite.setFrame(this.pickSeqFrame(fallback, p));
@@ -1803,7 +1823,8 @@ export class FighterEntity {
       const arch: WeaponGripArchetype = wDef.gripArchetype ?? 'melee_light';
       const slashColor = wDef.slashColor ?? 0x48e0f0;
       const rawFrame = Number(this.sprite.frame?.name);
-      const displayedFrame = Number.isFinite(rawFrame) ? rawFrame : 8;
+      const armedOffset = armedKey && this.sprite.texture.key === armedKey ? 100 : 0;
+      const displayedFrame = Number.isFinite(rawFrame) ? rawFrame + armedOffset : 8;
 
       const inp = this.rigInputScratch;
       inp.heroId = this.fighterId;

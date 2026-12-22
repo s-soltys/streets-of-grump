@@ -34,7 +34,7 @@ export interface HeroWeaponFlair {
 }
 
 export interface HeroWeaponRig {
-  /** Row index inside public/assets/sprites/hand-clasps.png (0=danny, 1=brian, 2=arin, 3..5=future heroes). */
+  /** Row index inside public/assets/sprites/hand-clasps.png (0=danny, 1=brian, 2=arin, 3=jimothy, 4..5=future heroes). */
   handClaspRow: number;
   flair: HeroWeaponFlair;
   /** Guide-anchored dominant NEAR-hand pixel socket per 64-frame index (0..63), guaranteed alpha > 0! */
@@ -176,6 +176,39 @@ export const WEAPON_SOCKETS: Record<FighterId, HeroWeaponRig> = {
     weaponMid: { x: 24, y: 63 },
     weaponCleave: { x: 42, y: 41 }
   },
+  // Printed by `tools/build_jimothy.py --sockets`. 100..117 belong to jimothy-armed.png.
+  jimothy: {
+    handClaspRow: 3,
+    flair: { meleeIdleDeg: -14, heavyIdleDeg: -26, heavyBehindBody: false, lightReverseGrip: false, specialColor: 0x9bd36a },
+    byFrame: {
+      0: { x: 3, y: 5 }, 1: { x: 3, y: 7 }, 2: { x: 11, y: 12 }, 3: { x: 20, y: 13 }, 4: { x: 27, y: 10 }, 5: { x: 30, y: 3 },
+      6: { x: 25, y: 3 }, 7: { x: 19, y: 3 }, 8: { x: 13, y: 3 }, 9: { x: 13, y: 3 }, 10: { x: 13, y: 3 }, 11: { x: 41, y: 41 },
+      12: { x: 30, y: 10 }, 13: { x: 52, y: 34 }, 14: { x: 42, y: 4 }, 15: { x: 26, y: 10 }, 16: { x: 17, y: 21 }, 17: { x: 54, y: 37 },
+      18: { x: 13, y: 3 }, 19: { x: 17, y: 3 }, 20: { x: 50, y: 13 }, 21: { x: 8, y: 21 }, 22: { x: 24, y: 86 }, 23: { x: 50, y: 20 },
+      24: { x: 13, y: 3 }, 25: { x: 55, y: 37 }, 26: { x: 12, y: 89 }, 27: { x: 8, y: 18 }, 28: { x: 8, y: 29 }, 29: { x: 13, y: 3 },
+      30: { x: 8, y: 3 }, 31: { x: 13, y: 3 }, 32: { x: 13, y: 3 }, 33: { x: 34, y: 25 }, 34: { x: 9, y: 10 }, 35: { x: 18, y: 12 },
+      36: { x: 32, y: 9 }, 37: { x: 33, y: 4 }, 38: { x: 22, y: 3 }, 39: { x: 3, y: 5 }, 40: { x: 25, y: 3 }, 41: { x: 8, y: 21 },
+      42: { x: 13, y: 3 }, 43: { x: 13, y: 3 }, 44: { x: 29, y: 82 }, 45: { x: 34, y: 21 }, 46: { x: 54, y: 40 }, 47: { x: 13, y: 3 },
+      48: { x: 51, y: 39 }, 49: { x: 29, y: 12 }, 50: { x: 13, y: 3 }, 51: { x: 18, y: 3 }, 52: { x: 17, y: 7 }, 53: { x: 52, y: 30 },
+      54: { x: 47, y: 33 }, 55: { x: 8, y: 29 }, 56: { x: 39, y: 28 }, 57: { x: 35, y: 23 }, 58: { x: 50, y: 34 }, 59: { x: 46, y: 37 },
+      60: { x: 18, y: 87 }, 61: { x: 54, y: 38 }, 62: { x: 35, y: 27 }, 63: { x: 53, y: 23 }, 64: { x: 13, y: 3 }, 65: { x: 13, y: 3 },
+      66: { x: 26, y: 12 }, 67: { x: 11, y: 5 }, 68: { x: 8, y: 21 }, 69: { x: 8, y: 21 }, 70: { x: 42, y: 34 }, 71: { x: 33, y: 16 },
+      72: { x: 37, y: 34 }, 73: { x: 47, y: 23 }, 74: { x: 13, y: 3 }, 75: { x: 39, y: 18 }, 76: { x: 26, y: 18 }, 77: { x: 13, y: 3 },
+      78: { x: 38, y: 41 }, 79: { x: 44, y: 27 }, 80: { x: 46, y: 22 }, 81: { x: 13, y: 3 }, 82: { x: 38, y: 82 }, 83: { x: 45, y: 4 },
+      84: { x: 18, y: 3 }, 85: { x: 17, y: 3 }, 86: { x: 8, y: 21 }, 87: { x: 8, y: 21 }, 88: { x: 50, y: 38 }, 89: { x: 47, y: 36 },
+      90: { x: 47, y: 30 }, 91: { x: 32, y: 85 }, 92: { x: 13, y: 3 }, 93: { x: 13, y: 3 }, 94: { x: -5, y: 22 }, 95: { x: 40, y: 16 },
+      96: { x: 8, y: 28 }, 97: { x: 48, y: 36 }, 98: { x: 38, y: 79 }, 99: { x: 52, y: 32 }, 100: { x: 38, y: 28 }, 101: { x: 38, y: 29 },
+      102: { x: 38, y: 29 }, 103: { x: 38, y: 29 }, 104: { x: 38, y: 29 }, 105: { x: 38, y: 28 }, 106: { x: 38, y: 29 }, 107: { x: 38, y: 29 },
+      108: { x: 38, y: 29 }, 109: { x: 38, y: 29 }, 110: { x: 40, y: 29 }, 111: { x: 40, y: 29 }, 112: { x: 40, y: 29 }, 113: { x: 40, y: 29 },
+      114: { x: 40, y: 29 }, 115: { x: 40, y: 29 }, 116: { x: 40, y: 29 }, 117: { x: 40, y: 29 }
+    },
+    idle: { x: 42, y: 27 },
+    walk: { x: 41, y: 27 },
+    jab: { x: 57, y: 37 },
+    cross: { x: 57, y: 40 },
+    blitz: { x: 53, y: 22 },
+    jump: { x: 44, y: 32 }
+  }
 };
 
 /** Canonical alias for the unified 64-frame hero weapon rig table. */
@@ -263,10 +296,7 @@ function easeOutQuart(t: number): number {
 }
 
 export function getHeroWeaponRig(heroId: FighterId | string): HeroWeaponRig {
-  if (heroId === 'danny' || heroId === 'brian' || heroId === 'arin') {
-    return WEAPON_SOCKETS[heroId];
-  }
-  return WEAPON_SOCKETS.danny;
+  return WEAPON_SOCKETS[heroId as FighterId] ?? WEAPON_SOCKETS.danny;
 }
 
 function defaultClaspStyleForArchetype(archetype: WeaponGripArchetype): HandClaspStyle {

@@ -49,20 +49,32 @@ def prompt_for(cfg: dict, job: dict) -> str:
     return text
 
 
-def write_reference(job: dict, folder: Path) -> bool:
-    ref = job.get("ref")
-    if not ref:
-        return False
+def load_reference(ref: str, crop: list | None) -> Image.Image:
     kind, name = ref.split(":", 1)
     path = {"shot": SHOTS / f"{name}.webp", "cast": OUT / f"{name}.webp", "art": ROOT / f"public/assets/art/{name}.png",
             "sheet": ROOT / f"public/assets/sprites/{name}.png"}[kind]
     im = Image.open(path).convert("RGBA")
     im = Image.alpha_composite(Image.new("RGBA", im.size, (128, 128, 128, 255)), im).convert("RGB")
-    if job.get("crop"):
-        x0, y0, x1, y1 = job["crop"]
+    if crop:
+        x0, y0, x1, y1 = crop
         im = im.crop((int(x0 * im.width), int(y0 * im.height), int(x1 * im.width), int(y1 * im.height)))
     if kind == "sheet":
         im = im.resize((im.width * 5, im.height * 5), Image.NEAREST)
+    return im
+
+
+def write_reference(job: dict, folder: Path) -> bool:
+    if not job.get("ref"):
+        return False
+    im = load_reference(job["ref"], job.get("crop"))
+    if job.get("ref2"):  # second subject, pasted to the right at the same height
+        other = load_reference(job["ref2"], job.get("crop2"))
+        im = im.resize((round(im.width * 720 / im.height), 720))
+        other = other.resize((round(other.width * 720 / other.height), 720))
+        both = Image.new("RGB", (im.width + other.width, 720))
+        both.paste(im, (0, 0))
+        both.paste(other, (im.width, 0))
+        im = both
     im.save(folder / "reference.png")
     return True
 

@@ -42,7 +42,7 @@ export const HERO_V3_SHEET = {
 /**
  * Foreground hand/glove clasp overlay sheet (64x96 = 4x6 of 16x16):
  *   cols: 0:melee_closed, 1:heavy_twohand, 2:gun_trigger, 3:throw_pinch
- *   rows: 0:danny, 1:brian, 2:arin, 3..5:future hero slots
+ *   rows: 0:danny, 1:brian, 2:arin, 3:jimothy, 4..5:future hero slots
  */
 export const HAND_CLASPS_SHEET = {
   frameWidth: 16,
@@ -150,8 +150,8 @@ export const RACE_BIKES_SHEET = {
   frameWidth: 96,
   frameHeight: 96,
   cols: 4,
-  rows: 3,
-  totalFrames: 12
+  rows: 4,
+  totalFrames: 16
 } as const;
 
 export const RACE_HAZARDS_SHEET = {
@@ -454,11 +454,12 @@ export const CORVID_ELDER_FRAMES = {
   hover: [6, 7]
 } as const;
 
-// 12-frame Rift Highway Turbo Hover-Bike frames (4x3 of 96x96)
+// 16-frame turbo bike sheet (4x4 of 96x96)
 export const RACE_BIKE_FRAMES = {
   danny: { ride: [0, 1], wheelie: 2, turbo: 3 },
   brian: { ride: [4, 5], wheelie: 6, turbo: 7 },
-  arin: { ride: [8, 9], wheelie: 10, turbo: 11 }
+  arin: { ride: [8, 9], wheelie: 10, turbo: 11 },
+  jimothy: { ride: [12, 13], wheelie: 14, turbo: 15 }
 } as const;
 
 // 12-frame Rift Highway Hazards & Pursuit Boss frames (6x2 of 96x96)

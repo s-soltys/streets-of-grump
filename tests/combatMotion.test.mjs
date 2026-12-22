@@ -109,10 +109,11 @@ function assertBatchPreviews(batchId, expectedCount) {
   }
 }
 
-test('Batch 11 pitches only Jimothy and all older visual pitch batches are resolved', () => {
-  assert.deepEqual(motion.PITCH_BATCHES.filter(b => b.status !== 'resolved').map(b => b.id), ['batch-11']);
-  assert.deepEqual(motion.VISUAL_PITCHES.map(p => [p.id, p.flagKey, p.batchId]), [['P115', 'jimothy', 'batch-11']]);
-  for (const v of motion.VISUAL_PITCHES[0].variants) assert.equal(motion.isValidVisualVariant('jimothy', v.id), true);
+test('all visual pitch batches are resolved and no active visual pitches remain', () => {
+  assert.equal(motion.PITCH_BATCHES.every(b => b.status === 'resolved'), true);
+  assert.equal(motion.VISUAL_PITCHES.length, 0);
+  assert.deepEqual(motion.getResolvedForBatch('batch-11').map(r => [r.id, r.outcome]), [['P115', 'productized']]);
+  assert.equal(motion.isVisualFlagKey('jimothy'), false);
 
   const resolved10 = motion.getResolvedForBatch('batch-10');
   assert.equal(resolved10.length, 12);
@@ -148,8 +149,8 @@ test('Batch 11 pitches only Jimothy and all older visual pitch batches are resol
 });
 
 test('productized Batch 08 motion helpers keep frames valid, ground tucked rolls, and anchor jumps', () => {
-  for (const hero of ['danny', 'brian', 'arin']) {
-    const maxFrames = hero === 'danny' ? 100 : 64;
+  for (const hero of ['danny', 'brian', 'arin', 'jimothy']) {
+    const maxFrames = hero === 'danny' || hero === 'jimothy' ? 100 : 64;
     for (let i = 0; i <= 60; i++) {
       const p = i / 60;
       const pose = motion.shoulderRoll(p, hero);
@@ -262,7 +263,7 @@ test('gait depends on travel across frame rates, freezes at a wall and reverses 
 });
 
 test('weapon rotation is continuous across drawing changes and mirrors around the actual grip', () => {
-  for (const id of ['danny', 'brian', 'arin']) {
+  for (const id of ['danny', 'brian', 'arin', 'jimothy']) {
     const rig = motion.getHeroWeaponRig(id);
     for (const step of [1, 2, 3]) {
       let previous = rig.flair.meleeIdleDeg;

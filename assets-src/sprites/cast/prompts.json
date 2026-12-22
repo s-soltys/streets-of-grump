@@ -899,6 +899,78 @@
    "what": "One animal in every cell: Jimothy, the famous wild raccoon from Seattle with a very short spine. His odd build is the whole point, copy it exactly from the photos in the reference image, do NOT draw a normal raccoon:\n- The torso is one tall, bulky, upright shaggy block, as TALL as it is long, with a high rounded hump of a back. The body is NOT long and NOT a low fat raccoon.\n- NO neck at all: the small face sits directly in the front of that block, low, below the top line of the back, as if pushed into the body. Only small ears, black mask, white brow and short pointed muzzle stick out.\n- Four LONG, thin, dark legs with black feet, about half of his whole height, clearly separate from the body with a lot of air under the belly. High stilt-like stance.\n- A short bushy stub of a ringed tail held high and close to the rump.\n- Coarse, shaggy charcoal-grey, almost black fur, lighter grey on the front legs and brow.\nHe is healthy, quick and completely sure of himself. Always the same animal at the same size on the same ground line, in strict side view facing and moving toward the RIGHT edge of the image. Row 1, one odd bouncy trot: (1) far hind leg kicked far back, front leg reaching forward; (2) legs passing under the body; (3) the other hind leg kicked back, other front leg reaching; (4) legs passing, body bounced up a little. Row 2: (5) standing still on four long legs, looking right; (6) sitting upright, still a neckless block, holding a doener kebab in both front paws; (7) tucked into a shaggy ball while rolling over, legs pulled in; (8) standing still on four long legs, mouth open in a shout.\nArt style: grounded early 1990s arcade beat-em-up sprite, real fur texture, soft shaded volumes with many small tones, natural slightly dark colours without pure white, thin dark contours. NOT cartoon, NOT cute, NOT a mascot.",
    "key": "green",
    "refNote": "Drawn after press stills of the July 2026 video and the USGS illustration on Wikimedia Commons (JimothyRaccoon.jpg). The photos are not ours, so they are not stored here."
+  },
+  "jimothy-parts": {
+   "kind": "grid",
+   "cols": 4,
+   "rows": 2,
+   "key": "green",
+   "ref": "cast:jimothy",
+   "crop": [
+    0,
+    0.5,
+    0.25,
+    1
+   ],
+   "what": "Cut-out puppet parts of one animal. EXACTLY the animal in the reference image, the wild raccoon Jimothy with a very short spine: a tall bulky shaggy near-black block of a body, as tall as it is long, high humped back, NO neck, small face pushed low into the front of the block, small ears, black mask, white brow, short pointed muzzle, short bushy ringed tail stub high on the rump, long thin dark legs with black feet. NOT a normal raccoon. Same drawing, same fur, same colours, same light, same size and strict side view facing the RIGHT edge as in the reference. Row 1 is ONLY the torso with head and tail and NO LEGS AT ALL: the shaggy belly closes the shape at the bottom with hanging fur, no stumps. The torso is identical, at the same place and size in all four cells, only the face changes: (1) calm, mouth closed; (2) shouting, mouth wide open with teeth, ears back; (3) angry, brow low, teeth clenched; (4) hurt, eyes squeezed shut, mouth twisted. Row 2 is ONLY separate single legs, each hanging perfectly straight down and vertical, drawn large and complete with the fur of the shoulder or thigh at the top end, no body: (5) one FRONT leg, straight, foot flat on the ground pointing right; (6) one HIND leg, only slightly bent at the hock, foot flat on the ground pointing right; (7) one FRONT leg hanging straight down with the black paw closed to a fist; (8) one FRONT leg hanging straight down with the paw open and the fingers spread. Art style: grounded early 1990s arcade beat-em-up sprite, real fur texture, soft shaded volumes with many small tones, natural slightly dark colours without pure white, thin dark contours. NOT cartoon, NOT cute, NOT a mascot."
+  },
+  "jimothy-poses": {
+   "kind": "grid",
+   "cols": 4,
+   "rows": 2,
+   "key": "green",
+   "ref": "cast:jimothy",
+   "what": "One animal in every cell. EXACTLY the animal in the reference image, the wild raccoon Jimothy with a very short spine: a tall bulky shaggy near-black block of a body, as tall as it is long, high humped back, NO neck, small face pushed low into the front of the block, small ears, black mask, white brow, short pointed muzzle, short bushy ringed tail stub high on the rump, long thin dark legs with black feet. NOT a normal raccoon. Same drawing, same fur, same colours, same light, same size and strict side view facing the RIGHT edge as in the reference. He never stands upright on two legs. (1) knocked out, lying on his side on the ground, back to the left, legs stretched limply to the right, eyes closed; (2) rolled up into a tight shaggy ball, legs and head tucked in completely, ringed tail wrapped around, a round ball of fur; (3) kicking BACKWARDS like a mule: standing on both front legs, both hind legs stretched out horizontally to the LEFT, face looking back to the left; (4) belly slide: the block lying flat on the belly, front legs stretched forward to the RIGHT, hind legs stretched back; (5) sitting proud and calm, a neckless upright block, one front paw raised high in a fist; (6) sitting proud, one front paw raised, mouth open in a triumphant shout; (7) charging head down, forehead first to the RIGHT, hind legs pushing off; (8) crouched low on four bent legs, belly near the ground, ready to jump. Art style: grounded early 1990s arcade beat-em-up sprite, real fur texture, soft shaded volumes with many small tones, natural slightly dark colours without pure white, thin dark contours. NOT cartoon, NOT cute, NOT a mascot."
+  },
+  "portraits-jimothy": {
+   "kind": "portraits",
+   "ref": "cast:jimothy",
+   "crop": [
+    0,
+    0.5,
+    0.25,
+    1
+   ],
+   "a": "EXACTLY the animal in the reference image, the wild raccoon Jimothy, seen close up from the front left: the small face sits directly in a huge shaggy near-black shoulder hump that fills the tile and rises HIGHER than the ears, NO neck; black mask, white brow, short pointed muzzle, small round ears, dark calm eyes; healthy, sure of himself, a little grim; realistic animal, real fur, grounded early 1990s arcade look, soft shading, no cartoon, not cute, no clothes",
+   "b": "the same animal, same position, but with a serious frown"
+  },
+  "jimothy-bike": {
+   "kind": "free",
+   "key": "green",
+   "ref": "sheet:race-bikes",
+   "crop": [
+    0,
+    0.6667,
+    0.25,
+    1
+   ],
+   "ref2": "cast:jimothy",
+   "crop2": [
+    0,
+    0.5,
+    0.25,
+    1
+   ],
+   "where": "One single sprite for a 2D arcade racing game, crisp 32-bit pixel art, exact side view driving to the RIGHT, filling most of a square image. On the left of the reference: a futuristic motorbike with dark grey and gold bodywork and glowing cyan wheel rims. Keep EXACTLY this motorbike. Replace the human rider by the animal on the right of the reference: the wild raccoon Jimothy with a very short spine, a tall bulky shaggy near-black block of a body, as tall as it is long, high humped back, NO neck, small masked face pushed low into the front of the block, short bushy ringed tail stub high on the rump. He crouches on the seat like a big furry boulder, long thin dark front legs on the handlebar, hind feet on the pegs. No helmet, no clothes. NOT a normal raccoon, NOT cartoon, NOT cute. No flames, no smoke."
+  },
+  "jimothy-car": {
+   "kind": "free",
+   "key": "green",
+   "ref": "sheet:vertical-bikes",
+   "crop": [
+    0,
+    0.6667,
+    0.25,
+    1
+   ],
+   "ref2": "cast:jimothy",
+   "crop2": [
+    0,
+    0.5,
+    0.25,
+    1
+   ],
+   "where": "One single sprite for a 2D arcade racing game seen exactly from above, crisp 32-bit pixel art, driving to the TOP edge of the image, filling most of a square image. On the left of the reference: a pink convertible seen from above. Keep EXACTLY this car, its colour and shape. Replace the human driver by the animal on the right of the reference: the wild raccoon Jimothy, seen from above behind the steering wheel: a big round shaggy near-black hump of fur that fills the front seats, small masked face with two small ears and pointed muzzle at its front edge looking to the TOP, short ringed tail at the back, two thin dark front paws on the steering wheel. NOT a normal raccoon, NOT cartoon."
   }
  },
  "mid": "Scenery layer for a 2D side-scrolling arcade beat-em-up, crisp detailed 32-bit pixel art, rich colours, cinematic light. {where} Wide 16:9 image made of EXACTLY TWO full-width horizontal strips of equal height stacked on top of each other with one hard straight cut in the middle; the lower strip continues the upper strip to the right. Each strip is a flat straight-on view of: {mid}\nSCALE IS CRITICAL: this stands directly behind fighters. A normal door or a standing person would fill 60 percent of the height of its strip. So show only the ground floor and the lower part of the first floor of buildings, large and close, few big objects instead of many small ones. The base of everything runs along the bottom edge of its strip.\n{sky}\nNo characters, no people, no user interface, no real brand logos, no large text. The left and right ends of both strips are plain so that the layer can repeat.",

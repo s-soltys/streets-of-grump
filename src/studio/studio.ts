@@ -131,6 +131,7 @@ function recordRuntimeTextureDims(rawPath: string, width: number, height: number
   if (relPath === 'assets/sprites/hero-danny.png') heroSheetDims.set('danny', { width, height });
   else if (relPath === 'assets/sprites/hero-brian.png') heroSheetDims.set('brian', { width, height });
   else if (relPath === 'assets/sprites/hero-arin.png') heroSheetDims.set('arin', { width, height });
+  else if (relPath === 'assets/sprites/hero-jimothy.png') heroSheetDims.set('jimothy', { width, height });
 
   const fileName = relPath.split('/').pop() ?? '';
   if (STUDIO_ONLY_VRAM_EXCLUDES.has(relPath) || fileName.startsWith('_')) return;
@@ -734,7 +735,7 @@ function resolveBriefToV12(brief: CharacterBrief): ResolvedSpriteSpec {
     const fighterDef = FIGHTER_MAP[brief.id as FighterId];
     const prof = resolveEntitySize(fighterDef ?? brief);
     const targetHeightPx = brief.targetHeightPx || prof.targetHeightPx;
-    // All 3 playable heroes (Danny, Brian, Arin) ship 64-frame 960x960 V3 sheets (auto-fallback to 56f/32f)!
+    // All 4 playable heroes (Danny, Brian, Arin, Jimothy) ship 64-frame 960x960 V3 sheets (auto-fallback to 56f/32f)!
     return {
       id: brief.id,
       name: brief.name,
@@ -986,12 +987,12 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     rows: RACE_BIKES_SHEET.rows,
     targetHeightPx: 72,
     sizeBadgeKind: 'biker',
-    sizeBadgeLabel: `RACE · ${RACE_BIKES_SHEET.frameWidth}×${RACE_BIKES_SHEET.frameHeight} · 12F`,
+    sizeBadgeLabel: `RACE · ${RACE_BIKES_SHEET.frameWidth}×${RACE_BIKES_SHEET.frameHeight} · 16F`,
     shadowWidth: 64,
     shadowHeight: 12,
     paletteHex: ['#3fa9f5', '#e63946', '#7c1d34', '#22d3ee', '#facc15'],
     appearanceBrief:
-      'Danny Sexbang, Ninja Brian, and Arin Hanson riding hotwired glowing Berlin U-Bahn Turbo Hover-Bikes across ride0/ride1, jump wheelie, and blazing cyan-gold turbo boost frames — nose-locked so live mid-race driver swaps snap cleanly in place.',
+      'Danny Sexbang, Ninja Brian, Arin Hanson and Jimothy the raccoon riding hotwired glowing Berlin U-Bahn Turbo Hover-Bikes across ride0/ride1, jump wheelie, and blazing cyan-gold turbo boost frames — nose-locked so live mid-race driver swaps snap cleanly in place.',
     promptAnchor:
       'Streets of Rage 4 x Metal Slug x OutRun 32-bit arcade heroes on sleek glowing cyan-steel Berlin hover-chopper',
     defaultAnim: 'danny',
@@ -999,18 +1000,22 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
       danny: [...RACE_BIKE_FRAMES.danny.ride, RACE_BIKE_FRAMES.danny.wheelie, RACE_BIKE_FRAMES.danny.turbo],
       brian: [...RACE_BIKE_FRAMES.brian.ride, RACE_BIKE_FRAMES.brian.wheelie, RACE_BIKE_FRAMES.brian.turbo],
       arin: [...RACE_BIKE_FRAMES.arin.ride, RACE_BIKE_FRAMES.arin.wheelie, RACE_BIKE_FRAMES.arin.turbo],
+      jimothy: [...RACE_BIKE_FRAMES.jimothy.ride, RACE_BIKE_FRAMES.jimothy.wheelie, RACE_BIKE_FRAMES.jimothy.turbo],
       danny_ride: RACE_BIKE_FRAMES.danny.ride,
       brian_ride: RACE_BIKE_FRAMES.brian.ride,
       arin_ride: RACE_BIKE_FRAMES.arin.ride,
-      turbo_all: [RACE_BIKE_FRAMES.danny.turbo, RACE_BIKE_FRAMES.brian.turbo, RACE_BIKE_FRAMES.arin.turbo]
+      jimothy_ride: RACE_BIKE_FRAMES.jimothy.ride,
+      turbo_all: [RACE_BIKE_FRAMES.danny.turbo, RACE_BIKE_FRAMES.brian.turbo, RACE_BIKE_FRAMES.arin.turbo, RACE_BIKE_FRAMES.jimothy.turbo]
     },
     animLabels: {
       danny: 'danny 4f',
       brian: 'brian 4f',
       arin: 'arin 4f',
+      jimothy: 'jimothy 4f',
       danny_ride: 'danny ride',
       brian_ride: 'brian ride',
       arin_ride: 'arin ride',
+      jimothy_ride: 'jimothy ride',
       turbo_all: 'turbo boost'
     }
   },
@@ -1069,10 +1074,10 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     frameHeight: 64,
     footAnchorY: 58,
     cols: 4,
-    rows: 3,
+    rows: 4,
     targetHeightPx: 54,
     sizeBadgeKind: 'biker',
-    sizeBadgeLabel: 'SHMUP · 64×64 · 12F',
+    sizeBadgeLabel: 'SHMUP · 64×64 · 16F',
     shadowWidth: 42,
     shadowHeight: 14,
     paletteHex: ['#3fa9f5', '#e63946', '#f59e0b', '#22d3ee', '#c084fc'],
@@ -1085,15 +1090,17 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
       danny: [0, 1, 2, 3],
       brian: [4, 5, 6, 7],
       arin: [8, 9, 10, 11],
-      straight: [0, 4, 8],
-      bank_l: [1, 5, 9],
-      bank_r: [2, 6, 10],
-      turbo_all: [3, 7, 11]
+      jimothy: [12, 13, 14, 15],
+      straight: [0, 4, 8, 12],
+      bank_l: [1, 5, 9, 13],
+      bank_r: [2, 6, 10, 14],
+      turbo_all: [3, 7, 11, 15]
     },
     animLabels: {
       danny: 'danny 4f',
       brian: 'brian 4f',
       arin: 'arin 4f',
+      jimothy: 'jimothy 4f',
       straight: 'straight',
       bank_l: 'bank L',
       bank_r: 'bank R',
@@ -1270,7 +1277,7 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     sizeBadgeLabel: `CLASPS · ${HAND_CLASPS_SHEET.frameWidth}×${HAND_CLASPS_SHEET.frameHeight} · 24F`,
     paletteHex: ['#f2c29b', '#1e293b', '#e63946', '#facc15', '#7c1d34'],
     appearanceBrief:
-      'Foreground finger/glove clasp overlays rendered over weapon handles (Layer 3) so bats, blades, and blasters sit naturally INSIDE the hero fist: 4 grip styles (melee_closed, heavy_twohand, gun_trigger, throw_pinch) × 6 hero rows (Danny, Brian, Arin + slots #4–#6).',
+      'Foreground finger/glove clasp overlays rendered over weapon handles (Layer 3) so bats, blades, and blasters sit naturally INSIDE the hero fist: 4 grip styles (melee_closed, heavy_twohand, gun_trigger, throw_pinch) × 6 hero rows (Danny, Brian, Arin, Jimothy + slots #5–#6).',
     promptAnchor: 'Crisp 16x16 pixel-art hero fingers & ninja glove grip overlays matched to skin and cuff palettes',
     defaultAnim: 'all_24',
     animations: {
@@ -1278,7 +1285,8 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
       danny: [0, 1, 2, 3],
       brian: [4, 5, 6, 7],
       arin: [8, 9, 10, 11],
-      future_slots: [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+      jimothy: [12, 13, 14, 15],
+      future_slots: [16, 17, 18, 19, 20, 21, 22, 23]
     }
   },
   {
@@ -1460,7 +1468,7 @@ function getAnimIntervalMs(animName: string, frameCount: number): number {
   if (animName === 'tilt') return 240;
   if (animName === 'ruffle' || animName === 'caw' || animName === 'summon' || animName === 'hover') return 155;
   if (animName === 'nod' || animName === 'speak') return 190;
-  if (animName === 'danny' || animName === 'brian' || animName === 'arin' || animName.endsWith('_ride')) return 145;
+  if (animName in FIGHTER_MAP || animName.endsWith('_ride')) return 145;
   if (animName.startsWith('hit_') || animName === 'star_burst' || animName === 'rage_ring') return 110;
   return 170;
 }
@@ -2750,7 +2758,7 @@ function initParallaxPreviewer(): void {
     const f = FIGHTER_MAP[opt.value as FighterId];
     if (f) {
       const stride = f.strideCyclePx ?? ENTITY_SIZE_PROFILES.standard.strideCyclePx;
-      const prettyName = f.id === 'brian' ? 'Ninja Brian' : f.id === 'danny' ? 'Danny' : 'Arin';
+      const prettyName = f.id === 'brian' ? 'Ninja Brian' : f.id === 'danny' ? 'Danny' : f.id === 'arin' ? 'Arin' : 'Jimothy';
       opt.textContent = `${prettyName} (${f.walkSpeedX}px/s · ${stride}px)`;
     }
   });
@@ -3202,7 +3210,7 @@ function initParallaxPreviewer(): void {
     // Optional Hero Top-Down Sky-Bike Preview
     if (heroStrideActive) {
       const vb = ensureVerticalBikesImg();
-      const row = activeHeroId === 'brian' ? 1 : activeHeroId === 'arin' ? 2 : 0;
+      const row = activeHeroId === 'brian' ? 1 : activeHeroId === 'arin' ? 2 : activeHeroId === 'jimothy' ? 3 : 0;
       const bankCycle = Math.floor(elapsedSec * 2.2) % 4;
       const col = bankCycle === 1 ? 1 : bankCycle === 2 ? 2 : bankCycle === 3 ? 3 : 0;
       const frameIdx = row * 4 + col;
@@ -3688,7 +3696,7 @@ function initArtTab(): void {
     }
   });
 
-  // Live 4-frame calm animated portrait showcase bar (3 Heroes + 5 Bosses + Elder Corvid, 384x96)
+  // Live 4-frame calm animated portrait showcase bar (4 Heroes + 5 Bosses + Elder Corvid, 384x96)
   type PortraitMoodFrame = PortraitFrame;
   type PortraitGlobalMood = 'talk' | PortraitMoodFrame;
 
@@ -5154,7 +5162,8 @@ function initVramTelemetryStrip(): void {
   const heroPills: Record<FighterId, HTMLElement | null> = {
     danny: document.getElementById('vram-pill-danny'),
     brian: document.getElementById('vram-pill-brian'),
-    arin: document.getElementById('vram-pill-arin')
+    arin: document.getElementById('vram-pill-arin'),
+    jimothy: document.getElementById('vram-pill-jimothy')
   };
   if (!progressBar || !readoutEl || !subEl) return;
 
@@ -5191,8 +5200,8 @@ function initVramTelemetryStrip(): void {
       `Measured ${measuredTextures.size} active runtime PNGs · ${headroomLabel} (HARD FAIL @ ${VRAM_FAIL_MB} MB)` +
       ` · Max edge: ${maxEdgeName} (<= 1280px cap)`;
 
-    const heroNames: Record<FighterId, string> = { danny: 'DANNY', brian: 'BRIAN', arin: 'ARIN' };
-    (['danny', 'brian', 'arin'] as FighterId[]).forEach((hid) => {
+    const heroNames: Record<FighterId, string> = { danny: 'DANNY', brian: 'BRIAN', arin: 'ARIN', jimothy: 'JIMOTHY' };
+    (['danny', 'brian', 'arin', 'jimothy'] as FighterId[]).forEach((hid) => {
       const pill = heroPills[hid];
       if (!pill) return;
       const dims = heroSheetDims.get(hid);

@@ -133,6 +133,7 @@ const COUNCIL_LINES: CouncilLine[] = [
   elder('CAW. YOU LOST TO A TEENAGER ON PUBLIC TRANSPORT. WE HAVE ALL SEEN IT.'),
   hero('danny', 'DANNY SEXBANG', 0x3fa9f5, 'ARE YOU... THE SPIRITS OF THE CITY?'),
   elder('WE ARE HERE FOR THE DROPPED CURRYWURST. BUT YES. ALSO THAT.'),
+  hero('jimothy', 'JIMOTHY', 0x9bd36a, '*HAS EATEN THE CURRYWURST. MAINTAINS EYE CONTACT.*'),
   hero('arin', 'ARIN HANSON', 0xf59e0b, 'THAT ONE IS LOOKING AT ME LIKE I OWE IT MONEY.'),
   hero('brian', 'NINJA BRIAN', 0xe63946, '... (EXCHANGES A LONG, RESPECTFUL NOD WITH THE ELDER.)'),
   elder('THE MASKED ONE FED US HALF A CROISSANT IN 2009. WE NEVER FORGET A SNACK.'),
@@ -1152,8 +1153,8 @@ export class CorvidRitualScene extends Phaser.Scene {
       return;
     }
 
-    if (idx === 2) {
-      // Arin: "IS THAT RAVEN JUDGING MY POSTURE? 40-YEAR GRUDGE?!"
+    if (idx === 4) {
+      // Arin: "THAT ONE IS LOOKING AT ME LIKE I OWE IT MONEY."
       // The courtyard Grudge Crow hops cheeks-first right up beside Arin, tilts hard, and caws at him!
       const grudge = this.ravens.find((r) => r.homePerch.isGrudgeCrow);
       const arin = heroById('arin');
@@ -1191,7 +1192,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       return;
     }
 
-    if (idx === 3) {
+    if (idx === 5) {
       // Ninja Brian: "... (EXCHANGES A DEEP TELEPATHIC NOD WITH THE ELDER RAVEN.)"
       const brian = heroById('brian');
       if (brian && brian.active) {
@@ -1236,8 +1237,19 @@ export class CorvidRitualScene extends Phaser.Scene {
       return;
     }
 
-    if (idx === 4) {
-      // Arin: "WAIT DID YOU TWO JUST TELEPATHICALLY BOND?! NOBODY TOLD ME CROWS HAD WI-FI!"
+    if (idx === 6) {
+      // Elder Corvid: warm tribute to loyal friends & shiny gifts
+      if (this.elderSprite?.active) this.playElderAnim('nod');
+      this.ravens.forEach((r, i) => {
+        if (r.state === 'perched' && i % 3 === 0) {
+          this.trackTimer(80 + i * 28, () => {
+            if (this.phase === 'council' && r.state === 'perched' && r.sprite.active) {
+              this.playBirdAnim(r.sprite, 'ruffle');
+            }
+          });
+        }
+      });
+      // Arin looks at Brian: he fed them?
       const arin = heroById('arin');
       if (arin && arin.active) {
         const aBaseY = this.heroBasePositions[PLAYABLE_IDS.indexOf('arin')]?.y ?? arin.y;
@@ -1270,22 +1282,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       return;
     }
 
-    if (idx === 5) {
-      // Elder Corvid: warm tribute to loyal friends & shiny gifts
-      if (this.elderSprite?.active) this.playElderAnim('nod');
-      this.ravens.forEach((r, i) => {
-        if (r.state === 'perched' && i % 3 === 0) {
-          this.trackTimer(80 + i * 28, () => {
-            if (this.phase === 'council' && r.state === 'perched' && r.sprite.active) {
-              this.playBirdAnim(r.sprite, 'ruffle');
-            }
-          });
-        }
-      });
-      return;
-    }
-
-    if (idx === 6) {
+    if (idx === 7) {
       // Elder's climactic call to step into the rune circle: runes flicker awake + flock coils to launch!
       this.runeTargetGlow = 0.28;
       if (this.elderHalo) {

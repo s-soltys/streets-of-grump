@@ -1,7 +1,7 @@
 import { SUPER_COST_CORVID, SUPER_METER_MAX } from '../systems/SuperMeterSystem';
 import Phaser from 'phaser';
 import { CENTER_X, FONT_MED, FONT_SMALL, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
-import { FIGHTER_MAP } from '../data/characters';
+import { FIGHTER_MAP, PLAYABLE_IDS } from '../data/characters';
 import { BanterOverlay } from '../systems/BanterOverlay';
 import { gamepadToast } from '../systems/GamepadToast';
 import { PORTRAIT_ANIM_MAP } from '../systems/PortraitTalkController';
@@ -485,8 +485,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   private buildMates(slot: 0 | 1): MateUi[] {
-    return [0, 1].map((i) => {
-      const x = slot === 0 ? 58 + i * 26 : GAME_WIDTH - 58 - i * 26;
+    return PLAYABLE_IDS.slice(1).map((_, i) => {
+      const x = slot === 0 ? 57 + i * 20 : GAME_WIDTH - 57 - i * 20;
       const left = x - FACE / 2;
       return {
         face: this.add.image(x, 39, 'hud-danny').setDisplaySize(FACE, FACE),
@@ -501,7 +501,7 @@ export class HudScene extends Phaser.Scene {
     const sockets: Phaser.GameObjects.Rectangle[] = [];
     const gems: Phaser.GameObjects.Rectangle[] = [];
     for (let i = 0; i < 3; i++) {
-      const x = slot === 0 ? 116 + i * 17 : GAME_WIDTH - 116 - i * 17;
+      const x = slot === 0 ? 118 + i * 16 : GAME_WIDTH - 118 - i * 16;
       sockets.push(this.add.rectangle(x, 41, 9, 9, 0x13172b).setAngle(45).setStrokeStyle(1, 0x3b4466));
       gems.push(this.add.rectangle(x, 41, 8, 8, 0xffcf44).setAngle(45));
     }

@@ -45,7 +45,7 @@ export const STORY_NODES: StoryNodeDef[] = [
     antagonist: 'J.K. Rowling',
     summary: 'A drag show, a cake, a blackout. Rowling has written the birthday girl out of the chapter.',
     unlocksPhase: 'bound_by_force',
-    gameplayImpact: 'Tag-swap across all three heroes from the start.',
+    gameplayImpact: 'Tag-swap across all four heroes from the start.',
     accentColor: '#ff66cc',
     studioLaunchQuery: '?cutscene=prologue_party',
     status: 'implemented'
@@ -387,6 +387,21 @@ export const CHARACTER_BRIEFS: CharacterBrief[] = [
       'Stocky determined brawler with long messy brown hair and bright blonde front highlight streak, scruffy goatee, burgundy/maroon unzipped hoodie over black tee, blue jeans, red-and-white sneakers, chin-forward stance.',
     promptAnchor:
       'Modern-retro 32-bit arcade pixel art sprite, stocky determined brawler with messy brown hair and bright blonde front streak, scruffy goatee, burgundy maroon unzipped hoodie over black t-shirt, blue jeans, red-and-white sneakers',
+  },
+  {
+    id: 'jimothy',
+    name: 'JIMOTHY',
+    category: 'hero',
+    roleLabel: 'Just a Raccoon',
+    worldTag: 'Playable Hero #4',
+    textureKey: 'hero-jimothy',
+    sizeClass: 'standard',
+    targetHeightPx: 80,
+    paletteHex: ['#2b2523', '#5d544f', '#b9ada1', '#ece4d8', '#17131a'],
+    appearanceBrief:
+      'The famous Seattle raccoon with the very short spine: a tall hunched block of dark fur, high rounded back, no visible neck, head carried low at the front, long straight legs and a short ringed tail set high. Always on four legs. A weapon goes in one front paw, and the shape of his body never changes.',
+    promptAnchor:
+      'Modern-retro 32-bit arcade pixel art sprite, real raccoon with an extremely short spine, high rounded back, compact block body, long dark legs, head low in front, on all fours',
   },
   ...CAST_BRIEFS,
   {

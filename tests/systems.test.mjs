@@ -209,18 +209,23 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   assert.equal(sessionStore.results.bestStageGrade, null);
 });
 
-test('the only visual flag is the Jimothy pitch, off by default, and archived or unknown values are rejected', () => {
-  assert.deepEqual(VISUAL_FLAG_KEYS, ['jimothy']);
-  assert.deepEqual(DEFAULT_VISUAL_FLAGS, { jimothy: 'off' });
+test('visual flags are empty after Batch 10 resolution and reject archived or unknown values', () => {
+  assert.deepEqual(VISUAL_FLAG_KEYS, []);
+  assert.deepEqual(DEFAULT_VISUAL_FLAGS, {});
   assert.equal(visualFlags.getActiveCount(), 0);
   assert.equal(visualFlags.toQueryString(), '');
-  assert.deepEqual(parseVisualFlags({ brianSuperStyle: 'shuriken_vortex', jimothy: 'nonsense' }), { jimothy: 'off' });
 
-  const q = parseVisualFlagQuery('brianSuperStyle:shuriken_vortex,foo:bar,jimothy:bin_cameo');
-  assert.deepEqual(q, { jimothy: 'bin_cameo' });
-  assert.equal(serializeVisualFlagQuery(q), 'jimothy:bin_cameo');
-  // Nobody downloads his pictures while the pitch is off.
-  assert.equal(getRequiredAssetsForScene('StageScene', { stageId: 'w1-3' }).some((a) => a.key === 'jimothy'), false);
+  const parsed = parseVisualFlags({
+    brianSuperStyle: 'shuriken_vortex',
+    comboStyleShift: 'rank_glow',
+    bossArenaMood: 'eclipse_tint',
+    superCinema: 'time_eclipse'
+  });
+  assert.deepEqual(parsed, {});
+
+  const q = parseVisualFlagQuery('brianSuperStyle:shuriken_vortex,foo:bar');
+  assert.deepEqual(q, {});
+  assert.equal(serializeVisualFlagQuery(q), '');
 });
 
 test('AssetRegistry covers every stage, race, cutscene, sanctuary, and ending with disjoint pools', () => {

@@ -10,6 +10,7 @@ import { ProjectileEntity } from '../entities/Projectile';
 import type { FighterId, PlayerInputState, StageBoundsProvider, StageDef, WeaponType } from '../types/game';
 import type { CombatSystem } from './CombatSystem';
 import type { InputManager } from './InputManager';
+import { SUPER_ROLL } from './CombatMotion';
 import { sessionStore } from './SessionStore';
 import type { SuperMeterSystem } from './SuperMeterSystem';
 import type { TeamAssistSystem } from './TeamAssistSystem';
@@ -42,7 +43,7 @@ export interface FighterControllerContext {
   onSuperBeam?: (fighter: FighterEntity) => void;
   onHeroCustomSuper?: (
     fighter: FighterEntity,
-    kind: 'brian_shuriken_vortex' | 'arin_rage_quake'
+    kind: 'brian_shuriken_vortex' | 'arin_rage_quake' | 'jimothy_big_roll'
   ) => void;
   isScriptedDefeatTriggered: () => boolean;
   isPlayerDownWaiting: (playerIndex: 0 | 1) => boolean;
@@ -992,9 +993,9 @@ export class FighterController {
       return;
     }
 
-    if ((fighter.superPhaseFlags & 1) === 0 && p >= 0.24) {
+    if ((fighter.superPhaseFlags & 1) === 0 && p >= (fighter.fighterId === 'jimothy' ? SUPER_ROLL.start : 0.24)) {
       fighter.superPhaseFlags |= 1;
-      this.ctx.onHeroCustomSuper?.(fighter, 'arin_rage_quake');
+      this.ctx.onHeroCustomSuper?.(fighter, fighter.fighterId === 'jimothy' ? 'jimothy_big_roll' : 'arin_rage_quake');
     }
     if ((fighter.superPhaseFlags & 4) === 0 && p >= 0.86) {
       fighter.superPhaseFlags |= 4;

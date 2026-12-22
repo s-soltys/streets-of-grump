@@ -211,7 +211,7 @@ export class CutsceneScene extends Phaser.Scene {
     this.frameBorder.setScale(1);
 
     const isHeroPortrait =
-      line.portraitKey.includes('danny') || line.portraitKey.includes('arin') || line.portraitKey.includes('brian');
+      line.portraitKey.includes('danny') || line.portraitKey.includes('arin') || line.portraitKey.includes('brian') || line.portraitKey.includes('jimothy');
     this.portrait.setFlipX(!leftSide && isHeroPortrait);
 
     const textX = leftSide ? TEXT_X : 22;

@@ -1,6 +1,6 @@
 
-export type FighterId = 'danny' | 'brian' | 'arin';
-export type RosterSlotId = FighterId | 'slot4' | 'slot5' | 'slot6';
+export type FighterId = 'danny' | 'brian' | 'arin' | 'jimothy';
+export type RosterSlotId = FighterId | 'slot5' | 'slot6';
 
 export type EntitySizeClass = 'standard' | 'heavy' | 'large_boss' | 'colossus';
 
@@ -62,6 +62,7 @@ export type ProjectileKind =
   | 'star_comet'
   | 'death_glare'
   | 'chin_wave'
+  | 'bin_lid'
   | 'retcon_bolt'
   | 'kunai'
   | 'corvid_swoop'
@@ -266,6 +267,8 @@ export interface FighterDef {
   title: string;
   accentColor: number;
   textureKey: string;
+  /** Walk (10 frames) and sprint (8) with the weapon held up in one front paw, for a hero on four legs. */
+  armedTextureKey?: string;
   portraitKey: string;
   portraitAnimKey?: string;
   hudKey: string;
@@ -295,7 +298,7 @@ export interface FighterDef {
   superName: string;
   superTextureKey?: string;
   blitzName: string;
-  offProjectileKind: 'star_blast' | 'death_glare' | 'chin_wave';
+  offProjectileKind: 'star_blast' | 'death_glare' | 'chin_wave' | 'bin_lid';
   tagQuips: string[];
   victoryLine: string;
   lockedHint?: string;

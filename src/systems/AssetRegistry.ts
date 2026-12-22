@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ROSTER_SLOTS } from '../data/characters';
+import { PLAYABLE_IDS, ROSTER_SLOTS } from '../data/characters';
 import { CUTSCENES } from '../data/cutscenes';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
@@ -43,7 +43,6 @@ import {
 import { PORTRAIT_ANIM_MAP } from './PortraitTalkController';
 import { ALL_STAGES, getStageDef } from '../data/worlds';
 import type { EnemyType, StageDef, StageVisualTemplate } from '../types/game';
-import { visualFlags } from './VisualFlags';
 
 export interface AssetSpec {
   kind: 'image' | 'spritesheet';
@@ -62,9 +61,7 @@ function sheetSpec(key: string, path: string, frameWidth: number, frameHeight: n
   return { kind: 'spritesheet', key, path, frameWidth, frameHeight };
 }
 
-const HERO_CORE_PORTRAIT_IDS = ['danny', 'brian', 'arin'] as const;
-
-const HERO_PORTRAIT_KEYS = ['portrait-danny', 'portrait-brian', 'portrait-arin'];
+const HERO_PORTRAIT_KEYS = PLAYABLE_IDS.map((id) => `portrait-${id}`);
 /** Portrait id -> talking strip. Each id also has a still portrait and a HUD face. */
 const STREAMABLE_PORTRAITS: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(PORTRAIT_ANIM_MAP)
@@ -100,7 +97,7 @@ function buildCoreAssets(): AssetSpec[] {
     imgSpec('world-map-bg', 'assets/art/world-map-bg.png')
   ];
 
-  for (const id of HERO_CORE_PORTRAIT_IDS) {
+  for (const id of PLAYABLE_IDS) {
     specs.push(imgSpec(`portrait-${id}`, `assets/art/portrait-${id}.png`));
     specs.push(imgSpec(`hud-${id}`, `assets/art/hud-${id}.png`));
   }
@@ -116,6 +113,9 @@ function buildCoreAssets(): AssetSpec[] {
         size.frameHeight || HERO_SHEET.frameHeight
       )
     );
+    if (slot.armedTextureKey) {
+      specs.push(sheetSpec(slot.armedTextureKey, `assets/sprites/${slot.armedTextureKey}.png`, size.frameWidth, size.frameHeight));
+    }
     const animKey = slot.portraitAnimKey ?? `portrait-${slot.id}-anim`;
     specs.push(
       sheetSpec(
@@ -158,6 +158,7 @@ function buildCoreAssets(): AssetSpec[] {
     ),
     sheetSpec('seagull', 'assets/sprites/seagull.png', SEAGULL_SHEET.frameWidth, SEAGULL_SHEET.frameHeight),
     sheetSpec('corvid', 'assets/sprites/corvid.png', CORVID_SHEET.frameWidth, CORVID_SHEET.frameHeight),
+    sheetSpec('bin-lid', 'assets/sprites/bin-lid.png', 36, 24),
     sheetSpec('go-arrow', 'assets/sprites/go-arrow.png', GO_ARROW_SHEET.frameWidth, GO_ARROW_SHEET.frameHeight),
     sheetSpec(
       'super-danny',
@@ -233,7 +234,6 @@ function buildStreamableAssets(): Record<string, AssetSpec> {
       RACE_HAZARDS_SHEET.frameHeight
     )
   );
-  add(sheetSpec('jimothy', 'assets/sprites/jimothy.png', 72, 72));
   add(sheetSpec('mutation-jk', 'assets/sprites/mutation-jk.png', 208, 208));
   add(sheetSpec('vertical-bikes', 'assets/sprites/vertical-bikes.png', 64, 64));
   add(sheetSpec('vertical-hazards', 'assets/sprites/vertical-hazards.png', 96, 96));
@@ -306,7 +306,6 @@ export function getRequiredAssetsForScene(
       }
     }
 
-    if (visualFlags.isOn('jimothy') || visualFlags.isPreviewIsolated()) pushStreamableKey(keys, 'jimothy');
     // Yujiro drops in on his own.
     if (stageDef.waves.some((w) => w.dadArrives)) addEnemyBundle(keys, 'yujiro');
   } else if (targetKey === 'HorizontalRaceScene' || targetKey === 'VerticalRaceScene') {
@@ -625,6 +624,8 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
       makeAnim(scene, 'corvid-elder', 'hover', CORVID_ELDER_FRAMES.hover, 6, -1);
     } else if (key === 'corvid-fx') {
       makeAnim(scene, 'corvid-fx', 'burst', [2, 3], 12, 0);
+    } else if (key === 'bin-lid') {
+      makeAnim(scene, 'bin-lid', 'spin', [0, 1, 2, 3], 18, -1);
     } else if (key === 'super-danny') {
       makeAnim(scene, 'super-danny', 'encore', HERO_SUPER_FRAMES.danny, 10, 0);
     }

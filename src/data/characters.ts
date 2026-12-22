@@ -2,7 +2,7 @@ import type { FighterDef, FighterId, RosterSlotId } from '../types/game';
 
 /**
  * 6-Slot Streets of Rage 2-style character roster (calibrated for 480x360 modern-retro canvas).
- * Future characters #4-#6 drop right into slot4-slot6 using the same 32-frame 120x120 sheet contract.
+ * Future characters #5 and #6 drop right into slot5 and slot6 using the same 120x120 sheet contract.
  */
 export const ROSTER_SLOTS: FighterDef[] = [
   {
@@ -19,7 +19,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     sizeClass: 'standard',
     strideCyclePx: 70,
     stats: { power: 3, speed: 4, technique: 4, jump: 4 },
-    maxHp: 110,
+    maxHp: 96,
     walkSpeedX: 142,
     walkSpeedY: 88,
     jumpVelocity: 368,
@@ -59,7 +59,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     sizeClass: 'standard',
     strideCyclePx: 76,
     stats: { power: 3, speed: 5, technique: 5, jump: 5 },
-    maxHp: 96,
+    maxHp: 84,
     walkSpeedX: 166,
     walkSpeedY: 102,
     jumpVelocity: 402,
@@ -98,7 +98,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     sizeClass: 'standard',
     strideCyclePx: 70,
     stats: { power: 5, speed: 3, technique: 3, jump: 3 },
-    maxHp: 128,
+    maxHp: 110,
     walkSpeedX: 128,
     walkSpeedY: 80,
     jumpVelocity: 345,
@@ -124,34 +124,45 @@ export const ROSTER_SLOTS: FighterDef[] = [
     victoryLine: 'I AM THE VIDEO GAME BOY!'
   },
   {
-    id: 'slot4',
-    unlocked: false,
-    name: 'COMING SOON',
-    shortName: '???',
-    title: 'LOCKED CHALLENGER',
-    accentColor: 0x56607e,
-    textureKey: 'hero-danny',
-    portraitKey: 'portrait-danny',
-    hudKey: 'hud-danny',
+    id: 'jimothy',
+    unlocked: true,
+    name: 'JIMOTHY',
+    shortName: 'JIMOTHY',
+    title: 'JUST A RACCOON',
+    accentColor: 0x9bd36a,
+    textureKey: 'hero-jimothy',
+    armedTextureKey: 'jimothy-armed',
+    portraitKey: 'portrait-jimothy',
+    portraitAnimKey: 'portrait-jimothy-anim',
+    hudKey: 'hud-jimothy',
     sizeClass: 'standard',
-    strideCyclePx: 74,
-    stats: { power: 0, speed: 0, technique: 0, jump: 0 },
-    maxHp: 100,
-    walkSpeedX: 136,
+    sizeOverride: { hurtboxRadiusX: 27, shadowWidth: 58, shadowHeight: 12 },
+    strideCyclePx: 56,
+    stats: { power: 4, speed: 4, technique: 2, jump: 3 },
+    maxHp: 114,
+    walkSpeedX: 134,
     walkSpeedY: 84,
-    jumpVelocity: 360,
+    jumpVelocity: 350,
     damage: {
-      jab1: 10, jab2: 12, finisher: 20, jumpKick: 15, blitz: 20,
-      specialDef: 22, specialOff: 26, superSpecial: 36, knee: 12, throwDmg: 24, tagBurst: 15
+      jab1: 12,
+      jab2: 14,
+      finisher: 27,
+      jumpKick: 20,
+      blitz: 26,
+      specialDef: 21,
+      specialOff: 15,
+      superSpecial: 22,
+      knee: 14,
+      throwDmg: 30,
+      tagBurst: 18
     },
-    specialDefName: 'LOCKED',
-    specialOffName: 'LOCKED',
-    superName: 'LOCKED',
-    blitzName: 'LOCKED',
-    offProjectileKind: 'star_blast',
-    tagQuips: [],
-    victoryLine: '',
-    lockedHint: 'FUTURE BIRTHDAY PACK SLOT #4'
+    specialDefName: 'WET FUR SHAKE',
+    specialOffName: 'BIN LID',
+    superName: 'THE BIG ROLL',
+    blitzName: 'BOWLING BALL',
+    offProjectileKind: 'bin_lid',
+    tagQuips: ['*SNORT*', '*SHAKES OUT FUR*', '*SMELLS TROUBLE*'],
+    victoryLine: '*EATS THE EVIDENCE*'
   },
   {
     id: 'slot5',
@@ -215,12 +226,13 @@ export const ROSTER_SLOTS: FighterDef[] = [
   }
 ];
 
-export const PLAYABLE_IDS: FighterId[] = ['danny', 'brian', 'arin'];
+export const PLAYABLE_IDS: FighterId[] = ['danny', 'brian', 'arin', 'jimothy'];
 
 export const FIGHTER_MAP: Record<FighterId, FighterDef> = {
   danny: ROSTER_SLOTS[0],
   brian: ROSTER_SLOTS[1],
-  arin: ROSTER_SLOTS[2]
+  arin: ROSTER_SLOTS[2],
+  jimothy: ROSTER_SLOTS[3]
 };
 
 export function getFighterDef(id: RosterSlotId): FighterDef {

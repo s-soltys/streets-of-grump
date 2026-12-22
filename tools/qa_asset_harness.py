@@ -84,6 +84,7 @@ PORTRAIT_F3_MIN_MAD = 3.0
 PORTRAIT_ROIS: Dict[str, Tuple[float, float, float, float, float, Tuple[int, int, int, int]]] = {
     "portrait-danny-anim.png": (58.5, 71.0, 15.0, 8.5, 2.2, (42, 62, 75, 81)),
     "portrait-brian-anim.png": (48.5, 38.5, 22.0, 5.5, 3.4, (24, 33, 72, 44)),
+    "portrait-jimothy-anim.png": (32.0, 77.0, 21.0, 15.5, 2.4, (10, 62, 54, 93)),
     "portrait-arin-anim.png": (59.0, 62.0, 12.5, 6.2, 2.4, (45, 55, 73, 69)),
     "portrait-boss-sven-anim.png": (54.5, 50.5, 12.0, 6.0, 2.2, (42, 44, 67, 57)),
     "portrait-boss-baki-anim.png": (47.0, 58.5, 12.5, 6.5, 2.2, (34, 51, 60, 66)),
@@ -115,14 +116,15 @@ WORLD_SPRITE_SPECS: List[Tuple[str, Tuple[int, int], bool, Optional[Tuple[int, i
     ("fx-weapons.png", (288, 96), True, (6, 2)),
     ("fx.png", (432, 360), True, None),
     ("seagull.png", (144, 36), True, None),
-    ("jimothy.png", (288, 144), True, (4, 2)),
+    ("jimothy-armed.png", (1200, 240), True, None),
+    ("bin-lid.png", (144, 24), True, (4, 1)),
     ("corvid.png", (192, 36), True, None),
     ("go-arrow.png", (192, 48), True, None),
     ("corvid-sanctuary.png", (256, 192), True, None),
     ("corvid-elder.png", (384, 160), True, None),
-    ("race-bikes.png", (384, 288), True, None),
+    ("race-bikes.png", (384, 384), True, None),
     ("race-hazards.png", (576, 192), True, None),
-    ("vertical-bikes.png", (256, 192), True, None),
+    ("vertical-bikes.png", (256, 256), True, None),
     ("vertical-hazards.png", (480, 192), True, None),
 ]
 
@@ -132,6 +134,9 @@ _CAST_JOBS = json.loads((REPO_ROOT / "assets-src/sprites/cast/prompts.json").rea
 THREE_POSE_WALKS: Set[str] = {f"enemy-{n}.png" for n, j in _CAST_JOBS.items() if j["kind"] == "enemy"}
 # Sheets whose idle pose is much wider than the walk (cape, wing, raised claws).
 WIDE_IDLE = {"boss-duke.png", "boss-sephiganon.png", "enemy-buzzkill.png", "enemy-crab.png", "enemy-ghostwriter.png", "enemy-glencoma.png", "enemy-knuckle.png"}
+
+# The big body of a four-legged hero hardly moves, so its opposite-step check looks at the legs only.
+QUADRUPED_HEROES = {"hero-jimothy.png"}
 
 # Interiors and walls that are meant to cover most of the sky.
 MIN_CUTOUT_PCT = {
@@ -891,6 +896,9 @@ def check_characters(
         }
         if is_v2 and all(fi in masks for fi in walk_indices) and 8 in masks:
             half_ious = [mask_iou(masks[walk_indices[k]], masks[walk_indices[k + 5]]) for k in range(5)]
+            if path.name in QUADRUPED_HEROES:
+                legs = [extract_leg_mask(masks[fi], fw, fh, bounds[fi][0], bounds[fi][1]) for fi in walk_indices]
+                half_ious = [set_iou(legs[k], legs[k + 5]) for k in range(5)]
             consec_ious = [
                 mask_iou(masks[walk_indices[k]], masks[walk_indices[(k + 1) % 10]])
                 for k in range(10)
@@ -1919,6 +1927,7 @@ def check_stages(verbose: bool = False) -> GateResult:
         ("hero-danny.png", 10, 120, 120, 114, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
         ("hero-brian.png", 8, 120, 120, 114, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
         ("hero-arin.png", 8, 120, 120, 114, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        ("hero-jimothy.png", 10, 120, 120, 114, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
         ("enemy-corner.png", 6, 120, 120, 114, [0, 1, 2, 3, 4, 5]),
         ("enemy-subcrawl.png", 6, 120, 120, 114, [0, 1, 2, 3, 4, 5]),
         ("enemy-artgoth.png", 6, 120, 120, 114, [0, 1, 2, 3, 4, 5]),
@@ -1994,22 +2003,22 @@ def check_stages(verbose: bool = False) -> GateResult:
         if verbose:
             res.infos.append(f"  [PASS] walk bounds               {len(brawlers)}/{len(brawlers)} brawler stages")
 
-    # 3) TitleScene.ts hero trio grounded on lower sidewalks / cobblestones
+    # 3) TitleScene.ts hero crew grounded on lower sidewalks / cobblestones
     title_src = (SRC_DIR / "scenes" / "TitleScene.ts").read_text(encoding="utf-8")
     trio_matches = re.findall(r"key:\s*'(hero-[a-z]+)',\s*x:\s*(\d+),\s*y:\s*(\d+)", title_src)
     title_issues: List[str] = []
-    if len(trio_matches) < 3:
-        title_issues.append(f"parsed {len(trio_matches)}/3 heroes")
+    if len(trio_matches) < 4:
+        title_issues.append(f"parsed {len(trio_matches)}/4 heroes")
     for key, xs, ys in trio_matches:
         hx, hy = int(xs), int(ys)
         if not (68 <= hx <= 412 and 324 <= hy <= 352):
             title_issues.append(f"{key}({hx},{hy})")
     if title_issues:
-        res.failures.append(f"TitleScene.ts hero trio floating/misplaced (need x in 68..412, y in 324..352): {', '.join(title_issues)}")
+        res.failures.append(f"TitleScene.ts hero crew floating/misplaced (need x in 68..412, y in 324..352): {', '.join(title_issues)}")
     else:
         res.passed += 1
         if verbose:
-            res.infos.append("  [PASS] TitleScene hero grounding 3/3 heroes on lower wet street/sidewalks")
+            res.infos.append("  [PASS] TitleScene hero grounding 4/4 heroes on lower wet street/sidewalks")
 
     return res
 
@@ -2184,7 +2193,7 @@ def _frame_xy_bounds(
 def check_race(verbose: bool = False) -> GateResult:
     res = GateResult("Gate 3D: Race & Multi-Mode Assets", key="race")
 
-    # 1. race-bikes.png (384x288, 4x3 of 96x96: 12/12 non-empty, ride noseX <= 2px, wheel bottomY <= 3px)
+    # 1. race-bikes.png (384x384, 4x4 of 96x96: 16/16 non-empty, ride noseX <= 2px, wheel bottomY <= 3px)
     rb_path = SPRITES_DIR / "race-bikes.png"
     if not rb_path.exists():
         res.failures.append("Missing required race sprite: public/assets/sprites/race-bikes.png")
@@ -2193,9 +2202,9 @@ def check_race(verbose: bool = False) -> GateResult:
             im = raw.convert("RGBA")
         w, h = im.size
         ok = True
-        if (w, h) != (384, 288):
+        if (w, h) != (384, 384):
             ok = False
-            res.failures.append(f"race-bikes.png: expected 384x288, got {w}x{h}")
+            res.failures.append(f"race-bikes.png: expected 384x384, got {w}x{h}")
         else:
             chroma, opaque = count_chroma_fringe(im)
             if chroma > 0:
@@ -2204,7 +2213,7 @@ def check_race(verbose: bool = False) -> GateResult:
             empty: List[int] = []
             ride_nose_xs: List[int] = []
             ride_bottom_ys: List[int] = []
-            for row in range(3):
+            for row in range(4):
                 for col in range(4):
                     fi = row * 4 + col
                     op, _, max_x, _, max_y = _frame_xy_bounds(im, col * 96, row * 96, 96, 96)
@@ -2228,7 +2237,7 @@ def check_race(verbose: bool = False) -> GateResult:
                 res.passed += 1
                 if verbose:
                     res.infos.append(
-                        f"  [PASS] race-bikes.png             384x288 (12/12f) "
+                        f"  [PASS] race-bikes.png             384x384 (16/16f) "
                         f"rideNoseX={nose_spread}px wheelY={wheel_spread}px chroma=0.0%"
                     )
 
@@ -2263,7 +2272,7 @@ def check_race(verbose: bool = False) -> GateResult:
                 if verbose:
                     res.infos.append("  [PASS] race-hazards.png           576x192 (12/12f) chroma=0.0%")
 
-    # 3. vertical-bikes.png (256x192, 4x3 of 64x64: 12/12 non-empty, 0% chroma, cross-row nose minY spread <= 2px)
+    # 3. vertical-bikes.png (256x256, 4x4 of 64x64: 16/16 non-empty, 0% chroma, cross-row nose minY spread <= 2px)
     vb_path = SPRITES_DIR / "vertical-bikes.png"
     if not vb_path.exists():
         res.failures.append("Missing required vertical race sprite: public/assets/sprites/vertical-bikes.png")
@@ -2272,9 +2281,9 @@ def check_race(verbose: bool = False) -> GateResult:
             im = raw.convert("RGBA")
         w, h = im.size
         ok = True
-        if (w, h) != (256, 192):
+        if (w, h) != (256, 256):
             ok = False
-            res.failures.append(f"vertical-bikes.png: expected 256x192, got {w}x{h}")
+            res.failures.append(f"vertical-bikes.png: expected 256x256, got {w}x{h}")
         else:
             chroma, opaque = count_chroma_fringe(im)
             if chroma > 0:
@@ -2285,7 +2294,7 @@ def check_race(verbose: bool = False) -> GateResult:
             all_min_ys: List[int] = []
             for col in range(4):
                 col_min_ys: List[int] = []
-                for row in range(3):
+                for row in range(4):
                     fi = row * 4 + col
                     op, _, _, min_y, _ = _frame_xy_bounds(im, col * 64, row * 64, 64, 64)
                     if op == 0:
@@ -2309,7 +2318,7 @@ def check_race(verbose: bool = False) -> GateResult:
                 res.passed += 1
                 if verbose:
                     res.infos.append(
-                        f"  [PASS] vertical-bikes.png         256x192 (12/12f) "
+                        f"  [PASS] vertical-bikes.png         256x256 (16/16f) "
                         f"noseMinYSpread={max_col_min_y_spread}px chroma=0.0%"
                     )
 

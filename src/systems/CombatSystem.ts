@@ -21,7 +21,6 @@ export interface CombatCallbacks {
   onDropPickup: (item: ItemType, x: number, groundY: number) => void;
   onPopup: (text: string, x: number, y: number, color: number) => void;
   onBikerKnockOff: (biker: BikerEnemy, playerIndex: 0 | 1) => void;
-  onPropBroken?: (prop: PropEntity) => void;
   onComboHit: (playerIndex: 0 | 1, grantSuperMeter?: boolean) => void;
   onExplosion: (x: number, groundY: number, playerIndex: 0 | 1) => void;
   onHitZoom?: (scale: number, durationMs: number) => void;
@@ -300,7 +299,6 @@ export class CombatSystem {
       prop.groundY + 6
     );
     if (broke) {
-      this.cb.onPropBroken?.(prop);
       const breakSfx =
         prop.propType === 'hazard_drum'
           ? 'explosion'

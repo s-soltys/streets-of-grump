@@ -27,8 +27,8 @@ interface SelectInitData {
   startStageId?: string;
 }
 
-const GRID_START_X = 116;
-const GRID_STEP_X = 124;
+const GRID_STEP_X = 112;
+const GRID_START_X = CENTER_X - (GRID_STEP_X * (PLAYABLE_IDS.length - 1)) / 2;
 const PORTRAIT_ROW_Y = 118;
 const HERO_FOOT_Y = 306;
 
@@ -105,7 +105,7 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     this.add.bitmapText(CENTER_X, 32, FONT_SMALL, 'PLAYER SELECT', 24).setOrigin(0.5).setTint(0xffcf44);
 
-    // 3 unlocked playable hero portrait cards (100x100 frames holding 1:1 native 96x96 portraits)
+    // Unlocked playable hero portrait cards (100x100 frames holding 1:1 native 96x96 portraits)
     const unlockedSlots = ROSTER_SLOTS.filter((slot) => slot.unlocked);
     unlockedSlots.forEach((slot, i) => {
       const sx = GRID_START_X + i * GRID_STEP_X;
@@ -264,7 +264,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         if (locked) {
           frame = shoutFrame;
         } else if (entry.id === 'brian') {
-          // Only Ninja Brian blinks calmly (0->1->2->1->0 on 4f strips); Danny & Arin rest serenely on f0!
+          // Only Ninja Brian blinks calmly (0->1->2->1->0 on 4f strips); the others rest serenely on f0!
           if (frameCount >= 4) {
             if (blinkCycle < 45) frame = 1;
             else if (blinkCycle < 135) frame = 2;

@@ -212,14 +212,15 @@ export class TitleScene extends Phaser.Scene {
       this.mainHitZones.push(hitZone);
     }
 
-    // All 3 heroes grounded squarely on the lower wet sidewalks & cobblestone street (y=332..344)
+    // All 4 heroes grounded squarely on the lower wet sidewalks & cobblestone street (y=332..344)
     const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
-    const trio: Array<{ key: string; x: number; y: number; flipX: boolean; depth: number; scale: number }> = [
+    const crew: Array<{ key: string; x: number; y: number; flipX: boolean; depth: number; scale: number }> = [
       { key: 'hero-danny', x: 76, y: 332, flipX: false, depth: 8, scale: 0.96 },
       { key: 'hero-brian', x: 118, y: 344, flipX: false, depth: 9, scale: 0.92 },
-      { key: 'hero-arin', x: 404, y: 332, flipX: true, depth: 9, scale: 0.96 }
+      { key: 'hero-arin', x: 412, y: 330, flipX: true, depth: 8, scale: 0.96 },
+      { key: 'hero-jimothy', x: 366, y: 346, flipX: true, depth: 9, scale: 0.92 }
     ];
-    for (const h of trio) {
+    for (const h of crew) {
       this.addGroundedShadow(h.x, h.y + 1, 52 * h.scale, 14 * h.scale, h.depth - 1);
       const sp = this.add
         .sprite(h.x, h.y, h.key, HERO_FRAMES.idle[0])

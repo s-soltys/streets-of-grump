@@ -18,6 +18,7 @@ import { sessionStore } from './SessionStore';
  *  - Danny: GLAM STAR BURST (3-way golden star fan behind hero, breaks guards)
  *  - Brian: SHADOW KUNAI FAN (blinks behind nearest enemy & slashes them TOWARD hero!)
  *  - Arin : GRUMP RAGE UPPERCUT (sky-drops ahead with seismic pop-up shockwave!)
+ *  - Jimothy: BOWLING BALL (rolls through the lane, everybody in it goes down once)
  */
 
 export const ASSIST_COOLDOWN_MS = 8000;
@@ -52,6 +53,8 @@ interface ActiveAssist {
   durationMs: number;
   strikeDone: boolean;
   done: boolean;
+  /** Enemies the rolling Jimothy has already knocked over. */
+  bowled?: Set<EnemyEntity>;
 }
 
 export class TeamAssistSystem {
@@ -127,6 +130,9 @@ export class TeamAssistSystem {
       vz = -720;
       facing = fighter.facing;
       durationMs = 590;
+    } else if (assistId === 'jimothy') {
+      spawnX = clampX(fighter.worldX - fighter.facing * 60);
+      durationMs = 700;
     }
 
     fighter.assistCooldownMs = ASSIST_COOLDOWN_MS;
@@ -165,7 +171,7 @@ export class TeamAssistSystem {
     shadow.setDepth(spawnY - 1);
 
     const initFrame =
-      assistId === 'arin' ? HERO_FRAMES.jump[1] : assistId === 'brian' ? HERO_FRAMES.blitz[1] : HERO_FRAMES.special_off[0];
+      assistId === 'arin' ? HERO_FRAMES.jump[1] : assistId === 'brian' || assistId === 'jimothy' ? HERO_FRAMES.blitz[1] : HERO_FRAMES.special_off[0];
     const sprite = this.scene.add.sprite(Math.round(spawnX), Math.round(spawnY - spawnZ), def.textureKey, initFrame);
     sprite.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
     sprite.setScale(size.displayScale);
@@ -178,7 +184,7 @@ export class TeamAssistSystem {
         : assistId === 'brian'
           ? `${def.textureKey}:finisher`
           : `${def.textureKey}:jump`;
-    if (this.scene.anims.exists(animKey)) {
+    if (assistId !== 'jimothy' && this.scene.anims.exists(animKey)) {
       sprite.play(animKey, false);
     }
 
@@ -256,7 +262,8 @@ export class TeamAssistSystem {
       elapsedMs: 0,
       durationMs,
       strikeDone: false,
-      done: false
+      done: false,
+      bowled: assistId === 'jimothy' ? new Set() : undefined
     });
     return true;
   }
@@ -277,13 +284,14 @@ export class TeamAssistSystem {
 
     for (let i = 0; i < enemies.length; i++) {
       const en = enemies[i];
-      if (en.isUntouchable() || en.state === 'teleport') continue;
+      if (en.isUntouchable() || en.state === 'teleport' || assist.bowled?.has(en)) continue;
       if (en.state === 'knockdown' && en.wallBounceJuggleWindowMs <= 0) continue;
       const sp = en.sizeProfile;
       if (Math.abs(en.worldX - centerX) <= reachX * 0.5 + sp.hurtboxRadiusX && Math.abs(en.groundY - assist.groundY) <= depthY + sp.hurtboxDepthY * 0.5) {
         anyHit = true;
+        assist.bowled?.add(en);
         const hitDir: 1 | -1 =
-          assist.assistId === 'brian' ? assist.facing : en.worldX >= assist.worldX ? 1 : -1;
+          assist.assistId === 'brian' || assist.bowled ? assist.facing : en.worldX >= assist.worldX ? 1 : -1;
         const res = en.takeDamage(dmg, hitDir, true, true, armorDmg);
         const fxY = en.groundY + sp.hitFxOffsetY;
         const popY = en.groundY - sp.popupOffsetY;
@@ -398,7 +406,11 @@ export class TeamAssistSystem {
         a.z = Math.max(0, a.z + a.vz * dtSec);
       }
 
-      if (!a.strikeDone) {
+      if (a.bowled) {
+        a.worldX += a.facing * 420 * dtSec;
+        a.sprite.setFrame([86, 21, 87][Math.floor(a.elapsedMs / 45) % 3]);
+        this.strikeEnemyArea(a, enemies, a.worldX, 60, 34, 22, 2, 210);
+      } else if (!a.strikeDone) {
         if ((a.assistId === 'arin' && a.z <= 0) || (a.assistId !== 'arin' && a.elapsedMs >= 135)) {
           a.strikeDone = true;
           this.executeStrike(a, enemies);

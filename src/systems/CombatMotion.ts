@@ -172,7 +172,8 @@ export function enemyStrike(seq: readonly number[], remaining: number, duration:
 const TUCK = {
   danny: [-1, -18, 19, 24, 27, 28, 28, 26, 22, 20, 18, 18, 20, 22, 23, 24, 24, 23, 21],
   brian: [0, -39, 32, 32, 29, 25, 25, 26, 27, 26, 24, 21, 20, 23, 26, 27, 28, 28, 26],
-  arin: [-2, -38, 24, 22, 22, 23, 24, 23, 23, 23, 23, 25, 25, 24, 25, 25, 24, 22, 23]
+  arin: [-2, -38, 24, 22, 22, 23, 24, 23, 23, 23, 23, 25, 25, 24, 25, 25, 24, 22, 23],
+  jimothy: [0, -29, 31, 30, 30, 30, 30, 29, 29, 29, 29, 30, 30, 30, 30, 30, 29, 29, 30]
 };
 
 export function shoulderRoll(p: number, hero: keyof typeof TUCK): Pose {
@@ -184,7 +185,7 @@ export function shoulderRoll(p: number, hero: keyof typeof TUCK): Pose {
   }
   if (p >= end) {
     const u = (p - end) / (1 - end);
-    return { frame: u < 0.28 ? (hero === 'danny' ? 69 : 14) : u < 0.71 ? 42 : 43, x: 0, tilt: 0 };
+    return { frame: u < 0.28 ? (hero === 'danny' || hero === 'jimothy' ? 69 : 14) : u < 0.71 ? 42 : 43, x: 0, tilt: 0 };
   }
   const u = (p - start) / (end - start);
   const tilt = 154 * (0.65 * u + 0.35 * ease(u) - 0.5);
@@ -204,6 +205,7 @@ export function shoulderRoll(p: number, hero: keyof typeof TUCK): Pose {
 
 // The airborne poses on the three sheets have different amounts of blank
 // space below the boots. Follow the torso in flight and release at touchdown.
+// Jimothy's sheet is drawn with the torso at one height, so he needs none.
 const AIR_CENTERS: Record<string, Record<number, number>> = {
   danny: { 32: 40, 11: 45, 70: 44, 33: 41, 71: 45, 12: 47, 72: 33, 13: 27, 73: 38 },
   brian: { 32: 39, 11: 57, 33: 54, 12: 56, 13: 39 },
@@ -215,6 +217,27 @@ export function airShift(hero: string, frame: number, z: number): number {
   if (!center) return 0;
   const target = hero === 'danny' ? 43 : 47;
   return Math.round((center - target) * ease(z / 18) * 0.68);
+}
+
+/** Jimothy's super: he rolls to one side of the screen, to the other and home again. */
+export const SUPER_ROLL = { start: 0.14, end: 0.9 } as const;
+
+export function superRoll(p: number, x: number, facing: 1 | -1, minX: number, maxX: number): { x: number; frame: number } | undefined {
+  if (p < SUPER_ROLL.start || p >= SUPER_ROLL.end) return;
+  const ends = facing === 1 ? [maxX, minX] : [minX, maxX];
+  const stops = [x, ends[0], ends[1], x];
+  const total = Math.abs(stops[1] - x) + Math.abs(stops[2] - stops[1]) + Math.abs(x - stops[2]);
+  let left = total * (p - SUPER_ROLL.start) / (SUPER_ROLL.end - SUPER_ROLL.start);
+  const rolled = left;
+  for (let i = 0; i < 3; i++) {
+    const leg = stops[i + 1] - stops[i];
+    if (left <= Math.abs(leg)) {
+      const turn = Math.floor(rolled / 34) % 3;
+      return { x: stops[i] + Math.sign(leg) * left, frame: [86, 21, 87][leg * facing >= 0 ? turn : 2 - turn] };
+    }
+    left -= Math.abs(leg);
+  }
+  return { x, frame: 86 };
 }
 
 export function compactStrike(remaining: number, duration: number, threshold: number,

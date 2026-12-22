@@ -57,6 +57,11 @@ const BIRTHDAY_TOASTS: ReadonlyArray<{ x: number; color: number; lines: readonly
     x: 368,
     color: 0xf59e0b,
     lines: ['ARIN: BEST BDAY EVER!', 'ARIN: IS IT STILL THERE?', 'ARIN: NOBODY LOOK BACK!']
+  },
+  {
+    x: 176,
+    color: 0x9bd36a,
+    lines: ['JIMOTHY: *EATS CAKE*', 'JIMOTHY: *EATS CANDLE*', 'JIMOTHY: *HAPPY SNORT*']
   }
 ];
 
@@ -240,7 +245,7 @@ export class EndingScene extends Phaser.Scene {
 
     const topEntry = progressStore.getLeaderboard()[0];
     const getLines = (): string[] => [
-      'STARRING: DANNY SEXBANG, NINJA BRIAN & ARIN HANSON',
+      'STARRING DANNY SEXBANG, NINJA BRIAN, ARIN & JIMOTHY',
       topEntry
         ? `CABINET #1: ${topEntry.initials} ${String(topEntry.score).padStart(6, '0')} (${topEntry.grade}) - CLEARS: ${progressStore.getTotalClears()}`
         : 'BERLIN - GLASGOW - RETCON REALMS - THE FLEET',
@@ -503,7 +508,7 @@ export class EndingScene extends Phaser.Scene {
       });
     }
 
-    // Mini Danny / Brian / Arin birthday toast popup (rate-limited so screen stays crisp)
+    // Mini hero birthday toast popup (rate-limited so screen stays crisp)
     if (interactive && !this.photoMode && this.time.now - this.lastToastAtMs >= 1450) {
       this.lastToastAtMs = this.time.now;
       const hero = BIRTHDAY_TOASTS[this.toastHeroCursor % BIRTHDAY_TOASTS.length];

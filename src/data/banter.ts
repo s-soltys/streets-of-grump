@@ -33,6 +33,7 @@ export interface BanterEntry {
 const DANNY = { speaker: 'DANNY', speakerHeroId: 'danny' as FighterId, portraitKey: 'portrait-danny', accentColor: 0x3fa9f5 };
 const BRIAN = { speaker: 'BRIAN', speakerHeroId: 'brian' as FighterId, portraitKey: 'portrait-brian', accentColor: 0xe63946 };
 const ARIN = { speaker: 'ARIN', speakerHeroId: 'arin' as FighterId, portraitKey: 'portrait-arin', accentColor: 0xf59e0b };
+const JIMOTHY = { speaker: 'JIMOTHY', speakerHeroId: 'jimothy' as FighterId, portraitKey: 'portrait-jimothy', accentColor: 0x9bd36a };
 
 export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   // ---- stage_start ----
@@ -62,6 +63,8 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   { id: 'wc_arin_2', trigger: 'wave_clear', ...ARIN, text: 'BOOM! GET OUTTA MY FRAME, BOZOS!', mood: 2, priority: true },
   { id: 'wc_brian_1', trigger: 'wave_clear', ...BRIAN, text: '... (WIPES ONE SPECK OFF HIS SCARF.)', mood: 0, priority: true },
   { id: 'wc_brian_2', trigger: 'wave_clear', ...BRIAN, text: '... (CASUALLY COUNTS SURVIVORS: ZERO.)', mood: 0, priority: true },
+  { id: 'wc_jimothy_1', trigger: 'wave_clear', ...JIMOTHY, text: '*CHECKS THEIR POCKETS FOR SNACKS*', mood: 0, priority: true },
+  { id: 'wc_jimothy_2', trigger: 'wave_clear', ...JIMOTHY, text: '*WASHES PAWS IN A PUDDLE*', mood: 0, priority: true },
   { id: 'vr_clear_danny', trigger: 'wave_clear', key: 'w3-r', ...DANNY, text: 'WE LANDED! NOBODY ASK HOW! WE LANDED!', mood: 2, priority: true },
 
   // ---- hero_swap (7) ----
@@ -71,12 +74,15 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   { id: 'swap_brian_2', trigger: 'hero_swap', key: 'brian', ...BRIAN, text: '... (STARE INTENSIFIES BY 400 PERCENT.)', mood: 2 },
   { id: 'swap_arin_1', trigger: 'hero_swap', key: 'arin', ...ARIN, text: 'MOVE OVER! CHIN PHYSICS INCOMING!', mood: 2 },
   { id: 'swap_arin_2', trigger: 'hero_swap', key: 'arin', ...ARIN, text: 'OH ITS ON NOW! WATCH THIS COMBO!', mood: 2 },
+  { id: 'swap_jimothy_1', trigger: 'hero_swap', key: 'jimothy', ...JIMOTHY, text: '*TROTS IN AS IF HE OWNS THE STREET*', mood: 1 },
+  { id: 'swap_jimothy_2', trigger: 'hero_swap', key: 'jimothy', ...JIMOTHY, text: '*PUTS DOWN THE SANDWICH. SLOWLY.*', mood: 2 },
   { id: 'vr_swap_arin', trigger: 'hero_swap', key: 'w3-r_arin', ...ARIN, text: 'MY TURN TO DRIVE! SEAT IS STILL WARM!', mood: 2 },
 
   // ---- assist_call (3) ----
   { id: 'assist_danny', trigger: 'assist_call', key: 'danny', ...DANNY, text: 'DRIVE-BY STARLIGHT! YOU GOT THIS, PAL!', mood: 2 },
   { id: 'assist_brian', trigger: 'assist_call', key: 'brian', ...BRIAN, text: '... (BLINKS BEHIND THEM. STRIKES. GONE.)', mood: 2 },
   { id: 'assist_arin', trigger: 'assist_call', key: 'arin', ...ARIN, text: 'GRUMP DROP! YOU OWED ME ONE FOR THAT!', mood: 2 },
+  { id: 'assist_jimothy', trigger: 'assist_call', key: 'jimothy', ...JIMOTHY, text: '*IS SUDDENLY VERY ROUND*', mood: 2 },
 
   // ---- weapon_pickup (11) ----
   { id: 'wpn_cone_bat', trigger: 'weapon_pickup', key: 'cone_bat', ...DANNY, text: 'TRAFFIC MANAGEMENT! NICE SWING!', mood: 1 },
@@ -105,6 +111,7 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   { id: 'combo_danny_1', trigger: 'high_combo', ...DANNY, text: 'TEN-HIT SYMPHONY! PURE SPANDEX MAGIC!', mood: 2 },
   { id: 'combo_arin_1', trigger: 'high_combo', ...ARIN, text: 'UNSTOPPABLE! CLIP THAT! CLIP THAT NOW!', mood: 2 },
   { id: 'combo_brian_1', trigger: 'high_combo', ...BRIAN, text: '... (NODS ONCE. HIGHEST POSSIBLE PRAISE.)', mood: 0 },
+  { id: 'combo_jimothy_1', trigger: 'high_combo', ...JIMOTHY, text: '*PROUD CHITTERING*', mood: 2 },
   { id: 'combo_danny_2', trigger: 'high_combo', ...DANNY, text: 'OUTRAGEOUS COMBO! THE CROWD GOES WILD!', mood: 2 },
   { id: 'vr_wind_arin', trigger: 'high_combo', key: 'w3-r', ...ARIN, text: 'BOOST! THE CAR IS SCREAMING! SO AM I!', mood: 2 }
 ];

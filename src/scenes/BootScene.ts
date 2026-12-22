@@ -5,6 +5,7 @@ import {
   registerAnimationsForKeys,
   startSceneWithAssets
 } from '../systems/AssetRegistry';
+import { PLAYABLE_IDS } from '../data/characters';
 import { applyRetroCameraFilters } from '../systems/CameraEffects';
 import { sessionStore } from '../systems/SessionStore';
 import { resolveStageSceneKey } from '../systems/StageRouter';
@@ -92,7 +93,7 @@ export class BootScene extends Phaser.Scene {
     const corvidParam = params.get('corvid') === '1';
     const rawHero = params.get('hero');
     const heroLead: FighterId =
-      rawHero === 'danny' || rawHero === 'brian' || rawHero === 'arin' ? rawHero : 'danny';
+      PLAYABLE_IDS.find((id) => id === rawHero) ?? 'danny';
     const p2Lead: FighterId = heroLead === 'brian' ? 'danny' : 'brian';
     const weaponParam = params.get('weapon') ?? undefined;
     const rawDemoHp = params.get('demoHp');

@@ -707,8 +707,8 @@ test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore s
   assert.ok(holdEnd.dmgMult > 1);
   assert.ok(holdEnd.hpAfter >= hpBeforeHold + 18, `expected Hold Super rally heal >= +18 HP (${hpBeforeHold} -> ${holdEnd.hpAfter})`);
 
-  // Verify Brian and Arin upgraded unique supers launch cleanly
-  for (const hero of ['brian', 'arin']) {
+  // Verify Brian, Arin and Jimothy unique supers launch cleanly
+  for (const hero of ['brian', 'arin', 'jimothy']) {
     const s = await openGame(browser, t, `?stage=w1-1&hero=${hero}`);
     await s.page.evaluate(() => { current().superMeter.refill(0, 120); });
     await s.page.keyboard.down('c');
@@ -931,35 +931,55 @@ test('arcade step carries the hitbox and productized contact pose holds through 
   assert.equal(after.timeScale, 1);
 });
 
-test('Jimothy only lives in trash bins when the pitch is on, and bowls enemies over', async t => {
-  const breakBin = page => page.evaluate(() => {
-    const s = current();
-    s.combat.hitProp(s.props.find(p => p.propType === 'trash_bin'), 99, 1, 0);
-    return Boolean(s.jimothy);
+test('Jimothy plays from the start: four legs, one busy paw, a lid that comes back and a bowling super', async t => {
+  const { page, advance } = await openGame(browser, t, '?stage=w1-1&hero=jimothy');
+  const me = () => page.evaluate(() => {
+    const f = current().fighters[0];
+    return { id: f.fighterId, state: f.state, tex: f.sprite.texture.key, weapon: f.weaponSprite?.visible };
   });
-  const off = await openGame(browser, t, '?stage=w1-3');
-  await off.advance(30);
-  assert.equal(await breakBin(off.page), false);
+  assert.deepEqual([(await me()).id, (await me()).tex], ['jimothy', 'hero-jimothy']);
+  assert.equal(await page.evaluate(() => game.scene.keys.HudScene.p1Mates.filter(m => m.face.visible).length), 3);
 
-  const on = await openGame(browser, t, '?stage=w1-3&vf=jimothy:bin_cameo');
-  await on.advance(200);
-  const foes = () => on.page.evaluate(() => current().enemies.map(e => [e.hp, e.maxHp]));
-  await on.page.evaluate(() => {
-    const s = current();
-    s.props.find(p => p.propType === 'trash_bin').worldX = s.fighters[0].worldX + 40;
-    s.fighters[0].worldX = s.cameraDirector.waves?.[0]?.triggerX ?? s.fighters[0].worldX;
+  // Armed, he walks on three legs and the weapon stays in the fourth.
+  await page.evaluate(() => current().fighters[0].equipWeapon('lead_pipe'));
+  await page.keyboard.down('d');
+  await advance(40);
+  const armed = await me();
+  assert.deepEqual([armed.state, armed.tex, armed.weapon], ['walk', 'jimothy-armed', true]);
+  await page.keyboard.up('d');
+  await advance(30);
+  assert.equal((await me()).tex, 'hero-jimothy');
+
+  const wall = () => page.evaluate(() => {
+    const s = current(), f = s.fighters[0];
+    s.hitstopMs = 0;
+    f.facing = 1;
+    f.setState('idle', 0);
+    const e = s.enemies.find(e => !e.dead);
+    e.hp = e.maxHp = 9999;
+    e.worldX = f.worldX + 120;
+    e.groundY = f.groundY;
+    return e.hp;
   });
-  await on.page.keyboard.down('ArrowRight');
-  for (let i = 0; i < 40 && !(await foes()).length; i++) await on.advance(20);
-  await on.page.keyboard.up('ArrowRight');
-  await on.page.evaluate(() => {
-    const s = current(), bin = s.props.find(p => p.propType === 'trash_bin');
-    bin.worldX = s.enemies[0].worldX - 60 > s.cameraDirector.scrollX ? s.enemies[0].worldX - 60 : s.fighters[0].worldX;
-    bin.groundY = s.enemies[0].groundY;
-  });
-  assert.equal(await breakBin(on.page), true);
-  await on.advance(120);
-  assert.ok((await foes()).some(([hp, max]) => hp < max));
+  await page.keyboard.down('d');
+  for (let i = 0; i < 30 && !(await page.evaluate(() => current().enemies.some(e => !e.dead))); i++) await advance(20);
+  await page.keyboard.up('d');
+  await wall();
+  await page.evaluate(() => { const s = current(); s.superMeter.refill(0, 120); });
+  await page.keyboard.down('c');
+  await page.keyboard.down('z');
+  await advance(3);
+  await page.keyboard.up('c');
+  await page.keyboard.up('z');
+  assert.equal((await me()).state, 'super_special');
+  let far = 0;
+  for (let i = 0; i < 40; i++) {
+    await advance(4);
+    far = Math.max(far, await page.evaluate(() => Math.abs(current().fighters[0].superRollX - current().fighters[0].worldX)));
+  }
+  assert.ok(far > 100, `the ball rolls through the screen (${far} px)`);
+  assert.ok(await page.evaluate(() => current().enemies.some(e => e.maxHp === 9999 && e.hp < 9999)));
+  assert.equal((await me()).tex, 'hero-jimothy');
 });
 
 test('the world map does not spoil the worlds after Glasgow', async t => {
@@ -976,13 +996,13 @@ test('the world map does not spoil the worlds after Glasgow', async t => {
   for (const text of [first, second]) assert.doesNotMatch(text, /RETCON|FLEET|WORLD [34]/);
 });
 
-test('Studio pitches Jimothy in Batch 11 and archives Batches 01 to 10', async t => {
+test('Studio archives Batches 01 to 11 and exposes zero visual pitch flags', async t => {
   const { page } = await openGame(browser, t);
   await page.goto('https://cabinet.test/studio/index.html');
   await page.locator('#tab-pitches').click();
   const select = page.locator('#pitch-batch-select');
   assert.equal(await select.inputValue(), 'batch-11');
-  assert.equal(await page.locator('.pitch-card').count(), 1);
+  assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 1);
   await select.selectOption('batch-10');
   assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 3);
   assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 9);
@@ -1000,8 +1020,8 @@ test('Studio pitches Jimothy in Batch 11 and archives Batches 01 to 10', async t
   await select.selectOption('batch-05');
   assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 12);
   await page.locator('#tab-flags').click();
-  assert.match(await page.locator('[data-filter="visual_pitch"]').innerText(), /\(1\)/);
-  assert.equal(await page.locator('.vf-variant-select').count(), 1);
+  assert.match(await page.locator('[data-filter="visual_pitch"]').innerText(), /\(0\)/);
+  assert.equal(await page.locator('.vf-variant-select').count(), 0);
 });
 
 test('classic SoR2 HUD and productized Batch 08-10 defaults run with zero active visual flags', async t => {
@@ -1052,12 +1072,12 @@ test('classic SoR2 HUD and productized Batch 08-10 defaults run with zero active
 });
 
 test('Title and stage actors stay grounded, 2P HUD clears badges, and Corvid awakening hides persistent aura', async t => {
-  // 1. Title screen hero trio sits on lower sidewalks / wet cobblestones
+  // 1. Title screen crew sits on lower sidewalks / wet cobblestones
   const title = await openGame(browser, t);
   const trio = await title.page.evaluate(() =>
     current().heroSprites.map(h => ({ key: h.key, x: h.sprite.x, y: h.sprite.y }))
   );
-  assert.equal(trio.length, 3);
+  assert.equal(trio.length, 4);
   for (const h of trio) {
     assert.ok(h.x >= 68 && h.x <= 412, `${h.key} x=${h.x}`);
     assert.ok(h.y >= 324 && h.y <= 352, `${h.key} y=${h.y}`);

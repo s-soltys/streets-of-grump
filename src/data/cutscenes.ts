@@ -13,6 +13,7 @@ const voice = (speaker: string, portraitKey: string, side: 'left' | 'right', acc
 const danny = voice('DANNY SEXBANG', 'portrait-danny', 'left', 0x3fa9f5);
 const brian = voice('NINJA BRIAN', 'portrait-brian', 'left', 0xe63946);
 const arin = voice('ARIN HANSON', 'portrait-arin', 'left', 0xf59e0b);
+const jimothy = voice('JIMOTHY', 'portrait-jimothy', 'left', 0x9bd36a);
 const jk = voice('J.K. ROWLING', 'portrait-jk', 'right', 0xc084fc);
 const anita = voice('ANITA PILSNER', 'portrait-anita', 'right', 0xf472b6);
 const sven = voice('SVEN', 'portrait-boss_sven', 'right', 0x38bdf8);
@@ -50,7 +51,8 @@ const SCENES = {
       anita('GIVE IT UP FOR THE BIRTHDAY GIRL! ...WHERE IS THE BIRTHDAY GIRL?'),
       danny('SHE WENT FOR DRINKS! ONE ROUND! THIRTY MINUTES AGO!'),
       arin('SO SHE GOT SERVED FASTER THAN ANYONE IN BERLIN HISTORY.'),
-      brian('... (HAS ALREADY EATEN THE CORNER PIECE.)')
+      brian('... (HAS ALREADY EATEN THE CORNER PIECE.)'),
+      jimothy('*HAS ALREADY EATEN THE BUFFET.*')
     ],
     ...toCutscene('prologue_blackout')
   },
@@ -63,7 +65,7 @@ const SCENES = {
       danny('GIVE HER BACK! IT IS HER BIRTHDAY!'),
       jk('HA! YOU WILL NEVER WORK OUT MY PLAN. IT HAS A PROLOGUE, SEVEN PARTS AND AN APP.'),
       arin('SHE KIDNAPPED HER AND SHE IS MONOLOGUING? DOUBLE CRIME!'),
-      anita('SHE ALSO DID NOT TIP. GO GET HER, BOYS.')
+      anita('SHE ALSO DID NOT TIP. GO GET HER, BOYS. AND TAKE THE RACCOON.')
     ],
     ...toCutscene('berlin_prenzlberg')
   },
@@ -315,6 +317,7 @@ const SCENES = {
       arin('ROWLING SAYS SHE WILL EXPLAIN EVERYTHING IN A VERY LONG POST. NOBODY READ IT.'),
       anita('LIGHTS! MUSIC! WE PICK UP EXACTLY WHERE WE STOPPED!'),
       brian('... (HAS SAVED HER THE LAST SLICE OF CAKE.)'),
+      jimothy('*HAS NOT SAVED ANYTHING.*'),
       danny('WAIT. THE DOOR...')
     ],
     nextScene: 'EndingScene',

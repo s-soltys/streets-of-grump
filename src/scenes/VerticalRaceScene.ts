@@ -109,12 +109,14 @@ const DEFAULT_ESCAPE_CLEAR_SEC = 55.0;
 const FIGHTER_SKIFF_ROW: Readonly<Record<FighterId, number>> = {
   danny: 0,
   brian: 1,
-  arin: 2
+  arin: 2,
+  jimothy: 3
 };
 const HERO_CHASSIS_ACCENT: Readonly<Record<FighterId, number>> = {
   danny: 0x3fa9f5,
   brian: 0xe63946,
-  arin: 0xf59e0b
+  arin: 0xf59e0b,
+  jimothy: 0x9bd36a
 };
 const GOLEM_PILLAR_PATTERNS: ReadonlyArray<readonly number[]> = [
   [0, 2, 4],
@@ -2547,6 +2549,10 @@ export class VerticalRaceScene extends Phaser.Scene {
       const streak = this.add.rectangle(-10, 0, 16, 3, primaryColor, 0.65);
       const blade = this.add.triangle(4, 0, -8, -4, 10, 0, -8, 4, coreColor).setStrokeStyle(1, primaryColor);
       cont.add([streak, blade]);
+    } else if (shape === 'lid') {
+      const lid = this.add.ellipse(0, 0, 18, 9, primaryColor).setStrokeStyle(1, 0x14121a);
+      const shine = this.add.ellipse(-2, -1, 9, 3, coreColor);
+      cont.add([lid, shine]);
     } else {
       const aura = this.add.circle(0, 0, 7, primaryColor, 0.78);
       const tail = this.add.triangle(-8, 0, -8, 0, 4, -5, 4, 5, primaryColor, 0.55);

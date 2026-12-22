@@ -68,6 +68,7 @@ export type SfxName =
   | 'super_beam'
   | 'super_brian'
   | 'super_arin'
+  | 'super_jimothy'
   | 'bike_turbo'
   | 'rift_laser'
   | 'ramp_jump'
@@ -102,6 +103,7 @@ export const SFX_CATALOG: SfxCatalogItem[] = [
   { id: 'super_beam', label: 'Prism Mega-Cannon', category: 'Combat' },
   { id: 'super_brian', label: 'Shuriken Vortex Super', category: 'Combat' },
   { id: 'super_arin', label: 'Rage Quake Super', category: 'Combat' },
+  { id: 'super_jimothy', label: 'The Big Roll Super', category: 'Combat' },
   { id: 'sword_slash', label: 'Sword Slash', category: 'Weapons' },
   { id: 'weapon_swing_blunt', label: 'Blunt Swing', category: 'Weapons' },
   { id: 'weapon_cleave', label: 'Heavy Cleave', category: 'Weapons' },
@@ -210,6 +212,7 @@ const SFX_COOLDOWN_MS: Partial<Record<SfxName, number>> = {
   super_beam: 180,
   super_brian: 180,
   super_arin: 180,
+  super_jimothy: 180,
   bike_turbo: 140,
   rift_laser: 45,
   gun_laser: 55,
@@ -1396,6 +1399,18 @@ export function triggerSfx(name: SfxName, sc: SfxContext, audition?: { mode: str
           const st = t + 0.16 + k * 0.28;
           playToneSweep(sc, 150, 48, 0.22, 'sawtooth', 0.24, st);
         }
+      }
+      break;
+    }
+
+    case 'super_jimothy': {
+      // A bowling ball on wooden boards (~1.4s): rumble with passing boards, then two strikes
+      playNoiseSweep(sc, 240, 620, 0.9, 'lowpass', m ? 0.44 : 0.32, t, 1.6);
+      for (let k = 0; k < 9; k++) playToneSweep(sc, 96, 70, 0.05, 'triangle', 0.18, t + 0.08 + k * 0.095);
+      for (const at of [0.42, 0.98]) {
+        playSubImpact(sc, 170, 40, 0.3, m ? 0.6 : 0.46, t + at);
+        [1480, 1120, 1720, 930].forEach((hz, k) => playToneSweep(sc, hz, hz * 0.72, 0.09, 'triangle', 0.17, t + at + 0.012 + k * 0.034));
+        playNoiseSweep(sc, 3400, 1100, 0.2, 'bandpass', 0.26, t + at, 1.3);
       }
       break;
     }

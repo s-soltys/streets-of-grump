@@ -8,7 +8,7 @@ import type { FighterId } from '../types/game';
  * and future `VerticalRaceScene` stages via `buildRaceShotSpecs()`.
  */
 
-export type RaceProjectileShape = 'star' | 'kunai' | 'fireball';
+export type RaceProjectileShape = 'star' | 'kunai' | 'fireball' | 'lid';
 export type RaceFireAxis = 'right' | 'up' | 'down';
 
 export interface RaceWeaponPattern {
@@ -131,6 +131,21 @@ export const RACE_WEAPON_PATTERNS: Readonly<Record<FighterId, RaceWeaponPattern>
     coreColor: 0xfff0a6,
     radiusPx: 8,
     sfx: 'rift_laser'
+  },
+  jimothy: {
+    fighterId: 'jimothy',
+    weaponName: 'BIN LID BARRAGE',
+    cooldownMs: 360,
+    damage: 9,
+    speedPx: 520,
+    lateralOffsets: [0],
+    anglesDeg: [0],
+    piercing: true,
+    shape: 'lid',
+    primaryColor: 0x9aa3b2,
+    coreColor: 0xe8edf5,
+    radiusPx: 9,
+    sfx: 'weapon_throw'
   }
 };
 

@@ -9,6 +9,7 @@ import type {
   PlayerInputState,
   StageDef
 } from '../types/game';
+import { PLAYABLE_IDS } from '../data/characters';
 import { RACE_PHYSICS_CONFIG } from './RaceWeaponPatterns';
 import { sessionStore } from './SessionStore';
 import { settingsStore } from './SettingsStore';
@@ -24,7 +25,7 @@ import { settingsStore } from './SettingsStore';
  * - Zero-allocation reusable HudSnapshot + HudRaceSnapshot + combo rank builder.
  */
 
-const VALID_HERO_IDS = new Set<string>(['danny', 'brian', 'arin']);
+const VALID_HERO_IDS = new Set<string>(PLAYABLE_IDS);
 
 export interface RaceComboRank {
   readonly label: string;

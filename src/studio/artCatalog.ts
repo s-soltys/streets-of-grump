@@ -94,9 +94,9 @@ export const ART_CATALOG: ArtItem[] = [
   { title: 'Ranged & Thrown Weapon FX (12f)', path: '../assets/sprites/fx-weapons.png', group: 'sheets', note: '288×96 · 6×2 of 48×48 muzzles, bolts, brass casing, fizz-bomb & splash', alphaBackdrop: true, badge: 'V3.0' },
   { title: 'Sanctuary Raven Sheet (16f)', path: '../assets/sprites/corvid-sanctuary.png', group: 'sheets', note: '16 frames · 64×48 · 4×4 living Alexanderplatz flock', alphaBackdrop: true, badge: 'V2.0' },
   { title: 'Elder Corvid Full-Body (8f)', path: '../assets/sprites/corvid-elder.png', group: 'sheets', note: '8 frames · 96×80 · 4×2 Raven Oracle sage', alphaBackdrop: true, badge: 'V2.0' },
-  { title: 'Brexit Turbo Bikes (12f)', path: '../assets/sprites/race-bikes.png', group: 'sheets', note: '12 frames · 96×96 · 4×3 Danny / Brian / Arin hover-bikes', alphaBackdrop: true, badge: 'V2.0' },
+  { title: 'Brexit Turbo Bikes (16f)', path: '../assets/sprites/race-bikes.png', group: 'sheets', note: '16 frames · 96×96 · 4×4 Danny / Brian / Arin / Jimothy hover-bikes', alphaBackdrop: true, badge: 'V2.0' },
   { title: 'Brexit Hazards & Drone (12f)', path: '../assets/sprites/race-hazards.png', group: 'sheets', note: '12 frames · 96×96 · 6×2 barrier, red tape, ramp, coins, bus, courier, drone, toll booth', alphaBackdrop: true, badge: 'V2.0' },
-  { title: 'Getaway Convertible (12f)', path: '../assets/sprites/vertical-bikes.png', group: 'sheets', note: '12 frames · 64×64 · 4×3 top-down pink convertible, one driver per row', alphaBackdrop: true, badge: 'V2.1' },
+  { title: 'Getaway Convertible (16f)', path: '../assets/sprites/vertical-bikes.png', group: 'sheets', note: '16 frames · 64×64 · 4×4 top-down pink convertible, one driver per row', alphaBackdrop: true, badge: 'V2.1' },
   { title: 'Getaway Hazards & Airship (10f)', path: '../assets/sprites/vertical-hazards.png', group: 'sheets', note: '10 frames · 96×96 · 5×2 road block, spikes, boost, orbs, helicopter, turret, airship', alphaBackdrop: true, badge: 'V2.1' },
   { title: 'World Props Sheet', path: '../assets/sprites/props.png', group: 'sheets', note: '17 frames · 72×96 · footAnchorY 88', alphaBackdrop: true },
   { title: 'Combat & Weapon FX Sheet', path: '../assets/sprites/fx.png', group: 'sheets', note: '30 frames · 72×72 · 6×5 incl. slash arcs', alphaBackdrop: true },
@@ -120,7 +120,7 @@ interface PortraitShowcaseDef {
   moodLabels: readonly [string, string, string, string];
 }
 
-const HERO_NAMES: Record<string, string> = { danny: 'DANNY SEXBANG', brian: 'NINJA BRIAN', arin: 'ARIN HANSON' };
+const HERO_NAMES: Record<string, string> = { danny: 'DANNY SEXBANG', brian: 'NINJA BRIAN', arin: 'ARIN HANSON', jimothy: 'JIMOTHY' };
 
 /** One talking-portrait card per speaker. */
 export const PORTRAIT_SHOWCASE_DEFS: readonly PortraitShowcaseDef[] = Object.entries(PORTRAIT_ANIM_MAP).map(([portraitKey, anim]) => {

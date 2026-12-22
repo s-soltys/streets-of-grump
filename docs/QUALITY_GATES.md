@@ -113,7 +113,7 @@ Every scrolling stage uses the declarative 5-layer `StageVisualTemplate` rendere
 | **L4 Foreground** | `fg-*.png` (`960×360`) | RGBA | `1.22×` | **`>= 80%` empty transparent**; sparse ~480px framing; auto-dims during combat locks |
 
 **Multi-Mode Vehicle Swap-Lock Rules (`race`, Gate 3D):**
-- `race-bikes.png` (`384×288`, `12/12`, `0.0%` chroma, ride `noseX <= 2px`, wheel `bottomY <= 3px`), `vertical-bikes.png` (`256×192`, `12/12`, cross-row nose `minY <= 2px`), `race-hazards.png` (`576×192`, `12/12`), `vertical-hazards.png` (`480×192`, `10/10`).
+- `race-bikes.png` (`384×384`, `16/16`, `0.0%` chroma, ride `noseX <= 2px`, wheel `bottomY <= 3px`), `vertical-bikes.png` (`256×256`, `16/16`, cross-row nose `minY <= 2px`), `race-hazards.png` (`576×192`, `12/12`), `vertical-hazards.png` (`480×192`, `10/10`).
 
 ---
 
@@ -178,7 +178,7 @@ Every one of the 21 studio MP3s MUST pass all 6 hard acoustic measurements (zero
 | **3A. World Objects & Weapon Rig** | `world` | Exact dims for all 15 sheets incl. `held-weapons.png` (`720×60` 12f), `items.png` (`648×36` 18f), `hand-clasps.png` (`64×96` `4×6`), `fx-weapons.png` (`288×96` `6×2`) with `0` empty cells, `0.00%` chroma, `0` islands `<= 8px` + `0.00%` chroma across all sprite families | Hard Fail |
 | **3B. Seamless Stage Layers** | `stages` | `mid-*` `960×166`, cutout `>= 28%`, seamless alpha wrap (`rawA <= 2.0`); `fg-*` `960×360`, transparent `>= 80%`; horizontal `road-*` 2× wrap (`<= 18.0`, `<= 2.25×`, excludes vertical roads); `sky-*` `768×156` (`<= 12.0`) | Hard Fail (`WARN` -> Fail in `--strict`) |
 | **3C. Living Sanctuary** | `sanctuary` | `bg-alexanderplatz.png` opaque `480×360`; `corvid-sanctuary` & `corvid-elder` 0 empty, `0.0%` chroma, perched talon `maxY` spread `<= 1px`; `PERCH_SLOTS` in `[8..472, 48..348]` & `0` Act 4 banner overlaps `(67..413, 10..74)` | Hard Fail |
-| **3D. Race & Multi-Mode** | `race` | `race-bikes` (`12/12`, `noseX <= 2px`, `wheelY <= 3px`), `race-hazards` (`12/12`), `vertical-bikes` (`12/12`, cross-row `minY <= 2px`), `vertical-hazards` (`10/10`), vertical wrap on `road-vice-sky` (`320×512` RGB, `wrapMAD_Y <= 14.0`, `<= 2.25×`) & `wall-vice-sky` (`96×512` RGBA, `wrapMAD_Y <= 16.0`, `rawA <= 2.0`), auto 2D H+V wrap on future `floor-*.png` | Hard Fail |
+| **3D. Race & Multi-Mode** | `race` | `race-bikes` (`16/16`, `noseX <= 2px`, `wheelY <= 3px`), `race-hazards` (`12/12`), `vertical-bikes` (`16/16`, cross-row `minY <= 2px`), `vertical-hazards` (`10/10`), vertical wrap on `road-vice-sky` (`320×512` RGB, `wrapMAD_Y <= 14.0`, `<= 2.25×`) & `wall-vice-sky` (`96×512` RGBA, `wrapMAD_Y <= 16.0`, `rawA <= 2.0`), auto 2D H+V wrap on future `floor-*.png` | Hard Fail |
 | **4A. BMFont ASCII Safety** | `ascii` | `0` non-ASCII chars in comment-stripped `src/{scenes,entities,systems,data,config}/` | Hard Fail |
 | **4B. Pi Zero 2 W Budget** | `budget` | Active RGBA8 VRAM `<= 72 MB` (`WARN` at `64 MB`; Wave 6 actual `59.35 MB` across `115` PNGs), every active texture `max(w, h) <= 1280px` | Hard Fail |
 | **5. Catalog, Audio & Boot Parity** | `integrity` | `MusicTrack === RAW_TRACKS === MUSIC_TRACK_CATALOG` (**`21/21`**), `public/assets/audio/*.mp3` ↔ `trackManifest.ts` (**`21/21`**, exact bytes, `<= 6.5 MiB`), `SfxName === sfx.ts switch === SFX_CATALOG` (**`65/65`** incl. 5 v3.0 weapon SFX), `0` invalid runtime audio literals, `IN_STAGE_BANTER` ASCII `<= 46` chars, `CUTSCENES` ASCII `<= 4` BMFont rows (`<= 104` chars), `BootScene.ts` ↔ `public/assets/{art,sprites,font}` 100% PNG parity (`audio/*.mp3` lazy-streamed) | Hard Fail |

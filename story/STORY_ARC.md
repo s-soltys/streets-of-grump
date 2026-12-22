@@ -2,7 +2,7 @@
 
 The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss entrances in `src/data/bossEntrances.ts`, stages in `src/data/worlds.ts`. The older Conehead, fight dome and Scowling story is in git history before December 2026.
 
-**Premise.** The birthday girl disappears from her own party at Tipsy Bear. J.K. Rowling took her and hides her in other people's worlds. Danny, Ninja Brian and Arin go after them, one fighter on stage at a time.
+**Premise.** The birthday girl disappears from her own party at Tipsy Bear. J.K. Rowling took her and hides her in other people's worlds. Danny, Ninja Brian, Arin and Jimothy the raccoon go after them, one fighter on stage at a time.
 
 | Stop | Where | What happens | Boss |
 | --- | --- | --- | --- |
@@ -33,6 +33,8 @@ The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss ent
 - Rowling starts as a normal-looking person in a navy coat. The horror comes later.
 - The chin move always connects and never kills. That is the whole joke.
 - Boss conversations are one or two lines. A boss walks on, talks, then fights.
+- Jimothy is a real raccoon, famous in Seattle for his very short spine. He stays on four legs, holds weapons in one front paw, and the shape of his body never changes. Rolled up as a ball is the only exception.
+- Jimothy never speaks. His lines are short actions between asterisks. The joke is what he eats, steals and ignores, never how he is built.
 - The Epilogue fights with her chin only. She throws nothing.
 - The crows belong to the ritual. Other scenes do not mention or show them.
 - The world map hides everything after Glasgow until the crew has been there.
@@ -51,6 +53,7 @@ Source sheets and prompts are in `assets-src/sprites/cast` (sprites, stages, por
 python3 tools/generate_cast.py <job>          # Antigravity above its quota floor, else Codex
 OPENROUTER_API_KEY=... python3 tools/generate_cast.py --backend openrouter <job>   # about $0.05 per image
 python3 tools/build_cast_sprites.py <name>    # sheets and portraits
+python3 tools/build_jimothy.py                # Jimothy: every frame is put together from one body and four legs
 python3 tools/build_stage_layers.py <stage>   # sky, middle and road layers
 python3 tools/build_story_art.py              # cutscene panels, map, title, ending
 ```
@@ -59,7 +62,7 @@ Look at every new image before committing it. Check for: Danny's star on walls a
 
 ### Pictures to redraw
 
-These scenes already show the fight they introduce. Redraw them together with the next new characters, not one by one. Until then they stay as they are.
+These scenes already show the fight they introduce. Redraw them together with the next new characters, not one by one. Until then they stay as they are. Every older scene also misses Jimothy, who joined the crew later: add him whenever a picture is redrawn.
 
 | Picture | What it should show instead |
 | --- | --- |

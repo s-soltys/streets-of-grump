@@ -1,7 +1,7 @@
 /**
  * Multi-Batch Visual Pitch Registry (Studio-only, excluded from production builds).
  *
- * Batches 01-10 are resolved & archived. Batch 11 is active: one guest character.
+ * Batches 01-11 are resolved & archived. No active visual pitches.
  */
 
 import type { VisualFlagKey } from '../systems/VisualFlags';
@@ -87,10 +87,10 @@ export const PITCH_BATCHES: readonly PitchBatchDef[] = [
   {
     id: 'batch-11',
     number: 11,
-    title: 'Batch 11: Jimothy',
-    subtitle: 'One guest character: the oddly shaped raccoon from Seattle, now in Berlin.',
+    title: 'Batch 11: Jimothy (Resolved)',
+    subtitle: 'Archived: not a guest after all. He became the fourth playable hero.',
     createdAt: '2026-12-22',
-    status: 'active',
+    status: 'resolved',
     pitchIds: ['P115']
   },
   {
@@ -186,6 +186,7 @@ export const PITCH_BATCHES: readonly PitchBatchDef[] = [
 ];
 
 export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
+  { id: 'P115', batchId: 'batch-11', flagKey: 'jimothy', title: 'Jimothy the Raccoon', outcome: 'productized', variant: 'playable hero', note: 'Promoted from guest to fourth playable hero. The trash bin and tag-along versions are gone.' },
   { id: 'P103', batchId: 'batch-10', flagKey: 'brianSuperStyle', title: 'Brian Unique Super Finale', outcome: 'productized', variant: 'shuriken_vortex (upgraded)', note: 'Upgraded 3-wave 24-shuriken helix vortex, shadow dash slashes, 4 hit ticks & custom super_brian SFX.' },
   { id: 'P104', batchId: 'batch-10', flagKey: 'arinSuperStyle', title: 'Arin Unique Super Finale', outcome: 'productized', variant: 'rage_quake (upgraded)', note: 'Upgraded 5 cascading magma fissure geysers, lava cracks, flying rock debris & custom super_arin SFX.' },
   { id: 'P105', batchId: 'batch-10', flagKey: 'charSelectPolish', title: 'Character Select Stage Spotlight', outcome: 'rejected', variant: 'off', note: 'Dropped per user review.' },
@@ -630,32 +631,7 @@ export const RESOLVED_PITCHES: readonly ResolvedPitchRecord[] = [
   }
 ];
 
-export const VISUAL_PITCHES: readonly VisualPitchDef[] = [
-  {
-    id: 'P115',
-    batchId: 'batch-11',
-    flagKey: 'jimothy',
-    title: 'Jimothy the Raccoon',
-    tagline: 'The famous raccoon with the very short spine is in town. Nobody stands in his way for long.',
-    category: 'features',
-    scale: 'M',
-    status: 'proposed',
-    problemSolved: 'Berlin is full of raccoons, but the game has none. Trash bins only give items, never a surprise.',
-    playtestTip: 'BIN: break the trash bin right at the start of W1-3. TAG ALONG: start any stage and fight near him.',
-    launchQuery: 'stage=w1-3',
-    altLaunch: [
-      { label: 'W1-1 Streets', query: 'stage=w1-1' },
-      { label: 'W2-1 Glasgow', query: 'stage=w2-1' }
-    ],
-    variants: [
-      { id: 'off', label: 'No Jimothy', shortLabel: 'OFF', description: 'Trash bins only contain items.' },
-      { id: 'bin_cameo', label: 'Lives in the Trash Bin', shortLabel: 'BIN', description: 'Break a trash bin and he jumps out, trots off and bowls over every enemy on his way. If nobody is around, he eats first and leaves you half a kebab.', recommended: true },
-      { id: 'tagalong', label: 'Tags Along', shortLabel: 'TAG ALONG', description: 'He trots behind player 1 all the time, rolls into a nearby enemy every few seconds and sits down to eat when it is quiet.' }
-    ],
-    files: ['src/entities/JimothyEntity.ts', 'src/scenes/StageScene.ts', 'src/systems/CombatSystem.ts', 'src/systems/AssetRegistry.ts'],
-    applyHint: 'Keep the chosen JimothyEntity mode, load the jimothy sheet with every stage that needs it and retire the jimothy flag.'
-  }
-];
+export const VISUAL_PITCHES: readonly VisualPitchDef[] = [];
 
 export function getPitchesForBatch(batchId: string): VisualPitchDef[] {
   return VISUAL_PITCHES.filter((p) => p.batchId === batchId);

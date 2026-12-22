@@ -94,7 +94,7 @@ export class ProjectileEntity {
     this.facing = facing;
     this.damage = damage;
     this.piercing =
-      kind === 'death_glare' || kind === 'chin_wave' || kind === 'corvid_swoop' || kind === 'star_comet';
+      kind === 'death_glare' || kind === 'chin_wave' || kind === 'corvid_swoop' || kind === 'star_comet' || kind === 'bin_lid';
     this.weaponType = thrownOpts?.weaponType;
     this.targetGroundY = thrownOpts?.targetGroundY;
     this.slashColor = thrownOpts?.slashColor;
@@ -215,6 +215,11 @@ export class ProjectileEntity {
       scaleX = 1.1;
       scaleY = 0.65;
       tint = 0xffa834;
+    } else if (kind === 'bin_lid') {
+      texture = 'bin-lid';
+      frame = 0;
+      speed = 330;
+      life = 1040;
     } else if (kind === 'retcon_bolt') {
       frame = FX_FRAMES.hit_heavy[1];
       speed = 205;
@@ -276,7 +281,9 @@ export class ProjectileEntity {
     if (tint !== 0xffffff) {
       this.sprite.setTint(tint);
     }
-    if (kind === 'corvid_swoop' && scene.anims.exists('corvid:fly')) {
+    if (kind === 'bin_lid' && scene.anims.exists('bin-lid:spin')) {
+      this.sprite.play('bin-lid:spin');
+    } else if (kind === 'corvid_swoop' && scene.anims.exists('corvid:fly')) {
       this.sprite.play('corvid:fly');
     } else if (kind === 'grenade_lob' && texture === 'fx-weapons' && scene.anims.exists('fx-weapons:fizz_bomb')) {
       this.sprite.play('fx-weapons:fizz_bomb');
@@ -290,6 +297,12 @@ export class ProjectileEntity {
     this.worldX += this.vx * dtSec;
     this.groundY += this.vy * dtSec;
     if (this.shot) this.flyShot(this.shot, dtSec, dtMs);
+    if (this.kind === 'bin_lid' && this.bounces === 0 && this.lifeMs < this.launchLifeMs / 2) {
+      // The lid comes back and may hit everybody a second time.
+      this.bounces = 1;
+      this.vx = -this.vx;
+      this.hitIds.clear();
+    }
 
     // Parabolic ballistic bounce physics for Irn-Bru Fizz-Grenades (vx:250, vz:265, g:760 -> 1 orange fizz bounce -> AoE!)
     if (this.kind === 'grenade_lob' && this.gravityZ > 0) {
