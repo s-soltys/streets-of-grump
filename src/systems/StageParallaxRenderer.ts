@@ -278,7 +278,7 @@ export class StageParallaxRenderer {
     // Layer 3: Playable Ground / Wide Road (1.00x, y=210..360)
     this.roadTile = this.createTileLayer(this.visuals.road);
 
-    // Layer 4: Sparse Foreground Parallax Framing (1.22x, RGBA, gated by FeatureFlag)
+    // Layer 4: Sparse Foreground Parallax Framing (1.22x, RGBA)
     if (this.visuals.foreground) {
       this.fgTile = this.createTileLayer(this.visuals.foreground);
       if (this.fgTile) {

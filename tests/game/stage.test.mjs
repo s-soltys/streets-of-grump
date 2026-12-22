@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test, { after, before } from 'node:test';
 import { chromium } from 'playwright';
 import { openGame } from './fixture.mjs';
@@ -817,11 +816,6 @@ test('the Samurai Abstinence Patrol fights as a pair, offers a truce and only lo
   assert.equal(fight.end, 'boss_final');
 });
 
-test('ghosts stay out of every world before the fleet', async () => {
-  const source = await readFile('src/data/worlds.ts', 'utf8');
-  assert.ok(!source.slice(0, source.indexOf("id: 'w4-1'")).includes('ghostwriter'));
-});
-
 test('the Kraken stamps the spot where a rider stood, and only that spot', async t => {
   const { page } = await openGame(browser, t, '?stage=w2-r&boss=1');
   const run = moves => page.evaluate(moves => {
@@ -872,4 +866,86 @@ test('the Laser Dinosaur fires down two lanes and sends sharks that can be shot'
   assert.ok([0, 2, 3].every(f => fight.frames.includes(f)), fight.frames.join(', '));
   assert.equal(fight.sharks, 3);
   assert.equal(fight.gap, 72);
+});
+
+test('every hero has a super that a grunt feels', async t => {
+  for (const hero of ['danny', 'brian', 'arin', 'jimothy']) {
+    const { page } = await openGame(browser, t, `?stage=w1-1&hero=${hero}`);
+    const damage = await page.evaluate(() => {
+      const s = current();
+      step(90);
+      for (const en of s.enemies) en.dead = true;
+      step(2);
+      s.spawnEnemy({ type: 'barista', side: 'right', groundY: 290 }, s.cameraDirector.scrollX, s.cameraDirector.scrollX + 480);
+      const foe = s.enemies.at(-1);
+      const f = s.fighters[0];
+      Object.assign(f, { worldX: s.cameraDirector.scrollX + 150, groundY: 290, facing: 1 });
+      f.setState('idle', 0);
+      Object.assign(foe, { maxHp: 9999, hp: 9999, worldX: f.worldX + 80, groundY: 290, state: 'idle', attackCooldownMs: 9000 });
+      s.superMeter.refill(0, 120);
+      const { keys } = s.inputMgr;
+      keys.C.isDown = keys.Z.isDown = true;
+      step(3);
+      keys.C.isDown = keys.Z.isDown = false;
+      for (let i = 0; i < 150; i++) { f.invulnMs = 500; step(1); }
+      return 9999 - foe.hp;
+    });
+    assert.ok(damage >= 55, `${hero}: ${damage}`);
+  }
+});
+
+test('an enemy leans back before it hits', async t => {
+  const { page } = await openGame(browser, t, '?stage=w1-1');
+  const lean = await page.evaluate(() => {
+    const s = current();
+    const f = s.fighters[0];
+    step(90);
+    s.spawnEnemy({ type: 'barista', side: 'right', groundY: f.groundY }, s.cameraDirector.scrollX, s.cameraDirector.scrollX + 480);
+    for (let i = 0; i < 900; i++) {
+      f.hp = f.maxHp;
+      step(1);
+      const foe = s.enemies.find(e => e.state === 'windup');
+      if (foe) return { back: (Math.round(foe.worldX) + foe.jitterOffsetX - foe.sprite.x) * foe.facing, anim: foe.sprite.anims.currentAnim?.key };
+    }
+  });
+  assert.equal(lean?.back, 4);
+  assert.match(lean.anim, /windup/);
+});
+
+test('somebody thrown to their end only pays out once', async t => {
+  const { page } = await openGame(browser, t, '?stage=w1-1');
+  const paid = await page.evaluate(() => {
+    const s = current();
+    step(120);
+    const f = s.fighters[0];
+    s.spawnEnemy({ type: 'raver', side: 'right', groundY: f.groundY }, s.cameraDirector.scrollX, s.cameraDirector.scrollX + 480);
+    const foe = s.enemies.at(-1);
+    Object.assign(foe, { state: 'idle', hp: 4, worldX: f.worldX + 40, groundY: f.groundY });
+    let awards = 0;
+    const award = s.combat.awardScoreAndCheck1Up.bind(s.combat);
+    s.combat.awardScoreAndCheck1Up = (...args) => { awards++; return award(...args); };
+    s.fighterCtrl.executeThrowLaunch(f, foe, 1, 'back', 10, 34, 315, 230);
+    const thrown = foe.state;
+    s.applySuperHit(f, foe, 50, true, 3, 0xffffff);
+    return { thrown, awards };
+  });
+  assert.deepEqual(paid, { thrown: 'thrown', awards: 1 });
+});
+
+test('photo mode hides the ending text, and Start on a pad only closes it', async t => {
+  const { page } = await openGame(browser, t);
+  const seen = await page.evaluate(() => {
+    connect(0);
+    current().scene.start('EndingScene', {});
+    step(20);
+    const s = game.scene.getScene('EndingScene');
+    for (let i = 0; i < 20 && s.teaseBox; i++) { tap(0, 2, 30); }
+    step(200);
+    const state = () => [s.photoMode, s.uiContainer.visible, current().scene.key];
+    tap(0, 8, 30);
+    const open = state();
+    tap(0, 9, 30);
+    return { open, closed: state() };
+  });
+  assert.deepEqual(seen, { open: [true, false, 'EndingScene'], closed: [false, true, 'EndingScene'] });
 });

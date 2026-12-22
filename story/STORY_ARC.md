@@ -7,7 +7,7 @@ The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss ent
 | Stop | Where | What happens | Boss |
 | --- | --- | --- | --- |
 | Prologue | Tipsy Bear, Berlin | Drag show, smoke, blackout, Rowling monologues | |
-| W1-1 | Prenzlauer Berg | Prams, oat milk and quiet hours | Pram dad |
+| W1-1 | Prenzlauer Berg | Prams, oat milk and quiet hours | None. The last wave has two pram dads |
 | W1-2 | The club queue | Sven only speaks German, Arin translates it wrong | Sven |
 | W1-3 | U8 | A fight nobody can win. No life is lost | Baki |
 | Ritual | Alexanderplatz | The crows on the world clock bless the crew: permanent buff | |
@@ -16,8 +16,8 @@ The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss ent
 | W2-2 | Royal Exchange Square | The statue has a cone on its head. Nobody mentions it | The Duke: mounted, then on foot |
 | W2-R | Channel tunnel | The Brexit, a race. The band once released him, now he works for customs | The Kraken |
 | W2-3 | Clifftop | Short fight, then she writes the crew into other games | Rowling, human |
-| W3-1, 2 | Orcrimmar | The raid has planned for six hours | Leeroy Jenkins |
-| W3-3, 4 | Green Grill Zone | Robots, then the first trailer design | Ugly Sonic |
+| W3-1, 2 | Orcrimmar | The raid has planned for six hours | Leeroy Jenkins, at the end of W3-2 |
+| W3-3, 4 | Green Grill Zone | Robots, then the first trailer design | Ugly Sonic, at the end of W3-4 |
 | W3-5 | Crystal temple | Final Fantasy and Zelda in one budget | The Tutorial, an owl |
 | W3-6 | Cathedral | A girl in a crystal, but it is a different kidnapping. Afterwards Ninja Brian finishes him with Danny as a club, in a cutscene | The Necromancer |
 | W3-7, R | Vice-ish City | Lucia and Jason lend the car, the car can fly | The Laser Dinosaur, on the hijacked HMS Subtext |

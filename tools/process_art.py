@@ -34,7 +34,7 @@ SOURCE_DIRS = [
         "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/bee46164-f0a8-4040-8767-29adda54d6a0"
     ),
 ]
-OUT_DIR = Path("/home/antigravity/streets-of-grump/public/assets/art")
+OUT_DIR = Path(__file__).resolve().parent.parent / "public" / "assets" / "art"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 ONLY_TARGETS: set[str] | None = None
 

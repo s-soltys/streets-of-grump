@@ -318,3 +318,9 @@ test('AssetRegistry covers every stage, race, cutscene, sanctuary, and ending wi
   check('CorvidRitualScene');
   check('EndingScene');
 });
+
+test('ghosts stay out of every world before the fleet', () => {
+  for (const stage of ALL_STAGES) {
+    assert.equal(JSON.stringify(stage).includes('ghostwriter'), stage.worldIndex === 3, stage.id);
+  }
+});

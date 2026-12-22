@@ -358,7 +358,7 @@ export class CharacterSelectScene extends Phaser.Scene {
     const stats: Array<[string, number]> = [
       ['POWER', def.stats.power],
       ['SPEED', def.stats.speed],
-      ['TECH', def.stats.technique],
+      ['HEALTH', def.stats.health],
       ['JUMP', def.stats.jump]
     ];
     stats.forEach(([label, val], idx) => {

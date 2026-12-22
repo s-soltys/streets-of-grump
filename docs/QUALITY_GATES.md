@@ -141,11 +141,10 @@ Every one of the 21 studio MP3s MUST pass all 6 hard acoustic measurements (zero
 
 ---
 
-## 6. Combat Feel, Phaser 4, 19 Feature Flags & Pi Zero 2 W Guardrails
+## 6. Combat Feel, Phaser 4 & Pi Zero 2 W Guardrails
 
 ### Combat Feel, Boss Polish & Ergonomics
-- **Responsive Core Moveset:** Tactical Dodge/Roll (`260ms`, `160ms` i-frames, Just-Evade counter cancel), True Sprint (`1.42×`) + Running Blitz, Unarmed Back-Attack (`Attack+Jump`), Corner Wall-Bounce Juggle (`WALL JUGGLE! +300`), 12-weapon 4-archetype melee/shooting/throwing loop, and optional cinematic **`bossIntroCards`** (default ON; auto-skipped in `piPerformanceMode`).
-- **19 Runtime Feature Flags (`FeatureFlags.ts`):** `17` default ON (`softTintedOutlines`, `modernColorDepth`, `enhancedAtmosphere`, `foregroundParallax`, `hitStopAndShake`, `dynamicHitZoom`, `playerFootstepDust`, `enemyHealthBars`, `enemyTelegraphs`, `enemyPoiseSystem`, `bossIntroCards`, `modernAudioMix`, `bonusRaceStage`, `bonusVerticalStage`, `inStageBanter`, `teamAssist`, `superMeterMode`) and `2` default OFF (`coopFriendlyFire`, `piPerformanceMode`).
+- **Responsive Core Moveset:** Tactical Dodge/Roll (`260ms`, `160ms` i-frames, Just-Evade counter cancel), True Sprint (`1.42×`) + Running Blitz, Unarmed Back-Attack (`Attack+Jump`), Corner Wall-Bounce Juggle (`WALL JUGGLE! +300`), 12-weapon 4-archetype melee/shooting/throwing loop.
 - **Zero-Overlap `480×360` HUD & Pause Sync:** Bottom-left Enemy/Boss HP (`x=8..276`) and bottom-right `BanterOverlay` (`x=282..474, y=306..356`, `192×50`) keep a 6px gutter; `PauseScene` pauses and resumes `HudScene` alongside `parentSceneKey`.
 
 ### Phaser 4 Hard Safety Rules
@@ -166,7 +165,6 @@ Every one of the 21 studio MP3s MUST pass all 6 hard acoustic measurements (zero
   - **`> 72 MB`:** **HARD FAIL** — mandatory `WorldLoaderScene` lazy streaming.
 - **Single-Texture WebGL Ceiling:** Every active PNG MUST satisfy `max(width, height) <= 1280px` (V3 64f hero sheets strictly `960×960`).
 - **Studio Audio RAM & Bundle Ceiling:** 2-track decoded LRU `< 9 MB` RAM; 21 MP3s on disk `6.03 MiB <= 6.5 MiB`.
-- **`piPerformanceMode` Caps:** Cap simultaneous Web Audio fallback voices `<= 22`, zero chorus LFO, auto-skip `bossIntroCards`, disable WebGL camera filters & heavy ghost afterimages, lock `CameraDirector2D` zoom to `1.0`, cap sanctuary ravens (`8`).
 
 ---
 

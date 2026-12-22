@@ -1,4 +1,4 @@
-import type { FighterDef, FighterId, RosterSlotId } from '../types/game';
+import type { FighterDef, FighterId } from '../types/game';
 
 /**
  * 6-Slot Streets of Rage 2-style character roster (calibrated for 480x360 modern-retro canvas).
@@ -18,7 +18,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     hudKey: 'hud-danny',
     sizeClass: 'standard',
     strideCyclePx: 70,
-    stats: { power: 3, speed: 4, technique: 4, jump: 4 },
+    stats: { power: 3, speed: 4, health: 3, jump: 4 },
     maxHp: 96,
     walkSpeedX: 142,
     walkSpeedY: 88,
@@ -50,7 +50,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     unlocked: true,
     name: 'NINJA BRIAN',
     shortName: 'BRIAN',
-    title: 'SILENT PH.D ASSASSIN',
+    title: 'SILENT PH.D. ASSASSIN',
     accentColor: 0xe63946,
     textureKey: 'hero-brian',
     portraitKey: 'portrait-brian',
@@ -58,7 +58,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     hudKey: 'hud-brian',
     sizeClass: 'standard',
     strideCyclePx: 76,
-    stats: { power: 3, speed: 5, technique: 5, jump: 5 },
+    stats: { power: 3, speed: 5, health: 2, jump: 5 },
     maxHp: 84,
     walkSpeedX: 166,
     walkSpeedY: 102,
@@ -97,7 +97,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     hudKey: 'hud-arin',
     sizeClass: 'standard',
     strideCyclePx: 70,
-    stats: { power: 5, speed: 3, technique: 3, jump: 3 },
+    stats: { power: 5, speed: 3, health: 4, jump: 3 },
     maxHp: 110,
     walkSpeedX: 128,
     walkSpeedY: 80,
@@ -120,7 +120,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     superName: 'CHIN CATACLYSM',
     blitzName: 'RAGE CHARGE',
     offProjectileKind: 'chin_wave',
-    tagQuips: ['IM NOT MAD, YOURE MAD!', 'UNAVOIDABLE CHIN!', 'OH COME ON!'],
+    tagQuips: ["I'M NOT MAD, YOU'RE MAD!", 'UNAVOIDABLE CHIN!', 'OH COME ON!'],
     victoryLine: 'I WAS NOT EVEN MAD!'
   },
   {
@@ -138,7 +138,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     sizeClass: 'standard',
     sizeOverride: { targetHeightPx: 57, hurtboxHeightZ: 54, shadowWidth: 44 },
     strideCyclePx: 45,
-    stats: { power: 4, speed: 4, technique: 2, jump: 3 },
+    stats: { power: 4, speed: 4, health: 5, jump: 3 },
     maxHp: 114,
     walkSpeedX: 134,
     walkSpeedY: 84,
@@ -151,7 +151,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
       blitz: 26,
       specialDef: 21,
       specialOff: 15,
-      superSpecial: 22,
+      superSpecial: 31,
       knee: 14,
       throwDmg: 30,
       tagBurst: 18
@@ -176,7 +176,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     hudKey: 'hud-brian',
     sizeClass: 'standard',
     strideCyclePx: 74,
-    stats: { power: 0, speed: 0, technique: 0, jump: 0 },
+    stats: { power: 0, speed: 0, health: 0, jump: 0 },
     maxHp: 100,
     walkSpeedX: 136,
     walkSpeedY: 84,
@@ -206,7 +206,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     hudKey: 'hud-arin',
     sizeClass: 'standard',
     strideCyclePx: 74,
-    stats: { power: 0, speed: 0, technique: 0, jump: 0 },
+    stats: { power: 0, speed: 0, health: 0, jump: 0 },
     maxHp: 100,
     walkSpeedX: 136,
     walkSpeedY: 84,
@@ -235,6 +235,3 @@ export const FIGHTER_MAP: Record<FighterId, FighterDef> = {
   jimothy: ROSTER_SLOTS[3]
 };
 
-export function getFighterDef(id: RosterSlotId): FighterDef {
-  return ROSTER_SLOTS.find((f) => f.id === id) ?? ROSTER_SLOTS[0];
-}

@@ -7,8 +7,9 @@ let browser;
 before(async () => { browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] }); });
 after(async () => { await browser?.close(); });
 
-async function playCampaign(t, usePads) {
-  const { page, selectCoop, press } = await openGame(browser, t);
+/** Two simple players walk up to the nearest enemy and hit it, from the title to the ending. */
+async function playCampaign(t, { usePads = false, difficulty = 'normal' } = {}) {
+  const { page, selectCoop, press } = await openGame(browser, t, '', { difficulty });
   await selectCoop();
   if (usePads) {
     await page.evaluate(async () => { connect(0); connect(3); tap(0, 2); tap(3, 2, 75); await settleLoader(); });
@@ -16,7 +17,7 @@ async function playCampaign(t, usePads) {
     await press('f');
     await press('j', 75);
   }
-  const trace = await page.evaluate(async usePads => {
+  const trace = await page.evaluate(async ({ usePads, difficulty }) => {
     const visited = new Set();
     function chase(s, fighter, keys, bindings, frame) {
       const [left, right, up, down, attack] = bindings;
@@ -60,10 +61,14 @@ async function playCampaign(t, usePads) {
         previous = name;
       }
       if (name === 'StageScene') {
+        // On Hard the question is whether every stage leads to the next one, not whether two robots are good enough.
+        // The U8 fight has to be lost.
+        if (difficulty === 'hard' && s.stageDef.id !== 'w1-3') for (const f of s.fighters) if (f.hp > 0) f.hp = f.maxHp;
+        if (s.enemies.some(e => e.difficulty !== difficulty)) throw new Error('wrong difficulty');
         chase(s, s.fighters[0], keys, ['A', 'D', 'W', 'S', 'F'], frame);
         chase(s, s.fighters[1], keys, ['LEFT', 'RIGHT', 'UP', 'DOWN', 'J'], frame);
       } else if (name?.endsWith('RaceScene')) {
-        // Baseline for the current races. Replace with steering when gates land.
+        // The races can be won without steering. See DECISIONS in Dev Studio.
         if (usePads) {
           button(0, 2, true);
           button(3, 2, true);
@@ -80,10 +85,11 @@ async function playCampaign(t, usePads) {
       fighters: scene.fighters?.map(f => [f.state, f.hp, f.worldX, f.groundY]),
       targets: scene.enemies?.map(f => [f.def.type, f.state, f.hp, f.worldX, f.groundY])
     }];
-  }, usePads);
+  }, { usePads, difficulty });
   assert.deepEqual(trace, ['w1-1', 'w1-2', 'w1-3', 'w1-4', 'w2-1', 'w2-2', 'w2-r', 'w2-3',
     'w3-1', 'w3-2', 'w3-3', 'w3-4', 'w3-5', 'w3-6', 'w3-7', 'w3-r', 'w4-1', 'w4-2', 'ending']);
 }
 
-test('Normal reaches the ending through all 18 stages on shared keys', t => playCampaign(t, false));
-test('Normal reaches the ending through all 18 stages on simulated gamepads', t => playCampaign(t, true));
+test('Normal reaches the ending through all 18 stages on shared keys', t => playCampaign(t));
+test('Normal reaches the ending through all 18 stages on simulated gamepads', t => playCampaign(t, { usePads: true }));
+test('Hard leads through the same 18 stages to the ending', t => playCampaign(t, { difficulty: 'hard' }));

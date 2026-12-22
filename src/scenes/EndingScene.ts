@@ -256,7 +256,7 @@ export class EndingScene extends Phaser.Scene {
     this.uiContainer.add(this.creditsText);
 
     this.footerText = this.add
-      .bitmapText(460, 346, FONT_SMALL, 'PHOTO   TITLE>', 8)
+      .bitmapText(460, 346, FONT_SMALL, gamepadToast.isConnected() ? 'BACK: PHOTO   TITLE>' : 'H: PHOTO   TITLE>', 8)
       .setOrigin(1, 0.5)
       .setTint(0x9be2ff);
     this.uiContainer.add(this.footerText);
@@ -295,7 +295,7 @@ export class EndingScene extends Phaser.Scene {
       }
 
       if (!this.photoMode && pointer.y >= 339 && pointer.y <= 358) {
-        if (pointer.x >= 350 && pointer.x < 404) {
+        if (pointer.x >= 296 && pointer.x < 404) {
           this.togglePhotoMode();
           return;
         }
@@ -601,7 +601,8 @@ export class EndingScene extends Phaser.Scene {
 
     if (isSceneTransitioning(this)) return;
 
-    const hDown = Boolean(this.hKey?.isDown);
+    // Back on a pad does what H does on a keyboard.
+    const hDown = Boolean(this.hKey?.isDown) || this.inputMgr.isPadBackDown();
     const hJustDown = hDown && !this.hHeld;
     this.hHeld = hDown;
     if (hJustDown) {
@@ -620,7 +621,7 @@ export class EndingScene extends Phaser.Scene {
       return;
     }
 
-    if (escJustDown && this.photoMode) {
+    if (this.photoMode && (escJustDown || inp.justStart)) {
       this.togglePhotoMode();
       return;
     }

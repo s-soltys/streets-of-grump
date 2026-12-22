@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { fmSynth } from './audio/fmSynth';
+import { BUILD_ID } from './config/build';
 import { GAME_HEIGHT, GAME_WIDTH } from './config/display';
 import { mountFeedback } from './feedback/feedbackWidget';
 import { BootScene } from './scenes/BootScene';
@@ -74,6 +75,7 @@ const config: Phaser.Types.Core.GameConfig = {
   ]
 };
 
+console.info(`Streets of Grump, build ${BUILD_ID}`);
 const game = new Phaser.Game(config);
 
 // Players see a clean cabinet. ?dev=true brings back the STUDIO link and the feedback tool.

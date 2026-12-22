@@ -8,7 +8,7 @@ This document locks the canonical visual briefings, color palettes, unified `480
 
 - **Canvas & Resolution:** `480×360` internal 4:3 arcade canvas (`1.5×` of classic `320×240`), `walkMinY = 222 .. walkMaxY = 338` (`218..342` in Fight Dome / Throne arenas).
 - **Art Style Anchor:** Crisp modern-retro 32-bit arcade pixel art (*Streets of Rage 4* / *Metal Slug* / *Capcom CPS-3* aesthetic) with rich 4–5 stop shading ramps, expressive faces, weathered material textures, and **selective hue-tinted dark outlines ("sel-out")** — NEVER harsh flat `#000000` "concrete" contours and NEVER flat procedural MS-Paint shapes!
-- **Color Richness:** Extracted sprite sheets use unified **128-color** modern-retro palettes (portraits use **144-color** palettes). Classic 9-bit Sega Genesis VDP quantization (`FeatureFlags.modernColorDepth = false`) is applied non-destructively at runtime via WebGL shader.
+- **Color Richness:** Extracted sprite sheets use unified **128-color** modern-retro palettes (portraits use **144-color** palettes). Classic 9-bit Sega Genesis VDP quantization (9-BIT VDP in the options) is applied non-destructively at runtime via WebGL shader.
 - **Extraction Pipeline (`tools/extract_ai_sprites.py` v2.0):** Connected-component pose segmentation (zero cell-boundary limb slicing), HSV+distance `#FF00FF` chroma keying + 3-ring magenta un-matting, 1px pre-scale thick-ink thinning, `LANCZOS` resampling, crisp `alpha >= 155` cutoff, and selective hue-tinted contour pass.
 - **Zero-Limp Walk Generation Rule:** Never pass an existing `4×2` grid sheet as `ImagePaths` when generating new walk poses (diffusion models copy the old grid verbatim). Always pass a **single cropped idle sprite** + `portrait_*` + a color-coded mannequin pose guide (`pose_guide_walk_a.png` / `pose_guide_walk_b.png`) to generate Half-Cycle A (`0..3`, near leg forward / near arm back) and Half-Cycle B (`4..7`, far leg forward / near arm forward) cleanly.
 
@@ -59,7 +59,7 @@ This document locks the canonical visual briefings, color palettes, unified `480
 - **Corvid Awakened Visual:** Pulsing violet-gold rune ring under boots, 3 orbiting obsidian-violet/gold feathers, radiant violet-cyan surge on finishers/specials.
 
 ### 2. Ninja Brian (`hero-brian`)
-- **Role:** Silent Ph.D Assassin (Speed / Technique / Death Glare)
+- **Role:** Silent Ph.D. Assassin (Speed / Technique / Death Glare)
 - **Size Class & Height:** `standard` (`120×120`, `footAnchorY: 114`), Target Idle Height **`86 px`** (`strideCyclePx: 84`)
 - **Palette:** Matte Obsidian `#1A1D29`, Charcoal Slate `#343A4E`, Crimson Neck Scarf `#E63946`, Steel Kunai `#CBD5E1`, Cold Stare White `#F8FAFC`, Sel-Out Slate Navy `#181C2E`
 - **Canonical Visual Brief:** Sleek ninja draped head-to-toe in matte dark-charcoal cloth hood, mask, and gi with crisp cool-slate fold highlights so silhouettes pop against dark Glasgow/Berlin alleys; crimson red neck scarf with two fluttering rear tails; dark waist belt, wrapped forearms/shins, dark tabi shoes with red sole trim; ONLY his unblinking, intensely glaring eyes are visible. Deadpan posture, zero grin.
@@ -76,7 +76,14 @@ This document locks the canonical visual briefings, color palettes, unified `480
 - **Animated Portrait (`portrait-arin-anim.png`):** `0` closed-mouth grumpy scowl, `1` mid-rant grumbling talk, `2` furious flame roar.
 - **Corvid Awakened Visual:** Violet-gold rune ring + orbiting feathers amplifying Grump Rage and Chin Shockwave.
 
-### 4–6. Future Character Slots (`slot4`, `slot5`, `slot6`) — Drop-In Template
+### 4. Jimothy (`hero-jimothy`)
+- **Role:** Just a raccoon (sturdy, strong, short reach / Bin Lid / Bowling Ball / The Big Roll)
+- **Size Class & Height:** `standard` cell (`120×120`, `footAnchorY: 114`), Target Height **`57 px`** (`strideCyclePx: 45`): his back reaches the waist of the men
+- **Canonical Visual Brief:** The real raccoon from Seattle with a very short spine. Always on four legs, round high back, ringed tail, dark mask. A weapon goes into one front paw. The shape of his body never changes. Rolled up as a ball is the only exception. No clothes, no party hat, no human gestures.
+- **How he is made:** `tools/build_jimothy.py` builds every frame from one body and four legs. Never redraw him standing up or as a person.
+- **Voice:** none. His lines are short actions between asterisks. The joke is what he eats, steals and ignores, never how he is built.
+
+### 5–6. Future Character Slots (`slot5`, `slot6`): Drop-In Template
 1. Generate canonical `portrait_<id>` (`1:1`), `portrait_<id>_anim` (`16:9` 3×1), `sprite_<id>_a` & `sprite_<id>_b` (`16:9` 4×2), `sprite_<id>_actions` (`16:9` 4×2), plus `sprite_<id>_walk_a` & `sprite_<id>_walk_b` (`16:9` 1×4 using `pose_guide_walk_{a,b}.png`).
 2. Add 1 line to `HERO_SPECS` in `tools/extract_ai_sprites.py` and run `python3 tools/extract_ai_sprites.py` (automatically extracts `960×480` sheet, `96×96`/`36×36`/`288×96` portraits, and auto-measures `WEAPON_SOCKETS`!).
 3. Register the hero in `ROSTER_SLOTS` (`src/data/characters.ts`) and a brief in `src/studio/cast.ts`. Tag-swap, Weapon Combat 2.0, Corvid Awakening aura, and `CorvidRitualScene` positioning work automatically!

@@ -46,7 +46,7 @@ from extract_world_assets import (  # noqa: E402
 )
 from process_art import enhance_stage, fit_cover, quantize_modern_rgb  # noqa: E402
 
-REPO_ROOT = Path("/home/antigravity/streets-of-grump")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 ART_DIR = REPO_ROOT / "public/assets/art"
 SPR_DIR = REPO_ROOT / "public/assets/sprites"
 ART_DIR.mkdir(parents=True, exist_ok=True)

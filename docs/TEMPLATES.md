@@ -1,6 +1,6 @@
 # Streets of Grump (v3.0) — Scalable Content Templates
 
-This guide documents the **data-driven v3.0 templates** built into *Streets of Grump* (`480×360` modern-retro canvas) so new **Playable Heroes (`#4–#6`)**, **16-Frame Variable-Size Enemies & Giant `colossus` Bosses**, **12+ 4-Archetype Melee/Ranged/Thrown Weapons**, **5-Layer Parallax & Multi-Mode Stages (`World 4+`)**, **Studio MP3 Tracks**, and **Feature Flags** drop in cleanly with minimal or zero engine code edits.
+This guide documents the **data-driven v3.0 templates** built into *Streets of Grump* (`480×360` modern-retro canvas) so new **Playable Heroes (`#4–#6`)**, **16-Frame Variable-Size Enemies & Giant `colossus` Bosses**, **12+ 4-Archetype Melee/Ranged/Thrown Weapons**, **5-Layer Parallax & Multi-Mode Stages (`World 4+`)**, and **Studio MP3 Tracks** drop in cleanly with minimal or zero engine code edits.
 
 ---
 
@@ -239,56 +239,26 @@ Add the texture keys to `STAGE_PARALLAX_KEYS` in `src/scenes/BootScene.ts` (and 
 
 ---
 
-## 5. Adding a New Feature Flag
+## 5. Trying Something Out
 
-All exploratory visual, combat, stage, audio, and performance toggles live in **`src/systems/FeatureFlags.ts`** and automatically appear in:
-- `TitleScene` -> `OPTIONS & FLAGS` -> `FEATURE FLAGS`
-- In-game `PauseScene` -> `FEATURE FLAGS` (live toggleable mid-stage!)
-- Dev Studio (`/studio/`) -> `FEATURE FLAGS` tab (with `COPY ?ff= URL` & `LAUNCH GAME WITH FLAGS`)
-
-### 2-Step Recipe
-1. Add the key to `FeatureFlagKey` and append its metadata entry to `FEATURE_FLAG_CATALOG` in `src/systems/FeatureFlags.ts`:
-   ```ts
-   {
-     key: 'myNewFlag',
-     label: 'MY NEW FLAG', // Pure printable ASCII, max 20 chars (BMFont-safe!)
-     description: 'Clear 1-line summary shown in Pause, Title, and /studio/.',
-     category: 'combat',   // 'visual' | 'stage' | 'combat' | 'audio' | 'engine'
-     defaultValue: false,
-     experimental: true    // optional: shows [EXP] badge in menus
-   }
-   ```
-2. Read or subscribe anywhere in the engine:
-   ```ts
-   // Inside 60fps update() loops (O(1), zero allocations):
-   if (featureFlags.isEnabled('myNewFlag')) { ... }
-
-   // Reactive live toggle inside a Scene (always unsubscribe on SHUTDOWN!):
-   const unsub = featureFlags.subscribeKey('myNewFlag', (enabled) => { ... });
-   this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsub);
-   ```
-3. Test instantly without touching saved preferences via URL query param:
-   - `/?ff=myNewFlag:1` or `/?ff=+myNewFlag,-foregroundParallax`
-   - `/?ff=reset` clears persisted `localStorage` overrides back to v3.0 defaults.
+The old feature flags are gone: what ships is simply in the code. A visual idea with several versions goes behind `?vf=` for as long as it is open. See [`VISUAL_PITCH_WORKFLOW.md`](VISUAL_PITCH_WORKFLOW.md). A question about the design goes into `src/studio/decisions.ts`, which Dev Studio shows under DECISIONS.
 
 ---
 
 ## 6. v3.0 Arcade Systems, Hybrid Studio Audio & Live Sandbox
 
 - **Studio 1-Click Live Combat & Race Sandbox (`?stage=&hero=&weapon=`):**
-  - Any stage (including `W2-R: RIFT HIGHWAY` and `W3-R: RETCON SPIRE ASCENT`!) launches directly via `BootScene -> StageRouter`:
+  - Any stage (including the races `W2-R` and `W3-R`) launches directly via `BootScene -> StageRouter`:
     - `/?stage=w2-3&hero=brian&weapon=berlin_smg&boss=1&corvid=1`
     - `/?stage=w3-r&hero=danny&boss=1&corvid=1`
-  - Valid heroes: `danny | brian | arin`. Valid starting weapons (`ALL_WEAPON_IDS`, 12 total): `cone_bat | lead_pipe | kunai | club_mate | ubahn_baton | hero_sword | buster_blade | synth_blaster | berlin_smg | arcane_repeater | kunai_pack | irnbru_bombs`.
+  - Valid heroes: `danny | brian | arin | jimothy`. Valid starting weapons (`ALL_WEAPON_IDS`, 12 total): `cone_bat | lead_pipe | kunai | club_mate | ubahn_baton | hero_sword | buster_blade | synth_blaster | berlin_smg | arcane_repeater | kunai_pack | irnbru_bombs`.
 - **v3.0 64-Frame Hero Sheets (`HERO_V3_SHEET`, `960×960`, `8×8`) + 16f Enemies/Bosses + 6f Bikers:**
   - All 3 heroes ship `960×960` 64-frame sheets with Row 7 dedicated weapon stances (`56..63`), 64/64 `weaponSockets.ts` NEAR-hand coordinates (`alpha > 0`), and foreground `hand-clasps.png` occlusion.
   - All 5 flagship bosses (`boss-*.png`), all 8 regular enemies (`enemy-*.png`) + `miniboss-jock.png` ship 16-frame `4×4` sheets with 8-frame 3/4 walks, and all 3 bikers (`biker-*.png`) ship 6-frame `864×120` sheets.
 - **v3.0 Hybrid Studio-Rendered MP3 + Rebuilt Warm Web Audio Engine (`21` Tracks, `65` SFX):**
   - Web / GitHub Pages / Pi Zero 2 W lazy-stream 21 studio-mastered 96kbps VBR MP3s (`public/assets/audio/*.mp3`, `6.03 MiB`, sample-exact `loopStartSec`/`loopEndSec` in `src/audio/trackManifest.ts`, 2-track decoded LRU `< 9 MB` RAM, 180ms equal-power crossfades).
-  - Without an MP3 the game runs the rebuilt Warm Web Audio v3 engine (band-limited `PeriodicWave` analog oscillators + anti-fatigue velvet master EQ), with click-free live A/B toggle to Classic 16-Bit YM2612 FM (`modernAudioMix`).
+  - Without an MP3 the game runs the rebuilt Warm Web Audio v3 engine (band-limited `PeriodicWave` analog oscillators + anti-fatigue velvet master EQ).
   - `65` dual-mode SFX including 5 new v3.0 weapon SFX (`gun_laser`, `gun_smg`, `gun_arcane`, `grenade_bounce`, `gun_empty_click`).
-- **19 Runtime Feature Flags (`FeatureFlags.ts`):**
-  - `17` default ON (including `bossIntroCards`, `superMeterMode`, `bonusRaceStage`, `bonusVerticalStage`, `inStageBanter`, `teamAssist`) and `2` default OFF (`coopFriendlyFire`, `piPerformanceMode`).
 - **Persistent Arcade Cartridge Memory (`ProgressStore.ts`) & Plug-and-Play Controller Toast (`GamepadToast.ts`):**
   - Works uniformly across `'brawler'`, `'horizontal_race'`, and `'vertical_race'` modes (`S/A/B/C` per-stage grades + Top-5 cabinet leaderboard).
 
@@ -309,7 +279,6 @@ const W4_R: StageDef = {
   subtitle: 'MIDNIGHT PURSUIT',
   mode: 'horizontal_race',
   modeBadge: 'RACE',
-  campaignFeatureFlag: 'bonusRaceStage', // optional campaign toggle
   length: 28000,
   walkMinY: 204,
   walkMaxY: 336,

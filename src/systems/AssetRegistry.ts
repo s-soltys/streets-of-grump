@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { assetUrl } from '../config/build';
 import { PLAYABLE_IDS, ROSTER_SLOTS } from '../data/characters';
 import { CUTSCENES } from '../data/cutscenes';
 import { ENEMY_DEFS } from '../data/enemies';
@@ -494,6 +495,12 @@ function registerHeroAnims(scene: Phaser.Scene, key: string): void {
   }
 }
 
+/** Somebody about to hit crouches. These two have a better pose: a raised knee and two raised fists. */
+const ENEMY_WINDUP_FRAMES: Readonly<Record<string, readonly number[]>> = {
+  'enemy-corner': [16, 19],
+  'enemy-docker': [17, 2]
+};
+
 export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<string>): void {
   const heroKeys = new Set(ROSTER_SLOTS.filter((s) => s.unlocked).map((s) => s.textureKey));
 
@@ -527,6 +534,7 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
         makeAnim(scene, key, 'guard', ENEMY_V4_FRAMES.guard, 8, 0);
         makeAnim(scene, key, 'hurt', ENEMY_V4_FRAMES.hurt, 10, 0);
         makeAnim(scene, key, 'knockdown', ENEMY_V4_FRAMES.knockdown, 8, 0);
+        makeAnim(scene, key, 'windup', ENEMY_WINDUP_FRAMES[key] ?? [16, 17], 12, 0);
         if (total >= 36) {
           makeAnim(scene, key, 'grappled', ENEMY_V4_36_FRAMES.grappled, 5.5, -1);
           makeAnim(scene, key, 'grappled_hit', ENEMY_V4_36_FRAMES.grappled_hit, 10, 0);
@@ -556,8 +564,8 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
         }
         makeAnim(scene, key, 'hurt', BOSS_EXTENDED_FRAMES.hurt, 8, 0);
         makeAnim(scene, key, 'knockdown', BOSS_EXTENDED_FRAMES.knockdown, 5, 0);
-        // The beast never guards: its guard slot holds the claw wind-up.
-        if (enemyDef.role === 'boss_beast') makeAnim(scene, key, 'windup', BOSS_EXTENDED_FRAMES.guard, 8, 0);
+        // The beast never guards: its guard slot holds the claw wind-up. The human one steps back with the quill low.
+        if (enemyDef.role === 'boss_beast' || enemyDef.role === 'boss_jk') makeAnim(scene, key, 'windup', BOSS_EXTENDED_FRAMES.guard, 8, 0);
       } else if (total >= 16) {
         makeAnim(scene, key, 'idle', ENEMY_EXTENDED_FRAMES.idle, 4, -1);
         makeAnim(scene, key, 'walk', ENEMY_EXTENDED_FRAMES.walk, 10, -1);
@@ -725,12 +733,12 @@ export function streamsArt(): boolean {
 export function queueAssets(load: Phaser.Loader.LoaderPlugin, specs: readonly AssetSpec[]): void {
   for (const spec of specs) {
     if (spec.kind === 'spritesheet') {
-      load.spritesheet(spec.key, spec.path, {
+      load.spritesheet(spec.key, assetUrl(spec.path), {
         frameWidth: spec.frameWidth ?? 120,
         frameHeight: spec.frameHeight ?? 120
       });
     } else {
-      load.image(spec.key, spec.path);
+      load.image(spec.key, assetUrl(spec.path));
     }
   }
 }

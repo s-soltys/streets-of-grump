@@ -8,7 +8,7 @@ Upgrades from v1.0:
 - HSV + distance magenta keying + 3-ring chroma un-matting (zero JPEG pink/purple halo).
 - 1px pre-scale black-ink thinning + Lanczos resampling + crisp alpha>=155 cutoff.
 - Selective hue-tinted dark outlines ("sel-out") replacing concrete black crust.
-- Rich 128-color modern-retro palettes (runtime FeatureFlags.modernColorDepth toggles 9-bit VDP).
+- Rich 128-color modern-retro palettes (9-BIT VDP in the options adds the 9-bit look).
 - Unified 480x360 Entity Size-Class contract (standard 120x120, heavy 144x144, large_boss 160x160,
   colossus 208x208, biker 144x120) + 32-frame Hero sheet (8x4, 8-frame true stride walk cycle!).
 - Auto-measured multi-frame WEAPON_SOCKETS (walkFrames[8], weaponWindup, weaponCleave, etc.).
@@ -52,7 +52,7 @@ ARTIFACT_DIRS = [
     LEGACY_ARTIFACT_DIR,
 ]
 
-REPO_ROOT = Path("/home/antigravity/streets-of-grump")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 SPR_DIR = REPO_ROOT / "public/assets/sprites"
 ART_DIR = REPO_ROOT / "public/assets/art"
 SOCKET_TS = REPO_ROOT / "src/data/weaponSockets.ts"

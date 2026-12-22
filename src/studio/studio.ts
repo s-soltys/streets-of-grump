@@ -1838,7 +1838,7 @@ function initCharactersTab(): void {
       const query = `?${parts.join('&')}`;
       ref.link.dataset.gameLink = query;
       ref.link.href = buildGameHref(query, false);
-      ref.link.title = `Launch ${ref.heroName} in ${stageShort} (${weaponLabel}) with active Feature Flags`;
+      ref.link.title = `Launch ${ref.heroName} in ${stageShort} (${weaponLabel})`;
       ref.meta.textContent = `${stageShort} · ${weaponLabel}`;
     }
   };

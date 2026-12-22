@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
+import { BUILD_ID } from '../config/build';
 import { GAME_VERSION_LABEL } from '../config/display';
 import { settingsStore } from '../systems/SettingsStore';
 
@@ -54,7 +55,7 @@ export function readGameState(game: Phaser.Game): GameState {
   }
   const s = settingsStore.get();
   return {
-    version: GAME_VERSION_LABEL,
+    version: `${GAME_VERSION_LABEL} (${BUILD_ID})`,
     scene: active.map((x) => x.scene.key).join('+'),
     ...report,
     music: fmSynth.getCurrentTrack(),

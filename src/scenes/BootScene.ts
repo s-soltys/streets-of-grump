@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { assetUrl } from '../config/build';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL } from '../config/display';
 import { fmSynth } from '../audio/fmSynth';
 import {
@@ -15,6 +16,9 @@ import { applyRetroCameraFilters } from '../systems/CameraEffects';
 import { sessionStore } from '../systems/SessionStore';
 import { resolveStageSceneKey } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
+
+/** Without any new file for this long, the loading screen offers a fresh start. */
+const STALL_MS = 15000;
 
 export class BootScene extends Phaser.Scene {
   private failedAssets = new Set<string>();
@@ -33,9 +37,36 @@ export class BootScene extends Phaser.Scene {
     const border = this.add.rectangle(CENTER_X, CENTER_Y, barW, barH, 0x0b0c14);
     border.setStrokeStyle(2, 0xf5b942);
     const fill = this.add.rectangle(CENTER_X - barW / 2 + 4, CENTER_Y, 0, barH - 6, 0x48c9d6).setOrigin(0, 0.5);
+    const status = this.add
+      .text(CENTER_X, CENTER_Y + 24, 'LOADING', { fontFamily: 'monospace', fontSize: '12px', color: '#dbe2f4' })
+      .setOrigin(0.5);
+    let stall = 0;
+    const watchForStall = (): void => {
+      window.clearTimeout(stall);
+      stall = window.setTimeout(() => {
+        status.setText('THIS IS SLOW. CLICK OR PRESS ENTER TO TRY AGAIN');
+        // Files that already arrived come from the browser cache.
+        window.addEventListener('pointerdown', reloadPage, { once: true });
+        window.addEventListener('keydown', reloadOnEnter);
+      }, STALL_MS);
+    };
+    const reloadPage = (): void => window.location.reload();
+    const reloadOnEnter = (e: KeyboardEvent): void => {
+      if (e.key === 'Enter') reloadPage();
+    };
+    const calm = (): void => {
+      window.clearTimeout(stall);
+      window.removeEventListener('pointerdown', reloadPage);
+      window.removeEventListener('keydown', reloadOnEnter);
+    };
+    watchForStall();
     this.load.on(Phaser.Loader.Events.PROGRESS, (v: number) => {
       fill.width = Math.round((barW - 8) * v);
+      status.setText(`LOADING ${Math.floor(v * 100)}%`);
+      calm();
+      watchForStall();
     });
+    this.load.once(Phaser.Loader.Events.COMPLETE, calm);
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
       if ((file.key.startsWith('portrait-') && file.key.endsWith('-anim')) || file.key.startsWith('fg-')) {
         console.warn(`[BootScene] Optional art unavailable: ${file.key}`);
@@ -52,13 +83,13 @@ export class BootScene extends Phaser.Scene {
     // Dual integer BMFonts: native 8px ('arcade') + native 12px ('arcade12')
     this.load.bitmapFont(
       FONT_SMALL,
-      'assets/font/arcade-font.png',
-      'assets/font/arcade-font.xml'
+      assetUrl('assets/font/arcade-font.png'),
+      assetUrl('assets/font/arcade-font.xml')
     );
     this.load.bitmapFont(
       FONT_MED,
-      'assets/font/arcade-font-12.png',
-      'assets/font/arcade-font-12.xml'
+      assetUrl('assets/font/arcade-font-12.png'),
+      assetUrl('assets/font/arcade-font-12.xml')
     );
   }
 

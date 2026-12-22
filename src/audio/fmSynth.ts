@@ -1,3 +1,4 @@
+import { assetUrl } from '../config/build';
 import { SFX_CATALOG, triggerSfx, type SfxCatalogItem, type SfxName } from './sfx';
 import { STUDIO_TRACK_MANIFEST, type StudioTrackMeta } from './trackManifest';
 import {
@@ -1460,7 +1461,7 @@ class FmSynthEngine {
     const existing = this.rawFetchInFlight.get(track);
     if (existing) return existing;
 
-    const req = fetch(meta.src)
+    const req = fetch(assetUrl(meta.src))
       .then((res) => {
         if (!res.ok) return null;
         return res.arrayBuffer();

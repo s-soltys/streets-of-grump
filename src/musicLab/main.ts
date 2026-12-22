@@ -33,8 +33,8 @@ const versionUrl = (commit: string, id: string): string =>
 
 const GROUPS: Array<[string, string[]]> = [
   ['Menus', ['title', 'select']],
-  ['World 1 - Glasgow', ['glasgow_street', 'glasgow_subway']],
-  ['World 2 - Berlin', ['berlin_street', 'berlin_club', 'corvid_sanctuary', 'baki_arena']],
+  ['World 1 - Berlin', ['berlin_street', 'berlin_club', 'corvid_sanctuary', 'baki_arena']],
+  ['World 2 - Glasgow', ['glasgow_street', 'glasgow_subway']],
   ['World 3 - Fantasy', ['fantasy_zelda', 'fantasy_airship']],
   ['Race stages', ['rift_highway', 'spire_ascent']],
   ['Bosses', ['boss', 'yujiro_ogre', 'colossus_arena', 'final_boss']],

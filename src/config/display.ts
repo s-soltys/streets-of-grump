@@ -11,19 +11,13 @@ export const GAME_WIDTH = 480;
 export const GAME_HEIGHT = 360;
 export const CENTER_X = GAME_WIDTH / 2; // 240
 export const CENTER_Y = GAME_HEIGHT / 2; // 180
-export const RES_SCALE = 1.5;
 
 export const HUD_HEIGHT = 56;
-export const WALK_MIN_Y = 234;
-export const WALK_MAX_Y = 344;
-export const ARENA_WALK_MIN_Y = 238;
-export const ARENA_WALK_MAX_Y = 346;
 
 export const FONT_SMALL = 'arcade';
 export const FONT_MED = 'arcade12';
 
 export const PORTRAIT_SIZE = 96;
-export const HUD_ICON_SIZE = 36;
 
 export const GAME_VERSION_LABEL = 'V3.0: BIRTHDAY EDITION';
 

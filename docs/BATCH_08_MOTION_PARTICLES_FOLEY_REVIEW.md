@@ -1,5 +1,7 @@
 # Combat animation, particle & foley review · Batch 08
 
+> **Kept for history.** The choices from this batch are in the game.
+
 ## Why the roll, particles and combat audio needed a deeper pass
 
 After promoting nine Batch 07 motion tracks, auditing the actual pixel geometry of each hero sheet and tracing runtime FX and audio exposed three separate issues behind the feedback:

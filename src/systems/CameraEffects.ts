@@ -15,7 +15,7 @@ interface FilterHandles {
 const cameraFilterMap = new WeakMap<Phaser.Cameras.Scene2D.Camera, FilterHandles>();
 
 /**
- * Applies Phaser 4 WebGL external filters dynamically according to SettingsStore + FeatureFlags.
+ * Applies Phaser 4 WebGL external filters dynamically according to SettingsStore.
  *
  * Optimization for Raspberry Pi Zero 2 W:
  *  - Inactive filters are REMOVED from `camera.filters.external` so Phaser 4 skips offscreen

@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Sequence
 from PIL import Image, ImageDraw
 
-REPO_ROOT = Path("/home/antigravity/streets-of-grump")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 SPR_DIR = REPO_ROOT / "public/assets/sprites"
 SPR_DIR.mkdir(parents=True, exist_ok=True)
 

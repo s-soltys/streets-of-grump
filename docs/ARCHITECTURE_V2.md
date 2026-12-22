@@ -1,5 +1,7 @@
 # Streets of Grump (v3.0) — Multi-Mode, Weapon Rig & Hybrid Audio Architecture
 
+> **Kept for history.** This describes the game as it was in v3.0 wave 6. The feature flags, W2-R as Rift Highway and W3-R as Spire Ascent are gone. The current rules are in [`AGENTS.md`](../AGENTS.md), [`TEMPLATES.md`](TEMPLATES.md) and [`QUALITY_GATES.md`](QUALITY_GATES.md).
+
 This document records the **v3.0 Systems Architecture** spanning Waves 4–6 for *Streets of Grump* (`480×360` modern-retro canvas, Phaser 4.3.0, TypeScript 5.7, Vite 6, targeting both desktop 60 fps and Raspberry Pi Zero 2 W).
 
 ---

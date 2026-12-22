@@ -674,7 +674,7 @@ export class CombatSystem {
     return connected;
   }
 
-  /** Optional Streets of Rage 2 2P Co-op friendly-fire toggle (opt-in Feature Flag, exempts radial escape saves). */
+  /** Optional Streets of Rage 2 2P Co-op friendly-fire toggle (in the options, exempts radial escape saves). */
   public resolveCoopFriendlyFire(attacker: FighterEntity, partner: FighterEntity): boolean {
     if (!settingsStore.get().friendlyFire) return false;
     const hb = attacker.activeHitbox;
@@ -1145,7 +1145,7 @@ export class CombatSystem {
       if (thrown.dead || thrown.state !== 'thrown') continue;
       for (let j = 0; j < enemies.length; j++) {
         const other = enemies[j];
-        if (other === thrown || other.dead || other.state === 'dying' || other.state === 'thrown' || thrown.throwHitSet.has(other)) {
+        if (other === thrown || other.isUntouchable() || other.state === 'thrown' || thrown.throwHitSet.has(other)) {
           continue;
         }
         const sp = other.sizeProfile;

@@ -12,7 +12,7 @@ from pathlib import Path
 import random
 from PIL import Image, ImageDraw
 
-ROOT = Path("/home/antigravity/streets-of-grump/public/assets")
+ROOT = Path(__file__).resolve().parent.parent / "public" / "assets"
 ART = ROOT / "art"
 SPR = ROOT / "sprites"
 

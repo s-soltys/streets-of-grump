@@ -1,5 +1,7 @@
 # Proposed Architectural Refactors (Status & Deferred Pending User Approval)
 
+> **Kept for history.** These proposals were written for v1.2 to v2.1. Open decisions now live in Dev Studio under DECISIONS. The current rules are in [`AGENTS.md`](../AGENTS.md), [`TEMPLATES.md`](TEMPLATES.md) and [`QUALITY_GATES.md`](QUALITY_GATES.md).
+
 This document tracks larger, higher-risk, or scope-expanding architectural improvements across Technical Architecture, Art & Animation, Combat Design, Stage Design, and Audio Engineering. Items completed in **v1.2 Wave 3**, **v2.0 Wave 4**, and **v2.1 Wave 5** are marked `[DONE]` / `[PARTIAL]`; remaining open items are deferred pending explicit approval.
 
 ---

@@ -294,9 +294,10 @@ export class EnemyEntity {
     return false;
   }
 
-  /** Dead, dying or mid-mutation: attacks pass through without hits, numbers or combo credit. */
+  /** Dead, dying, thrown to their end or mid-mutation: attacks pass through without hits, numbers or combo credit. */
   public isUntouchable(): boolean {
-    return this.dead || this.intangible || this.state === 'dying' || this.state === 'mutate';
+    const flying = this.state === 'thrown' && this.hp <= 0; // beaten, only not on the ground yet
+    return this.dead || flying || this.intangible || this.state === 'dying' || this.state === 'mutate';
   }
 
   /** The wave can end without this one. A sleeper only counts once somebody woke it. */
@@ -2029,7 +2030,8 @@ export class EnemyEntity {
       this.state !== 'dying' && this.state !== 'knockdown' && this.def.hover
         ? Math.round(Math.sin(this.scene.time.now * 0.007) * 2) + 2
         : 0;
-    this.sprite.setPosition(rx + this.jitterOffsetX + (pose?.x ?? 0) * this.facing, Math.round(this.groundY - this.z - hover));
+    const lean = this.state === 'windup' && !this.def.rooted ? -4 : 0;
+    this.sprite.setPosition(rx + this.jitterOffsetX + ((pose?.x ?? 0) + lean) * this.facing, Math.round(this.groundY - this.z - hover));
     this.sprite.setFlipX(this.facing === -1);
     if (this.def.rooted) {
       this.cropAtFloor();

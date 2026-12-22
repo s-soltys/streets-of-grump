@@ -43,7 +43,7 @@ import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from PIL import Image, ImageDraw, ImageFont
 
-REPO_ROOT = Path("/home/antigravity/streets-of-grump")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 SPR_DIR = REPO_ROOT / "public/assets/sprites"
 LEGACY_ARTIFACTS = Path(
     "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/bee46164-f0a8-4040-8767-29adda54d6a0"

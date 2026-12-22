@@ -256,7 +256,7 @@ export type StageSceneKey =
 export interface FighterStats {
   power: number;
   speed: number;
-  technique: number;
+  health: number;
   jump: number;
 }
 
@@ -617,8 +617,6 @@ export interface VerticalRaceConfig {
   bossHudKey?: string;
   events: VerticalRaceLaneObstacle[];
 }
-
-export type VerticalRaceStageConfig = VerticalRaceConfig;
 
 export interface RoamingBossZone {
   id: string;

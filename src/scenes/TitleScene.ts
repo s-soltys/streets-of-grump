@@ -1,5 +1,5 @@
 import { controlHelp } from '../systems/ControlHelp';
-import { playerDevices } from '../systems/PlayerDevices';
+import { connectedPads, padBusy, playerDevices } from '../systems/PlayerDevices';
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import {
@@ -847,6 +847,8 @@ export class TitleScene extends Phaser.Scene {
 
     if (isSceneTransitioning(this)) return;
 
+    // Keys and clicks wake the sound for the whole page. A pad can only do it here.
+    if (!fmSynth.audioReady && connectedPads().some((pad) => pad && padBusy(pad))) fmSynth.unlock();
     const inp = this.inputMgr.poll(0, false, this.time.now);
     const escJustDown = this.inputMgr.isEscJustDown() || Boolean(inp.justPause && !inp.justStart);
     const up = inp.moveY < 0 && !this.upHeld;

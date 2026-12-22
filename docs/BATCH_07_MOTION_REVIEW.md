@@ -1,5 +1,7 @@
 # Combat animation review · Batch 07
 
+> **Kept for history.** The choices from this batch are in the game.
+
 ## What the current clips do
 
 Batch 06 gives each combo hit a physical step and gives waiting enemies room to move. The largest remaining mismatch is between **when the game resolves contact and what the sprite shows**. The first active tick is the earliest possible contact. Actual contact still depends on distance, facing and lane.

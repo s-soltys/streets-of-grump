@@ -59,7 +59,7 @@ const SCENES = {
   prologue_blackout: {
     title: 'THE PLOT THICKENS (WITH SMOKE)',
     art: 'prologue-blackout',
-    panelFocusY: 0,
+    panelFocusY: 104,
     lines: [
       jk('LOOKING FOR SOMEONE? I HAVE WRITTEN HER OUT OF THIS CHAPTER.'),
       danny('GIVE HER BACK! IT IS HER BIRTHDAY!'),
@@ -111,7 +111,7 @@ const SCENES = {
   berlin_alex_crows: {
     title: 'THE CROW-NFERENCE',
     art: 'berlin-alex-crows',
-    panelFocusY: 0,
+    panelFocusY: 84,
     music: 'corvid_sanctuary',
     lines: [
       danny('I FEEL INCREDIBLE! AND I REALLY WANT TO EAT SOMETHING OFF THE PAVEMENT!'),
@@ -325,7 +325,7 @@ const SCENES = {
   final_boss_intro: {
     title: 'THE FINAL DRAFT',
     art: 'airships',
-    panelFocusY: 0,
+    panelFocusY: 100,
     lines: [
       jk('YOU PUNCHED MY BOUNCER, MY DUKE AND MY HEDGEHOG. I WAS NOT FINISHED WITH THEM.'),
       danny('THIS IS ABOUT ONE THING, LADY. IT IS HER BIRTHDAY, AND THE CANDLES ARE GOING OUT.'),

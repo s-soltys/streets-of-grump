@@ -21,6 +21,8 @@ export interface GamepadConnectionEvent {
   name: string;
   connectedCount: number;
   activePadName: string | null;
+  /** The browser does not know this pad, so its buttons can sit in other places than the prompts say. */
+  unknownLayout?: boolean;
 }
 
 type GamepadChangeListener = (event: GamepadConnectionEvent) => void;
@@ -112,7 +114,8 @@ export class GamepadToastManager {
       index,
       name,
       connectedCount: this.pads.size,
-      activePadName: this.getActivePadName()
+      activePadName: this.getActivePadName(),
+      unknownLayout: pad.mapping !== 'standard'
     });
   };
 
@@ -246,7 +249,9 @@ export class GamepadToastManager {
       );
       const subStr = sanitizeAscii(
         event.connected
-          ? 'READY!'
+          ? event.unknownLayout
+            ? 'BUTTONS MAY DIFFER ON THIS PAD'
+            : 'READY!'
           : event.connectedCount > 0 && event.activePadName
             ? `${event.activePadName} STILL ACTIVE`
             : 'KEYBOARD ACTIVE',

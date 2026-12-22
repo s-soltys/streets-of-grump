@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import assert from 'node:assert/strict';
 
-export async function openGame(browser, t, query = '') {
+export async function openGame(browser, t, query = '', settings = null) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -52,6 +52,9 @@ export async function openGame(browser, t, query = '') {
       pads[index].timestamp++;
     };
   });
+  if (settings) {
+    await page.addInitScript(values => localStorage.setItem('streets-of-grump-settings-v1', JSON.stringify(values)), settings);
+  }
   await page.goto('https://cabinet.test/' + query);
   await page.waitForFunction(() => window.game?.scene.getScenes(true).some(s => s.scene.key !== 'BootScene' && s.scene.key !== 'SceneLoaderScene'));
   await page.evaluate(() => {

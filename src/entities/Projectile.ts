@@ -340,7 +340,7 @@ export class ProjectileEntity {
       }
     }
 
-    // Subtle Z-lane tracking assist (+/-22px cap) for thrown weapons & thrown kunai packs when Feature Flag enabled
+    // Subtle Z-lane tracking assist (+/-22px cap) for thrown weapons & thrown kunai packs
     if (
       (this.kind === 'thrown_weapon' || (this.kind === 'kunai' && this.isRangedWeapon)) &&
       this.targetGroundY !== undefined

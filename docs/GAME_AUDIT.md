@@ -1,5 +1,7 @@
 # Streets of Grump · Birthday Edition audit
 
+> **Kept for history.** This audit describes the build of 20 December 2026. The cast, the stages and many of the findings have changed since then. The current rules are in [`AGENTS.md`](../AGENTS.md), [`TEMPLATES.md`](TEMPLATES.md) and [`QUALITY_GATES.md`](QUALITY_GATES.md).
+
 20 December 2026 · `main` at `8e0ed9d` · [Implementation plan and decisions](IMPROVEMENT_PLAN.md)
 
 **After the audit** the agreed direction was to prioritize desktop couch co-op, keep Normal approachable, require steering in both campaign races and award a shared skill grade alongside individual scores. The findings below describe the audited build. See the [release order](IMPROVEMENT_PLAN.md#release-order) for the proposed changes.

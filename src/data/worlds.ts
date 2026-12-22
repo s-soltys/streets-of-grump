@@ -63,7 +63,8 @@ const W1_1 = brawler({
   ],
   pickups: [
     { type: 'cassette', x: 640, groundY: 308 },
-    { type: 'club_mate', x: 1180, groundY: 292 }
+    { type: 'club_mate', x: 1180, groundY: 292 },
+    { type: 'doner', x: 2500, groundY: 300 }
   ],
   waves: [
     wave(0, 'w1-1-a', [foe('barista', 'right', 264, 200), foe('barista', 'right', 308, 700), foe('spati', 'left', 286, 1700)]),
@@ -392,7 +393,7 @@ const W3_2 = brawler({
     { type: 'clay_pot', x: 1100, groundY: 244, drop: 'haggis' },
     { type: 'clay_pot', x: 1160, groundY: 250, drop: 'arcane_repeater' }
   ],
-  pickups: [],
+  pickups: [{ type: 'irnbru', x: 1220, groundY: 312 }],
   waves: [
     wave(0, 'w3-2-a', [
       foe('whelp', 'right', 260, 200),

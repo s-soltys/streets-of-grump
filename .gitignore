@@ -7,3 +7,8 @@ __pycache__/
 assets-src/music/takes/
 # Other people's pictures, used only to look at
 assets-src/reference/
+# Keys never belong in the repository
+.env
+.env.*
+*.key
+*.pem

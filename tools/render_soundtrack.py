@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-REPO_ROOT = Path("/home/antigravity/streets-of-grump")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 TRACKS_TS = REPO_ROOT / "src" / "audio" / "tracks.ts"
 OUT_AUDIO_DIR = REPO_ROOT / "public" / "assets" / "audio"
 MANIFEST_TS = REPO_ROOT / "src" / "audio" / "trackManifest.ts"

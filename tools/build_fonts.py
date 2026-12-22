@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 from PIL import Image
 
-ROOT = Path("/home/antigravity/streets-of-grump")
+ROOT = Path(__file__).resolve().parent.parent
 FONT_DIR = ROOT / "public/assets/font"
 FONT_DIR.mkdir(parents=True, exist_ok=True)
 

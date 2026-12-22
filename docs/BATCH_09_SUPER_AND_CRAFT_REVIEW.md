@@ -1,5 +1,7 @@
 # Batch 09 Review: Super Power-Up Mode, Power HUD & Combat Craft
 
+> **Kept for history.** The choices from this batch are in the game.
+
 ## Batch 08 Resolution (Archived)
 
 - **Accepted & Productized (12):**

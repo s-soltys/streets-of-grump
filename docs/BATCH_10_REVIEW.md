@@ -1,5 +1,7 @@
 # Batch 10 Visual Pitch Review & Closure of Batches 05, 07, and 09
 
+> **Kept for history.** The choices from this batch are in the game.
+
 ## Closed & Archived Batches
 
 All remaining open flags from **Batch 05**, **Batch 07**, and **Batch 09** have been resolved and removed from `src/systems/VisualFlags.ts`.

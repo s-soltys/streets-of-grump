@@ -255,8 +255,12 @@ export class InputManager {
 
   /** Allow leaving player select even before the first pad is claimed. */
   public selectBackPressed(): boolean {
+    return this.isEscJustDown() || this.isPadBackDown();
+  }
+
+  public isPadBackDown(): boolean {
     const back = PAD.back[0];
-    return this.isEscJustDown() || connectedPads().some(pad =>
+    return connectedPads().some(pad =>
       pad?.connected && pad.buttons[back]?.pressed && !playerDevices.heldButtons(pad)?.has(back)
     );
   }

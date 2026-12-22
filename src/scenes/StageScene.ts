@@ -553,36 +553,13 @@ export class StageScene extends Phaser.Scene {
 
   private spawnHeroCustomSuper(
     fighter: FighterEntity,
-    kind: 'brian_shadow_eclipse' | 'brian_shuriken_vortex' | 'arin_rage_quake' | 'arin_grump_cyclone' | 'jimothy_big_roll'
+    kind: 'brian_shuriken_vortex' | 'arin_rage_quake' | 'jimothy_big_roll'
   ): void {
     const dir = fighter.facing;
     if (kind === 'jimothy_big_roll') {
       this.startBigRoll(fighter);
       return;
     }
-    if (kind === 'brian_shadow_eclipse') {
-      for (let i = 0; i < 3; i++) {
-        this.time.delayedCall(i * 65, () => {
-          if (!this.scene.isActive()) return;
-          const alive = this.enemies
-            .filter((e) => !e.dead && e.state !== 'dying')
-            .sort((a, b) => Math.hypot(a.worldX - fighter.worldX, a.groundY - fighter.groundY) - Math.hypot(b.worldX - fighter.worldX, b.groundY - fighter.groundY));
-          const tgt = alive[i % Math.max(1, alive.length)];
-          if (!tgt) return;
-          const sx = Math.round(tgt.worldX);
-          const sy = Math.round(tgt.groundY - 38);
-          const slash = this.add.rectangle(sx, sy, 58, 4, 0xc084fc, 0.94).setAngle(-35 + i * 35).setBlendMode(Phaser.BlendModes.ADD).setDepth(tgt.groundY + 8);
-          const core = this.add.rectangle(sx, sy, 48, 2, 0xffcf44, 0.98).setAngle(-35 + i * 35).setBlendMode(Phaser.BlendModes.ADD).setDepth(tgt.groundY + 8.1);
-          const clone = this.add.sprite(sx - dir * 18, Math.round(tgt.groundY), fighter.def.textureKey, 20).setOrigin(0.5, fighter.sizeProfile.footAnchorY / fighter.sizeProfile.frameHeight).setTint(0x6d28d9).setAlpha(0.7).setDepth(tgt.groundY - 0.3);
-          this.tweens.add({ targets: [slash, core], scaleX: 1.4, alpha: 0, duration: 210, onComplete: () => { slash.destroy(); core.destroy(); } });
-          this.tweens.add({ targets: clone, alpha: 0, duration: 240, onComplete: () => clone.destroy() });
-          this.applySuperHit(fighter, tgt, 28, true, 3, 0xc084fc);
-          this.addShake(2.8, 90);
-        });
-      }
-      return;
-    }
-
     if (kind === 'brian_shuriken_vortex') {
       // Productized & upgraded P103: 3 waves x 8 spinning 4-point pixel shurikens + 3 shadow slashes + 4 ticks + final ring
       const ox = Math.round(fighter.worldX);
@@ -652,87 +629,63 @@ export class StageScene extends Phaser.Scene {
       return;
     }
 
-    if (kind === 'arin_rage_quake') {
-      // Productized & upgraded P104: 5 cascading magma fissure geysers across 440px, lava cracks, 185px 3-layer pillars & 8 rock chunks
-      for (let i = 0; i < 5; i++) {
-        this.time.delayedCall(i * 185, () => {
-          if (!this.scene.isActive()) return;
-          const qx = Math.round(fighter.worldX + dir * (48 + i * 98));
-          const qy = Math.round(fighter.groundY);
-          const outer = this.add.rectangle(qx, qy - 92, 46, 185, 0xe63946, 0.62).setBlendMode(Phaser.BlendModes.ADD).setDepth(qy + 6);
-          const mid = this.add.rectangle(qx, qy - 92, 26, 185, 0xf97316, 0.82).setBlendMode(Phaser.BlendModes.ADD).setDepth(qy + 6.1);
-          const core = this.add.rectangle(qx, qy - 92, 10, 185, 0xffcf44, 0.94).setBlendMode(Phaser.BlendModes.ADD).setDepth(qy + 6.2);
-          const crack = this.add.ellipse(qx, qy + 2, 86, 26, 0xffcf44, 0.3).setStrokeStyle(2.5, 0xe63946, 0.96).setDepth(qy - 0.1);
-          const seam = this.add.rectangle(qx - dir * 48, qy + 2, 98, 4, 0xf97316, 0.9).setBlendMode(Phaser.BlendModes.ADD).setDepth(qy - 0.08);
-          this.tweens.add({
-            targets: [outer, mid, core],
-            scaleX: 0.18,
-            alpha: 0,
-            duration: 460,
-            ease: 'Quad.easeOut',
-            onComplete: () => {
-              outer.destroy();
-              mid.destroy();
-              core.destroy();
-            }
-          });
-          this.tweens.add({ targets: crack, scaleX: 1.55, scaleY: 1.35, alpha: 0, duration: 540, onComplete: () => crack.destroy() });
-          this.tweens.add({ targets: seam, alpha: 0, duration: 720, onComplete: () => seam.destroy() });
-          for (let r = 0; r < 8; r++) {
-            const dx = (r - 3.5) * 14 + (r % 2 === 0 ? -4 : 4);
-            const rock = this.add.rectangle(qx + dx * 0.4, qy - 4, 5, 5, r % 3 === 0 ? 0xffcf44 : r % 2 === 0 ? 0xf97316 : 0x3b1f1e, 0.96).setDepth(qy + 7);
-            this.tweens.add({
-              targets: rock,
-              x: qx + dx * 2.1,
-              y: qy - 68 - (r % 4) * 20,
-              angle: (r % 2 === 0 ? 1 : -1) * 260,
-              alpha: 0,
-              duration: 520,
-              ease: 'Quad.easeOut',
-              onComplete: () => rock.destroy()
-            });
+    // Arin, P104: 5 cascading magma fissure geysers across 440px, lava cracks, 185px 3-layer pillars & 8 rock chunks
+    for (let i = 0; i < 5; i++) {
+      this.time.delayedCall(i * 185, () => {
+        if (!this.scene.isActive()) return;
+        const qx = Math.round(fighter.worldX + dir * (48 + i * 98));
+        const qy = Math.round(fighter.groundY);
+        const outer = this.add.rectangle(qx, qy - 92, 46, 185, 0xe63946, 0.62).setBlendMode(Phaser.BlendModes.ADD).setDepth(qy + 6);
+        const mid = this.add.rectangle(qx, qy - 92, 26, 185, 0xf97316, 0.82).setBlendMode(Phaser.BlendModes.ADD).setDepth(qy + 6.1);
+        const core = this.add.rectangle(qx, qy - 92, 10, 185, 0xffcf44, 0.94).setBlendMode(Phaser.BlendModes.ADD).setDepth(qy + 6.2);
+        const crack = this.add.ellipse(qx, qy + 2, 86, 26, 0xffcf44, 0.3).setStrokeStyle(2.5, 0xe63946, 0.96).setDepth(qy - 0.1);
+        const seam = this.add.rectangle(qx - dir * 48, qy + 2, 98, 4, 0xf97316, 0.9).setBlendMode(Phaser.BlendModes.ADD).setDepth(qy - 0.08);
+        this.tweens.add({
+          targets: [outer, mid, core],
+          scaleX: 0.18,
+          alpha: 0,
+          duration: 460,
+          ease: 'Quad.easeOut',
+          onComplete: () => {
+            outer.destroy();
+            mid.destroy();
+            core.destroy();
           }
+        });
+        this.tweens.add({ targets: crack, scaleX: 1.55, scaleY: 1.35, alpha: 0, duration: 540, onComplete: () => crack.destroy() });
+        this.tweens.add({ targets: seam, alpha: 0, duration: 720, onComplete: () => seam.destroy() });
+        for (let r = 0; r < 8; r++) {
+          const dx = (r - 3.5) * 14 + (r % 2 === 0 ? -4 : 4);
+          const rock = this.add.rectangle(qx + dx * 0.4, qy - 4, 5, 5, r % 3 === 0 ? 0xffcf44 : r % 2 === 0 ? 0xf97316 : 0x3b1f1e, 0.96).setDepth(qy + 7);
+          this.tweens.add({
+            targets: rock,
+            x: qx + dx * 2.1,
+            y: qy - 68 - (r % 4) * 20,
+            angle: (r % 2 === 0 ? 1 : -1) * 260,
+            alpha: 0,
+            duration: 520,
+            ease: 'Quad.easeOut',
+            onComplete: () => rock.destroy()
+          });
+        }
+        // The ground lifts them first and throws them only then: somebody who is already down takes no more hits.
+        const erupt = (damage: number, knock: boolean) => {
           for (const en of this.enemies) {
             if (Math.abs(en.worldX - qx) <= 74 && Math.abs(en.groundY - qy) <= 64) {
-              this.applySuperHit(fighter, en, 19, true, 3, 0xf97316);
+              this.applySuperHit(fighter, en, damage, knock, 3, 0xf97316);
             }
           }
-          this.addShake(4.2, 150);
-        });
-      }
-      return;
+        };
+        erupt(22, false);
+        this.time.delayedCall(140, () => erupt(40, true));
+        this.addShake(4.2, 150);
+      });
     }
-
-    // arin_grump_cyclone
-    const cx = Math.round(fighter.worldX);
-    const cy = Math.round(fighter.groundY);
-    for (let r = 0; r < 3; r++) {
-      const ring = this.add.ellipse(cx, cy - 16 - r * 18, 96 + r * 18, 28 + r * 4, 0xe63946, 0.18).setStrokeStyle(2, r % 2 === 0 ? 0xffcf44 : 0xe63946, 0.92).setBlendMode(Phaser.BlendModes.ADD).setDepth(cy + 6);
-      this.tweens.add({ targets: ring, scaleX: 0.45, scaleY: 0.5, alpha: 0, duration: 240, delay: r * 35, onComplete: () => ring.destroy() });
-    }
-    for (const en of this.enemies) {
-      if (en.isUntouchable()) continue;
-      if (Math.hypot(en.worldX - cx, en.groundY - cy) <= 180) {
-        en.worldX += (cx - en.worldX) * 0.42;
-      }
-    }
-    this.time.delayedCall(220, () => {
-      if (!this.scene.isActive()) return;
-      const blast = this.add.ellipse(cx, cy - 8, 60, 26, 0xffcf44, 0.35).setStrokeStyle(3, 0xe63946, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(cy + 7);
-      this.tweens.add({ targets: blast, scaleX: 3.1, scaleY: 2.6, alpha: 0, duration: 300, onComplete: () => blast.destroy() });
-      for (const en of this.enemies) {
-        if (Math.hypot(en.worldX - cx, en.groundY - cy) <= 170) {
-          this.applySuperHit(fighter, en, 34, true, 4, 0xe63946);
-        }
-      }
-      this.addShake(4.2, 160);
-    });
   }
 
   /** Jimothy goes bowling: Fighter.ts moves the ball, this knocks over whatever it meets. */
   private startBigRoll(fighter: FighterEntity): void {
-    const restMs = 340;
-    const lastHit = new Map<EnemyEntity, number>();
+    const hits = new Map<EnemyEntity, { count: number; nextAt: number }>();
     let clock = 0;
     this.time.addEvent({
       delay: 30,
@@ -749,9 +702,13 @@ export class StageScene extends Phaser.Scene {
         for (const en of this.enemies) {
           if (en.isUntouchable()) continue;
           if (Math.abs(en.worldX - x) > 32 + en.sizeProfile.hurtboxRadiusX * 0.5 || Math.abs(en.groundY - y) > 66) continue;
-          if (clock - (lastHit.get(en) ?? -restMs) < restMs) continue;
-          lastHit.set(en, clock);
-          this.applySuperHit(fighter, en, fighter.def.damage.superSpecial, true, 3, 0xffcf44);
+          const hit = hits.get(en) ?? { count: 0, nextAt: 0 };
+          if (clock < hit.nextAt) continue;
+          // He runs into them, then right over them.
+          const over = ++hit.count % 2 === 0;
+          hit.nextAt = clock + (over ? 500 : 120);
+          hits.set(en, hit);
+          this.applySuperHit(fighter, en, fighter.def.damage.superSpecial, over, 3, 0xffcf44);
           this.addShake(3.6, 120);
         }
       }
@@ -1267,7 +1224,7 @@ export class StageScene extends Phaser.Scene {
     const half = Math.min(CENTER_X - 6, text.length * 4 + 6);
     const left = this.cameraDirector.scrollX;
     const x = Math.max(left + half, Math.min(left + GAME_WIDTH - half, en.worldX));
-    this.popups.show(text, x, Math.max(74, en.groundY - en.z - en.sizeProfile.popupOffsetY), color, 1500);
+    this.popups.show(text, x, en.groundY - en.z - en.sizeProfile.popupOffsetY, color, 1500, true);
   }
 
   public create(): void {

@@ -1,7 +1,7 @@
 {
   "name": "streets-of-grump",
   "private": true,
-  "version": "1.2.0",
+  "version": "3.0.0",
   "description": "Streets of Grump: a modern-retro 480x360 beat 'em up. The birthday girl is missing",
   "type": "module",
   "scripts": {

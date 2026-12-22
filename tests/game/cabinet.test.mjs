@@ -432,14 +432,14 @@ test('hitstop retains one input edge and MOVES freezes an active continue countd
 
 test('missing animated portrait falls back, missing fighter sheet offers a retry', async t => {
   const { page } = await openGame(browser, t);
-  await page.route('**/portrait-danny-anim.png', route => route.abort());
+  await page.route('**/portrait-danny-anim.png*', route => route.abort());
   await page.reload();
   await page.waitForFunction(() => window.game?.scene.isActive('TitleScene'));
-  await page.route('**/hero-danny.png', route => route.abort());
+  await page.route('**/hero-danny.png*', route => route.abort());
   await page.reload();
   await page.waitForFunction(() => window.game?.scene.keys.BootScene?.children?.list.some(o => o.text?.includes('TO RETRY')));
   assert.equal(await page.evaluate(() => game.scene.isActive('TitleScene')), false);
-  await page.unroute('**/hero-danny.png');
+  await page.unroute('**/hero-danny.png*');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.game?.scene.isActive('TitleScene'));
 });

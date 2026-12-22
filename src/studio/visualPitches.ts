@@ -1,5 +1,5 @@
 /**
- * Visual Pitches & Multi-Variant Feature Flag Review Tab for Dev Studio.
+ * Visual pitches with several versions, review tab for Dev Studio.
  *
  * - Presents batches of feature-flagged visual improvements (Batch 01: 12 pitches).
  * - Renders bespoke 60fps looping canvas previews with draggable Before/After Split Wipe.

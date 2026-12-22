@@ -69,11 +69,11 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
 
   // ---- hero_swap (7) ----
   { id: 'swap_danny_1', trigger: 'hero_swap', key: 'danny', ...DANNY, text: 'MY TURN! TIME FOR MAXIMUM GLAM!', mood: 1 },
-  { id: 'swap_danny_2', trigger: 'hero_swap', key: 'danny', ...DANNY, text: 'TAG ME IN! LETS HARMONIZE SOME FACES!', mood: 2 },
+  { id: 'swap_danny_2', trigger: 'hero_swap', key: 'danny', ...DANNY, text: "TAG ME IN! LET'S HARMONIZE SOME FACES!", mood: 2 },
   { id: 'swap_brian_1', trigger: 'hero_swap', key: 'brian', ...BRIAN, text: '... (APPEARS WITHOUT MAKING A SOUND.)', mood: 0 },
   { id: 'swap_brian_2', trigger: 'hero_swap', key: 'brian', ...BRIAN, text: '... (STARE INTENSIFIES BY 400 PERCENT.)', mood: 2 },
   { id: 'swap_arin_1', trigger: 'hero_swap', key: 'arin', ...ARIN, text: 'MOVE OVER! CHIN PHYSICS INCOMING!', mood: 2 },
-  { id: 'swap_arin_2', trigger: 'hero_swap', key: 'arin', ...ARIN, text: 'OH ITS ON NOW! WATCH THIS COMBO!', mood: 2 },
+  { id: 'swap_arin_2', trigger: 'hero_swap', key: 'arin', ...ARIN, text: "OH, IT'S ON NOW! WATCH THIS COMBO!", mood: 2 },
   { id: 'swap_jimothy_1', trigger: 'hero_swap', key: 'jimothy', ...JIMOTHY, text: '*TROTS IN AS IF HE OWNS THE STREET*', mood: 1 },
   { id: 'swap_jimothy_2', trigger: 'hero_swap', key: 'jimothy', ...JIMOTHY, text: '*PUTS DOWN THE SANDWICH. SLOWLY.*', mood: 2 },
   { id: 'vr_swap_arin', trigger: 'hero_swap', key: 'w3-r_arin', ...ARIN, text: 'MY TURN TO DRIVE! SEAT IS STILL WARM!', mood: 2 },
