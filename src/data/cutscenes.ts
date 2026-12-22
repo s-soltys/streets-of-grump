@@ -96,7 +96,7 @@ const SCENES = {
   },
   berlin_u8_baki: {
     title: 'ZURUECKBLEIBEN, BITTE',
-    art: 'berlin-u8-baki',
+    art: 'berlin-u8',
     panelFocusY: 70,
     music: 'baki_arena',
     lines: [
@@ -125,7 +125,7 @@ const SCENES = {
     panelFocusY: 60,
     music: 'baki_arena',
     lines: [
-      baki('YOU CAME BACK. AND YOU SMELL OF CROW.'),
+      baki('YOU CAME BACK. MOST PEOPLE TAKE THE NEXT TRAIN.'),
       danny('THAT IS CALLED CHARACTER DEVELOPMENT!'),
       baki('MY FATHER IS WATCHING FROM THE KEBAB SHOP. DO NOT EMBARRASS ME.')
     ],

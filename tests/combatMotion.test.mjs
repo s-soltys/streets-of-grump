@@ -109,9 +109,10 @@ function assertBatchPreviews(batchId, expectedCount) {
   }
 }
 
-test('all visual pitch batches including Batch 10 are resolved and no active visual pitches remain', () => {
-  assert.equal(motion.PITCH_BATCHES.every(b => b.status === 'resolved'), true);
-  assert.equal(motion.VISUAL_PITCHES.length, 0);
+test('Batch 11 pitches only Jimothy and all older visual pitch batches are resolved', () => {
+  assert.deepEqual(motion.PITCH_BATCHES.filter(b => b.status !== 'resolved').map(b => b.id), ['batch-11']);
+  assert.deepEqual(motion.VISUAL_PITCHES.map(p => [p.id, p.flagKey, p.batchId]), [['P115', 'jimothy', 'batch-11']]);
+  for (const v of motion.VISUAL_PITCHES[0].variants) assert.equal(motion.isValidVisualVariant('jimothy', v.id), true);
 
   const resolved10 = motion.getResolvedForBatch('batch-10');
   assert.equal(resolved10.length, 12);

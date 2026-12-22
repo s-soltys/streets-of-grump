@@ -86,19 +86,25 @@ export class WorldMapScene extends Phaser.Scene {
 
     // Top header banner
     this.add.rectangle(CENTER_X, 38, 430, 56, 0x070914, 0.78).setStrokeStyle(1, 0xf5b942);
-    this.add.bitmapText(CENTER_X, 24, FONT_SMALL, `WORLD ${this.clearedWorld} CLEARED!`, 24).setOrigin(0.5).setTint(0xffcf44);
+    this.add.bitmapText(CENTER_X, 27, FONT_SMALL, `WORLD ${this.clearedWorld} CLEARED!`, 24).setOrigin(0.5).setTint(0xffcf44);
 
     const prevIdx = Math.max(0, Math.min(WORLDS.length - 1, this.clearedWorld - 1));
     const nextIdx = Math.max(0, Math.min(WORLDS.length - 1, this.clearedWorld));
     const prevW = WORLDS[prevIdx];
     const nextW = WORLDS[nextIdx];
+    const hidden = (index: number): boolean => index >= Math.max(2, this.clearedWorld);
+    const secret = hidden(nextIdx);
 
-    this.add.bitmapText(CENTER_X, 52, FONT_MED, `NEXT STOP: ${nextW.name}`, 12).setOrigin(0.5).setTint(0x48e0f0);
+    this.add.bitmapText(CENTER_X, 52, FONT_MED, `NEXT STOP: ${secret ? '???' : nextW.name}`, 12).setOrigin(0.5).setTint(0x48e0f0);
 
     // Hub beacons on the islands, with the name and one rank chip per stage underneath
     WORLDS.forEach((w) => {
       const done = sessionStore.state.clearedWorlds.includes(w.index + 1) || w.index < this.clearedWorld;
       const isNext = w.index === nextIdx;
+      if (hidden(w.index)) {
+        this.hideIsland(w.mapX, w.mapY, isNext);
+        return;
+      }
       const col = done ? 0x3be07e : isNext ? 0xffcf44 : 0x5c6896;
 
       // Outer subtle halo ring
@@ -159,19 +165,13 @@ export class WorldMapScene extends Phaser.Scene {
 
     this.traveler = this.add.container(this.fromPos.x, this.fromPos.y).setDepth(20);
     const beaconGlow = this.add.circle(0, 0, 10, 0xffcf44, 0.28);
-    if (this.textures.exists('corvid')) {
-      const bird = this.add.sprite(0, -2, 'corvid', 2).setScale(0.62);
-      if (this.anims.exists('corvid:fly')) bird.play('corvid:fly');
-      this.traveler.add([beaconGlow, bird]);
-    } else {
-      const core = this.add.rectangle(0, 0, 8, 8, 0xffcf44).setAngle(45).setStrokeStyle(1, 0xffffff);
-      this.traveler.add([beaconGlow, core]);
-    }
+    const core = this.add.rectangle(0, 0, 8, 8, 0xffcf44).setAngle(45).setStrokeStyle(1, 0xffffff);
+    this.traveler.add([beaconGlow, core]);
 
     // Bottom info card: where next, and how the run is going
-    this.add.rectangle(CENTER_X, 314, 446, 72, 0x0b0d18, 0.93).setStrokeStyle(2, nextW.themeColor);
-    this.add.bitmapText(CENTER_X, 288, FONT_SMALL, nextW.subtitle, 8).setOrigin(0.5).setTint(nextW.themeColor);
-    this.add.bitmapText(CENTER_X, 301, FONT_SMALL, nextW.description, 8).setOrigin(0.5).setTint(0xdbe2f4);
+    this.add.rectangle(CENTER_X, 314, 446, 72, 0x0b0d18, 0.93).setStrokeStyle(2, secret ? 0x5c6896 : nextW.themeColor);
+    this.add.bitmapText(CENTER_X, 288, FONT_SMALL, secret ? 'SOMEWHERE BEHIND THE CLOUDS' : nextW.subtitle, 8).setOrigin(0.5).setTint(secret ? 0x9aa6cc : nextW.themeColor);
+    this.add.bitmapText(CENTER_X, 301, FONT_SMALL, secret ? 'NOBODY HAS DRAWN THIS PART OF THE MAP YET.' : nextW.description, 8).setOrigin(0.5).setTint(0xdbe2f4);
     const score = String(sessionStore.state.players[0].score).padStart(6, '0');
     const top = String(progressStore.getTopScore()).padStart(6, '0');
     this.add
@@ -188,6 +188,14 @@ export class WorldMapScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
       if (this.guardMs <= 0) this.proceed();
     });
+  }
+
+  /** What comes after Glasgow is a surprise, so clouds cover those islands until the player has been there. */
+  private hideIsland(x: number, y: number, isNext: boolean): void {
+    const puffs = [[0, 0, 50], [-34, 14, 28], [34, 14, 28], [-30, -18, 28], [30, -18, 28], [0, -30, 30], [0, 34, 27]];
+    for (const [dx, dy, size] of puffs) this.add.circle(x + dx, y + dy, size, 0x111b40);
+    for (const [dx, dy, size] of puffs) this.add.circle(x + dx, y + dy - 4, size - 6, 0x18244e);
+    this.add.bitmapText(x, y, FONT_SMALL, '?', 24).setOrigin(0.5).setTint(isNext ? 0xffcf44 : 0x5c6896);
   }
 
   private proceed(): void {

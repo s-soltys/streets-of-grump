@@ -22,6 +22,7 @@ import { ENEMY_BRAINS } from '../systems/EnemyBrains';
 import { BikerEnemy } from '../entities/BikerEnemy';
 import { EnemyEntity, type EnemyCallbacks } from '../entities/Enemy';
 import { FighterEntity } from '../entities/Fighter';
+import { JimothyEntity } from '../entities/JimothyEntity';
 import { PickupEntity } from '../entities/Pickup';
 import { ProjectileEntity } from '../entities/Projectile';
 import { PropEntity } from '../entities/Prop';
@@ -41,6 +42,7 @@ import { settingsStore } from '../systems/SettingsStore';
 import { StageParallaxRenderer } from '../systems/StageParallaxRenderer';
 import { QUICK_SPECIAL_COST, SUPER_METER_MAX, SuperMeterSystem, type SuperGainKind } from '../systems/SuperMeterSystem';
 import { TeamAssistSystem } from '../systems/TeamAssistSystem';
+import { visualFlags } from '../systems/VisualFlags';
 import type {
   BikerSpawn,
   FighterId,
@@ -190,6 +192,8 @@ export class StageScene extends Phaser.Scene {
   private readonly noSuperMeterProjectiles = new WeakSet<ProjectileEntity>();
   private readonly lightArmorProjectiles = new WeakSet<ProjectileEntity>();
   private seagull: SeagullEntity | null = null;
+  /** Pitch P115, off by default. */
+  private jimothy: JimothyEntity | null = null;
   private seagullTimerMs = 0;
   private seagullCooldownMs = 4500;
   private lastHitEnemy: EnemyEntity | null = null;
@@ -332,6 +336,7 @@ export class StageScene extends Phaser.Scene {
     this.needStarPulseMs = [0, 0];
     this.coneEasterEggAwarded = false;
     this.seagull = null;
+    this.jimothy = null;
     this.seagullTimerMs = 0;
     this.seagullCooldownMs = 4500;
     this.stageStartBanterTimer = null;
@@ -1206,14 +1211,14 @@ export class StageScene extends Phaser.Scene {
         say: (en, text, color) => this.sayOver(en, text, color),
         popup: (text, x, y, color) => this.popups.show(text, x, y, color),
         banter: (key) => this.emitBanter('boss_phase', key),
-        hitForSure: (f, damage, dir) => {
-          if (!f.takeUnavoidable(damage, dir)) return false;
-          this.addSuperMeter(f.playerIndex, 'damageTaken');
-          fmSynth.sfx('hit_heavy');
-          this.combat.spawnFx('hit_heavy', f.worldX, f.groundY - 40 - f.z, dir === -1);
-          this.addShake(3.4, 170);
-          return true;
+        hit: (f, damage, dir) => {
+          if (f.tryJustEvade()) {
+            this.handleJustEvade(f);
+            return false;
+          }
+          return f.takeDamage(damage, dir, false) && this.showHeavyHit(f, dir, 2);
         },
+        hitForSure: (f, damage, dir) => f.takeUnavoidable(damage, dir) && this.showHeavyHit(f, dir, 3.4),
         shoot: (kind, x, groundY, dir, damage) => {
           this.projectiles.push(new ProjectileEntity(this, 'enemy', kind, 0, x, groundY, ENEMY_SHOTS[kind].z, dir, damage));
         },
@@ -1221,6 +1226,62 @@ export class StageScene extends Phaser.Scene {
         view: () => ({ minX: this.cameraDirector.scrollX, maxX: this.cameraDirector.scrollX + GAME_WIDTH })
       }
     };
+  }
+
+  /** P115 bin_cameo: somebody was living in there. */
+  private releaseJimothy(prop: PropEntity): void {
+    if (prop.propType !== 'trash_bin' || visualFlags.get('jimothy') !== 'bin_cameo') return;
+    if (this.jimothy || !this.textures.exists('jimothy')) return;
+    this.jimothy = new JimothyEntity(this, 'cameo', prop.worldX, prop.groundY + 6);
+    this.popups.show('WHAT AM I LOOKING AT?', prop.worldX, prop.groundY - 118, 0xffcf44, 1500);
+    fmSynth.sfx('go_chime');
+  }
+
+  private updateJimothy(dtSec: number, dtMs: number): void {
+    const mode = visualFlags.get('jimothy');
+    const leader = this.fighters[0];
+    if (mode === 'tagalong' && !this.jimothy && leader && this.textures.exists('jimothy')) {
+      this.jimothy = new JimothyEntity(this, 'companion', this.cameraDirector.scrollX - 40, leader.groundY - 12);
+    }
+    if (!this.jimothy) return;
+    if (mode === 'off' || !leader) {
+      this.jimothy.destroy();
+    } else {
+      this.jimothy.update(dtSec, dtMs, {
+        enemies: this.enemies,
+        leader,
+        minX: this.cameraDirector.scrollX,
+        maxX: this.cameraDirector.scrollX + GAME_WIDTH,
+        minY: this.stageDef.walkMinY,
+        maxY: this.stageDef.walkMaxY,
+        onBowl: (en, dir) => this.jimothyBowls(en, dir),
+        onLeftovers: (x, groundY) => this.dropPickup('doner', x, groundY)
+      });
+    }
+    if (this.jimothy.dead) this.jimothy = null;
+  }
+
+  private jimothyBowls(en: EnemyEntity, dir: 1 | -1): void {
+    const damage = 10;
+    const res = en.takeDamage(damage, dir, !en.def.isBoss, true);
+    this.lastHitEnemy = en;
+    this.combat.spawnFx('hit_heavy', en.worldX, en.groundY - 30, dir === -1);
+    this.combat.showDamageNumber(damage, en.worldX, en.groundY + en.sizeProfile.hitFxOffsetY - 12, true);
+    fmSynth.sfx('hit_heavy');
+    this.addShake(1.6, 110);
+    this.bossDirector.checkBossTriggers(en);
+    if (!res.killed || en.hp > 0) return;
+    this.combat.awardScoreAndCheck1Up(0, en.def.scoreValue, en.worldX, en.groundY - 96);
+    fmSynth.sfx('ko_groan');
+    this.checkFinalDefeatDrama(en);
+  }
+
+  private showHeavyHit(f: FighterEntity, dir: 1 | -1, shake: number): true {
+    this.addSuperMeter(f.playerIndex, 'damageTaken');
+    fmSynth.sfx('hit_heavy');
+    this.combat.spawnFx('hit_heavy', f.worldX, f.groundY - 40 - f.z, dir === -1);
+    this.addShake(shake, 170);
+    return true;
   }
 
   private dropPickup(item: ItemType, x: number, groundY: number): void {
@@ -1295,6 +1356,7 @@ export class StageScene extends Phaser.Scene {
       this.activeAttackersBuf.clear();
       this.lastHitEnemy = null;
       this.seagull = null;
+      this.jimothy = null;
       this.currentAiTarget = null;
       this.scene.stop('HudScene');
     });
@@ -1382,6 +1444,7 @@ export class StageScene extends Phaser.Scene {
         }
       },
       onDropPickup: (item, x, groundY) => this.dropPickup(item, x, groundY),
+      onPropBroken: (prop) => this.releaseJimothy(prop),
       onPopup: (text, x, y, color) => this.popups.show(text, x, y, color),
       onBikerKnockOff: (biker) => {
         const dis = new EnemyEntity(this, biker.dismountType, biker.worldX, biker.groundY, settingsStore.get().difficulty);
@@ -2528,6 +2591,8 @@ export class StageScene extends Phaser.Scene {
 
     // Update active drive-by Tag Assist cameos
     this.teamAssist.update(dtSec, dtMs, this.enemies);
+
+    this.updateJimothy(dtSec, dtMs);
 
     // Cheeky Glasgow Stage 1-2 food-stealing seagull (locks exact PickupEntity ref!)
     if (this.stageDef.hasSeagull) {

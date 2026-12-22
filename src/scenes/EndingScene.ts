@@ -31,15 +31,6 @@ interface CelebrationParticle {
   life: number;
 }
 
-interface CorvidFlyby {
-  container: Phaser.GameObjects.Container;
-  x: number;
-  baseY: number;
-  vx: number;
-  phase: number;
-  glintAccum: number;
-}
-
 /** The last joke: she is back in the doorway, and something is standing behind her. */
 const TEASE_LINES: ReadonlyArray<{ speaker: string; color: number; text: string }> = [
   { speaker: 'A FAMILIAR OUTLINE', color: 0xffcf44, text: 'SORRY I AM LATE. YOU WILL NOT BELIEVE THE QUEUE.' },
@@ -94,8 +85,6 @@ export class EndingScene extends Phaser.Scene {
   private photoMode = false;
   private sparklers: SparklerParticle[] = [];
   private burstParticles: CelebrationParticle[] = [];
-  private activeCorvid: CorvidFlyby | null = null;
-  private nextCorvidAtSec = 2.6;
   private fireworkCount = 0;
   private lastToastAtMs = -9999;
   private toastHeroCursor = 0;
@@ -115,8 +104,6 @@ export class EndingScene extends Phaser.Scene {
     this.photoMode = false;
     this.sparklers = [];
     this.burstParticles = [];
-    this.activeCorvid = null;
-    this.nextCorvidAtSec = 2.6;
     this.fireworkCount = 0;
     this.lastToastAtMs = -9999;
     this.toastHeroCursor = 0;
@@ -257,7 +244,7 @@ export class EndingScene extends Phaser.Scene {
       topEntry
         ? `CABINET #1: ${topEntry.initials} ${String(topEntry.score).padStart(6, '0')} (${topEntry.grade}) - CLEARS: ${progressStore.getTotalClears()}`
         : 'BERLIN - GLASGOW - RETCON REALMS - THE FLEET',
-      'NO CROWS, DUKES OR HEDGEHOGS WERE HARMED. THE DUKE IS A STATUE.',
+      'NO DUKES OR HEDGEHOGS WERE HARMED. THE DUKE IS A STATUE.',
       'HAPPY BIRTHDAY!'
     ];
     this.creditsText = this.add.bitmapText(CENTER_X, 334, FONT_SMALL, getLines()[0], 8).setOrigin(0.5).setTint(0xffcf44);
@@ -374,10 +361,6 @@ export class EndingScene extends Phaser.Scene {
       if (p.obj.active) p.obj.destroy();
     }
     this.burstParticles = [];
-    if (this.activeCorvid) {
-      if (this.activeCorvid.container.active) this.activeCorvid.container.destroy();
-      this.activeCorvid = null;
-    }
     if (this.photoToastContainer) {
       if (this.photoToastContainer.active) this.photoToastContainer.destroy();
       this.photoToastContainer = null;
@@ -528,11 +511,6 @@ export class EndingScene extends Phaser.Scene {
       this.toastHeroCursor += 1;
       this.spawnHeroToast(hero.x, 114, msg, hero.color);
     }
-
-    // Trigger friendly golden-glint Corvid cameo on every 4th firework if not already flying
-    if (interactive && this.fireworkCount % 4 === 0 && !this.activeCorvid) {
-      this.launchCorvidCameo();
-    }
   }
 
   private spawnHeroToast(x: number, y: number, text: string, accent: number): void {
@@ -563,37 +541,6 @@ export class EndingScene extends Phaser.Scene {
         });
       }
     });
-  }
-
-  private launchCorvidCameo(): void {
-    if (this.activeCorvid) return;
-    const fromLeft = Math.random() < 0.5;
-    const startX = fromLeft ? -26 : GAME_WIDTH + 26;
-    const baseY = 82 + Math.random() * 44;
-    const vx = fromLeft ? 132 : -132;
-
-    const container = this.add.container(startX, baseY).setDepth(20);
-    const aura = this.add.circle(0, 0, 12, 0xffcf44, 0.24);
-    container.add(aura);
-
-    if (this.textures.exists('corvid')) {
-      const bird = this.add.sprite(0, 0, 'corvid', 2).setScale(0.76).setFlipX(!fromLeft);
-      if (this.anims.exists('corvid:fly')) bird.play('corvid:fly');
-      container.add(bird);
-    } else {
-      const gem = this.add.rectangle(0, 0, 10, 6, 0xc084fc).setStrokeStyle(1, 0xffcf44);
-      container.add(gem);
-    }
-
-    fmSynth.sfx('corvid_caw');
-    this.activeCorvid = {
-      container,
-      x: startX,
-      baseY,
-      vx,
-      phase: Math.random() * Math.PI * 2,
-      glintAccum: 0
-    };
   }
 
   private syncSparklerVisibility(): void {
@@ -651,43 +598,6 @@ export class EndingScene extends Phaser.Scene {
       p.obj.setAlpha(Math.max(0, Math.min(1, lifeRatio * 1.35)));
       if (p.swayAmp > 0) {
         p.obj.angle += 210 * dtSec;
-      }
-    }
-
-    // Update swooping friendly golden-glint Corvid cameo
-    if (!this.activeCorvid && this.elapsedSec >= this.nextCorvidAtSec) {
-      this.nextCorvidAtSec = this.elapsedSec + 13.5;
-      this.launchCorvidCameo();
-    }
-    if (this.activeCorvid) {
-      const c = this.activeCorvid;
-      c.x += c.vx * dtSec;
-      const cy = c.baseY + Math.sin(this.elapsedSec * 4.2 + c.phase) * 12;
-      c.container.setPosition(Math.round(c.x), Math.round(cy));
-
-      if (!false) {
-        c.glintAccum += dtSec;
-        if (c.glintAccum >= 0.065) {
-          c.glintAccum = 0;
-          const glint = this.add
-            .rectangle(Math.round(c.x), Math.round(cy + 2), 3, 3, Math.random() < 0.65 ? 0xffcf44 : 0xc084fc, 0.92)
-            .setDepth(18);
-          this.tweens.add({
-            targets: glint,
-            y: glint.y + 12,
-            alpha: 0,
-            scale: 0.3,
-            duration: 460,
-            onComplete: () => {
-              if (glint.active) glint.destroy();
-            }
-          });
-        }
-      }
-
-      if (c.x < -44 || c.x > GAME_WIDTH + 44) {
-        c.container.destroy();
-        this.activeCorvid = null;
       }
     }
 

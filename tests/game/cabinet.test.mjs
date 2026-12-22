@@ -185,7 +185,7 @@ test('mixed keyboard and pad keep independent controls', async t => {
   }), [true, true, false, true]);
 });
 
-test('feedback records the game state and a marked screenshot, and exports one JSON file', async t => {
+test('feedback records the game state and a marked screenshot, and exports or copies one JSON', async t => {
   const { page, press, advance } = await openGame(browser, t, '?stage=w1-1');
   await advance(60);
   await page.click('#btn-feedback');
@@ -211,6 +211,10 @@ test('feedback records the game state and a marked screenshot, and exports one J
   assert.equal(notes[0].state.actors[0].who, 'P1 danny');
   assert.equal(notes[0].pins.length, 1);
   assert.ok(notes[0].image.startsWith('data:image/webp;base64,') && notes[0].image.length < 120_000);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.click('[data-do=copy]');
+  await page.locator('[data-do=copy]', { hasText: 'COPIED!' }).waitFor();
+  assert.deepEqual(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).notes, notes);
   await page.keyboard.press('Escape');
   await press('Escape', 20);
 });
@@ -252,8 +256,13 @@ test('boss walks on, talks, then fights, and Rowling mutates into a second fight
   // Nothing can be hit and nobody attacks while people talk.
   await advance(30);
   assert.deepEqual([(await boss()).hp, (await boss()).x], [intro.max, intro.x]);
-  for (let i = 0; i < 6 && (await boss()).talking; i++) await press('f', 20);
+  let named = 0; // seconds, although somebody mashes Attack
+  for (let i = 0; i < 14 && (await boss()).talking; i++) {
+    if ((await boss()).hud) named += 22 / 60;
+    await press('f', 20);
+  }
   assert.equal((await boss()).talking, false);
+  assert.ok(named >= 1.1, `The name banner can be read (${named.toFixed(2)} s)`);
 
   await page.evaluate(() => { current().enemies.find(e => e.def.type === 'jk').takeDamage(9999, 1, true); });
   await advance(60);
@@ -280,7 +289,7 @@ test('the chin move hits everybody, never kills, and leaves the epilogue open to
   assert.ok((await state()).z < 0, 'She comes up through the deck');
   await advance(100);
   assert.equal((await state()).z, 0);
-  for (let i = 0; i < 6 && (await state()).talking; i++) await press('f', 20);
+  for (let i = 0; i < 14 && (await state()).talking; i++) await press('f', 20);
 
   // Nearly dead, untouchable and still hit. Before that she cannot be rushed down.
   await page.evaluate(() => {
@@ -922,12 +931,59 @@ test('arcade step carries the hitbox and productized contact pose holds through 
   assert.equal(after.timeScale, 1);
 });
 
-test('Studio archives Batch 10 with 3 accepted and 9 rejected and exposes zero visual pitch flags', async t => {
+test('Jimothy only lives in trash bins when the pitch is on, and bowls enemies over', async t => {
+  const breakBin = page => page.evaluate(() => {
+    const s = current();
+    s.combat.hitProp(s.props.find(p => p.propType === 'trash_bin'), 99, 1, 0);
+    return Boolean(s.jimothy);
+  });
+  const off = await openGame(browser, t, '?stage=w1-3');
+  await off.advance(30);
+  assert.equal(await breakBin(off.page), false);
+
+  const on = await openGame(browser, t, '?stage=w1-3&vf=jimothy:bin_cameo');
+  await on.advance(200);
+  const foes = () => on.page.evaluate(() => current().enemies.map(e => [e.hp, e.maxHp]));
+  await on.page.evaluate(() => {
+    const s = current();
+    s.props.find(p => p.propType === 'trash_bin').worldX = s.fighters[0].worldX + 40;
+    s.fighters[0].worldX = s.cameraDirector.waves?.[0]?.triggerX ?? s.fighters[0].worldX;
+  });
+  await on.page.keyboard.down('ArrowRight');
+  for (let i = 0; i < 40 && !(await foes()).length; i++) await on.advance(20);
+  await on.page.keyboard.up('ArrowRight');
+  await on.page.evaluate(() => {
+    const s = current(), bin = s.props.find(p => p.propType === 'trash_bin');
+    bin.worldX = s.enemies[0].worldX - 60 > s.cameraDirector.scrollX ? s.enemies[0].worldX - 60 : s.fighters[0].worldX;
+    bin.groundY = s.enemies[0].groundY;
+  });
+  assert.equal(await breakBin(on.page), true);
+  await on.advance(120);
+  assert.ok((await foes()).some(([hp, max]) => hp < max));
+});
+
+test('the world map does not spoil the worlds after Glasgow', async t => {
+  const { page, advance } = await openGame(browser, t);
+  const names = async clearedWorld => {
+    await page.evaluate(clearedWorld => current().scene.start('WorldMapScene', { nextCutsceneId: 'glasgow_street', clearedWorld }), clearedWorld);
+    await advance(20);
+    return page.evaluate(() => current().children.list.filter(o => o.type === 'BitmapText').map(o => o.text).join('|'));
+  };
+  const first = await names(1);
+  assert.match(first, /NEXT STOP: GLASGOW/);
+  const second = await names(2);
+  assert.match(second, /NEXT STOP: \?\?\?/);
+  for (const text of [first, second]) assert.doesNotMatch(text, /RETCON|FLEET|WORLD [34]/);
+});
+
+test('Studio pitches Jimothy in Batch 11 and archives Batches 01 to 10', async t => {
   const { page } = await openGame(browser, t);
   await page.goto('https://cabinet.test/studio/index.html');
   await page.locator('#tab-pitches').click();
   const select = page.locator('#pitch-batch-select');
-  assert.equal(await select.inputValue(), 'batch-10');
+  assert.equal(await select.inputValue(), 'batch-11');
+  assert.equal(await page.locator('.pitch-card').count(), 1);
+  await select.selectOption('batch-10');
   assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 3);
   assert.equal(await page.locator('.pitch-card--archived.is-rejected').count(), 9);
   await select.selectOption('batch-09');
@@ -944,8 +1000,8 @@ test('Studio archives Batch 10 with 3 accepted and 9 rejected and exposes zero v
   await select.selectOption('batch-05');
   assert.equal(await page.locator('.pitch-card--archived.is-accepted').count(), 12);
   await page.locator('#tab-flags').click();
-  assert.match(await page.locator('[data-filter="visual_pitch"]').innerText(), /\(0\)/);
-  assert.equal(await page.locator('.vf-variant-select').count(), 0);
+  assert.match(await page.locator('[data-filter="visual_pitch"]').innerText(), /\(1\)/);
+  assert.equal(await page.locator('.vf-variant-select').count(), 1);
 });
 
 test('classic SoR2 HUD and productized Batch 08-10 defaults run with zero active visual flags', async t => {
@@ -964,8 +1020,8 @@ test('classic SoR2 HUD and productized Batch 08-10 defaults run with zero active
       alpha: f.sprite.alpha,
       hasPlumeTex: game.textures.exists('combat-footPlumes'),
       hpBarH: h.p1HpFill.height,
-      segCount: h.p1PowerUi.segments.length,
-      segVisible: h.p1PowerUi.segments[0].visible,
+      gemCount: h.p1PowerUi.sockets.length,
+      gemVisible: h.p1PowerUi.sockets[0].visible,
       compactW: h.compactEnemyPanel.width,
       compactH: h.compactEnemyPanel.height,
       hasUnderfoot: f.underfootPowerPips !== undefined
@@ -977,8 +1033,8 @@ test('classic SoR2 HUD and productized Batch 08-10 defaults run with zero active
   assert.equal(tuck.alpha, 1);
   assert.equal(tuck.hasPlumeTex, true);
   assert.ok(tuck.hpBarH >= 10, `expected bold SoR2 HP bar >= 10px, got ${tuck.hpBarH}`);
-  assert.equal(tuck.segCount, 3);
-  assert.equal(tuck.segVisible, true);
+  assert.equal(tuck.gemCount, 3);
+  assert.equal(tuck.gemVisible, true);
   assert.equal(tuck.compactW, 190);
   assert.ok(tuck.compactH <= 28, `unexpected 1P enemy bar height ${tuck.compactH}`);
   assert.equal(tuck.hasUnderfoot, false);

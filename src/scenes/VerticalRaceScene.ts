@@ -1259,7 +1259,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       sprite = this.add
         .sprite(x, y, 'race-hazards', 3)
         .setOrigin(0.5)
-        .setScale(0.52)
+        .setScale(0.28)
         .setDepth(STAGE_DEPTHS.ROAD_FX + 15);
       visual = sprite;
     } else {

@@ -43,6 +43,7 @@ import {
 import { PORTRAIT_ANIM_MAP } from './PortraitTalkController';
 import { ALL_STAGES, getStageDef } from '../data/worlds';
 import type { EnemyType, StageDef, StageVisualTemplate } from '../types/game';
+import { visualFlags } from './VisualFlags';
 
 export interface AssetSpec {
   kind: 'image' | 'spritesheet';
@@ -232,6 +233,7 @@ function buildStreamableAssets(): Record<string, AssetSpec> {
       RACE_HAZARDS_SHEET.frameHeight
     )
   );
+  add(sheetSpec('jimothy', 'assets/sprites/jimothy.png', 72, 72));
   add(sheetSpec('mutation-jk', 'assets/sprites/mutation-jk.png', 208, 208));
   add(sheetSpec('vertical-bikes', 'assets/sprites/vertical-bikes.png', 64, 64));
   add(sheetSpec('vertical-hazards', 'assets/sprites/vertical-hazards.png', 96, 96));
@@ -304,6 +306,7 @@ export function getRequiredAssetsForScene(
       }
     }
 
+    if (visualFlags.isOn('jimothy') || visualFlags.isPreviewIsolated()) pushStreamableKey(keys, 'jimothy');
     // Yujiro drops in on his own.
     if (stageDef.waves.some((w) => w.dadArrives)) addEnemyBundle(keys, 'yujiro');
   } else if (targetKey === 'HorizontalRaceScene' || targetKey === 'VerticalRaceScene') {

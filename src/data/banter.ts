@@ -39,7 +39,7 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   { id: 'start_w1_1', trigger: 'stage_start', key: 'w1-1', ...ARIN, text: 'I ORDERED A COFFEE AND GOT A LECTURE!', mood: 1 },
   { id: 'start_w1_2', trigger: 'stage_start', key: 'w1-2', ...DANNY, text: 'THIS QUEUE HAS ITS OWN POSTCODE!', mood: 1 },
   { id: 'start_w1_3', trigger: 'stage_start', key: 'w1-3', ...ARIN, text: 'DOES ANYBODY HERE HAVE A TICKET? WE DO!', mood: 1 },
-  { id: 'start_w1_4', trigger: 'stage_start', key: 'w1-4', ...ARIN, text: 'CROW POWER! WHERE IS ABS-BOY?', mood: 2 },
+  { id: 'start_w1_4', trigger: 'stage_start', key: 'w1-4', ...ARIN, text: 'ROUND TWO! WHERE IS ABS-BOY?', mood: 2 },
   { id: 'start_w2_1', trigger: 'stage_start', key: 'w2-1', ...DANNY, text: 'GLASGOW RAIN! MY HAIR IS GAINING VOLUME!', mood: 1 },
   { id: 'start_w2_2', trigger: 'stage_start', key: 'w2-2', ...BRIAN, text: '... (LOOKS AT THE EMPTY PLINTH.)', mood: 0 },
   { id: 'start_w2_r', trigger: 'stage_start', key: 'w2-r', ...DANNY, text: 'EXIT MEANS EXIT! HOLD ON!', mood: 2, priority: true },

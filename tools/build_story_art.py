@@ -4,6 +4,8 @@
     python3 tools/build_story_art.py [name ...]
 
   scene-<id>.png          480x360  cutscene art, shown through a slowly panning window
+  scene-berlin-u8.png     480x360  the calm before Baki, set up from game sprites
+  jimothy.png             4x2 of 72   Dev Studio pitch P115: trot, trot, trot, hop, stand, eat, roll, shout
   title-bg, world-map-bg, bg-alexanderplatz, ending-outline   480x360
   enemy-shots.png         4x3 of 48   everything enemies throw
   race-hazards.png        6x2 of 96   Brexit tunnel
@@ -14,7 +16,7 @@
 import sys
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 from build_cast_sprites import SRC, clean, source_rgba
 from build_rowling_sprites import ART, ROOT, components, grade, shrink
@@ -43,9 +45,36 @@ def source(name: str) -> Image.Image:
 
 def scenes() -> None:
     for path in sorted(SCENES.glob("*.webp")):
-        if path.stem.startswith("lineup-") or path.stem in ("jk-designs", "act4-open"):
+        if path.stem.startswith("lineup-") or path.stem in ("jk-designs", "act4-open", "berlin-u8-baki"):
             continue
         flat(cover(Image.open(path).convert("RGB")), f"scene-{path.stem}.png")
+
+
+def u8_standoff() -> None:
+    """The moment before the Baki fight, set up from the stage's own layers and the idle sprites."""
+    layer = lambda name: Image.open(ART / f"{name}.png").convert("RGBA")
+    pic = Image.new("RGBA", (320, 240), (14, 18, 22, 255))
+    pic.alpha_composite(layer("sky-berlin-underground").crop((60, 0, 380, 156)))
+    pic.alpha_composite(layer("far-berlin-ubahn-train").crop((236, 0, 556, 120)), (0, 42))
+    pic.alpha_composite(layer("mid-berlin-ubahn").crop((60, 26, 380, 166)), (0, 12))
+    pic.alpha_composite(layer("road-ubahn").crop((190, 0, 510, 90)), (0, 150))
+    dark = Image.new("RGBA", pic.size, (6, 8, 20, 70))
+    pic.alpha_composite(dark)
+    cast = [("hero-brian", 120, 8, 28, 180, False), ("hero-arin", 120, 8, 112, 182, False),
+            ("hero-danny", 120, 8, 70, 198, False), ("boss-baki", 144, 0, 262, 192, True)]
+    for name, cell, frame, x, y, flip in cast:
+        sheet = Image.open(ART.parent / f"sprites/{name}.png").convert("RGBA")
+        row, col = divmod(frame, sheet.width // cell)
+        one = sheet.crop((col * cell, row * cell, (col + 1) * cell, (row + 1) * cell))
+        one = ImageOps.mirror(one) if flip else one
+        bottom = one.getbbox()[3]
+        shadow = Image.new("RGBA", pic.size)
+        ImageDraw.Draw(shadow).ellipse((x - 26, y - 5, x + 26, y + 5), fill=(0, 0, 0, 150))
+        pic.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(2)))
+        body = Image.new("RGBA", pic.size)
+        body.paste(one, (x - cell // 2, y - bottom))
+        pic.alpha_composite(body)
+    flat(pic.resize(SCREEN, Image.LANCZOS), "scene-berlin-u8.png")
 
 
 def world_map() -> None:
@@ -123,6 +152,46 @@ def grid(name: str, cols: int, rows: int, cell: int, fit: int, out: str, groups:
     save(clean(grade(sheet)), f"../sprites/{out}")
 
 
+def jimothy() -> None:
+    """One scale for all poses, everybody on the same ground line (y 68) except in the hop."""
+    grid("jimothy", 4, 2, 72, 68, "jimothy.png", [range(8)])
+    path = ART / "../sprites/jimothy.png"
+    px = np.asarray(Image.open(path).convert("RGBA")).copy()
+    leak = px[..., 1] > np.maximum(px[..., 0], px[..., 2]).astype(int) + 14
+    leak[72:, 72:144] = False  # the salad in the kebab may stay green
+    px[leak, :3] = px[leak, :3].min(-1, keepdims=True)
+    for i in range(8):
+        y, x = i // 4 * 72, i % 4 * 72
+        cell = px[y:y + 72, x:x + 72].copy()
+        bottom = np.nonzero(cell[..., 3].any(1))[0].max()
+        px[y:y + 72, x:x + 72] = np.roll(cell, (64 if i == 3 else 68) - bottom, axis=0)
+    save(px, "../sprites/jimothy.png")
+
+
+def brexit() -> None:
+    grid("race-brexit", 6, 2, 96, 88, "race-hazards.png", [(7, 8), (10, 11)])
+    path = ART / "../sprites/race-hazards.png"
+    px = np.asarray(Image.open(path).convert("RGBA")).copy()
+    # The ramp was drawn for riders going left: mirror it and turn its two arrows around, so they point uphill.
+    ramp = px[:96, 192:288][:, ::-1].copy()
+    r, g, b = (ramp[..., i].astype(int) for i in range(3))
+    ramp[g > np.maximum(r, b) + 14, :3] = (24, 20, 18)
+    yellow = (ramp[..., 3] > 0) & (r > 150) & (g > 105) & (b < 90)
+    deck = np.median(ramp[(ramp[..., 3] > 0) & (abs(r - g) < 14) & (r > 60) & (r < 120)][:, :3], axis=0)
+    arrows = [c for c in components(yellow) if c[0] > 60 and np.ptp(c[2]) < 30]  # the rails are longer
+    before = ramp.copy()
+    for _, ys, xs in arrows:
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                near = ramp[ys + dy, xs + dx]
+                gold = near[:, 0].astype(int) - near[:, 2] > 45
+                ramp[(ys + dy)[gold], (xs + dx)[gold], :3] = deck
+    for _, ys, xs in arrows:
+        ramp[ys.min() + ys.max() - ys, xs.min() + xs.max() - xs] = before[ys, xs]
+    px[:96, 192:288] = ramp
+    save(px, "../sprites/race-hazards.png")
+
+
 def vice_road() -> None:
     im = np.asarray(source("race-vice-road")).astype(np.float32)
     h, w = im.shape[:2]
@@ -142,12 +211,14 @@ def vice_road() -> None:
 
 JOBS = {
     "scenes": scenes,
+    "u8": u8_standoff,
+    "jimothy": jimothy,
     "title": lambda: flat(cover(source("title-berlin")), "title-bg.png"),
     "map": world_map,
     "alexanderplatz": lambda: flat(cover(source("bg-alexanderplatz")), "bg-alexanderplatz.png"),
     "ending": ending,
     "shots": lambda: grid("fx-shots", 4, 3, 48, 40, "enemy-shots.png"),
-    "brexit": lambda: grid("race-brexit", 6, 2, 96, 88, "race-hazards.png", [(7, 8), (10, 11)]),
+    "brexit": brexit,
     "convertible": lambda: grid("race-convertible", 4, 3, 64, 60, "vertical-bikes.png", [range(12)]),
     "vice": lambda: grid("race-vice", 5, 2, 96, 90, "vertical-hazards.png", [(5, 6), (8, 9)]),
     "road": vice_road,

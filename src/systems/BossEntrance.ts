@@ -20,7 +20,9 @@ type Step = 'walk' | 'lineA' | 'lineB' | 'name' | 'done';
 const WALK_LIMIT_MS = 2600;
 const LINE_HOLD_MS = 950;
 const CHAR_MS = 26;
-const NAME_MS = 1050;
+/** The name banner has to be readable, so mashing Attack through the talk does not skip it at once. */
+const NAME_MS = 2400;
+const NAME_LEAST_MS = 1200;
 const SKIP_GUARD_MS = 160;
 
 const BOX_Y = GAME_HEIGHT - 34;
@@ -100,7 +102,7 @@ export class BossEntrance {
 
     // walkToMark parks the boss in idle, so keep its roar pose up for the banner.
     boss?.playAnim('roar', true);
-    if (skipped || this.stepMs >= NAME_MS) {
+    if ((skipped && this.stepMs >= NAME_LEAST_MS) || this.stepMs >= NAME_MS) {
       this.destroy();
       return false;
     }

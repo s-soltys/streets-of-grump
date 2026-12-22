@@ -742,9 +742,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const shadowBaseScaleX = shadow.scaleX;
     const shadowBaseScaleY = shadow.scaleY;
 
+    // Only a thin ring on the road: a filled disc made the bike look like it hovers over it.
     const locatorGlow = this.add
-      .ellipse(x, y + 5, 58, 16, locatorColor, playerIndex === 0 ? 0.24 : 0.3)
-      .setStrokeStyle(1, locatorColor, 0.7)
+      .ellipse(x, y + 4, 58, 14, locatorColor, 0.06)
+      .setStrokeStyle(1, locatorColor, 0.55)
       .setDepth(y - 1);
 
     const root = this.add.container(x, y).setDepth(y);
@@ -763,7 +764,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     if (this.hasRaceBikes) {
       const frame = FIGHTER_BIKE_ROW[fighterId] * 4;
       bikeSprite = this.add
-        .sprite(0, -14, 'race-bikes', frame)
+        .sprite(0, -6, 'race-bikes', frame)
         .setOrigin(0.5, 0.72)
         .setScale(0.78);
       if (playerIndex === 1) {
@@ -844,7 +845,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private syncBikeFighterVisual(bike: PlayerBike): void {
     if (bike.bikeSprite && this.hasRaceBikes) {
       const base = FIGHTER_BIKE_ROW[bike.fighterId] * 4;
-      let offset = Math.floor(bike.rideAnimMs / 95) % 2;
+      // Frame 1 has hover jets under the wheels, so it is not used on the road.
+      let offset = 0;
       if (bike.turboActiveMs > 0) offset = 3;
       else if (bike.z > 6) offset = 2;
       const frame = base + offset;
@@ -1200,19 +1202,13 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const spanH = botY - topY + 24;
     const v = this.getScheduledBaseScrollSpeed(this.raceTimeSec);
 
-    // 1. Boost Ramp + emerald-cyan friendly ground halo
-    const rampHalo = this.add
-      .ellipse(SPAWN_X, midY + 2, 54, spanH + 10, 0x3be07e, 0.22)
-      .setStrokeStyle(2, 0x48e0f0, 0.88)
-      .setDepth(STAGE_DEPTHS.ROAD_FX + 3);
+    // 1. Boost ramp: low side first, one per lane, standing on its own shadow
     const rampCont = this.add.container(SPAWN_X, midY).setDepth(STAGE_DEPTHS.ROAD_FX + 4);
     if (this.hasRaceHazards) {
       for (let l = laneStart; l <= laneEnd; l++) {
-        const sp = this.add
-          .sprite(0, this.laneYs[l] - midY + 4, 'race-hazards', 2)
-          .setOrigin(0.5, 0.8)
-          .setScale(0.62);
-        rampCont.add(sp);
+        const y = this.laneYs[l] - midY + 6;
+        const shade = this.add.ellipse(3, y - 2, 58, 11, 0x05050a, 0.5);
+        rampCont.add([shade, this.add.sprite(0, y, 'race-hazards', 2).setOrigin(0.5, 0.67).setScale(0.62)]);
       }
     } else {
       const base = this.add
@@ -1242,7 +1238,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual: rampCont,
       sprite: null,
       shadow: null,
-      halo: rampHalo,
+      halo: null,
       hitPlayerMask: 0
     });
 
@@ -1311,7 +1307,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       sprite = this.add
         .sprite(x, y - z - 12, 'race-hazards', 3)
         .setOrigin(0.5)
-        .setScale(0.54)
+        .setScale(0.26)
         .setDepth(y + 12);
       visual = sprite;
     } else {
@@ -2458,8 +2454,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private syncBikeVisualTransform(bike: PlayerBike): void {
-    const hoverBob = bike.z === 0 ? Math.sin(bike.rideAnimMs * 0.012) * 1.6 : 0;
-    bike.root.setPosition(Math.round(bike.x), Math.round(bike.y - bike.z + hoverBob));
+    // Wheels stay on the road; one pixel of rattle is enough to show speed.
+    const rattle = bike.z === 0 && Math.floor(bike.rideAnimMs / 70) % 3 === 0 ? 1 : 0;
+    bike.root.setPosition(Math.round(bike.x), Math.round(bike.y - bike.z - rattle));
     bike.root.setAngle(bike.bankAngle);
     bike.root.setDepth(bike.y + (bike.z > 10 ? 18 : 2));
 
@@ -2470,7 +2467,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     bike.shadow.setAlpha(0.75 * shScale);
     bike.shadow.setDepth(bike.y - 2);
 
-    bike.locatorGlow.setPosition(Math.round(bike.x), Math.round(bike.y + 5));
+    bike.locatorGlow.setPosition(Math.round(bike.x), Math.round(bike.y + 4));
     bike.locatorGlow.setScale(shScale);
     bike.locatorGlow.setDepth(bike.y - 1);
 

@@ -115,6 +115,7 @@ WORLD_SPRITE_SPECS: List[Tuple[str, Tuple[int, int], bool, Optional[Tuple[int, i
     ("fx-weapons.png", (288, 96), True, (6, 2)),
     ("fx.png", (432, 360), True, None),
     ("seagull.png", (144, 36), True, None),
+    ("jimothy.png", (288, 144), True, (4, 2)),
     ("corvid.png", (192, 36), True, None),
     ("go-arrow.png", (192, 48), True, None),
     ("corvid-sanctuary.png", (256, 192), True, None),

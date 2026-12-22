@@ -217,11 +217,11 @@ export class BossEventDirector {
     if (this.scriptedDefeatTriggered) return;
     this.scriptedDefeatTriggered = true;
     this.cancelEntrance();
-    this.scriptedDefeatDelayMs = 1250;
+    this.scriptedDefeatDelayMs = 2200;
     this.bossBanner = 'DEFEATED?!';
     this.bossTagline = 'OVERWHELMING POWER';
     this.bossHudKey = ENEMY_DEFS.baki.hudKey;
-    this.bossBannerMs = 1500;
+    this.bossBannerMs = 2400;
     fmSynth.sfx('boss_transform');
     this.scene.cameras?.main?.flash(320, 239, 68, 68);
     this.cb.addShake(4.5, 380);
@@ -333,7 +333,7 @@ export class BossEventDirector {
     this.bossBanner = 'ROWLING UNCUT';
     this.bossTagline = 'NOW WITH MORE HEADS';
     this.bossHudKey = enemy.def.hudKey;
-    this.bossBannerMs = 1500;
+    this.bossBannerMs = 2400;
     this.trackTimer(1700, () => {
       if (!this.cb.isStageClearOrContinue()) this.cb.onBossBanter('jk_beast');
     });

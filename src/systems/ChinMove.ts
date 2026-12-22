@@ -6,29 +6,38 @@ import type { EnemyBrain, EnemyWorld } from './EnemyBrains';
 
 const PARTS = 'chin-parts';
 const TIP = 0;
-const BELLOWS = 1;
+const SKIN = 1;
 const DECK = 2;
-const LINK_GAP = 19;
+const SKIN_STAINED = 3;
+/** The pieces of skin are 44 px long and overlap, so the bends stay closed. */
+const LINK_GAP = 24;
 /** Long enough to get up, cross the whole screen and land a proper combo. */
 const STUCK_MS = 4400;
 /** From the front of the chin back to the middle of its picture. */
-const TIP_HALF = 38;
+const TIP_HALF = 21;
+/** The chin's front is held this high over the lane it hits. */
+const JAB_HEIGHT = 46;
+const JAB_REACH = 270;
+/** Out, hold, back. */
+const JAB_MS = [260, 110, 280] as const;
 const CHIN_DAMAGE = 16;
 const GOLD = 0xffcf44;
 const CYAN = 0x48e0f0;
 
-type Phase = 'rest' | 'inhale' | 'pages' | 'windup' | 'reach' | 'stuck' | 'retract';
+type Phase = 'rest' | 'aim' | 'jab' | 'windup' | 'reach' | 'stuck' | 'retract';
 
 /**
- * The last boss: one giant head in a hole in the deck. She opens with the chin, then spits pages twice,
- * then the chin again. It follows people until it has touched everybody, so jumping, dodging and wake-up
- * frames do not help. In return it never takes the last hit point and then sits stuck in the deck.
+ * The last boss: one giant head in a hole in the deck, and all she fights with is her chin. She opens with
+ * the unavoidable one, then punches down a lane with it twice, then the unavoidable one again. That one follows
+ * people until it has touched everybody, so jumping, dodging and wake-up frames do not help. In return it never
+ * takes the last hit point and then sits stuck in the deck.
  */
 class ChinMove {
   private phase: Phase = 'rest';
   private ms = 900;
   private turn = 0;
-  private pagesLeft = 0;
+  private jabsLeft = 0;
+  private lane = 0;
   private waited = false;
   private explained = false;
   private speed = 0;
@@ -73,18 +82,22 @@ class ChinMove {
       case 'rest':
         if (this.ms <= 0 && en.state === 'idle' && this.prey(w)) this.startAttack(w);
         return;
-      case 'inhale':
+      case 'aim':
         if (en.state !== 'idle') return this.rest(700); // punched out of it
-        en.playAnim('guard', true);
+        en.playAnim('windup', true);
         if (this.ms > 0) return;
-        this.phase = 'pages';
-        this.pagesLeft = this.angry() ? 5 : 3;
+        this.phase = 'jab';
+        this.ms = JAB_MS[0] + JAB_MS[1] + JAB_MS[2];
+        this.touched.clear();
+        fmSynth.sfx('weapon_cleave');
         return;
-      case 'pages':
-        if (en.state !== 'idle') return this.rest(700);
-        en.playAnim('attack2', true);
-        if (this.ms > 0) return;
-        this.spitPage(w);
+      case 'jab':
+        if (en.state !== 'idle') {
+          this.hideChin();
+          return this.rest(700);
+        }
+        en.playAnim('attack1', true);
+        this.jab(w);
         return;
       case 'windup':
         this.brace('windup');
@@ -95,7 +108,7 @@ class ChinMove {
         this.reach(w, dtMs);
         return;
       case 'stuck':
-        this.drawChain(Math.floor(this.ms / 60) % 2);
+        this.drawChin(Math.floor(this.ms / 60) % 2);
         if (this.ms > 0) return;
         this.phase = 'retract';
         this.speed = 900;
@@ -103,7 +116,7 @@ class ChinMove {
       case 'retract': {
         const [ax, ay] = this.root();
         const done = this.moveTip(ax, ay, (this.speed * dtMs) / 1000);
-        if (!done) return this.drawChain(0);
+        if (!done) return this.drawChin(0);
         this.hideChin();
         this.rest(this.angry() ? 700 : 1100);
       }
@@ -128,8 +141,8 @@ class ChinMove {
   private startAttack(w: EnemyWorld): void {
     this.turn += 1;
     if (this.turn % 3 !== 1) {
-      this.phase = 'inhale';
-      this.ms = 480;
+      this.jabsLeft = this.angry() ? 3 : 2;
+      this.aim(w, 560);
       return;
     }
     this.phase = 'windup';
@@ -140,17 +153,41 @@ class ChinMove {
     this.explained = true;
   }
 
-  private spitPage(w: EnemyWorld): void {
+  /** Chin up. The lane is fixed now, so there is time to step out of it. */
+  private aim(w: EnemyWorld, ms: number): void {
     const target = this.prey(w);
-    if (target) {
-      const lane = [0, -36, 36, -18, 18][this.pagesLeft % 5];
-      const y = Phaser.Math.Clamp(target.groundY + lane, 242, 340);
-      w.shoot('page', this.en.worldX + this.en.facing * 84, y, this.en.facing, this.en.def.attackDamage);
-      fmSynth.sfx('special');
+    if (!target) return this.rest(600);
+    this.phase = 'aim';
+    this.ms = ms;
+    this.lane = Phaser.Math.Clamp(target.groundY, 242, 340);
+  }
+
+  private jab(w: EnemyWorld): void {
+    const { en } = this;
+    const [ax, ay] = this.root();
+    const [out, hold, back] = JAB_MS;
+    const t = out + hold + back - this.ms;
+    const reach = t < out ? Phaser.Math.Easing.Quadratic.Out(t / out) : t < out + hold ? 1 : Math.max(0, 1 - (t - out - hold) / back);
+    // Into the lane first, then straight along it.
+    const aside = Math.min(1, reach * 3);
+    this.tipX = ax + en.facing * JAB_REACH * reach;
+    this.tipY = Phaser.Math.Linear(ay, this.lane - JAB_HEIGHT, aside);
+    this.tipDepth = Phaser.Math.Linear(en.groundY + 1, this.lane + 2, aside);
+    this.drawChin(0);
+    if (t < out + hold) {
+      for (const f of w.fighters()) {
+        if (this.touched.has(f) || f.z > 30 || Math.abs(f.groundY - (this.tipY + JAB_HEIGHT)) > 17) continue;
+        if (Math.abs(f.worldX - this.tipX) > 30) continue;
+        this.touched.add(f);
+        w.hit(f, en.def.attackDamage, en.facing);
+      }
     }
-    this.pagesLeft -= 1;
-    this.ms = 210;
-    if (this.pagesLeft <= 0) this.rest(this.angry() ? 900 : 1300);
+    if (this.ms > 0) return;
+    this.hideChin();
+    this.touched.clear();
+    this.jabsLeft -= 1;
+    if (this.jabsLeft > 0) this.aim(w, this.angry() ? 300 : 400);
+    else this.rest(this.angry() ? 900 : 1300);
   }
 
   /** Nothing interrupts the chin. */
@@ -159,8 +196,9 @@ class ChinMove {
     this.en.playAnim(anim, true);
   }
 
+  /** Left edge of the chin's front in the pose she is in. */
   private root(): [number, number] {
-    return [this.en.worldX + this.en.facing * 74, this.en.groundY - 64];
+    return [this.en.worldX + this.en.facing * (this.en.state === 'hurt' ? 34 : 60), this.en.groundY - 47];
   }
 
   private launch(w: EnemyWorld): void {
@@ -182,7 +220,7 @@ class ChinMove {
     this.speed += dtMs * 1.1;
     this.tipDepth = target.groundY + 2;
     const there = this.moveTip(target.worldX + 10, target.groundY - 46 - target.z, (this.speed * dtMs) / 1000);
-    this.drawChain(0);
+    this.drawChin(0);
     if (!there) return;
     const tried = target.z > 6 || target.invulnMs > 0;
     if (w.hitForSure(target, CHIN_DAMAGE, en.facing)) {
@@ -206,7 +244,8 @@ class ChinMove {
     this.en.scriptedInvincibleFloor = 0;
     this.en.onGroundImpact?.(this.tipX, this.tipDepth, true);
     this.en.makeDizzy(STUCK_MS);
-    w.say(this.en, 'CHIN STUCK! HIT HER!', CYAN);
+    // Over the deck in front of her, so it does not cover what she just shouted.
+    w.popup('CHIN STUCK! HIT HER!', this.en.worldX + this.en.facing * 215, this.en.groundY - 160, CYAN);
     fmSynth.sfx('colossus_stomp');
   }
 
@@ -224,28 +263,37 @@ class ChinMove {
     return false;
   }
 
-  /** A chain of page bellows from the jaw to the tip, like the segmented bosses of old. */
-  private drawChain(shake: number): void {
+  /** Her own skin, stretched from the jaw to the front of the chin. It hangs a little and wobbles while it moves. */
+  private drawChin(shake: number): void {
     const { en } = this;
     const [ax, ay] = this.root();
     const dx = this.tipX - ax;
     const dy = this.tipY - ay;
     const dist = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-    const count = Math.ceil(Math.max(0, dist - TIP_HALF * 1.6) / LINK_GAP);
-    while (this.links.length < count) this.links.push(en.scene.add.image(0, 0, PARTS, BELLOWS));
+    const flip = en.facing === -1;
+    const sag = Math.min(16, dist * 0.06);
+    const wobble = this.phase === 'stuck' ? 0 : 3;
+    const curve = (t: number): number => Math.sin(t * Math.PI) * (sag + Math.sin(t * 9 - this.ms * 0.02) * wobble);
+    const turn = (angle: number): number => (flip ? Phaser.Math.Angle.Wrap(angle - Math.PI) : angle);
+    const length = Math.max(0, dist - TIP_HALF * 2);
+    const count = length > 0 ? Math.ceil(length / LINK_GAP) + 1 : 0;
+    while (this.links.length < count) {
+      this.links.push(en.scene.add.image(0, 0, PARTS, this.links.length % 4 === 1 ? SKIN_STAINED : SKIN));
+    }
     this.links.forEach((link, i) => {
       link.setVisible(i < count);
       if (i >= count) return;
-      const t = (i * LINK_GAP) / dist;
-      const sag = Math.sin(t * Math.PI) * Math.min(14, dist * 0.05) + (i % 2 ? shake : -shake);
-      link.setPosition(Math.round(ax + dx * t), Math.round(ay + dy * t + sag)).setRotation(angle);
+      const t = Math.min(length, i * LINK_GAP) / dist;
+      const slope = Math.atan2(dy + (curve(t + 0.02) - curve(t - 0.02)) / 0.04, dx);
+      link.setPosition(Math.round(ax + dx * t), Math.round(ay + dy * t + curve(t) + (i % 2 ? shake : -shake)));
+      link.setRotation(turn(slope)).setFlipX(flip).setScale(1, 0.78 + 0.16 * t);
       link.setDepth(Phaser.Math.Linear(en.groundY + 0.6, this.tipDepth, t) + i * 0.001);
     });
+    const angle = Math.atan2(dy, dx);
     this.tip
       .setVisible(true)
-      .setFlipX(en.facing === -1)
-      .setRotation(en.facing === -1 ? Phaser.Math.Angle.Wrap(angle - Math.PI) : angle)
+      .setFlipX(flip)
+      .setRotation(turn(angle))
       .setPosition(Math.round(this.tipX - Math.cos(angle) * TIP_HALF), Math.round(this.tipY - Math.sin(angle) * TIP_HALF + shake))
       .setDepth(this.tipDepth + 0.1);
   }

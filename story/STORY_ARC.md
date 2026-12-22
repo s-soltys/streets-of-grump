@@ -33,6 +33,10 @@ The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss ent
 - Rowling starts as a normal-looking person in a navy coat. The horror comes later.
 - The chin move always connects and never kills. That is the whole joke.
 - Boss conversations are one or two lines. A boss walks on, talks, then fights.
+- The Epilogue fights with her chin only. She throws nothing.
+- The crows belong to the ritual. Other scenes do not mention or show them.
+- The world map hides everything after Glasgow until the crew has been there.
+- Pictures before a fight show the calm moment before it: people standing, waiting, looking at each other. The fight itself belongs to the stage.
 - Enemies belong to their world and have joke names of their own.
 
 ## Gameplay phases
@@ -52,3 +56,17 @@ python3 tools/build_story_art.py              # cutscene panels, map, title, end
 ```
 
 Look at every new image before committing it. Check for: Danny's star on walls and other characters, crows wearing hoods, outfits changing between scenes, New York architecture in Berlin or Glasgow.
+
+### Pictures to redraw
+
+These scenes already show the fight they introduce. Redraw them together with the next new characters, not one by one. Until then they stay as they are.
+
+| Picture | What it should show instead |
+| --- | --- |
+| `wow-leeroy` | The raid around its map table, the crew in the doorway, Leeroy yawning at the back |
+| `wow-level`, `sonic-level`, `ffzelda-level` | The crew arrives and looks at the new world |
+| `sonic-boss`, `ffzelda-boss` | The boss waits at the far end, nobody has moved yet |
+| `glasgow-street`, `berlin-prenzlberg`, `gta-level` | The street before trouble starts |
+| `berlin-kotti-hanmas` | Same as now, without the violet feathers around the crew |
+
+`berlin-u8-baki` is replaced by `scene-berlin-u8.png`, which `tools/build_story_art.py u8` sets up from the stage layers and idle sprites. `jk-ritual` may stay: that scene is the climax.

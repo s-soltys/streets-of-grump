@@ -9,7 +9,7 @@ const HIDDEN_KEY = 'streets-of-grump-feedback-hidden';
 
 /**
  * Floating feedback button. A note records where the player is in the game,
- * can carry one marked-up screenshot, and all notes export as one JSON file.
+ * can carry one marked-up screenshot, and all notes go out as one JSON: copied or as a file.
  *
  * The dialog pauses the game through CabinetPause. The ` key opens it anywhere,
  * also in full screen or after the button was hidden with x.
@@ -59,7 +59,8 @@ export function mountFeedback(game: Phaser.Game): () => void {
       <ul class="fb-list"></ul>
       <div class="fb-row">
         <button type="button" class="arcade-btn" data-do="clear">DELETE ALL</button>
-        <button type="button" class="arcade-btn arcade-btn--accent" data-do="export">EXPORT JSON</button>
+        <button type="button" class="arcade-btn" data-do="export">EXPORT JSON</button>
+        <button type="button" class="arcade-btn arcade-btn--accent" data-do="copy">COPY JSON</button>
       </div>
     </div>`;
   document.body.append(launch, dialog);
@@ -179,13 +180,29 @@ export function mountFeedback(game: Phaser.Game): () => void {
     await saveNote(note);
   }
 
-  async function exportNotes(): Promise<void> {
+  async function notesJson(): Promise<string> {
     const out = await Promise.all(notes.map(async (n) => (
       n.image ? { ...n, image: await drawPins(n.image, n.pins ?? [], GAME_WIDTH) } : n
     )));
     // No indentation: with pictures inside nobody reads it raw, and it stays small.
-    const json = JSON.stringify({ game: 'Streets of Grump', exportedAt: new Date().toISOString(), notes: out });
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    return JSON.stringify({ game: 'Streets of Grump', exportedAt: new Date().toISOString(), notes: out });
+  }
+
+  async function copyNotes(): Promise<void> {
+    const button = find('[data-do="copy"]');
+    try {
+      // Safari only allows this straight from the click, so hand over the promise instead of waiting for it.
+      const blob = notesJson().then((json) => new Blob([json], { type: 'text/plain' }));
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+      button.textContent = 'COPIED!';
+    } catch {
+      button.textContent = 'COPY FAILED';
+    }
+    window.setTimeout(() => { button.textContent = 'COPY JSON'; }, 1800);
+  }
+
+  async function exportNotes(): Promise<void> {
+    const url = URL.createObjectURL(new Blob([await notesJson()], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = `streets-of-grump-feedback-${new Date().toLocaleString('sv').slice(0, 16).replace(/[-:]/g, '').replace(' ', '-')}.json`;
@@ -220,6 +237,7 @@ export function mountFeedback(game: Phaser.Game): () => void {
     else if (action === 'new') show('new');
     else if (action === 'save') void save();
     else if (action === 'export') void exportNotes();
+    else if (action === 'copy') void copyNotes();
     else if (action === 'shot') {
       image = image ? null : grabFrame(game);
       pins = [];

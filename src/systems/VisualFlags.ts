@@ -6,7 +6,7 @@
  * QA Gate 4A BMFont safety.
  *
  * Lifecycle:
- *  - Batches 01-10 are resolved & archived. No active visual pitch flags.
+ *  - Batches 01-10 are resolved & archived. Batch 11 pitches one flag: jimothy (P115).
  *  - Studio selections persist in localStorage under STORAGE_KEY.
  *  - URL `?vf=key:variant,...` overrides persisted flags for that session.
  *  - URL `?vfMode=preview` isolates a preview iframe: starts all flags at 'off',
@@ -18,17 +18,19 @@
 export const VISUAL_FLAGS_STORAGE_KEY = 'streets-of-grump-visual-flags-v1';
 export const VISUAL_FLAGS_MESSAGE_TYPE = 'sog:set-visual-flags';
 
-export const VISUAL_FLAG_VARIANTS = {} as const;
+export const VISUAL_FLAG_VARIANTS = {
+  jimothy: ['off', 'bin_cameo', 'tagalong']
+} as const;
 
 export type VisualFlagKey = string;
 export type VisualFlagVariant<_K extends VisualFlagKey = VisualFlagKey> = string;
 export type VisualFlagState = Record<string, string>;
 
-export const VISUAL_FLAG_KEYS: readonly VisualFlagKey[] = [];
+export const VISUAL_FLAG_KEYS: readonly VisualFlagKey[] = Object.keys(VISUAL_FLAG_VARIANTS);
 
-export const VISUAL_FLAG_BATCHES: Readonly<Record<string, string>> = {};
+export const VISUAL_FLAG_BATCHES: Readonly<Record<string, string>> = { jimothy: 'batch-11' };
 
-export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = {};
+export const DEFAULT_VISUAL_FLAGS: Readonly<VisualFlagState> = { jimothy: 'off' };
 
 export function isVisualFlagKey(key: string): key is VisualFlagKey {
   return Object.prototype.hasOwnProperty.call(VISUAL_FLAG_VARIANTS, key);

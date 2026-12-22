@@ -17,6 +17,8 @@ export interface EnemyWorld {
   popup(text: string, x: number, y: number, color: number): void;
   /** One of the heroes comments on it. */
   banter(key: string): void;
+  /** A normal hit: can be blocked by wake-up frames and dodged at the last moment. */
+  hit(fighter: FighterEntity, damage: number, dir: 1 | -1): boolean;
   /** Connects through jumps, dodges and wake-up frames, but leaves the last hit point. False while down. */
   hitForSure(fighter: FighterEntity, damage: number, dir: 1 | -1): boolean;
   shoot(kind: EnemyShotKind, x: number, groundY: number, dir: 1 | -1, damage: number): void;

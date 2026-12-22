@@ -250,15 +250,36 @@ def epilogue(_: str = "") -> str:
     out[3], out[4], out[5], out[6], out[7], out[14], out[15] = windup, strike, shout, hurt, beaten, dizzy, laugh
     write(out, SPRITES / "boss-jk-head.png")
 
+    # Her own chin from the strike pose: the flat front, and two pieces of skin that make it as long as needed.
+    big = height / art[0].shape[0] * 1.25
+    pose = shrink(art[2], big)
+    left, top = 96 - band_x(p[2], 0.9, 1), foot - p[2].shape[0]
+
+    def region(x0: int, y0: int, x1: int, y1: int) -> np.ndarray:
+        return pose[round((y0 - top) * 1.25):round((y1 - top) * 1.25), round((x0 - left) * 1.25):round((x1 - left) * 1.25)].copy()
+
+    front = region(162, 132, 199, 172)
+    skin = region(168, 139, 192, 164)
+    skin = np.hstack([skin, skin[:, ::-1]])[:, :44]
+    rows = 46
+    skin = np.vstack([skin[::-1], skin, skin[::-1]])[-rows - 20:-20]
+    ramp = np.interp(np.arange(rows), [0, 1, 2, 6, 9, 30, 41, rows - 2, rows - 1], [0.3, 0.75, 1.16, 1.12, 0.93, 0.86, 0.66, 0.5, 0.25])
+    plain = skin.copy()
+    plain[..., :3] = np.clip(skin[..., :3] * ramp[:, None, None], 0, 255)
+    plain[..., 3] = 255
+    side = region(139, 138, 162, 166)
+    purple = (side[..., 2] > side[..., 1] * 1.15) & (side[..., 3] > 200)
+    stained = plain.copy()
+    box = stained[7:7 + side.shape[0], 6:6 + side.shape[1]]
+    box[purple[:box.shape[0]]] = side[:box.shape[0]][purple[:box.shape[0]]]
+
     rgba = key_out(Image.open(SRC / "jk-chin.webp"), "green")
-    parts = []
-    for i, size in enumerate((86, 40, 200)):  # tip, bellows, broken deck: width in game pixels
-        third = rgba[:, i * rgba.shape[1] // 3:(i + 1) * rgba.shape[1] // 3]
-        ys, xs = np.nonzero(third[..., 3] > 100)
-        one = third[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-        one = shrink(one, size / one.shape[1])
-        parts.append(place(208, 104 + one.shape[0] // 2, one, one.shape[1] / 2, 104))
-    write([*parts, np.zeros_like(parts[0])], SPRITES / "chin-parts.png")
+    third = rgba[:, 2 * rgba.shape[1] // 3:]
+    ys, xs = np.nonzero(third[..., 3] > 100)
+    deck = third[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    deck = shrink(deck, 200 / deck.shape[1])
+    middle = lambda one: place(208, 104 + one.shape[0] // 2, one, one.shape[1] / 2, 104)
+    write([middle(one) for one in (front, plain, deck, stained)], SPRITES / "chin-parts.png")
 
     # Face only, on the same dark tile as the other portraits.
     face = Image.fromarray(art[0].clip(0, 255).astype(np.uint8))
