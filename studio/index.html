@@ -158,10 +158,10 @@
         white-space: nowrap;
       }
     </style>
-    <script type="module" crossorigin src="../assets/studio--Smu9OuW.js"></script>
+    <script type="module" crossorigin src="../assets/studio-BHOU1bdM.js"></script>
     <link rel="modulepreload" crossorigin href="../assets/trackManifest-S5ShSnPR.js">
-    <link rel="modulepreload" crossorigin href="../assets/VisualFlags-BcmcgNJG.js">
-    <link rel="stylesheet" crossorigin href="../assets/studio-DgIeArXx.css">
+    <link rel="modulepreload" crossorigin href="../assets/VisualFlags-HsZP_JV2.js">
+    <link rel="stylesheet" crossorigin href="../assets/studio-Dj4Kb73l.css">
   </head>
   <body>
     <!-- Hidden SVG filter definitions for live 9-bit Sega Genesis VDP quantization preview -->
@@ -183,7 +183,7 @@
         <div>
           <h1>STREETS OF GRUMP</h1>
           <p class="studio-subtitle">
-            V3.0 Modern-Retro Content Browser · 480×360 · 3 Heroes · 12-Weapon 3-Layer Rig · 21 Studio MP3s / 65 SFX · Visual Pitches
+            V3.0 Modern-Retro Content Browser · 480×360 · 4 Heroes · 12-Weapon 3-Layer Rig · 21 Studio MP3s / 65 SFX · Visual Pitches
           </p>
         </div>
       </div>
@@ -283,6 +283,15 @@
             aria-selected="false"
           >
             VISUAL PITCHES <span id="tab-pitches-badge" class="tab-pill" hidden>0</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-decisions"
+            aria-controls="panel-decisions"
+            aria-selected="false"
+          >
+            DECISIONS <span id="tab-decisions-badge" class="tab-pill" hidden>0</span>
           </button>
           <button
             type="button"
@@ -705,6 +714,16 @@
             hidden="until-found"
           >
             <div class="panel-inner" id="pitches-root"></div>
+          </section>
+
+          <!-- OPEN QUESTIONS FOR THE OWNER, see src/studio/decisions.ts -->
+          <section
+            role="tabpanel"
+            id="panel-decisions"
+            aria-labelledby="tab-decisions"
+            hidden="until-found"
+          >
+            <div class="panel-inner" id="decisions-root"></div>
           </section>
 
           <!-- TAB 5: FEATURE FLAGS CONTROL PANEL -->
