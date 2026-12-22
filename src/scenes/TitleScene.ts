@@ -22,9 +22,9 @@ import { settingsStore } from '../systems/SettingsStore';
 
 type SubMode = 'main' | 'stage' | 'scores' | 'options' | 'controls';
 
-const MAIN_MENU_START_Y = 146;
-const MAIN_MENU_STEP_Y = 23;
-const OPTIONS_COUNT = 11;
+const MAIN_MENU_START_Y = 141;
+const MAIN_MENU_STEP_Y = 20;
+const OPTIONS_COUNT = 9;
 
 interface RainDropNode {
   rect: Phaser.GameObjects.Rectangle;
@@ -56,7 +56,9 @@ export class TitleScene extends Phaser.Scene {
   private stageWorldIdx = 0;
   private resetScoresArmed = false;
   private defaultsFlashUntil = 0;
-  private mainItems = ['1P GAME', '2P CO-OP', 'STAGE SELECT', 'HIGH SCORES', 'OPTIONS'];
+  private mainItems = ['1P GAME', '2P CO-OP', 'STAGE SELECT', 'HIGH SCORES', 'MOVES', 'OPTIONS'];
+  /** Where the MOVES card was opened, so BACK goes there. */
+  private movesFrom: 'main' | 'options' = 'main';
   private mainTexts: Phaser.GameObjects.BitmapText[] = [];
   private mainHitZones: Phaser.GameObjects.Rectangle[] = [];
   private menuBg!: Phaser.GameObjects.Rectangle;
@@ -195,7 +197,7 @@ export class TitleScene extends Phaser.Scene {
     for (let i = 0; i < this.mainItems.length; i++) {
       const y = MAIN_MENU_START_Y + i * MAIN_MENU_STEP_Y;
       const t = this.add.bitmapText(CENTER_X, y, FONT_MED, this.mainItems[i], 12).setOrigin(0.5).setDepth(12);
-      const hitZone = this.add.rectangle(CENTER_X, y, 204, 22, 0x000000, 0).setDepth(13).setInteractive({ useHandCursor: true });
+      const hitZone = this.add.rectangle(CENTER_X, y, 204, 20, 0x000000, 0).setDepth(13).setInteractive({ useHandCursor: true });
       hitZone.on(Phaser.Input.Events.POINTER_OVER, () => {
         if (this.subMode === 'main' && !isSceneTransitioning(this) && this.cursor !== i) {
           this.cursor = i;
@@ -297,10 +299,25 @@ export class TitleScene extends Phaser.Scene {
       this.resetScoresArmed = false;
       this.rebuildSubPanel();
     } else if (this.cursor === 4) {
+      this.openMoves('main');
+    } else if (this.cursor === 5) {
       this.subMode = 'options';
       this.cursor = 0;
       this.rebuildSubPanel();
     }
+  }
+
+  private openMoves(from: 'main' | 'options'): void {
+    this.movesFrom = from;
+    this.subMode = 'controls';
+    this.cursor = 0;
+    this.rebuildSubPanel();
+  }
+
+  private closeMoves(): void {
+    this.subMode = this.movesFrom;
+    this.cursor = this.movesFrom === 'main' ? 4 : 6;
+    this.rebuildSubPanel();
   }
 
   private refreshMainMenu(): void {
@@ -575,7 +592,7 @@ export class TitleScene extends Phaser.Scene {
           valueSelectedColor: 0xffcf44
         },
         {
-          label: 'CONTROLS >',
+          label: 'MOVES >',
           value: gamepadToast.isConnected() ? 'GAMEPAD' : 'KEYS',
           normalColor: 0x48e0f0,
           selectedColor: 0xffcf44,
@@ -634,7 +651,7 @@ export class TitleScene extends Phaser.Scene {
         });
         zone.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
           this.cursor = i;
-          const dir: 1 | -1 = (i === 2 || i === 3) && pointer.x < 350 ? -1 : 1;
+          const dir: 1 | -1 = (i === 1 || i === 2) && pointer.x < 350 ? -1 : 1;
           this.activateOptionItem(dir);
         });
         this.panelContainer.add(valTxt ? [lbl, valTxt, zone] : [lbl, zone]);
@@ -661,7 +678,7 @@ export class TitleScene extends Phaser.Scene {
 
     const help = controlHelp();
     this.panelContainer.add([
-      this.add.bitmapText(40, 130, FONT_MED, 'CONTROLS', 12).setOrigin(0, 0.5).setTint(0xffcf44),
+      this.add.bitmapText(40, 130, FONT_MED, 'MOVES', 12).setOrigin(0, 0.5).setTint(0xffcf44),
       this.add
         .bitmapText(440, 130, FONT_SMALL, help.header, 8)
         .setOrigin(1, 0.5)
@@ -690,15 +707,13 @@ export class TitleScene extends Phaser.Scene {
     ]);
 
     const backTxt = this.add
-      .bitmapText(CENTER_X, 317, FONT_MED, '> BACK TO OPTIONS', 12)
+      .bitmapText(CENTER_X, 317, FONT_MED, this.movesFrom === 'main' ? '> BACK TO TITLE' : '> BACK TO OPTIONS', 12)
       .setOrigin(0.5)
       .setTint(0xffcf44);
     const backZone = this.add.rectangle(CENTER_X, 317, 260, 20, 0x000000, 0).setInteractive({ useHandCursor: true });
     backZone.on(Phaser.Input.Events.POINTER_DOWN, () => {
       fmSynth.sfx('menu_select');
-      this.subMode = 'options';
-      this.cursor = 8;
-      this.rebuildSubPanel();
+      this.closeMoves();
     });
     this.panelContainer.add([backTxt, backZone]);
   }
@@ -741,16 +756,14 @@ export class TitleScene extends Phaser.Scene {
     } else if (this.cursor === 5) {
       settingsStore.update({ friendlyFire: !s.friendlyFire });
     } else if (this.cursor === 6) {
-      this.subMode = 'controls';
-      this.cursor = 0;
-      this.rebuildSubPanel();
+      this.openMoves('options');
     } else if (this.cursor === 7) {
       this.defaultsFlashUntil = this.time.now + 1200;
       settingsStore.resetDefaults();
       this.rebuildSubPanel();
     } else {
       this.subMode = 'main';
-      this.cursor = 4;
+      this.cursor = 5;
       this.rebuildSubPanel();
     }
   }
@@ -872,7 +885,7 @@ export class TitleScene extends Phaser.Scene {
       if (inp.justJump || escJustDown) {
         fmSynth.sfx('menu_move');
         this.subMode = 'main';
-        this.cursor = 4;
+        this.cursor = 5;
         this.rebuildSubPanel();
       } else if (inp.justAttack || inp.justStart) {
         this.activateOptionItem(1);
@@ -880,9 +893,7 @@ export class TitleScene extends Phaser.Scene {
     } else if (this.subMode === 'controls') {
       if (inp.justJump || inp.justAttack || inp.justStart || escJustDown) {
         fmSynth.sfx('menu_move');
-        this.subMode = 'options';
-        this.cursor = 8;
-        this.rebuildSubPanel();
+        this.closeMoves();
       }
     }
   }

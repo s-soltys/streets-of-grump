@@ -34,6 +34,7 @@ The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss ent
 - The chin move always connects and never kills. That is the whole joke.
 - Boss conversations are one or two lines. A boss walks on, talks, then fights.
 - Jimothy is a real raccoon, famous in Seattle for his very short spine. He stays on four legs, holds weapons in one front paw, and the shape of his body never changes. Rolled up as a ball is the only exception.
+- Next to the crew his back reaches the waist. Arin is the opposite: a giant with torn-off sleeves.
 - Jimothy never speaks. His lines are short actions between asterisks. The joke is what he eats, steals and ignores, never how he is built.
 - The Epilogue fights with her chin only. She throws nothing.
 - The crows belong to the ritual. Other scenes do not mention or show them.
@@ -53,23 +54,22 @@ Source sheets and prompts are in `assets-src/sprites/cast` (sprites, stages, por
 python3 tools/generate_cast.py <job>          # Antigravity above its quota floor, else Codex
 OPENROUTER_API_KEY=... python3 tools/generate_cast.py --backend openrouter <job>   # about $0.05 per image
 python3 tools/build_cast_sprites.py <name>    # sheets and portraits
-python3 tools/build_jimothy.py                # Jimothy: every frame is put together from one body and four legs
+python3 tools/build_arin.py                   # Arin: sheet and portraits
+python3 tools/build_jimothy.py                # Jimothy: every frame is put together from one body and four legs; also the race art of Arin and Jimothy
 python3 tools/build_stage_layers.py <stage>   # sky, middle and road layers
 python3 tools/build_story_art.py              # cutscene panels, map, title, ending
 ```
 
 Look at every new image before committing it. Check for: Danny's star on walls and other characters, crows wearing hoods, outfits changing between scenes, New York architecture in Berlin or Glasgow.
 
-### Pictures to redraw
+### Changing a picture that is already there
 
-These scenes already show the fight they introduce. Redraw them together with the next new characters, not one by one. Until then they stay as they are. Every older scene also misses Jimothy, who joined the crew later: add him whenever a picture is redrawn.
+```bash
+python3 tools/generate_story_concepts.py --redraw --backend agy <picture>    # uses the `redraw` text in prompts.json
+python3 tools/generate_story_concepts.py --jimothy --backend agy <picture>   # changes only the raccoon
+python3 tools/build_story_art.py scenes
+```
 
-| Picture | What it should show instead |
-| --- | --- |
-| `wow-leeroy` | The raid around its map table, the crew in the doorway, Leeroy yawning at the back |
-| `wow-level`, `sonic-level`, `ffzelda-level` | The crew arrives and looks at the new world |
-| `sonic-boss`, `ffzelda-boss` | The boss waits at the far end, nobody has moved yet |
-| `glasgow-street`, `berlin-prenzlberg`, `gta-level` | The street before trouble starts |
-| `berlin-kotti-hanmas` | Same as now, without the violet feathers around the crew |
+Image models turn Jimothy into an ordinary raccoon as soon as he sniffs at something or bends down. Let him stand, then run `--jimothy`, which gives the model his exact drawing. Check his size too: his back reaches the waist of the men.
 
-`berlin-u8-baki` is replaced by `scene-berlin-u8.png`, which `tools/build_story_art.py u8` sets up from the stage layers and idle sprites. `jk-ritual` may stay: that scene is the climax.
+`scene-berlin-u8.png` is not drawn. `tools/build_story_art.py u8` sets it up from the stage layers and idle sprites. `jk-ritual` may show action: that scene is the climax.

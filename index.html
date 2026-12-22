@@ -68,34 +68,7 @@
           <span class="brand-text">STREETS OF GRUMP</span>
           <span class="brand-sub" id="cabinet-world-label">V3.0: BIRTHDAY EDITION</span>
         </div>
-        <div class="cabinet-actions" role="group" aria-label="Display and audio controls">
-          <button
-            id="btn-scanlines"
-            type="button"
-            class="arcade-btn"
-            aria-pressed="true"
-            title="Toggle modern-retro bloom"
-          >
-            BLOOM: ON
-          </button>
-          <button
-            id="btn-vdp"
-            type="button"
-            class="arcade-btn"
-            aria-pressed="true"
-            title="Toggle classic 9-bit Sega Genesis VDP palette quantization"
-          >
-            9-BIT: ON
-          </button>
-          <button
-            id="btn-mute"
-            type="button"
-            class="arcade-btn"
-            aria-pressed="false"
-            title="Toggle music and sound effects"
-          >
-            AUDIO: ON
-          </button>
+        <div class="cabinet-actions" role="group" aria-label="Cabinet controls">
           <button
             id="btn-fullscreen"
             type="button"
@@ -106,6 +79,7 @@
           </button>
           <a
             id="btn-studio"
+            hidden
             href="./studio/"
             class="arcade-btn"
             style="text-decoration: none;"
@@ -138,7 +112,7 @@
     <dialog id="controls-dialog" aria-labelledby="controls-title" closedby="any">
       <div class="dialog-frame">
         <header class="dialog-header">
-          <h1 id="controls-title">MOVES &amp; CONTROLS · V3.0</h1>
+          <h1 id="controls-title">MOVES &amp; CONTROLS</h1>
           <form method="dialog">
             <button type="submit" value="close" class="arcade-btn" autofocus>CLOSE</button>
           </form>

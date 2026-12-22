@@ -59,8 +59,8 @@ def u8_standoff() -> None:
     pic.alpha_composite(layer("road-ubahn").crop((190, 0, 510, 90)), (0, 150))
     dark = Image.new("RGBA", pic.size, (6, 8, 20, 70))
     pic.alpha_composite(dark)
-    cast = [("hero-brian", 120, 8, 28, 180, False), ("hero-arin", 120, 8, 112, 182, False),
-            ("hero-danny", 120, 8, 70, 198, False), ("boss-baki", 144, 0, 262, 192, True)]
+    cast = [("hero-brian", 120, 8, 28, 180, False), ("hero-arin", 120, 8, 112, 180, False),
+            ("hero-danny", 120, 8, 66, 196, False), ("hero-jimothy", 120, 8, 140, 204, False), ("boss-baki", 144, 0, 262, 192, True)]
     for name, cell, frame, x, y, flip in cast:
         sheet = Image.open(ART.parent / f"sprites/{name}.png").convert("RGBA")
         row, col = divmod(frame, sheet.width // cell)
@@ -92,22 +92,7 @@ def world_map() -> None:
 
 
 def ending() -> None:
-    """Danny wears gold cuffs and bare hands everywhere else, so repaint the red gauntlets."""
-    px = np.asarray(source("ending-outline")).astype(np.float32).copy()
-    h, w = px.shape[:2]
-
-    def recolour(x0: float, y0: float, x1: float, y1: float, dark: tuple, light: tuple) -> None:
-        box = px[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)]
-        r, g, b = box[..., 0], box[..., 1], box[..., 2]
-        red = (r > 60) & (r > g * 1.9) & (r > b * 1.7)
-        t = np.clip((r[red] - 60) / 170, 0, 1)[:, None]
-        box[red] = np.array(dark) * (1 - t) + np.array(light) * t
-
-    gold, skin = ((120, 70, 10), (255, 214, 90)), ((130, 72, 52), (246, 190, 150))
-    recolour(0.225, 0.352, 0.268, 0.452, *gold)
-    recolour(0.362, 0.825, 0.402, 0.892, *gold)
-    recolour(0.362, 0.892, 0.402, 0.985, *skin)
-    flat(cover(Image.fromarray(px.round().astype(np.uint8))), "ending-outline.png")
+    flat(cover(source("ending-outline")), "ending-outline.png")
 
 
 def grid(name: str, cols: int, rows: int, cell: int, fit: int, out: str, groups: list = ()) -> None:

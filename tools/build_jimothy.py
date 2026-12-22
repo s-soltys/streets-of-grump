@@ -5,8 +5,8 @@
 
 He is a cut-out puppet: one drawing of his torso (four faces) and jointed legs, posed at four times
 the game size and then reduced. So his odd build stays the same in every frame. Only the ball, the
-knock-out and the sitting poses are drawn whole. Coordinates are game pixels from the point on the
-ground between his feet: x to the right, y up.
+knock-out and the sitting poses are drawn whole. Coordinates count from the point on the ground between
+his feet, x to the right and y up, before SIZE shrinks the whole raccoon to his place beside the crew.
 
 Outputs: bin-lid.png, hero-jimothy.png (100-frame layout), jimothy-armed.png (moving on three legs with a weapon
 in one front paw), portraits, row 4 of race-bikes.png and vertical-bikes.png, row 4 of hand-clasps.png.
@@ -24,6 +24,8 @@ from build_rowling_sprites import ART, SPRITES, bevel, grade, sheet
 
 CELL, FOOT, Q = 120, 114, 4
 BODY, LEG, WHOLE = 0.181, 0.128, 0.226  # scale of the torso, the legs and the whole-body drawings
+CAR = 25, 53  # a car on the race sheet
+SIZE = 0.7  # his back reaches the waist of the others
 CALM, SHOUT, ANGRY, HURT = range(4)
 REAR = (-23, 0, 0), (-11, 0, 0)
 STAND = (*REAR, (13, 0, 0), (23, 0, 0))
@@ -59,8 +61,8 @@ def draw(canvas: np.ndarray, art: np.ndarray, scale: float, x: float, y: float, 
     """Paste a drawing with its middle at (x, y)."""
     h, w = art.shape[:2]
     a = math.radians(-rot)
-    cx, cy = (CELL / 2 + x) * Q, (FOOT + 1 - y) * Q
-    sx, sy = scale * Q * wide, scale * Q
+    cx, cy = (CELL / 2 + x * SIZE) * Q, (FOOT + 1 - y * SIZE) * Q
+    sx, sy = scale * SIZE * Q * wide, scale * SIZE * Q
     m = (math.cos(a) / sx, -math.sin(a) / sx, 0, math.sin(a) / sy, math.cos(a) / sy, 0)
     m = (m[0], m[1], w / 2 - m[0] * cx - m[1] * cy, m[3], m[4], h / 2 - m[3] * cx - m[4] * cy)
     alpha = art[..., 3:] / 255
@@ -103,12 +105,12 @@ def leg(canvas: np.ndarray, art: np.ndarray, hip: tuple, foot: tuple, far: bool)
     axis = np.interp(np.arange(h) / h, [0.2, 0.72], [top, low])
     ys, xs = np.nonzero(art[..., 3] > 8)
     side = (xs - axis[ys]) * LEG
-    px = (CELL / 2 + line[ys, 0] + np.cos(angle[ys]) * side) * Q
-    py = (FOOT + 1 - line[ys, 1] - np.sin(angle[ys]) * side) * Q
+    px = (CELL / 2 + SIZE * (line[ys, 0] + np.cos(angle[ys]) * side)) * Q
+    py = (FOOT + 1 - SIZE * (line[ys, 1] + np.sin(angle[ys]) * side)) * Q
     alpha = art[ys, xs, 3] / 255
     sunk = (py[alpha > 0.5].max() / Q) - FOOT - 1
     if sunk > 0.3:  # a hanging paw may not dip below the ground line
-        return leg(canvas, art, hip, (fx, fy + sunk, turn), far)
+        return leg(canvas, art, hip, (fx, fy + sunk / SIZE, turn), far)
     if not far:  # the shoulder fur melts into the coat
         alpha = alpha * np.clip((ys / h - 0.03) / 0.17, 0, 1)
     rgb = art[ys, xs, :3] * (0.6 if far else 1)
@@ -124,11 +126,11 @@ def leg(canvas: np.ndarray, art: np.ndarray, hip: tuple, foot: tuple, far: bool)
                 acc[:, c] += np.bincount(idx, (rgb[ok, c] * alpha[ok] * wt[ok]), CELL * Q * CELL * Q)
             acc[:, 3] += np.bincount(idx, alpha[ok] * wt[ok], CELL * Q * CELL * Q)
             acc[:, 4] += np.bincount(idx, wt[ok], CELL * Q * CELL * Q)
-    full = 1 / (LEG * Q) ** 2
+    full = 1 / (LEG * SIZE * Q) ** 2
     layer = (acc[:, :4] / np.maximum(acc[:, 4:], full * 0.6)).reshape(CELL * Q, CELL * Q, 4)
     over(canvas, layer)
     end = ankle + down * paw * 0.55
-    return float(end[0]), float(end[1])
+    return float(end[0]) * SIZE, float(end[1]) * SIZE
 
 
 def reduce(canvas: np.ndarray) -> np.ndarray:
@@ -142,13 +144,14 @@ def reduce(canvas: np.ndarray) -> np.ndarray:
 
 def swipe(frame: np.ndarray, x: float, y: float, r: float, a0: float, a1: float) -> np.ndarray:
     """Three pale claw streaks along an arc, in degrees from straight ahead."""
+    x, y, r = x * SIZE, y * SIZE, r * SIZE
     yy, xx = np.mgrid[0:CELL, 0:CELL]
     dx, dy = xx - CELL / 2 - x, FOOT - yy - y
     turn = np.degrees(np.arctan2(dy, dx))
     along = (turn - a0) / (a1 - a0)
     dist = np.hypot(dx, dy)
     for i, tone in enumerate(((236, 226, 206), (206, 192, 172), (168, 156, 146))):
-        on = (abs(dist - r + i * 5) < 1.5 * np.sin(np.clip(along, 0, 1) * math.pi)) & (along > 0) & (along < 1)
+        on = (abs(dist - r + i * 4) < 1.3 * np.sin(np.clip(along, 0, 1) * math.pi)) & (along > 0) & (along < 1)
         frame[on] = (*tone, 255)
     return frame
 
@@ -189,8 +192,8 @@ def plain(art: np.ndarray, scale: float = WHOLE, rot: float = 0, x: float = 0, l
     draw(canvas, art, scale, x, 55, rot, wide)
     frame = reduce(canvas)
     low = np.nonzero(frame[..., 3])[0].max()
-    drop = FOOT - low - round(lift)
-    return np.roll(frame, drop, axis=0), (x + 8, art.shape[0] * scale * 0.35)
+    drop = FOOT - low - round(lift * SIZE)
+    return np.roll(frame, drop, axis=0), ((x + 8) * SIZE, art.shape[0] * scale * SIZE * 0.35)
 
 
 def trot(t: float, stride: float, armed: bool = False) -> Pose:
@@ -242,7 +245,7 @@ def hero_frames() -> dict:
     ball, seat, seat_shout = whole[1], whole[4], whole[5]
     P, out = Pose, {}
     for i, slot in enumerate([0, 1, 2, 3, 4, 5, 6, 7, 29, 30]):
-        out[slot] = trot(i / 10, 56)
+        out[slot] = trot(i / 10, 64)
     for i, slot in enumerate([34, 35, 66, 36, 37, 38, 67, 39]):
         out[slot] = gallop(i / 8, 92)
     for slot, y, rot in ((8, 54, 0), (9, 53.4, 0.4), (64, 52.7, 0.9), (10, 52.3, 1.2), (65, 52.8, 0.8), (31, 53.5, 0.3)):
@@ -395,47 +398,90 @@ def add_row(path, cell: int, row: list, old_rows: int) -> None:
     out.save(path, optimize=True)
 
 
+def hard(im: Image.Image) -> Image.Image:
+    px = np.asarray(im.convert("RGBA"))
+    solid = px[..., 3:] >= 128
+    return Image.fromarray(np.where(solid, np.dstack([px[..., :3], np.full(px.shape[:2], 255, np.uint8)]), 0).astype(np.uint8))
+
+
+def on_seat(face: int, y: float, rot: float) -> Image.Image:
+    """The same puppet at the scale of the race: hind paws on the seat, front paws on the handlebar."""
+    global SIZE
+    fighting, SIZE = SIZE, SIZE * 0.6
+    frame, _ = Pose(face=face, y=y, rot=rot, hn=(-19, 0, 0), hf=(-9, 0, 0), fn=(33, 16, 0), ff=(39, 17, 0)).render()
+    SIZE = fighting
+    return Image.fromarray(clean(grade(frame)).round().clip(0, 255).astype(np.uint8))
+
+
+def wheels(px: np.ndarray, ground: int) -> int:
+    """The left edge of the back wheel."""
+    return np.nonzero(px[ground - 12:ground + 1, :, 3].max(0))[0].min()
+
+
 def vehicles() -> None:
-    """Row 4 of both race sheets. Glow and flames come from Arin's row above it."""
+    """Rows 3 (Arin) and 4 (Jimothy) of both race sheets. Glow and flames come from Brian's row."""
     path = SPRITES / "race-bikes.png"
-    arin = [Image.open(path).convert("RGBA").crop((i * 96, 192, i * 96 + 96, 288)) for i in range(4)]
+    im = Image.open(path).convert("RGBA")
+    brian = [im.crop((i * 96, 96, i * 96 + 96, 192)) for i in range(4)]
     bike = Image.fromarray(clean(fit("jimothy-bike", 70).astype(float)).astype(np.uint8))
-    row = []
-    for i, tile in enumerate(arin):
-        px = np.asarray(tile).astype(int)
-        r, g, b, a = (px[..., c] for c in range(4))
-        yy, xx = np.mgrid[0:96, 0:96]
-        ground = np.nonzero(a.max(1))[0].max()
-        glow = (a > 0) & {0: yy < 0, 1: (yy > ground - 3), 2: (yy > ground - 8) & (xx < 60), 3: xx < 29}[i]
-        art = bike.rotate(17, Image.BICUBIC, expand=True) if i == 2 else bike
-        art = Image.fromarray(np.where(np.asarray(art)[..., 3:] >= 128, np.asarray(art) | np.array([0, 0, 0, 255], np.uint8), 0).astype(np.uint8))
-        out = Image.fromarray(np.where(glow[..., None], np.asarray(tile), 0).astype(np.uint8))
-        body = np.nonzero((a > 0) & ~glow)
-        low, mid = body[0].max(), (body[1].min() + body[1].max()) / 2
-        out.alpha_composite(art, (max(0, round(mid - art.width / 2)), low + 1 - art.height))
-        row.append(out)
-    add_row(path, 96, row, 3)
+    arin = Image.fromarray(clean(grade(fit("arin-bike", 70).astype(np.float32))).round().clip(0, 255).astype(np.uint8))
+    riders = [on_seat(CALM, 46, -4), on_seat(CALM, 44.5, -4), on_seat(SHOUT, 45, -4), on_seat(ANGRY, 42, 0)]
+    jimothy = []
+    for rider in riders:
+        out = Image.new("RGBA", (96, 96))
+        out.alpha_composite(bike, (13, 95 - bike.height))
+        moved = Image.new("RGBA", (96, 96))
+        moved.paste(rider, (42 - 60, 95 - 25 - FOOT - 1))
+        out.alpha_composite(moved)
+        jimothy.append(out.crop(out.getbbox()))
+    for row_index, art_row in ((2, [arin] * 4), (3, jimothy)):
+        row = []
+        for i, (tile, art) in enumerate(zip(brian, art_row)):
+            px = np.asarray(tile).astype(int)
+            yy, xx = np.mgrid[0:96, 0:96]
+            solid = px[..., 3] > 0
+            last = np.nonzero(solid.any(1))[0].max()
+            bright = px[..., :3].max(-1) > 150
+            glow = solid & {0: yy < 0, 1: yy > last - 3, 2: (yy > last - 7) & (xx < 60), 3: (xx < 20) | ((xx < 24) & bright & (yy < last - 10))}[i]
+            body = np.where((solid & ~glow)[..., None], np.asarray(tile), 0)
+            ground = np.nonzero(body[..., 3].any(1))[0].max()
+            if i == 2:
+                art = hard(art.resize((art.width * 4, art.height * 4), Image.NEAREST).rotate(17, Image.BICUBIC, expand=True).resize(
+                    tuple(round(v / 4) for v in art.resize((art.width * 4, art.height * 4)).rotate(17, expand=True).size), Image.BOX))
+                art = art.crop(art.getbbox())
+            out = Image.fromarray(np.where(glow[..., None], np.asarray(tile), 0).astype(np.uint8))
+            left = wheels(body, ground) - wheels(np.asarray(art), art.height - 1)
+            out.alpha_composite(art, (max(0, left), ground + 1 - art.height))
+            row.append(out)
+        add_row(path, 96, row, row_index)
 
     path = SPRITES / "vertical-bikes.png"
-    arin = [Image.open(path).convert("RGBA").crop((i * 64, 128, i * 64 + 64, 192)) for i in range(4)]
-    # Same car, so only the driver changes: take the seats from the new picture.
-    rgba = key_out(Image.open(SRC / "jimothy-car.webp"), "green")
-    h, w = rgba.shape[:2]
-    driver = Image.fromarray(rgba.clip(0, 255).astype(np.uint8)).crop((int(w * 0.345), int(h * 0.29), int(w * 0.655), int(h * 0.655)))
-    row = []
-    for i, tile in enumerate(arin):
-        a = np.asarray(tile)[..., 3]
-        px = np.asarray(tile).astype(int)
-        car = (a > 0) & ~((px[..., 2] > px[..., 0] + 30) & (np.mgrid[0:64, 0:64][0] > 45))
-        ys, xs = np.nonzero(car)
-        turn = {1: 22, 2: -22}.get(i, 0)
-        art = driver.resize((19, 23), Image.LANCZOS).rotate(turn, Image.BICUBIC, expand=True)
-        art = Image.fromarray(np.where(np.asarray(art)[..., 3:] >= 128, np.asarray(art) | np.array([0, 0, 0, 255], np.uint8), 0).astype(np.uint8))
-        cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
-        out = tile.copy()
-        out.alpha_composite(art, (round(cx - art.width / 2 + 0.5), round(cy - art.height / 2 + 1)))
-        row.append(out)
-    add_row(path, 64, row, 3)
+    im = Image.open(path).convert("RGBA")
+    brian = [im.crop((i * 64, 64, i * 64 + 64, 128)) for i in range(4)]
+    # Same car, so only the seats change.
+    for row_index, name in ((2, "arin-car"), (3, "jimothy-car")):
+        rgba = key_out(Image.open(SRC / f"{name}.webp"), "green")
+        h, w = rgba.shape[:2]
+        row = []
+        for i, tile in enumerate(brian):
+            px = np.asarray(tile).astype(int)
+            car = (px[..., 3] > 0) & ~((px[..., 2] > px[..., 0] + 30) & (np.mgrid[0:64, 0:64][0] > 45))
+            ys, xs = np.nonzero(car)
+            turn = {1: 22, 2: -22}.get(i, 0)
+            if row_index == 2:
+                gy, gx = np.nonzero(rgba[..., 3] > 100)
+                top, left, tall, broad = gy.min(), gx.min(), np.ptp(gy), np.ptp(gx)
+                box = (left + broad * 0.09, top + tall * 0.33, left + broad * 0.91, top + tall * 0.665)
+                drop, size = 0, (round(CAR[0] * 0.82), round(CAR[1] * 0.335))
+            else:
+                box, drop, size = (w * 0.345, h * 0.29, w * 0.655, h * 0.655), 1, (17, 20)
+            driver = Image.fromarray(rgba.clip(0, 255).astype(np.uint8)).crop(tuple(int(v) for v in box))
+            art = hard(driver.resize(size, Image.LANCZOS).rotate(turn, Image.BICUBIC, expand=True))
+            cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+            out = tile.copy()
+            out.alpha_composite(art, (round(cx - art.width / 2 + 0.5), round(cy - art.height / 2 + drop)))
+            row.append(out)
+        add_row(path, 64, row, row_index)
 
 
 def clasps() -> None:
@@ -488,7 +534,7 @@ def main() -> None:
     frames = hero_frames()
     assert sorted(frames) == list(range(100)), sorted(set(range(100)) - set(frames))
     art = [clean(grade(frames[i][0])) for i in range(100)]
-    armed = [trot(i / 10, 56, True).render() for i in range(10)] + [gallop(i / 8, 92, True).render() for i in range(8)]
+    armed = [trot(i / 10, 64, True).render() for i in range(10)] + [gallop(i / 8, 92, True).render() for i in range(8)]
     armed += [armed[0], armed[10]]
     sheet(art, 10, SPRITES / "hero-jimothy.png")
     sheet([clean(grade(f)) for f, _ in armed], 10, SPRITES / "jimothy-armed.png")

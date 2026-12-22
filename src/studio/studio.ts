@@ -233,6 +233,7 @@ function buildGameHref(baseQuery: string, _forceIncludeAllIfDefault = false): st
   const cleanBase = baseQuery.replace(/^\?/, '');
   const vf = visualFlags.toQueryString();
   const params = new URLSearchParams(cleanBase);
+  params.set('dev', 'true');
   if (vf && !params.has('vf')) {
     params.set('vf', vf);
   }

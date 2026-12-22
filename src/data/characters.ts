@@ -89,7 +89,7 @@ export const ROSTER_SLOTS: FighterDef[] = [
     unlocked: true,
     name: 'ARIN HANSON',
     shortName: 'ARIN',
-    title: 'VIDEO GAME BOY',
+    title: 'HEAVYWEIGHT GRUMP',
     accentColor: 0xf59e0b,
     textureKey: 'hero-arin',
     portraitKey: 'portrait-arin',
@@ -120,8 +120,8 @@ export const ROSTER_SLOTS: FighterDef[] = [
     superName: 'CHIN CATACLYSM',
     blitzName: 'RAGE CHARGE',
     offProjectileKind: 'chin_wave',
-    tagQuips: ['IM THE ONE WHO WINS!', 'UNAVOIDABLE CHIN!', 'OH COME ON!'],
-    victoryLine: 'I AM THE VIDEO GAME BOY!'
+    tagQuips: ['IM NOT MAD, YOURE MAD!', 'UNAVOIDABLE CHIN!', 'OH COME ON!'],
+    victoryLine: 'I WAS NOT EVEN MAD!'
   },
   {
     id: 'jimothy',
@@ -136,8 +136,8 @@ export const ROSTER_SLOTS: FighterDef[] = [
     portraitAnimKey: 'portrait-jimothy-anim',
     hudKey: 'hud-jimothy',
     sizeClass: 'standard',
-    sizeOverride: { hurtboxRadiusX: 27, shadowWidth: 58, shadowHeight: 12 },
-    strideCyclePx: 56,
+    sizeOverride: { targetHeightPx: 57, hurtboxHeightZ: 54, shadowWidth: 44 },
+    strideCyclePx: 45,
     stats: { power: 4, speed: 4, technique: 2, jump: 3 },
     maxHp: 114,
     walkSpeedX: 134,

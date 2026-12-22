@@ -49,8 +49,20 @@ def prompt_for(cfg: dict, job: dict) -> str:
     return text
 
 
+def frame_grid(name: str, frames: list) -> Image.Image:
+    """Single frames of a finished 120 px sheet as a 4x2 grid on the green screen."""
+    sheet = Image.open(ROOT / f"public/assets/sprites/{name}.png").convert("RGBA")
+    grid = Image.new("RGBA", (480, 240), (0, 255, 0, 255))
+    for i, frame in enumerate(frames):
+        row, col = divmod(frame, sheet.width // 120)
+        grid.alpha_composite(sheet.crop((col * 120, row * 120, col * 120 + 120, row * 120 + 120)), (i % 4 * 120, i // 4 * 120))
+    return grid.convert("RGB").resize((1920, 960), Image.NEAREST)
+
+
 def load_reference(ref: str, crop: list | None) -> Image.Image:
     kind, name = ref.split(":", 1)
+    if kind == "file":
+        return Image.open(ROOT / name).convert("RGB")
     path = {"shot": SHOTS / f"{name}.webp", "cast": OUT / f"{name}.webp", "art": ROOT / f"public/assets/art/{name}.png",
             "sheet": ROOT / f"public/assets/sprites/{name}.png"}[kind]
     im = Image.open(path).convert("RGBA")
@@ -63,9 +75,16 @@ def load_reference(ref: str, crop: list | None) -> Image.Image:
     return im
 
 
-def write_reference(job: dict, folder: Path) -> bool:
+def write_reference(job: dict, folder: Path) -> list:
+    """Save the reference pictures and return their file names."""
+    if job.get("frames"):  # redraw finished frames; `look` is an approved picture of the new design
+        frame_grid(job["sheet"], job["frames"]).save(folder / "reference.png")
+        if not job.get("look"):
+            return ["reference.png"]
+        load_reference(job["look"], job.get("lookCrop")).save(folder / "reference2.png")
+        return ["reference.png", "reference2.png"]
     if not job.get("ref"):
-        return False
+        return []
     im = load_reference(job["ref"], job.get("crop"))
     if job.get("ref2"):  # second subject, pasted to the right at the same height
         other = load_reference(job["ref2"], job.get("crop2"))
@@ -76,38 +95,38 @@ def write_reference(job: dict, folder: Path) -> bool:
         both.paste(other, (im.width, 0))
         im = both
     im.save(folder / "reference.png")
-    return True
+    return ["reference.png"]
 
 
-def brief(prompt: str, has_ref: bool) -> str:
-    ref = "Use reference.png in the current folder as the image reference: keep that design and style. " if has_ref else ""
+def brief(prompt: str, refs: list) -> str:
+    ref = f"Use {' and '.join(refs)} in the current folder as the image reference: keep that design and style. " if refs else ""
     return (
         f"Use your image generation tool exactly ONCE. {ref}Save the result as result.png in the current folder. "
         "Do not write code, do not draw it yourself, do not explore other folders, do not make variants, "
-        f"do not retry for quality.\n\nImage prompt:\n{prompt}"
+        f"do not retry for quality. If the tool runs in the background, wait: you are only done once result.png exists.\n\nImage prompt:\n{prompt}"
     )
 
 
-def run_agy(prompt: str, folder: Path, has_ref: bool) -> None:
+def run_agy(prompt: str, folder: Path, refs: list) -> None:
     subprocess.run(
         ["agy", "--model", "gemini-4-carbon-low", "--mode", "accept-edits", "--print-timeout", "8m", "--new-project",
-         "-p", brief(prompt, has_ref)],
+         "-p", brief(prompt, refs)],
         cwd=folder, capture_output=True, timeout=540, check=False)
 
 
-def run_codex(prompt: str, folder: Path, has_ref: bool) -> None:
+def run_codex(prompt: str, folder: Path, refs: list) -> None:
     cmd = ["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-c", "model_reasoning_effort=low"]
-    if has_ref:
-        cmd += ["-i", "reference.png"]
-    subprocess.run([*cmd, "--", brief(prompt, has_ref)], cwd=folder, capture_output=True,
+    for ref in refs:
+        cmd += ["-i", ref]
+    subprocess.run([*cmd, "--", brief(prompt, refs)], cwd=folder, capture_output=True,
                    stdin=subprocess.DEVNULL, timeout=600, check=False)
 
 
-def run_openrouter(prompt: str, folder: Path, has_ref: bool) -> None:
+def run_openrouter(prompt: str, folder: Path, refs: list) -> None:
     body = {"model": OPENROUTER_MODEL, "prompt": prompt, "aspect_ratio": "16:9", "quality": "medium"}
-    if has_ref:
-        data = base64.b64encode((folder / "reference.png").read_bytes()).decode()
-        body["input_references"] = [{"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}}]
+    if refs:
+        data = [base64.b64encode((folder / ref).read_bytes()).decode() for ref in refs]
+        body["input_references"] = [{"type": "image_url", "image_url": {"url": f"data:image/png;base64,{d}"}} for d in data]
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/images", data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"})

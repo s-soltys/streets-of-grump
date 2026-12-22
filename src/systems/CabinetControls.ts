@@ -8,16 +8,13 @@ import { playerDevices } from './PlayerDevices';
 import { settingsStore } from './SettingsStore';
 import { visualFlags } from './VisualFlags';
 
-export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): () => void {
+export function wireCabinetControls(game: Phaser.Game, showStudio: boolean): () => void {
   const controller = new AbortController();
   const { signal } = controller;
   const embedded = new URLSearchParams(window.location.search).get('embed') === '1';
   if (embedded) {
     document.documentElement.classList.add('sog-embedded');
   }
-  const crt = document.getElementById('btn-scanlines')!;
-  const vdp = document.getElementById('btn-vdp')!;
-  const audio = document.getElementById('btn-mute')!;
   const viewport = document.getElementById('screen-viewport')!;
   const world = document.getElementById('cabinet-world-label')!;
   const help = document.querySelector<HTMLDialogElement>('#controls-dialog')!;
@@ -38,19 +35,11 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
   });
   layout.observe(document.getElementById('game-container')!);
 
-  let retryAudio = false;
   function syncUi(): void {
     const s = settingsStore.get();
-    const classic = s.vdpQuantize;
-    crt.setAttribute('aria-pressed', String(s.crt));
-    crt.textContent = s.crt ? 'BLOOM: ON' : 'BLOOM: OFF';
     document.getElementById('crt-overlay')?.classList.toggle('is-off', !s.crt);
     viewport.classList.toggle('bloom-off', !s.crt);
     viewport.setAttribute('data-vf-active', visualFlags.toQueryString());
-    vdp.setAttribute('aria-pressed', String(classic));
-    vdp.textContent = classic ? '9-BIT: ON' : '9-BIT: OFF';
-    audio.setAttribute('aria-pressed', String(!s.muted));
-    audio.textContent = s.muted ? 'AUDIO: OFF' : retryAudio ? 'AUDIO: RETRY' : 'AUDIO: ON';
     document.querySelectorAll<HTMLElement>('[data-super-cost]').forEach(el => {
       el.textContent = 'Star meter';
     });
@@ -72,23 +61,11 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
 
   const unsubscribe = [settingsStore.subscribe(syncUi), visualFlags.subscribe(syncUi), onControlsChange(syncUi)];
   syncUi();
-  let audioTimer = 0;
+  // Browsers only start sound on a click or key. Try on every one until it really runs.
   function unlock(): void {
-    fmSynth.unlock();
-    window.clearTimeout(audioTimer);
-    audioTimer = window.setTimeout(() => {
-      if (game.isPaused) return;
-      retryAudio = !fmSynth.audioReady;
-      syncUi();
-    }, 500);
+    if (!fmSynth.audioReady) fmSynth.unlock();
   }
 
-  crt.addEventListener('click', () => settingsStore.update({ crt: !settingsStore.get().crt }), { signal });
-  vdp.addEventListener('click', () => settingsStore.update({ vdpQuantize: !settingsStore.get().vdpQuantize }), { signal });
-  audio.addEventListener('click', () => {
-    unlock();
-    settingsStore.update({ muted: !retryAudio && !settingsStore.get().muted });
-  }, { signal });
   document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void viewport.requestFullscreen?.();
@@ -98,13 +75,13 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
     if (e.target instanceof HTMLButtonElement && e.target.id !== 'btn-controls') focusGame();
   }, { signal });
   viewport.addEventListener('pointerdown', focusGame, { signal });
-  window.addEventListener('pointerdown', unlock, { once: true, signal });
-  window.addEventListener('keydown', unlock, { once: true, capture: true, signal });
+  window.addEventListener('pointerdown', unlock, { signal });
+  window.addEventListener('keydown', unlock, { capture: true, signal });
   window.addEventListener('sog:stage-change', e => {
     world.textContent = (e as CustomEvent<string>).detail || GAME_VERSION_LABEL;
   }, { signal });
 
-  if (!studioEnabled || '__SOG_INLINE_ASSETS__' in window) document.getElementById('btn-studio')?.remove();
+  document.getElementById('btn-studio')!.hidden = !showStudio || '__SOG_INLINE_ASSETS__' in window;
   if (!('commandForElement' in HTMLButtonElement.prototype)) {
     document.getElementById('btn-controls')?.addEventListener('click', () => help.showModal(), { signal });
   }
@@ -120,7 +97,6 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
   return () => {
     controller.abort();
     layout.disconnect();
-    window.clearTimeout(audioTimer);
     for (const off of unsubscribe) off();
   };
 }

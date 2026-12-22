@@ -713,8 +713,8 @@
   },
   "ending-outline": {
    "kind": "free",
-   "where": "Ending picture for a 2D arcade beat-em-up, crisp detailed 32-bit pixel art, 4:3 composition centred in a 16:9 image. Exactly the three heroes of the reference image, seen from BEHIND, standing in a small Berlin drag bar decorated for a birthday with garlands, balloons and a cake with candles: left the man with big curly brown hair, blue superhero suit and red cape, middle the ninja in black, right the man in burgundy hoodie with dark hair and one blond streak. They look at an open back door full of violet smoke and warm light. In the doorway only the glowing white-gold OUTLINE of a woman with a paper party hat is visible: an empty, mysterious contour filled with stars, no face, no details. No text.",
-   "ref": "art:ending-birthday"
+   "ref": "art:ending-outline",
+   "where": "Edit the picture in the reference image, crisp detailed 32-bit pixel art, 4:3 frame, same composition, same colours. Three friends are seen from BEHIND in a small bar decorated for a birthday; they look at an open door full of violet smoke, in which only the glowing white-gold OUTLINE of a woman with a paper party hat is visible: empty, no face, no details. Keep all of that, and keep the man with the big curly hair, blue suit and red cape on the left (gold wrist cuffs, bare hands) and the ninja in the middle exactly. Change two things. FIRST: the man on the right, with brown hair and a blond streak, is now ENORMOUSLY muscular from behind: neck as wide as his head, huge trapezius and boulder shoulders much wider than the others, massive bare arms, one raised in a fist, a burgundy hoodie with the sleeves torn off at the shoulders, its hood on his back. SECOND: a fourth friend stands in the foreground between the ninja and the big man, seen from behind and from the side: a REAL wild raccoon with a very short spine, a shaggy near-black block of a body as tall as it is long, high rounded hump of a back, NO neck, small face turned to the door, long thin dark legs, a short bushy ringed tail stub high on the rump, standing on all four legs, his back only as high as the waist of the men. No text."
   },
   "race-brexit": {
    "kind": "grid",
@@ -940,18 +940,11 @@
    "ref": "sheet:race-bikes",
    "crop": [
     0,
-    0.6667,
-    0.25,
-    1
-   ],
-   "ref2": "cast:jimothy",
-   "crop2": [
-    0,
     0.5,
     0.25,
-    1
+    0.75
    ],
-   "where": "One single sprite for a 2D arcade racing game, crisp 32-bit pixel art, exact side view driving to the RIGHT, filling most of a square image. On the left of the reference: a futuristic motorbike with dark grey and gold bodywork and glowing cyan wheel rims. Keep EXACTLY this motorbike. Replace the human rider by the animal on the right of the reference: the wild raccoon Jimothy with a very short spine, a tall bulky shaggy near-black block of a body, as tall as it is long, high humped back, NO neck, small masked face pushed low into the front of the block, short bushy ringed tail stub high on the rump. He crouches on the seat like a big furry boulder, long thin dark front legs on the handlebar, hind feet on the pegs. No helmet, no clothes. NOT a normal raccoon, NOT cartoon, NOT cute. No flames, no smoke."
+   "where": "One single sprite for a 2D arcade racing game, crisp 32-bit pixel art, exact side view driving to the RIGHT, filling most of a square image. The futuristic motorbike of the reference image, EXACTLY the same: dark grey and gold bodywork, two silver exhaust pipes at the back, small tinted windscreen, glowing cyan wheel rims, same proportions. But it is parked and EMPTY: no rider, nobody on it. The whole seat, the handlebar and the tank are visible. No flames, no smoke, no person, no animal."
   },
   "jimothy-car": {
    "kind": "free",
@@ -971,11 +964,220 @@
     1
    ],
    "where": "One single sprite for a 2D arcade racing game seen exactly from above, crisp 32-bit pixel art, driving to the TOP edge of the image, filling most of a square image. On the left of the reference: a pink convertible seen from above. Keep EXACTLY this car, its colour and shape. Replace the human driver by the animal on the right of the reference: the wild raccoon Jimothy, seen from above behind the steering wheel: a big round shaggy near-black hump of fur that fills the front seats, small masked face with two small ears and pointed muzzle at its front edge looking to the TOP, short ringed tail at the back, two thin dark front paws on the steering wheel. NOT a normal raccoon, NOT cartoon."
+  },
+  "arin-a": {
+   "kind": "redraw",
+   "key": "green",
+   "sheet": "hero-arin",
+   "frames": [
+    8,
+    11,
+    12,
+    13,
+    14,
+    15,
+    32,
+    33
+   ],
+   "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga."
+  },
+  "arin-b": {
+   "kind": "redraw",
+   "key": "green",
+   "sheet": "hero-arin",
+   "frames": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga. The SECOND reference image shows this same man already redrawn: copy that body, those arms, clothes and colours exactly, but take the poses only from the first image.",
+   "look": "cast:arin-a"
+  },
+  "arin-c": {
+   "kind": "redraw",
+   "key": "green",
+   "sheet": "hero-arin",
+   "frames": [
+    29,
+    30,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39
+   ],
+   "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga. The SECOND reference image shows this same man already redrawn: copy that body, those arms, clothes and colours exactly, but take the poses only from the first image. The body must be just as heavy as in the second image in EVERY cell: shoulders and arms that huge, thighs that thick, never the slim build of the first image.",
+   "look": "cast:arin-a"
+  },
+  "arin-d": {
+   "kind": "redraw",
+   "key": "green",
+   "sheet": "hero-arin",
+   "frames": [
+    16,
+    17,
+    18,
+    19,
+    48,
+    49,
+    50,
+    51
+   ],
+   "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga. The SECOND reference image shows this same man already redrawn: copy that body, those arms, clothes and colours exactly, but take the poses only from the first image. The body must be just as heavy as in the second image in EVERY cell: shoulders and arms that huge, thighs that thick, never the slim build of the first image.",
+   "look": "cast:arin-a"
+  },
+  "arin-e": {
+   "kind": "redraw",
+   "key": "green",
+   "sheet": "hero-arin",
+   "frames": [
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    28
+   ],
+   "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga. The SECOND reference image shows this same man already redrawn, ONE figure only: copy his mass, arms, thighs, clothes and colours exactly into all 8 cells, but take every pose only from the first image. In EVERY cell the thighs are as thick as in the second image and fill the jeans, the shoulders are as wide, the neck as thick.",
+   "look": "cast:arin-a",
+   "lookCrop": [
+    0,
+    0,
+    0.25,
+    0.5
+   ]
+  },
+  "arin-f": {
+   "kind": "redraw",
+   "key": "green",
+   "sheet": "hero-arin",
+   "frames": [
+    27,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46
+   ],
+   "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga. The SECOND reference image shows this same man already redrawn: copy that body, those arms, clothes and colours exactly, but take the poses only from the first image. The body must be just as heavy as in the second image in EVERY cell: shoulders and arms that huge, thighs that thick, never the slim build of the first image.",
+   "look": "cast:arin-a"
+  },
+  "arin-g": {
+   "kind": "redraw",
+   "key": "green",
+   "sheet": "hero-arin",
+   "frames": [
+    47,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58
+   ],
+   "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga. The SECOND reference image shows this same man already redrawn: copy that body, those arms, clothes and colours exactly, but take the poses only from the first image. The body must be just as heavy as in the second image in EVERY cell: shoulders and arms that huge, thighs that thick, never the slim build of the first image.",
+   "look": "cast:arin-a"
+  },
+  "arin-h": {
+   "kind": "redraw",
+   "key": "green",
+   "sheet": "hero-arin",
+   "frames": [
+    59,
+    60,
+    61,
+    62,
+    63,
+    8,
+    10,
+    31
+   ],
+   "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga. The SECOND reference image shows this same man already redrawn: copy that body, those arms, clothes and colours exactly, but take the poses only from the first image. The body must be just as heavy as in the second image in EVERY cell: shoulders and arms that huge, thighs that thick, never the slim build of the first image.",
+   "look": "cast:arin-a"
+  },
+  "arin-bike": {
+   "kind": "free",
+   "key": "green",
+   "ref": "sheet:race-bikes",
+   "crop": [
+    0,
+    0.5,
+    0.25,
+    0.75
+   ],
+   "ref2": "cast:arin-a",
+   "crop2": [
+    0,
+    0,
+    0.25,
+    0.5
+   ],
+   "where": "One single sprite for a 2D arcade racing game, crisp 32-bit pixel art, exact side view driving to the RIGHT, filling most of a square image. On the left of the reference: a man on a futuristic motorbike with dark grey and gold bodywork and glowing cyan wheel rims. Keep EXACTLY this motorbike, its size, and his riding pose. Give the rider the body and clothes of the man on the right of the reference: an ENORMOUSLY muscular heavyweight strongman: neck as wide as his head, boulder shoulders, huge chest that stretches a tight black t-shirt, massive BARE arms, a burgundy hoodie with the sleeves torn off at the shoulders worn open, blue jeans, red and white sneakers, messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. His head stays as small as on the left. No helmet, no flames, no smoke. NOT cartoon."
+  },
+  "arin-car": {
+   "kind": "free",
+   "key": "green",
+   "ref": "sheet:vertical-bikes",
+   "crop": [
+    0,
+    0.5,
+    0.25,
+    0.75
+   ],
+   "ref2": "cast:arin-a",
+   "crop2": [
+    0,
+    0,
+    0.25,
+    0.5
+   ],
+   "where": "One single sprite for a 2D arcade racing game seen exactly from above, crisp 32-bit pixel art, driving to the TOP edge of the image, filling most of a square image. On the left of the reference: a pink convertible seen from above. Keep EXACTLY this car, its colour and shape. The driver, seen from above behind the steering wheel, is the man on the right of the reference: an ENORMOUSLY muscular heavyweight strongman: neck as wide as his head, boulder shoulders, huge chest that stretches a tight black t-shirt, massive BARE arms, a burgundy hoodie with the sleeves torn off at the shoulders worn open, blue jeans, red and white sneakers, messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. From above you see his hair with the blond streak, very broad burgundy shoulders that fill the front seats and two massive bare arms reaching to the steering wheel at the TOP. NOT cartoon."
+  },
+  "arin-portrait": {
+   "kind": "free",
+   "ref": "cast:arin-face-old",
+   "where": "Edit the talking portrait sheet in the reference image, crisp 32-bit pixel art: a square image, exact grid of 2 columns by 2 rows of equal square tiles that fill it edge to edge, no gaps, no borders, no text. Every tile shows the same man at the same place in the same light, only the mouth changes: top left closed, top right slightly open, bottom left half open, bottom right shouting in front of brighter flames. Keep the man, his face, hair with the blond streak, goatee, grumpy brow and the fiery backgrounds exactly. Zoom out a little, so his head fills about 60 percent of the height of a tile, and change his body: he is ENORMOUSLY muscular now, a neck wider than his jaw with strong cords, high trapezius muscles, huge bare shoulders that run out of both sides of the tile, a tight black t-shirt over a massive chest, a burgundy hoodie with the sleeves torn off at the shoulders."
+  },
+  "arin-i": {
+   "kind": "redraw",
+   "key": "green",
+   "sheet": "hero-arin",
+   "frames": [
+    29,
+    30,
+    6,
+    7,
+    0,
+    3,
+    4,
+    5
+   ],
+   "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga. The SECOND reference image shows this same man already redrawn, ONE figure only: copy his mass, arms, thighs, clothes and colours exactly into all 8 cells, but take every pose only from the first image. These are steps of ONE slow walk to the right. Copy the place of both legs and both arms in every cell exactly from the first image; in cells 1 and 2 the legs are close together, one foot passing the other, NOT a wide stance.",
+   "look": "cast:arin-a",
+   "lookCrop": [
+    0,
+    0,
+    0.25,
+    0.5
+   ]
   }
  },
  "mid": "Scenery layer for a 2D side-scrolling arcade beat-em-up, crisp detailed 32-bit pixel art, rich colours, cinematic light. {where} Wide 16:9 image made of EXACTLY TWO full-width horizontal strips of equal height stacked on top of each other with one hard straight cut in the middle; the lower strip continues the upper strip to the right. Each strip is a flat straight-on view of: {mid}\nSCALE IS CRITICAL: this stands directly behind fighters. A normal door or a standing person would fill 60 percent of the height of its strip. So show only the ground floor and the lower part of the first floor of buildings, large and close, few big objects instead of many small ones. The base of everything runs along the bottom edge of its strip.\n{sky}\nNo characters, no people, no user interface, no real brand logos, no large text. The left and right ends of both strips are plain so that the layer can repeat.",
  "free": "{where}",
  "grid": "Sprite sheet of separate objects for a 2D arcade game, crisp 32-bit pixel art. Exact grid of {cols} columns by {rows} rows, one object per cell, centred, generous empty space, nothing crossing cells, same light. {what}",
  "styleHero": "Art style: exactly like the fighters in the reference image, which come from the same game: grounded early 1990s arcade beat-em-up sprites. Realistic adult anatomy, about seven heads tall, small head and hands, natural face; soft shaded volumes with many small tones; muted, slightly dark palette without pure white; thin contours in a dark shade of the neighbouring colour. NOT cartoon, NOT comic, NOT manga, NOT chibi, no thick black outlines, no big heads, no exaggerated grimaces. The reference shows only the style: draw a different subject, none of the people in it.",
- "styleCreature": "Art style: like the fighters in the reference image, which come from the same game: grounded early 1990s arcade beat-em-up sprites. Believable anatomy with weight, bones and muscles, small eyes, real fur, skin, scales or plant texture; soft shaded volumes with many small tones; natural, slightly dark colours without pure white; thin contours in a dark shade of the neighbouring colour. NOT cartoon, NOT comic, NOT manga, NOT cute, NOT a mascot, no thick black outlines. The reference shows only the style: draw a different subject, none of the people in it."
+ "styleCreature": "Art style: like the fighters in the reference image, which come from the same game: grounded early 1990s arcade beat-em-up sprites. Believable anatomy with weight, bones and muscles, small eyes, real fur, skin, scales or plant texture; soft shaded volumes with many small tones; natural, slightly dark colours without pure white; thin contours in a dark shade of the neighbouring colour. NOT cartoon, NOT comic, NOT manga, NOT cute, NOT a mascot, no thick black outlines. The reference shows only the style: draw a different subject, none of the people in it.",
+ "redraw": "Edit the sprite sheet in the FIRST reference image, crisp 32-bit pixel art of a 2D arcade beat-em-up. Keep EVERYTHING about its layout: wide 2:1 image, exact grid of 4 columns by 2 rows, 8 full-body frames, every figure in the same place in its cell, same pose, same direction, same overall height, same head, same place of both hands and both feet, same flat background. Do not add, drop, swap or mirror a pose. {change}",
+ "redrawNote": "The arin-* jobs drew over the older, slimmer hero-arin.png of commit c076f88. To repeat them, check that file out first."
 }

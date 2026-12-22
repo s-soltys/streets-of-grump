@@ -85,7 +85,7 @@ PORTRAIT_ROIS: Dict[str, Tuple[float, float, float, float, float, Tuple[int, int
     "portrait-danny-anim.png": (58.5, 71.0, 15.0, 8.5, 2.2, (42, 62, 75, 81)),
     "portrait-brian-anim.png": (48.5, 38.5, 22.0, 5.5, 3.4, (24, 33, 72, 44)),
     "portrait-jimothy-anim.png": (32.0, 77.0, 21.0, 15.5, 2.4, (10, 62, 54, 93)),
-    "portrait-arin-anim.png": (59.0, 62.0, 12.5, 6.2, 2.4, (45, 55, 73, 69)),
+    "portrait-arin-anim.png": (57.0, 45.0, 11.5, 8.0, 2.4, (45, 37, 69, 53)),
     "portrait-boss-sven-anim.png": (54.5, 50.5, 12.0, 6.0, 2.2, (42, 44, 67, 57)),
     "portrait-boss-baki-anim.png": (47.0, 58.5, 12.5, 6.5, 2.2, (34, 51, 60, 66)),
     "portrait-boss-yujiro-anim.png": (48.0, 58.0, 14.5, 6.8, 2.2, (33, 50, 63, 66)),

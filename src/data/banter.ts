@@ -59,7 +59,7 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   // ---- wave_clear (7) ----
   { id: 'wc_danny_1', trigger: 'wave_clear', ...DANNY, text: 'NAILED IT! HIGH FIVES ALL AROUND!', mood: 1, priority: true },
   { id: 'wc_danny_2', trigger: 'wave_clear', ...DANNY, text: 'THAT WAS SO ROCK N ROLL MY CAPE SHIVERED!', mood: 1, priority: true },
-  { id: 'wc_arin_1', trigger: 'wave_clear', ...ARIN, text: 'WHO IS THE VIDEO GAME BOY?! I AM!', mood: 2, priority: true },
+  { id: 'wc_arin_1', trigger: 'wave_clear', ...ARIN, text: 'EVERY DAY IS CHEST DAY!', mood: 2, priority: true },
   { id: 'wc_arin_2', trigger: 'wave_clear', ...ARIN, text: 'BOOM! GET OUTTA MY FRAME, BOZOS!', mood: 2, priority: true },
   { id: 'wc_brian_1', trigger: 'wave_clear', ...BRIAN, text: '... (WIPES ONE SPECK OFF HIS SCARF.)', mood: 0, priority: true },
   { id: 'wc_brian_2', trigger: 'wave_clear', ...BRIAN, text: '... (CASUALLY COUNTS SURVIVORS: ZERO.)', mood: 0, priority: true },

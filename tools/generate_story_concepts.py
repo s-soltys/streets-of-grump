@@ -4,6 +4,12 @@
 Usage:
     OPENROUTER_API_KEY=... python3 tools/generate_story_concepts.py [--model ID] [--force] [shot ...]
 
+    python3 tools/generate_story_concepts.py --redraw [--backend agy|codex] [shot ...]
+
+--redraw edits the picture that is already there with the shot's `redraw` text and the crew sheet
+assets-src/sprites/cast/crew.webp, through the image tools of generate_cast.py, without extra cost. --jimothy is the second pass: image
+models like to turn him into an ordinary raccoon, so it swaps only him for his exact drawing.
+
 Writes assets-src/story-pitch/art/<shot>.webp (4:3). Images come from OpenRouter. The key is read
 from the environment only and is never printed or stored. Existing shots are skipped unless named explicitly or --force is given.
 """
@@ -13,6 +19,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -21,9 +28,12 @@ from pathlib import Path
 
 from PIL import Image
 
+from generate_cast import RUNNERS
+
 ROOT = Path(__file__).resolve().parents[1]
 PROMPTS = ROOT / "assets-src/story-pitch/prompts.json"
 OUT = ROOT / "assets-src/story-pitch/art"
+CREW = ROOT / "assets-src/sprites/cast/crew.webp"
 SPRITES = ROOT / "public/assets/sprites"
 ART = ROOT / "public/assets/art"
 DEFAULT_MODEL = "openai/gpt-image-2.6-sunburst"
@@ -42,13 +52,7 @@ def reference_images(names: list) -> list:
     out = []
     for name in names:
         if name == "heroes":
-            plates = [sprite_plate(SPRITES / f"hero-{h}.png", (0, 120, 120, 240)) for h in ("danny", "brian", "arin")]
-            sheet = Image.new("RGB", (sum(p.width for p in plates), plates[0].height))
-            x = 0
-            for plate in plates:
-                sheet.paste(plate, (x, 0))
-                x += plate.width
-            out.append(sheet)
+            out.append(Image.open(CREW).convert("RGB"))
         elif name.startswith("shot:"):
             # An already approved scene keeps recurring rooms, outfits and vehicles consistent.
             out.append(Image.open(OUT / f"{name[5:]}.webp").convert("RGB"))
@@ -117,13 +121,50 @@ def generate(name: str, cfg: dict, model: str, key: str, out: Path) -> tuple:
     return False, 0.0, f"FAIL {name}: {last}"
 
 
+def jimothy_plate() -> Image.Image:
+    """The one drawing that shows his real build: bottom row, first picture."""
+    im = Image.open(CREW.with_name("jimothy.webp")).convert("RGB")
+    return im.crop((0, im.height // 2, im.width // 4, im.height)).resize((768, round(768 * im.height * 2 / im.width)), Image.LANCZOS)
+
+
+def redraw(name: str, cfg: dict, backend: str, raccoon: bool = False) -> bool:
+    shot = cfg["shots"].get(name) or cfg["cast"][name]
+    text = "\n\n".join([cfg["jimothyStyle"], shot["jimothy"]] if raccoon else [cfg["redrawStyle"], shot["redraw"], cfg["heroes"]])
+    start = time.time()
+    with tempfile.TemporaryDirectory(prefix="sog-scene-") as tmp:
+        folder, path = Path(tmp), (OUT if name in cfg["shots"] else CREW.parent) / f"{name}.webp"
+        before = Image.open(path).convert("RGB")
+        before.save(folder / "reference.png")
+        (jimothy_plate() if raccoon else Image.open(CREW).convert("RGB")).save(folder / "reference2.png")
+        try:
+            RUNNERS[backend](text, folder, ["reference.png", "reference2.png"])
+            img = Image.open(folder / "result.png").convert("RGB")
+            img.resize(before.size, Image.LANCZOS).save(path, quality=88, method=6)
+            ok = True
+        except Exception as err:  # noqa: BLE001 - one failed shot must not stop the queue
+            print(f"     {name}: {type(err).__name__}")
+            ok = False
+    print(f"{'OK  ' if ok else 'FAIL'} {name:<22} {time.time() - start:4.0f}s", flush=True)
+    return ok
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("shots", nargs="*")
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--out", type=Path, default=OUT, help="output folder, useful for comparing models")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--redraw", action="store_true")
+    ap.add_argument("--jimothy", action="store_true", help="change only the raccoon, using his exact drawing")
+    ap.add_argument("--backend", choices=["agy", "codex"], default="codex")
     args = ap.parse_args()
+    if args.redraw or args.jimothy:
+        cfg = json.loads(PROMPTS.read_text(encoding="utf-8"))
+        todo = args.shots or [s for s, shot in cfg["shots"].items() if ("jimothy" if args.jimothy else "redraw") in shot]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            done = list(pool.map(lambda s: redraw(s, cfg, args.backend, args.jimothy), todo))
+        print(f"{sum(done)} of {len(todo)} redrawn")
+        return 0 if all(done) else 1
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         print("OPENROUTER_API_KEY is not set", file=sys.stderr)

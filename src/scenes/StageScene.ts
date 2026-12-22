@@ -743,12 +743,12 @@ export class StageScene extends Phaser.Scene {
         const x = fighter.superRollX;
         const y = fighter.groundY;
         if (clock % 90 === 0) {
-          const dust = this.add.ellipse(x, y - 3, 20, 10, 0xb8ab9a, 0.5).setDepth(y - 0.3);
+          const dust = this.add.ellipse(x, y - 3, 16, 8, 0xb8ab9a, 0.5).setDepth(y - 0.3);
           this.tweens.add({ targets: dust, scaleX: 1.9, scaleY: 1.5, alpha: 0, duration: 260, onComplete: () => dust.destroy() });
         }
         for (const en of this.enemies) {
           if (en.isUntouchable()) continue;
-          if (Math.abs(en.worldX - x) > 40 + en.sizeProfile.hurtboxRadiusX * 0.5 || Math.abs(en.groundY - y) > 66) continue;
+          if (Math.abs(en.worldX - x) > 32 + en.sizeProfile.hurtboxRadiusX * 0.5 || Math.abs(en.groundY - y) > 66) continue;
           if (clock - (lastHit.get(en) ?? -restMs) < restMs) continue;
           lastHit.set(en, clock);
           this.applySuperHit(fighter, en, fighter.def.damage.superSpecial, true, 3, 0xffcf44);

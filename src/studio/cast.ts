@@ -377,16 +377,16 @@ export const CHARACTER_BRIEFS: CharacterBrief[] = [
     id: 'arin',
     name: 'ARIN HANSON',
     category: 'hero',
-    roleLabel: 'Video Game Boy',
+    roleLabel: 'Heavyweight Grump',
     worldTag: 'Playable Hero #3',
     textureKey: 'hero-arin',
     sizeClass: 'standard',
     targetHeightPx: 91,
     paletteHex: ['#7c1d34', '#18181f', '#3b5b8c', '#fde047', '#dc2626'],
     appearanceBrief:
-      'Stocky determined brawler with long messy brown hair and bright blonde front highlight streak, scruffy goatee, burgundy/maroon unzipped hoodie over black tee, blue jeans, red-and-white sneakers, chin-forward stance.',
+      'Enormously muscular heavyweight with messy brown hair and bright blonde front highlight streak, scruffy goatee, burgundy hoodie with torn-off sleeves over a tight black tee, massive bare arms, blue jeans, red-and-white sneakers, chin-forward stance.',
     promptAnchor:
-      'Modern-retro 32-bit arcade pixel art sprite, stocky determined brawler with messy brown hair and bright blonde front streak, scruffy goatee, burgundy maroon unzipped hoodie over black t-shirt, blue jeans, red-and-white sneakers',
+      'Modern-retro 32-bit arcade pixel art sprite, enormously muscular heavyweight brawler with messy brown hair and bright blonde front streak, scruffy goatee, sleeveless torn burgundy hoodie over tight black t-shirt, massive bare arms, blue jeans, red-and-white sneakers',
   },
   {
     id: 'jimothy',
@@ -396,10 +396,10 @@ export const CHARACTER_BRIEFS: CharacterBrief[] = [
     worldTag: 'Playable Hero #4',
     textureKey: 'hero-jimothy',
     sizeClass: 'standard',
-    targetHeightPx: 80,
+    targetHeightPx: 57,
     paletteHex: ['#2b2523', '#5d544f', '#b9ada1', '#ece4d8', '#17131a'],
     appearanceBrief:
-      'The famous Seattle raccoon with the very short spine: a tall hunched block of dark fur, high rounded back, no visible neck, head carried low at the front, long straight legs and a short ringed tail set high. Always on four legs. A weapon goes in one front paw, and the shape of his body never changes.',
+      'The famous Seattle raccoon with the very short spine, waist-high beside the others: a tall hunched block of dark fur, high rounded back, no visible neck, head carried low at the front, long straight legs and a short ringed tail set high. Always on four legs. A weapon goes in one front paw, and the shape of his body never changes.',
     promptAnchor:
       'Modern-retro 32-bit arcade pixel art sprite, real raccoon with an extremely short spine, high rounded back, compact block body, long dark legs, head low in front, on all fours',
   },

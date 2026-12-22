@@ -109,6 +109,8 @@ Esc also pauses for either player. A downed co-op player presses Attack to rejoi
 
 ### Feedback
 
+Add `?dev=true` to the address to get the **FEEDBACK** button and the **STUDIO** link. Players do not see them.
+
 The **FEEDBACK** button (bottom right, or the `` ` `` key, also in full screen) pauses the game and opens a small note panel. Every note records where you are: stage, wave, health, enemies, music, settings and recent errors. **ADD SCREENSHOT** attaches the frozen frame, and clicking the picture marks a spot. Notes survive a reload. **NOTES > EXPORT JSON** downloads all of them as one file with the pictures inside, about 60-80 KB per picture. The code is in `src/feedback/`. Scenes report their own state through `describeForFeedback()`.
 
 ## Raspberry Pi Zero 2 W / GamePi Setup

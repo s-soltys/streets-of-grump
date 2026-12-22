@@ -68,12 +68,12 @@ This document locks the canonical visual briefings, color palettes, unified `480
 - **Corvid Awakened Visual:** Violet-gold ring beneath feet; his silent stare harmonizes directly with the Elder Corvid.
 
 ### 3. Arin Hanson (`hero-arin`)
-- **Role:** Video Game Boy (Heavy Power / Grump Rage / Chin Shockwave)
+- **Role:** Heavyweight Grump (Heavy Power / Grump Rage / Chin Shockwave)
 - **Size Class & Height:** `standard` (`120×120`, `footAnchorY: 114`), Target Idle Height **`91 px`** (`strideCyclePx: 70`)
 - **Palette:** Burgundy/Maroon Hoodie `#8E2434` / `#5C1420`, Black Tee `#1C1D24`, Blue Denim `#2D4A78`, Brown Hair `#523420`, Signature Blonde Streak `#FDE047`, Red-White Sneakers `#DC2626` / `#F8FAFC`, Sel-Out Deep Wine `#33101E`
-- **Canonical Visual Brief *(Corrected v1.2 Canon)*:** Stocky determined brawler with messy dark-brown hair sporting his iconic bright blonde front highlight streak, scruffy dark beard & goatee, intense furrowed grumpy brow and determined chin-forward stance, **burgundy/maroon unzipped zip-up hoodie worn open over a black t-shirt**, dark blue jeans, and red-and-white low-top canvas sneakers.
-- **Prompt Anchor:** `"Modern-retro 32-bit arcade pixel art sprite, stocky determined arcade brawler with messy dark-brown hair and bright blonde front highlight streak, scruffy dark beard and goatee, burgundy maroon open zip-up hoodie over black t-shirt, dark blue jeans, red-and-white canvas sneakers, furrowed grumpy brow, crisp hue-tinted dark outlines, zero text"`
-- **Animated Portrait (`portrait-arin-anim.png`):** `0` closed-mouth grumpy scowl, `1` mid-rant grumbling talk, `2` furious Video Game Boy flame roar.
+- **Canonical Visual Brief *(December 2026: way more muscle)*:** Enormously muscular heavyweight, neck as wide as his head and massive bare arms, with messy dark-brown hair sporting his iconic bright blonde front highlight streak, scruffy dark beard & goatee, intense furrowed grumpy brow and determined chin-forward stance, **burgundy/maroon hoodie with the sleeves torn off, worn open over a tight black t-shirt**, dark blue jeans, and red-and-white low-top canvas sneakers.
+- **Prompt Anchor:** `"Modern-retro 32-bit arcade pixel art sprite, enormously muscular arcade heavyweight with messy dark-brown hair and bright blonde front highlight streak, scruffy dark beard and goatee, sleeveless torn burgundy hoodie over tight black t-shirt, massive bare arms, dark blue jeans, red-and-white canvas sneakers, furrowed grumpy brow, crisp hue-tinted dark outlines, zero text"`
+- **Animated Portrait (`portrait-arin-anim.png`):** `0` closed-mouth grumpy scowl, `1` mid-rant grumbling talk, `2` furious flame roar.
 - **Corvid Awakened Visual:** Violet-gold rune ring + orbiting feathers amplifying Grump Rage and Chin Shockwave.
 
 ### 4–6. Future Character Slots (`slot4`, `slot5`, `slot6`) — Drop-In Template

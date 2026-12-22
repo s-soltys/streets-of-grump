@@ -172,8 +172,8 @@ export function enemyStrike(seq: readonly number[], remaining: number, duration:
 const TUCK = {
   danny: [-1, -18, 19, 24, 27, 28, 28, 26, 22, 20, 18, 18, 20, 22, 23, 24, 24, 23, 21],
   brian: [0, -39, 32, 32, 29, 25, 25, 26, 27, 26, 24, 21, 20, 23, 26, 27, 28, 28, 26],
-  arin: [-2, -38, 24, 22, 22, 23, 24, 23, 23, 23, 23, 25, 25, 24, 25, 25, 24, 22, 23],
-  jimothy: [0, -29, 31, 30, 30, 30, 30, 29, 29, 29, 29, 30, 30, 30, 30, 30, 29, 29, 30]
+  arin: [-2, -42, 28, 25, 26, 27, 27, 27, 27, 27, 27, 29, 30, 29, 29, 29, 27, 25, 25],
+  jimothy: [0, -21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 21, 20, 20, 20]
 };
 
 export function shoulderRoll(p: number, hero: keyof typeof TUCK): Pose {
@@ -209,7 +209,7 @@ export function shoulderRoll(p: number, hero: keyof typeof TUCK): Pose {
 const AIR_CENTERS: Record<string, Record<number, number>> = {
   danny: { 32: 40, 11: 45, 70: 44, 33: 41, 71: 45, 12: 47, 72: 33, 13: 27, 73: 38 },
   brian: { 32: 39, 11: 57, 33: 54, 12: 56, 13: 39 },
-  arin: { 32: 38, 11: 55, 33: 53, 12: 54, 13: 41 }
+  arin: { 32: 39, 11: 57, 33: 53, 12: 55, 13: 42 }
 };
 
 export function airShift(hero: string, frame: number, z: number): number {
@@ -232,7 +232,7 @@ export function superRoll(p: number, x: number, facing: 1 | -1, minX: number, ma
   for (let i = 0; i < 3; i++) {
     const leg = stops[i + 1] - stops[i];
     if (left <= Math.abs(leg)) {
-      const turn = Math.floor(rolled / 34) % 3;
+      const turn = Math.floor(rolled / 24) % 3;
       return { x: stops[i] + Math.sign(leg) * left, frame: [86, 21, 87][leg * facing >= 0 ? turn : 2 - turn] };
     }
     left -= Math.abs(leg);

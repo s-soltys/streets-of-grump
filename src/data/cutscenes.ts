@@ -45,7 +45,7 @@ const SCENES = {
   prologue_party: {
     title: 'LAST ORDERS AT TIPSY BEAR',
     art: 'prologue-party',
-    panelFocusY: 70,
+    panelFocusY: 92,
     music: 'banter_groove',
     lines: [
       anita('GIVE IT UP FOR THE BIRTHDAY GIRL! ...WHERE IS THE BIRTHDAY GIRL?'),
@@ -86,7 +86,7 @@ const SCENES = {
   berlin_sven: {
     title: 'HEUTE LEIDER NICHT',
     art: 'berlin-sven',
-    panelFocusY: 60,
+    panelFocusY: 76,
     lines: [
       sven('HEUTE LEIDER NICHT.'),
       arin('HE SAYS WELCOME, AND HE LOVES OUR OUTFITS!'),
@@ -99,7 +99,7 @@ const SCENES = {
   berlin_u8_baki: {
     title: 'ZURUECKBLEIBEN, BITTE',
     art: 'berlin-u8',
-    panelFocusY: 70,
+    panelFocusY: 82,
     music: 'baki_arena',
     lines: [
       baki('THE AUTHOR SAID STRONG PEOPLE WOULD BE ON THIS TRAIN. I DO NOT SEE ANY YET.'),
@@ -124,7 +124,7 @@ const SCENES = {
   berlin_kotti: {
     title: 'FAMILY MEETING AT KOTTI',
     art: 'berlin-kotti-hanmas',
-    panelFocusY: 60,
+    panelFocusY: 78,
     music: 'baki_arena',
     lines: [
       baki('YOU CAME BACK. MOST PEOPLE TAKE THE NEXT TRAIN.'),
@@ -136,7 +136,7 @@ const SCENES = {
   berlin_spaghetti: {
     title: 'SPAGHETTI EPILOGUE',
     art: 'berlin-spaghetti',
-    panelFocusY: 60,
+    panelFocusY: 100,
     music: 'banter_groove',
     lines: [
       yujiro('ELBOWS. OFF. THE TABLE.'),
@@ -164,7 +164,7 @@ const SCENES = {
   glasgow_duke: {
     title: 'NOBODY MENTIONS IT',
     art: 'glasgow-duke',
-    panelFocusY: 60,
+    panelFocusY: 84,
     lines: [
       jk('THEY HAVE COME TO PUT YOU IN A MUSEUM, YOUR GRACE.'),
       duke('I HAVE STOOD STILL SINCE 1844. YOU HAVE MY FULL ATTENTION.'),
@@ -176,7 +176,7 @@ const SCENES = {
   brexit_tunnel: {
     title: 'THE SECRET WAY OUT',
     art: 'brexit-tunnel',
-    panelFocusY: 60,
+    panelFocusY: 76,
     music: 'banter_groove',
     lines: [
       duke('THE AUTHOR LIED TO ME. TAKE THE EMERGENCY EXIT. IT IS THE ONLY WAY OUT OF GLASGOW.'),
@@ -262,7 +262,7 @@ const SCENES = {
   ffzelda_boss: {
     title: 'ONE-WINGED PIG KING',
     art: 'ffzelda-boss',
-    panelFocusY: 62,
+    panelFocusY: 84,
     lines: [
       seph('I SHALL NEVER BE A MEMORY. ALSO I WOULD LIKE THAT TRIANGLE.'),
       danny('YOUR HAIR IS INCREDIBLE. WHAT DO YOU USE?'),
@@ -289,7 +289,7 @@ const SCENES = {
   airships: {
     title: 'WORLD 4: FLEET STREET',
     art: 'airships',
-    panelFocusY: 90,
+    panelFocusY: 104,
     lines: [
       jk('FOUR WORLDS! AND YOU STILL HAVE NOT READ THE TERMS!'),
       danny('WE JUST WANT TO FINISH THE CAKE!'),
@@ -311,7 +311,7 @@ const SCENES = {
   grand_ending: {
     title: 'CANCELLED AFTER ONE SEASON',
     art: 'prologue-party',
-    panelFocusY: 60,
+    panelFocusY: 92,
     music: 'banter_groove',
     lines: [
       arin('ROWLING SAYS SHE WILL EXPLAIN EVERYTHING IN A VERY LONG POST. NOBODY READ IT.'),

@@ -11,10 +11,16 @@ after(async () => { await browser?.close(); });
 test('cabinet activation stays in the DOM, MOVES freezes gameplay and respects pause', async t => {
   const { page, press, scene, advance, toStage } = await openGame(browser, t);
   await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-scanlines');
-  await press('Enter', 35);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-fullscreen');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-controls');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => game.isPaused);
+  assert.equal(await page.locator('#controls-dialog').isVisible(), true);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !game.isPaused);
+  await advance(10);
   assert.equal(await scene(), 'TitleScene');
-  assert.equal(await page.locator('#btn-scanlines').getAttribute('aria-pressed'), 'false');
   await press('Enter', 40);
   await press('Enter', 80);
   await toStage();
@@ -40,6 +46,33 @@ test('cabinet activation stays in the DOM, MOVES freezes gameplay and respects p
   await page.waitForFunction(() => !game.isPaused);
   await advance(30);
   assert.equal(await scene(), 'PauseScene');
+});
+
+test('players see only FULL and MOVES, ?dev=true adds the studio and feedback, and the title menu shows the moves', async t => {
+  const visible = page => page.locator('button:visible, a:visible').evaluateAll(list => list.map(el => el.id));
+  const { page, press, scene } = await openGame(browser, t);
+  assert.deepEqual(await visible(page), ['btn-fullscreen', 'btn-controls']);
+  await press('`');
+  assert.equal(await page.evaluate(() => game.isPaused), false);
+
+  const texts = () => page.evaluate(() => current().panelContainer.list.filter(o => o.type === 'BitmapText').map(o => o.text).join('|'));
+  for (let i = 0; i < 4; i++) await press('ArrowDown');
+  await press('Enter');
+  assert.match(await texts(), /MOVES.*TAG ASSIST.*BACK TO TITLE/s);
+  await press('Escape');
+  assert.deepEqual(await page.evaluate(() => [current().subMode, current().cursor]), ['main', 4]);
+  // The options wrap around without empty rows, and their own MOVES row leads back to them.
+  await press('ArrowDown');
+  await press('Enter');
+  for (let i = 0; i < 3; i++) await press('ArrowUp');
+  await press('Enter');
+  assert.match(await texts(), /BACK TO OPTIONS/);
+  await press('Escape');
+  assert.deepEqual(await page.evaluate(() => [current().subMode, current().cursor]), ['options', 6]);
+  assert.equal(await scene(), 'TitleScene');
+
+  const dev = await openGame(browser, t, '?dev=true');
+  assert.deepEqual(await visible(dev.page), ['btn-fullscreen', 'btn-studio', 'btn-controls', 'btn-feedback', 'btn-feedback-hide']);
 });
 
 test('shared keys support distinct picks, undo, P2 pause, accessible rejoin and framing', async t => {
@@ -186,7 +219,7 @@ test('mixed keyboard and pad keep independent controls', async t => {
 });
 
 test('feedback records the game state and a marked screenshot, and exports or copies one JSON', async t => {
-  const { page, press, advance } = await openGame(browser, t, '?stage=w1-1');
+  const { page, press, advance } = await openGame(browser, t, '?stage=w1-1&dev=true');
   await advance(60);
   await page.click('#btn-feedback');
   await page.waitForFunction(() => game.isPaused);
@@ -435,17 +468,20 @@ test('Normal reaches the ending through all 18 stages on shared keys', t => play
 test('Normal reaches the ending through all 18 stages on simulated gamepads', t => playCampaign(t, true));
 
 test('session visual flag overrides stay temporary and help reflects productized controls', async t => {
-  const { page } = await openGame(browser, t, '?vfMode=preview&vf=bossArenaMood:eclipse_tint');
-  assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'true');
-  await page.locator('#btn-scanlines').click();
+  const { page, press } = await openGame(browser, t, '?vfMode=preview&vf=bossArenaMood:eclipse_tint');
+  // Bloom and 9-bit live in the options: rows 4 and 5.
+  for (let i = 0; i < 5; i++) await press('ArrowDown');
+  await press('Enter');
+  for (let i = 0; i < 3; i++) await press('ArrowDown');
+  await press('Enter');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
   assert.equal(saved.crt, false);
   assert.equal(saved.vdpQuantize, true);
   assert.equal(await page.evaluate(() => localStorage.getItem('streets-of-grump-visual-flags-v1')), null);
   assert.equal(await page.locator('#screen-viewport').getAttribute('data-vf-active'), '');
   assert.equal(await page.locator('#screen-viewport').evaluate(el => el.classList.contains('bloom-off')), true);
-  await page.locator('#btn-vdp').click();
-  assert.equal(await page.locator('#btn-vdp').getAttribute('aria-pressed'), 'false');
+  await press('ArrowDown');
+  await press('Enter');
   const savedAfterVdp = await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-settings-v1')));
   assert.equal(savedAfterVdp.vdpQuantize, false);
   await page.locator('#btn-controls').click();

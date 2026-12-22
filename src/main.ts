@@ -75,8 +75,10 @@ const config: Phaser.Types.Core.GameConfig = {
 
 const game = new Phaser.Game(config);
 
-const disposeFeedback = mountFeedback(game);
-const disposeCabinet = wireCabinetControls(game, __STUDIO_ENABLED__);
+// Players see a clean cabinet. ?dev=true brings back the STUDIO link and the feedback tool.
+const dev = new URLSearchParams(window.location.search).get('dev') === 'true';
+const disposeFeedback = dev ? mountFeedback(game) : () => {};
+const disposeCabinet = wireCabinetControls(game, dev && __STUDIO_ENABLED__);
 const disposeVisualFlags = attachVisualFlagsMessageBridge();
 
 // Clean Vite HMR teardown (Phaser 4 guideline)
