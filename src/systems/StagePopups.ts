@@ -10,7 +10,11 @@ export class StagePopups {
   public show(text: string, x: number, y: number, color: number, durationMs = 660): void {
     const now = this.scene.time.now;
     let py = Math.round(y);
-    const px = Math.round(x);
+    // A long line near the edge moves inwards, so nobody's joke gets cut off.
+    const { scrollX, width } = this.scene.cameras.main;
+    const inset = Math.min(text.length * 5.2 + 4, width / 2); // it pops in 1.28 times larger
+    const onScreen = x >= scrollX && x <= scrollX + width;
+    const px = Math.round(onScreen ? Math.min(Math.max(x, scrollX + inset), scrollX + width - inset) : x);
     for (let pass = 0; pass < 3; pass++) {
       let overlap = false;
       for (let i = 0; i < this.recentPopups.length; i++) {

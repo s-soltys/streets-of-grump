@@ -95,7 +95,7 @@ PORTRAIT_ROIS: Dict[str, Tuple[float, float, float, float, float, Tuple[int, int
     "portrait-boss-guild-anim.png": (31.5, 48.0, 14.0, 13.0, 2.4, (17, 34, 46, 62)),
     "portrait-boss-duke-anim.png": (39.8, 69.4, 9.2, 7.1, 2.4, (30, 61, 50, 78)),
     "portrait-boss-leeroy-anim.png": (36.3, 56.2, 11.7, 9.4, 2.4, (24, 46, 49, 67)),
-    "portrait-boss-uglysonic-anim.png": (32.7, 70.9, 23, 19, 2.4, (8, 50, 56, 90)),
+    "portrait-boss-uglysonic-anim.png": (28, 63, 21, 21, 2.4, (6, 42, 52, 88)),
     "portrait-boss-sephiganon-anim.png": (31.3, 68.1, 21, 17, 2.4, (9, 50, 53, 86)),
     "portrait-boss-lucia-anim.png": (35.1, 62.0, 10.5, 9.4, 2.4, (24, 52, 47, 72)),
     "portrait-boss-jason-anim.png": (37.5, 62.0, 10.5, 9.4, 2.4, (26, 52, 49, 72)),
@@ -130,7 +130,7 @@ WORLD_SPRITE_SPECS: List[Tuple[str, Tuple[int, int], bool, Optional[Tuple[int, i
 _CAST_JOBS = json.loads((REPO_ROOT / "assets-src/sprites/cast/prompts.json").read_text(encoding="utf-8"))["jobs"]
 THREE_POSE_WALKS: Set[str] = {f"enemy-{n}.png" for n, j in _CAST_JOBS.items() if j["kind"] == "enemy"}
 # Sheets whose idle pose is much wider than the walk (cape, wing, raised claws).
-WIDE_IDLE = {"boss-duke.png", "boss-sephiganon.png", "enemy-crab.png", "enemy-ghostwriter.png", "enemy-glencoma.png"}
+WIDE_IDLE = {"boss-duke.png", "boss-sephiganon.png", "enemy-buzzkill.png", "enemy-crab.png", "enemy-ghostwriter.png", "enemy-glencoma.png", "enemy-knuckle.png"}
 
 # Interiors and walls that are meant to cover most of the sky.
 MIN_CUTOUT_PCT = {
@@ -1960,6 +1960,24 @@ def check_stages(verbose: bool = False) -> GateResult:
         res.passed += 1
         if verbose:
             res.infos.append(f"  [PASS] footAnchorY grounding    {len(anchor_specs)}/{len(anchor_specs)} sheets within +/-3px")
+
+    # The cell the game cuts a sheet into must fit the sheet, or everybody on it falls into pieces.
+    miscut: List[str] = []
+    sheets = scene_assets()["sheets"]
+    for sheet in sheets:
+        with Image.open(REPO_ROOT / "public" / sheet["path"]) as raw:
+            w, h = raw.size
+        fw, fh = sheet["frameWidth"], sheet["frameHeight"]
+        columns = {"assets/sprites/enemy": (4, 6), "assets/sprites/boss-": (4, 8), "assets/sprites/hero-": (8, 10)}
+        expected = next((c for prefix, c in columns.items() if sheet["path"].startswith(prefix)), None)
+        if w % fw or h % fh or (expected and "shots" not in sheet["path"] and w // fw not in expected):
+            miscut.append(f"{sheet['path']} is {w}x{h}, loaded in {fw}x{fh} cells")
+    if miscut:
+        res.failures.append("sheets cut in the wrong places: " + "; ".join(miscut))
+    else:
+        res.passed += 1
+        if verbose:
+            res.infos.append(f"  [PASS] sheet cells               {len(sheets)}/{len(sheets)} sheets fit the cells the game loads")
 
     # 2) Every brawler stage keeps its fighters on the floor, below curbs, tracks and rails
     brawlers = [st for st in scene_assets()["stages"] if st["waves"]]

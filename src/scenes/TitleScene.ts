@@ -63,10 +63,8 @@ export class TitleScene extends Phaser.Scene {
   private menuActiveBar: Phaser.GameObjects.Rectangle | null = null;
   private neonHorizonGlow: Phaser.GameObjects.Rectangle | null = null;
   private titleElapsedSec = 0;
-  private promptPill!: Phaser.GameObjects.Rectangle;
   private panelContainer!: Phaser.GameObjects.Container;
   private hiScoreText!: Phaser.GameObjects.BitmapText;
-  private promptText!: Phaser.GameObjects.BitmapText;
   private rainDrops: RainDropNode[] = [];
   private heroSprites: Array<{ key: string; sprite: Phaser.GameObjects.Sprite }> = [];
   private cursorSprite!: Phaser.GameObjects.BitmapText;
@@ -82,12 +80,6 @@ export class TitleScene extends Phaser.Scene {
 
   private getHiScoreLabel(): string {
     return `HI-SCORE ${String(progressStore.getTopScore()).padStart(6, '0')}`;
-  }
-
-  private getStartPromptLabel(): string {
-    return gamepadToast.isConnected()
-      ? `PRESS ${formatPromptGlyph('attack')} OR ${formatPromptGlyph('pause')}`
-      : 'CLICK OR PRESS ENTER';
   }
 
   public create(): void {
@@ -127,9 +119,6 @@ export class TitleScene extends Phaser.Scene {
       }
     };
     const onPadChange = () => {
-      if (this.promptText?.active) {
-        this.promptText.setText(this.getStartPromptLabel());
-      }
       if (this.subMode !== 'main') {
         this.rebuildSubPanel();
       }
@@ -244,17 +233,7 @@ export class TitleScene extends Phaser.Scene {
 
     this.panelContainer = this.add.container(0, 0).setDepth(20);
 
-    // Subtle dark contrast pills behind prompt and copyright so text reads crisply over neon street puddles
-    this.promptPill = this.add
-      .rectangle(CENTER_X, 278, 268, 20, 0x070812, 0.78)
-      .setStrokeStyle(1, 0x454e72, 0.65)
-      .setDepth(11);
-    this.promptText = this.add
-      .bitmapText(CENTER_X, 278, FONT_MED, this.getStartPromptLabel(), 12)
-      .setOrigin(0.5)
-      .setTint(0xffdd66)
-      .setDepth(12);
-    this.tweens.add({ targets: this.promptText, alpha: 0.34, duration: 480, yoyo: true, repeat: -1 });
+    // Subtle dark contrast pills behind the copyright line so text reads crisply over neon street puddles
 
     this.add
       .rectangle(CENTER_X, 346, 204, 14, 0x070812, 0.8)
@@ -292,8 +271,6 @@ export class TitleScene extends Phaser.Scene {
     this.menuBg?.setVisible(visible);
     this.menuActiveBar?.setVisible(visible);
     this.cursorSprite?.setVisible(visible);
-    this.promptPill?.setVisible(visible);
-    this.promptText?.setVisible(visible);
     for (const t of this.mainTexts) t.setVisible(visible);
     for (const z of this.mainHitZones) z.setVisible(visible);
   }
@@ -419,18 +396,6 @@ export class TitleScene extends Phaser.Scene {
         this.panelContainer.add([t, zone]);
       });
 
-      this.panelContainer.add(
-        this.add
-          .bitmapText(
-            CENTER_X,
-            compact ? 298 : 292,
-            FONT_SMALL,
-            `LEFT/RIGHT: WORLD  ${formatPromptGlyph('attack')}: START  ${formatPromptGlyph('jump')}/ESC: BACK`,
-            8
-          )
-          .setOrigin(0.5)
-          .setTint(0x9ca4c0)
-      );
       return;
     }
 
@@ -536,18 +501,6 @@ export class TitleScene extends Phaser.Scene {
         this.panelContainer.add([txt, zone]);
       });
 
-      this.panelContainer.add(
-        this.add
-          .bitmapText(
-            CENTER_X,
-            319,
-            FONT_SMALL,
-            `${formatPromptGlyph('attack')}: SELECT  ${formatPromptGlyph('jump')}/ESC: BACK`,
-            8
-          )
-          .setOrigin(0.5)
-          .setTint(0x9ca4c0)
-      );
       return;
     }
 

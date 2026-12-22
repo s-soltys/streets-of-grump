@@ -9,7 +9,6 @@ import type {
   PlayerInputState,
   StageDef
 } from '../types/game';
-import { formatPromptGlyph } from './GamepadToast';
 import { RACE_PHYSICS_CONFIG } from './RaceWeaponPatterns';
 import { sessionStore } from './SessionStore';
 import { settingsStore } from './SettingsStore';
@@ -284,13 +283,12 @@ export class RaceContinueController {
       .bitmapText(CENTER_X, CENTER_Y, FONT_SMALL, '10', 24)
       .setOrigin(0.5)
       .setTint(0xff4c4c);
-    const prompt = `${formatPromptGlyph('attack')} / ENTER TO CONTINUE`;
     this.overlay.add([
       scene.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x05060e, 0.82),
       scene.add.rectangle(CENTER_X, CENTER_Y, 324, 144, 0x120e1e).setStrokeStyle(2, 0xe63946),
       scene.add.bitmapText(CENTER_X, CENTER_Y - 46, FONT_SMALL, 'CONTINUE?', 16).setOrigin(0.5).setTint(0xffcf44),
       this.numText,
-      scene.add.bitmapText(CENTER_X, CENTER_Y + 46, FONT_MED, prompt, 12).setOrigin(0.5).setTint(0xdbe2f4)
+      scene.add.bitmapText(CENTER_X, CENTER_Y + 46, FONT_MED, 'HIT TO CONTINUE', 12).setOrigin(0.5).setTint(0xdbe2f4)
     ]);
   }
 

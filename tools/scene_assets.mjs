@@ -1,4 +1,4 @@
-// Prints what the game really loads, as JSON: { core, scenes: { label: [path] }, stages, cutscenes }.
+// Prints what the game really loads, as JSON: { core, sheets: [{ path, frameWidth, frameHeight }], scenes: { label: [path] }, stages, cutscenes }.
 // The asset harness reads this instead of guessing from the TypeScript source.
 import { build } from 'esbuild';
 
@@ -32,6 +32,9 @@ process.stdout.write(
   JSON.stringify({
     core: CORE_ASSETS.map((a) => a.path),
     streamable: Object.values(STREAMABLE_ASSETS).map((a) => a.path),
+    sheets: [...CORE_ASSETS, ...Object.values(STREAMABLE_ASSETS)]
+      .filter((a) => a.kind === 'spritesheet')
+      .map(({ path, frameWidth, frameHeight }) => ({ path, frameWidth, frameHeight })),
     scenes,
     stages: ALL_STAGES.map(({ id, walkMinY, walkMaxY, visuals, props, waves }) => ({
       id, walkMinY, walkMaxY, visuals, props, waves: waves.length

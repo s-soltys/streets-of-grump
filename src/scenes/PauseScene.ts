@@ -194,19 +194,6 @@ export class PauseScene extends Phaser.Scene {
         });
         this.panelContainer.add([txt, zone]);
       });
-
-      this.panelContainer.add(
-        this.add
-          .bitmapText(
-            CENTER_X,
-            270,
-            FONT_SMALL,
-            `${formatPromptGlyph('pause')}/${formatPromptGlyph('jump')}: RESUME  ${formatPromptGlyph('attack')}: OK`,
-            8
-          )
-          .setOrigin(0.5)
-          .setTint(0x8e98b8)
-      );
       return;
     }
 

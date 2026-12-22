@@ -12,7 +12,7 @@ export function controlHelp() {
     ['MOVE / SPRINT', coop ? pair(i => playerDevices.pad(i) ? 'STICK' : i === 0 ? 'WASD' : 'ARROWS')
       : pad ? 'D-PAD / STICK (2X FWD: SPRINT)' : 'WASD / ARROWS (2X FWD: SPRINT)'],
     ['HIT / SHOOT / PICK', binding('attack', ' (HOLD FOR AUTO-FIRE)')],
-    ['JUMP / VAULT', binding('jump', ' (VAULT LIGHTNING IN W3-R)')],
+    ['JUMP / VAULT', binding('jump', ' (VAULT SPIKES IN W3-R)')],
     ['SPECIAL / SUPER', binding('special', ' TAP (1 PIP) / HOLD (SUPER)')],
     ['DODGE ROLL', binding('dodge', ' OR 2X UP/DOWN')],
     ['TAG ASSIST', binding('assist', ' (SUMMON PARTNER)')],

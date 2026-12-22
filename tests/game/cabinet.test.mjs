@@ -56,9 +56,9 @@ test('shared keys support distinct picks, undo, P2 pause, accessible rejoin and 
   await press('j', 80);
   await toStage();
   assert.deepEqual(await page.evaluate(() => {
-    const hud = game.scene.keys.HudScene;
-    return [current().fighters.map(f => f.fighterId), hud.p1SwapLbl.text, hud.p2SwapLbl.text, hud.p2AssistLbl.text];
-  }), [['danny', 'brian'], 'Q', 'U', 'O']);
+    const keys = slot => document.querySelector(`[data-player-keys="${slot}"]`).textContent;
+    return [current().fighters.map(f => f.fighterId), keys(1).includes('Q Swap'), keys(2).includes('U Swap'), keys(2).includes('O Assist')];
+  }), [['danny', 'brian'], true, true, true]);
   await page.keyboard.down('d');
   await advance(180);
   await page.keyboard.down('ArrowLeft');
@@ -161,9 +161,9 @@ test('two sparse pads can join in reverse order, navigate and recover without st
   await press('f');
   await page.waitForFunction(() => !game.isPaused);
   assert.deepEqual(await page.evaluate(() => {
-    const hud = game.scene.keys.HudScene;
-    return [hud.p1SwapLbl.text, hud.p2SwapLbl.text];
-  }), ['Q', 'LB']);
+    const keys = slot => document.querySelector(`[data-player-keys="${slot}"]`).textContent;
+    return [keys(1).includes('Q Swap'), keys(2).includes('LB Swap')];
+  }), [true, true]);
 });
 
 test('mixed keyboard and pad keep independent controls', async t => {
@@ -175,13 +175,14 @@ test('mixed keyboard and pad keep independent controls', async t => {
   await toStage();
   await page.evaluate(() => step(30));
   assert.deepEqual(await page.evaluate(() => {
-    const s = current(), hud = game.scene.keys.HudScene;
+    const s = current();
+    const keys = slot => document.querySelector(`[data-player-keys="${slot}"]`).textContent;
     const before = s.fighters.map(f => f.worldX);
     button(2, 15, true);
     step(10);
     button(2, 15, false);
-    return [hud.p1SwapLbl.text, hud.p2SwapLbl.text, ...s.fighters.map((f, i) => f.worldX > before[i])];
-  }), ['Q', 'LB', false, true]);
+    return [keys(1).includes('Q Swap'), keys(2).includes('LB Swap'), ...s.fighters.map((f, i) => f.worldX > before[i])];
+  }), [true, true, false, true]);
 });
 
 test('feedback records the game state and a marked screenshot, and exports one JSON file', async t => {
@@ -362,6 +363,8 @@ async function playCampaign(t, usePads) {
       const target = s.enemies.filter(e => !e.dead && e.hp > 0).sort((a, b) => distance(a) - distance(b))[0];
       const x = target ? dx(target) : 300;
       const y = target ? dy(target) : 0;
+      // The giant head keeps everybody at arm's length.
+      const reach = target?.def.rooted ? 100 : 53;
       const set = (key, padButton, held) => {
         if (usePads) button(fighter.playerIndex === 0 ? 0 : 3, padButton, held);
         else keys[key].isDown = held;
@@ -371,7 +374,7 @@ async function playCampaign(t, usePads) {
       set(down, 13, y > 8);
       set(up, 12, y < -8);
       set(attack, 2, frame % 8 < 3 &&
-        (s.continueMode || s.playerDownWaiting[fighter.playerIndex] || (Math.abs(x) < 53 && Math.abs(y) < 17)));
+        (s.continueMode || s.playerDownWaiting[fighter.playerIndex] || (Math.abs(x) < reach && Math.abs(y) < 17)));
     }
     let previous;
     for (let frame = 0; frame < 60 * 1500; frame++) {

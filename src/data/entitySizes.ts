@@ -113,6 +113,10 @@ export function resolveEntitySize(def: SizeResolvableDef): EntitySizeProfile {
   const base = ENTITY_SIZE_PROFILES[inferredClass];
   const merged: EntitySizeProfile = {
     ...base,
+    // The sheet decides the cell. A class default here cuts the sprite into pieces.
+    ...(def.frameWidth !== undefined ? { frameWidth: def.frameWidth } : {}),
+    ...(def.frameHeight !== undefined ? { frameHeight: def.frameHeight } : {}),
+    ...(def.footAnchorY !== undefined ? { footAnchorY: def.footAnchorY } : {}),
     ...(def.strideCyclePx !== undefined ? { strideCyclePx: def.strideCyclePx } : {}),
     ...(def.sizeOverride ?? {})
   };

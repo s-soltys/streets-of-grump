@@ -10,7 +10,7 @@ import {
   GAME_WIDTH
 } from '../config/display';
 import { CUTSCENES, FIRST_CUTSCENE } from '../data/cutscenes';
-import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
+import { gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
   PortraitTalkController,
@@ -27,13 +27,13 @@ interface CutsceneInitData {
 }
 
 /** Window the 480x360 scene art shows through; the camera drifts down it and settles on `panelFocusY`. */
-const PANEL_TOP = 26;
-const PANEL_H = 210;
-const PAN_MS = 5200;
+const PANEL_TOP = 24;
+const PANEL_H = 228;
+const PAN_MS = 3600;
 /** Largest crop offset that still fills the window. */
 const PAN_MAX = GAME_HEIGHT - PANEL_H;
 
-const DLG_Y = 289;
+const DLG_Y = 305;
 const DLG_H = 98;
 const DLG_TOP = DLG_Y - DLG_H / 2;
 const PORTRAIT_DIM = 84;
@@ -60,7 +60,6 @@ export class CutsceneScene extends Phaser.Scene {
   private frameBorder!: Phaser.GameObjects.Rectangle;
   private nextHint!: Phaser.GameObjects.BitmapText;
   private nextHintTween: Phaser.Tweens.Tween | null = null;
-  private skipHint!: Phaser.GameObjects.BitmapText;
 
   constructor() {
     super({ key: 'CutsceneScene' });
@@ -90,14 +89,8 @@ export class CutsceneScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = onControlsChange(() => {
-      if (this.skipHint?.active) {
-        this.skipHint.setText(this.getSkipHintLabel());
-      }
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubPad();
       detachToast();
       this.nextHintTween?.stop();
       this.nextHintTween = null;
@@ -105,7 +98,7 @@ export class CutsceneScene extends Phaser.Scene {
 
     this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x090a14);
 
-    this.add.bitmapText(CENTER_X, 13, FONT_MED, this.def.title, 12).setOrigin(0.5).setTint(0xffcf44);
+    this.add.bitmapText(CENTER_X, 12, FONT_MED, this.def.title, 12).setOrigin(0.5).setTint(0xffcf44);
     this.panelImage = this.add.image(0, PANEL_TOP, this.def.panelKey).setOrigin(0, 0);
     this.panPanel();
     this.add.rectangle(CENTER_X, PANEL_TOP, GAME_WIDTH, 1, 0xffcf44, 0.9);
@@ -139,15 +132,6 @@ export class CutsceneScene extends Phaser.Scene {
       .setTint(0xffcf44)
       .setVisible(false);
 
-    this.skipHint = this.add
-      .bitmapText(CENTER_X, 350, FONT_SMALL, this.getSkipHintLabel(), 8)
-      .setOrigin(0.5)
-      .setTint(0x7c86a8)
-      .setInteractive({ useHandCursor: true });
-    this.skipHint.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.guardMs <= 0 && !isSceneTransitioning(this)) this.finish();
-    });
-
     this.loadLine();
   }
 
@@ -158,10 +142,6 @@ export class CutsceneScene extends Phaser.Scene {
     const t = Phaser.Math.Easing.Sine.InOut(Math.min(1, (this.elapsedSec * 1000) / PAN_MS));
     const top = Math.round(start + (focus - start) * t);
     this.panelImage.setCrop(0, top, GAME_WIDTH, PANEL_H).setY(PANEL_TOP - top);
-  }
-
-  private getSkipHintLabel(): string {
-    return `CLICK/${formatPromptGlyph('attack')}: NEXT  ${formatPromptGlyph('pause')}: SKIP`;
   }
 
   private syncPortraitFrame(dtMs: number): void {

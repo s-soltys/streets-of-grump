@@ -3,7 +3,7 @@ import { fmSynth } from '../audio/fmSynth';
 import { GAME_VERSION_LABEL } from '../config/display';
 import { wireCabinetPause } from './CabinetPause';
 import { SHARED_KEYS, type PromptAction } from './Controls';
-import { gamepadToast, onControlsChange, playerGlyph } from './GamepadToast';
+import { onControlsChange, playerGlyph } from './GamepadToast';
 import { playerDevices } from './PlayerDevices';
 import { settingsStore } from './SettingsStore';
 import { visualFlags } from './VisualFlags';
@@ -21,7 +21,6 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
   const viewport = document.getElementById('screen-viewport')!;
   const world = document.getElementById('cabinet-world-label')!;
   const help = document.querySelector<HTMLDialogElement>('#controls-dialog')!;
-  const footer = document.querySelector<HTMLElement>('.footer-hint')!;
   world.textContent = GAME_VERSION_LABEL;
 
   function focusGame(): void {
@@ -58,23 +57,17 @@ export function wireCabinetControls(game: Phaser.Game, studioEnabled: boolean): 
     document.querySelectorAll<HTMLElement>('[data-assist]').forEach(el => { el.hidden = false; });
     document.querySelectorAll<HTMLElement>('[data-player-keys]').forEach(el => {
       const slot = el.dataset.playerKeys === '1' ? 0 : 1;
-      const keys = SHARED_KEYS[slot];
-      const move = slot === 0 ? 'WASD' : 'Arrows';
+      const pad = playerDevices.pad(slot);
+      // Outside co-op this still shows the keys the two players will get.
+      const key = (action: PromptAction) => playerDevices.coop ? playerGlyph(action, slot) : SHARED_KEYS[slot][action][0];
+      const move = pad ? 'Pad' : slot === 0 ? 'WASD' : 'Arrows';
       const lines = [
-        `${move} / ${keys.attack[0]} Hit / ${keys.jump[0]} Jump / ${keys.special[0]} Special`,
-        `${keys.dodge[0]} Roll / ${keys.assist[0]} Assist`,
-        `${keys.throw[0]} Throw / ${keys.swap[0]} Swap / ${keys.pause[0]} Pause`
+        `${move} / ${key('attack')} Hit / ${key('jump')} Jump / ${key('special')} Special`,
+        `${key('dodge')} Roll / ${key('assist')} Assist`,
+        `${key('throw')} Throw / ${key('swap')} Swap / ${key('pause')} Pause`
       ];
       el.querySelectorAll('dd').forEach((value, i) => { value.textContent = lines[i]; });
     });
-    const row = (slot: 0 | 1) => {
-      const key = (action: PromptAction) => playerGlyph(action, slot);
-      const move = playerDevices.pad(slot) ? 'PAD' : slot === 0 ? 'WASD' : 'ARROWS';
-      return `P${slot + 1} ${move} / ${key('attack')} HIT / ${key('jump')} JUMP / ${key('swap')} SWAP / ${key('pause')} PAUSE`;
-    };
-    const move = gamepadToast.isConnected() ? 'D-PAD/STICK' : 'WASD/ARROWS';
-    footer.textContent = playerDevices.coop ? row(0) + '  |  ' + row(1)
-      : `${move} / ${playerGlyph('attack', 0)} HIT / ${playerGlyph('jump', 0)} JUMP / ${playerGlyph('special', 0)} SPEC / ${playerGlyph('dodge', 0)} ROLL / ${playerGlyph('swap', 0)} SWAP / ${playerGlyph('pause', 0)} PAUSE`;
   }
 
   const unsubscribe = [settingsStore.subscribe(syncUi), visualFlags.subscribe(syncUi), onControlsChange(syncUi)];

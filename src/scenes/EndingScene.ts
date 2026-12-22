@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
-import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
+import { gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
@@ -107,10 +107,6 @@ export class EndingScene extends Phaser.Scene {
     super({ key: 'EndingScene' });
   }
 
-  private getFooterLabel(): string {
-    return `CLICK/${formatPromptGlyph('attack')}: CONFETTI   [H]: PHOTO   ${formatPromptGlyph('pause')}: TITLE`;
-  }
-
   public create(): void {
     this.inputMgr = new InputManager(this);
     this.hKey = this.input.keyboard ? this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.H, false, false) : null;
@@ -141,14 +137,8 @@ export class EndingScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = onControlsChange(() => {
-      if (this.footerText?.active) {
-        this.footerText.setText(this.getFooterLabel());
-      }
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubPad();
       detachToast();
       if (this.creditsTimer) {
         this.creditsTimer.remove(false);
@@ -268,14 +258,14 @@ export class EndingScene extends Phaser.Scene {
         ? `CABINET #1: ${topEntry.initials} ${String(topEntry.score).padStart(6, '0')} (${topEntry.grade}) - CLEARS: ${progressStore.getTotalClears()}`
         : 'BERLIN - GLASGOW - RETCON REALMS - THE FLEET',
       'NO CROWS, DUKES OR HEDGEHOGS WERE HARMED. THE DUKE IS A STATUE.',
-      'HAPPY BIRTHDAY! CLICK OR ATTACK FOR CONFETTI!'
+      'HAPPY BIRTHDAY!'
     ];
     this.creditsText = this.add.bitmapText(CENTER_X, 334, FONT_SMALL, getLines()[0], 8).setOrigin(0.5).setTint(0xffcf44);
     this.uiContainer.add(this.creditsText);
 
     this.footerText = this.add
-      .bitmapText(CENTER_X, 348, FONT_SMALL, this.getFooterLabel(), 8)
-      .setOrigin(0.5)
+      .bitmapText(460, 346, FONT_SMALL, 'PHOTO   TITLE>', 8)
+      .setOrigin(1, 0.5)
       .setTint(0x9be2ff);
     this.uiContainer.add(this.footerText);
 
@@ -313,11 +303,11 @@ export class EndingScene extends Phaser.Scene {
       }
 
       if (!this.photoMode && pointer.y >= 339 && pointer.y <= 358) {
-        if (pointer.x >= 210 && pointer.x <= 324) {
+        if (pointer.x >= 350 && pointer.x < 404) {
           this.togglePhotoMode();
           return;
         }
-        if (pointer.x >= 340 && pointer.x <= 462 && this.canExit) {
+        if (pointer.x >= 404 && this.canExit) {
           this.exitToTitle();
           return;
         }
@@ -416,7 +406,7 @@ export class EndingScene extends Phaser.Scene {
           }
         }
       });
-      this.showBriefPhotoToast('PHOTO MODE - PRESS H TO SHOW UI');
+      this.showBriefPhotoToast('PHOTO MODE');
     } else {
       this.uiContainer.setVisible(true);
       this.tweens.add({

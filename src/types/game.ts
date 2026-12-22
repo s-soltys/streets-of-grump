@@ -690,8 +690,6 @@ export interface StageDef {
   mode?: StageMode;
   /** Short ASCII badge shown in Stage Select & /studio/ (e.g. 'RACE', 'SHMUP', 'COLOSSUS'). */
   modeBadge?: string;
-  skipToCutsceneId?: string;
-  skipToStageId?: string;
   length: number;
   walkMinY: number;
   walkMaxY: number;
@@ -822,6 +820,8 @@ export interface HudSnapshot {
   timeLeft: number;
   showGo: boolean;
   bossBanner: string | null;
+  /** The boss is walking on or talking: no hero comments or combo box over it. */
+  bossEntrance?: boolean;
   bossTagline?: string;
   bossHudKey?: string;
   p1SwapReady: number;

@@ -12,11 +12,11 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageOps
 
 import qa_asset_harness as qa
 from build_rowling_sprites import (
-    ART, SPRITES, band_x, bevel, breathe, components, place, sheet, shrink, steady_walk,
+    ART, SPRITES, band_x, bevel, breathe, components, grade, place, sheet, shrink, steady_walk,
 )
 
 SRC = Path(__file__).resolve().parents[1] / "assets-src/sprites/cast"
@@ -41,7 +41,7 @@ BOSSES = {"yujiro": 134, "yujiro-bare": 134, "sven": 120, "duke": 118, "leeroy":
 FACES = {
     "duke": ("portraits-duke-leeroy", 0, (2, 0, 94), (18, 4, 66)),
     "leeroy": ("portraits-duke-leeroy", 1, (9, 8, 82), (18, 8, 56)),
-    "uglysonic": ("portraits-sonic-seph", 0, (8, 6, 88), (14, 28, 62)),
+    "uglysonic": ("portraits-uglysonic", 0, (10, 4, 86), (38, 22, 56)),
     "sephiganon": ("portraits-sonic-seph", 1, (10, 8, 86), (14, 20, 62)),
     "lucia": ("portraits-lucia-jason", 0, (9, 4, 82), (16, 12, 58)),
     "jason": ("portraits-lucia-jason", 1, (9, 8, 82), (18, 10, 58)),
@@ -68,9 +68,30 @@ def key_out(im: Image.Image, key: str) -> np.ndarray:
     return np.dstack([px, alpha * 255])
 
 
+def source_rgba(name: str) -> np.ndarray:
+    """Keyed source art. Pictures drawn after the hero reference come out a little yellow and dusty."""
+    rgba = key_out(Image.open(SRC / f"{name}.webp"), JOBS[name]["key"])
+    if JOBS[name].get("ref") != "cast:style-heroes" and name != "jk-head":
+        return rgba
+    px = rgba[..., :3]
+    if name == "jk-head":  # hair strands keep some green screen
+        px[..., 1] = np.minimum(px[..., 1], px[..., 0] * np.where(px[..., 0] < 150, 0.66, 0.86))
+        return rgba
+    # Clear wings and smoke let the green screen through.
+    top = px.max(-1)
+    pale = (top < 95) | ((top - px.min(-1)) < (1 if name == "buzzkill" else 0.4) * top)
+    green = pale & (px[..., 1] > np.maximum(px[..., 0], px[..., 2]) + 4)
+    if JOBS[name]["key"] == "green" and green.any():
+        px[green] = px[green].mean(-1, keepdims=True) * (np.array([0.92, 1.0, 1.14]) if name == "buzzkill" else 1)
+    px *= np.array([1.02, 1.0, 1.1])
+    grey = px @ np.array([0.299, 0.587, 0.114], np.float32)
+    rgba[..., :3] = np.clip(grey[..., None] + (px - grey[..., None]) * (1.4 if JOBS[name]["key"] == "green" else 1.12), 0, 255) * 1.08
+    return rgba.clip(0, 255)
+
+
 def cut(name: str) -> list:
     """Cut a 4x2 grid into 8 RGBA crops, giving loose bits to the nearest body in the row."""
-    rgba = key_out(Image.open(SRC / f"{name}.webp"), JOBS[name]["key"])
+    rgba = source_rgba(name)
     h, w = rgba.shape[:2]
     # Label at half size: four times faster and it also bridges one-pixel gaps.
     mask = rgba[..., 3] > 100
@@ -126,7 +147,7 @@ def fits(poses: list, least: int = 120) -> tuple:
 
 
 def write(frames: list, path: Path) -> None:
-    sheet([clean(f) for f in frames], 4, path)
+    sheet([clean(grade(f)) for f in frames], 4, path)
     # The shared palette can bring a flagged colour back, so nudge it once more.
     im = Image.open(path)
     pal = im.getpalette()
@@ -259,7 +280,8 @@ def portrait(name: str) -> str:
         x, y, z = box
         left, top = col * tw + x * unit, row * th + y * unit
         area = (left, top, left + z * unit, top + z * unit)
-        return src.crop(tuple(round(v) for v in area)).resize((size, size), Image.LANCZOS)
+        tile = src.crop(tuple(round(v) for v in area)).resize((size, size), Image.LANCZOS)
+        return ImageOps.mirror(tile) if name == "uglysonic" else tile  # bosses look left, at the heroes
 
     out = f"portrait-boss-{name}-anim.png"
     roi = qa.build_portrait_roi_mask(out)

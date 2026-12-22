@@ -270,7 +270,7 @@ export class BossEventDirector {
       return true;
     }
 
-    if (camDir.activeWave?.isScriptedDefeatWave && !this.scriptedDefeatTriggered) {
+    if (camDir.activeWave?.isScriptedDefeatWave && !this.scriptedDefeatTriggered && !this.isEntranceActive()) {
       this.scriptedDefeatTimerMs += dtMs;
       if (this.scriptedDefeatTimerMs >= 13500) {
         this.triggerScriptedDefeat();

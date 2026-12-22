@@ -11,7 +11,7 @@ import {
 } from '../config/display';
 import { FIGHTER_MAP, PLAYABLE_IDS } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
-import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
+import { gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
   PortraitTalkController,
@@ -236,10 +236,6 @@ export class CorvidRitualScene extends Phaser.Scene {
   private nextHint!: Phaser.GameObjects.BitmapText;
   private titleBanner: Phaser.GameObjects.BitmapText | null = null;
   private titleBannerBg: Phaser.GameObjects.Rectangle | null = null;
-  private rescueSkipHint: Phaser.GameObjects.BitmapText | null = null;
-  private councilSkipHint: Phaser.GameObjects.BitmapText | null = null;
-  private councilSkipBg: Phaser.GameObjects.Rectangle | null = null;
-  private completeCtaText: Phaser.GameObjects.BitmapText | null = null;
   private completeCard: Phaser.GameObjects.Container | null = null;
 
   private sanctuaryHeroes: Phaser.GameObjects.Sprite[] = [];
@@ -311,24 +307,8 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.runePulseAngle = 0;
     this.titleBanner = null;
     this.titleBannerBg = null;
-    this.rescueSkipHint = null;
-    this.councilSkipHint = null;
-    this.councilSkipBg = null;
-    this.completeCtaText = null;
     this.completeCard = null;
     this.phaseGuardMs = 300;
-  }
-
-  private getRescueSkipLabel(): string {
-    return `CLICK / ${formatPromptGlyph('pause')} TO SKIP`;
-  }
-
-  private getCouncilSkipLabel(): string {
-    return `${formatPromptGlyph('attack')}/CLICK: NEXT  ${formatPromptGlyph('pause')}: RITUAL`;
-  }
-
-  private getCompleteCtaLabel(): string {
-    return `CLICK OR ${formatPromptGlyph('attack')}: FIGHT BAKI!`;
   }
 
   public create(): void {
@@ -344,14 +324,8 @@ export class CorvidRitualScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = onControlsChange(() => {
-      if (this.rescueSkipHint?.active) this.rescueSkipHint.setText(this.getRescueSkipLabel());
-      if (this.councilSkipHint?.active) this.councilSkipHint.setText(this.getCouncilSkipLabel());
-      if (this.completeCtaText?.active) this.completeCtaText.setText(this.getCompleteCtaLabel());
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubPad();
       detachToast();
       this.stopPhaseTweensAndTimers();
       this.resetHeroTints();
@@ -511,9 +485,6 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.lanternHalos = [];
     this.ravens = [];
     this.heroOrbitFeathers = [];
-    this.rescueSkipHint = null;
-    this.councilSkipHint = null;
-    this.completeCtaText = null;
     fmSynth.playTrack('cutscene');
 
     // Moody U8 tunnel aftermath with real road-ubahn tileSprite floor (480x360)
@@ -644,19 +615,6 @@ export class CorvidRitualScene extends Phaser.Scene {
       });
     });
 
-    const rescueSkipBg = this.add
-      .rectangle(CENTER_X, 344, 194, 14, 0x090714, 0.78)
-      .setStrokeStyle(1, 0x4c3a6e, 0.45);
-    const skipHint = this.add
-      .bitmapText(CENTER_X, 344, FONT_SMALL, this.getRescueSkipLabel(), 8)
-      .setOrigin(0.5)
-      .setTint(0xc8d2f0)
-      .setInteractive({ useHandCursor: true });
-    skipHint.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.phase === 'rescue' && this.phaseGuardMs <= 0) this.startCouncilPhase();
-    });
-    this.rescueSkipHint = skipHint;
-    this.phaseContainer.add([rescueSkipBg, skipHint]);
   }
 
   // =========================================================================
@@ -725,9 +683,6 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.runeTargetGlow = 0;
     this.ritualLandingStarted = false;
     this.titleBannerBg = null;
-    this.rescueSkipHint = null;
-    this.councilSkipBg = null;
-    this.completeCtaText = null;
     this.completeCard = null;
 
     this.cameras?.main?.flash(220, 118, 72, 210);
@@ -847,19 +802,6 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.nextHint
     ]);
     this.uiLayer.add(this.dlgGroup);
-
-    this.councilSkipBg = this.add
-      .rectangle(CENTER_X, 353, 292, 13, 0x090714, 0.82)
-      .setStrokeStyle(1, 0x5b3a8a, 0.45);
-    this.councilSkipHint = this.add
-      .bitmapText(CENTER_X, 353, FONT_SMALL, this.getCouncilSkipLabel(), 8)
-      .setOrigin(0.5)
-      .setTint(0xc8d2f0)
-      .setInteractive({ useHandCursor: true });
-    this.councilSkipHint.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.phase === 'council' && this.phaseGuardMs <= 0) this.startRitualPhase();
-    });
-    this.uiLayer.add([this.councilSkipBg, this.councilSkipHint]);
 
     // Smooth atmospheric fade-in of dialogue box right as heroes finish walking in (~340ms)
     this.trackTween({
@@ -1424,8 +1366,6 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.resetHeroTints();
 
     this.dlgGroup.setVisible(false);
-    this.councilSkipHint?.setVisible(false);
-    this.councilSkipBg?.setVisible(false);
 
     // Permanently unlock Corvid Sanctuary Awakening & restore full party HP!
     sessionStore.unlockStoryNode('berlin_corvid_ritual', 'corvid_awakening');
@@ -1894,10 +1834,9 @@ export class CorvidRitualScene extends Phaser.Scene {
     });
 
     const cta = this.add
-      .bitmapText(CENTER_X, cardY + 20, FONT_MED, this.getCompleteCtaLabel(), 12)
+      .bitmapText(CENTER_X, cardY + 20, FONT_MED, 'FIGHT BAKI!', 12)
       .setOrigin(0.5)
       .setTint(0xf4f1fb);
-    this.completeCtaText = cta;
     this.trackTween({ targets: cta, alpha: 0.45, duration: 520, yoyo: true, repeat: -1 });
 
     this.completeCard.add([

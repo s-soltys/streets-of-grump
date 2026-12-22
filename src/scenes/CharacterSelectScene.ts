@@ -12,8 +12,7 @@ import {
 import { FIGHTER_MAP, PLAYABLE_IDS, ROSTER_SLOTS } from '../data/characters';
 import { FIRST_CUTSCENE } from '../data/cutscenes';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
-import { formatPromptGlyph, gamepadToast, playerGlyph, onControlsChange } from '../systems/GamepadToast';
-import { PAD, SHARED_KEYS } from '../systems/Controls';
+import { gamepadToast } from '../systems/GamepadToast';
 import { playerDevices } from '../systems/PlayerDevices';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
@@ -28,15 +27,10 @@ interface SelectInitData {
   startStageId?: string;
 }
 
-const GRID_START_X = 60;
-const GRID_STEP_X = 106;
-const PORTRAIT_ROW_Y = 106;
-
-const SYNERGY_ROLES: ReadonlyArray<{ id: FighterId; label: string; color: number }> = [
-  { id: 'danny', label: 'DANNY  ALL-ROUNDER + GLAM BLAST', color: 0x3fa9f5 },
-  { id: 'brian', label: 'BRIAN  SPEEDSTER + DEATH GLARE', color: 0xe63946 },
-  { id: 'arin', label: 'ARIN   HEAVY HIT + CHIN SHOCK', color: 0xf59e0b }
-];
+const GRID_START_X = 116;
+const GRID_STEP_X = 124;
+const PORTRAIT_ROW_Y = 118;
+const HERO_FOOT_Y = 306;
 
 export class CharacterSelectScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -99,12 +93,8 @@ export class CharacterSelectScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = onControlsChange(() => {
-      if (this.detailContainer?.active) this.refreshView(false, false);
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubPad();
       detachToast();
     });
 
@@ -113,8 +103,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       this.add.rectangle(CENTER_X, y, GAME_WIDTH, 1, 0x1a2244, 0.7);
     }
 
-    this.add.bitmapText(CENTER_X, 18, FONT_SMALL, 'PLAYER SELECT', 24).setOrigin(0.5).setTint(0xffcf44);
-    this.add.bitmapText(CENTER_X, 38, FONT_MED, 'SWAP BETWEEN ALL 3 ANYTIME!', 12).setOrigin(0.5).setTint(0x48e0f0);
+    this.add.bitmapText(CENTER_X, 32, FONT_SMALL, 'PLAYER SELECT', 24).setOrigin(0.5).setTint(0xffcf44);
 
     // 3 unlocked playable hero portrait cards (100x100 frames holding 1:1 native 96x96 portraits)
     const unlockedSlots = ROSTER_SLOTS.filter((slot) => slot.unlocked);
@@ -155,7 +144,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       this.slotPortraits.push({ id: slot.id as FighterId, img });
     });
 
-    // Sleek corner-tucked 1P / 2P badges (zero overlap with cyan subtitle or each other!)
+    // 1P / 2P badges sit in opposite corners, so both fit on one portrait
     this.p1Badge = this.add.container(GRID_START_X - 34, PORTRAIT_ROW_Y - 41).setDepth(8);
     this.p1BadgeBg = this.add.rectangle(0, 0, 26, 14, 0x070914, 0.94).setStrokeStyle(1, 0xffcf44);
     this.p1BadgeTxt = this.add.bitmapText(0, 0, FONT_SMALL, '1P', 8).setOrigin(0.5).setTint(0xffcf44);
@@ -167,53 +156,21 @@ export class CharacterSelectScene extends Phaser.Scene {
     this.p2Badge.add([this.p2BadgeBg, this.p2BadgeTxt]);
     this.p2Badge.setVisible(this.twoPlayer);
 
-    // Row 2: TRIO SYNERGY & QUICK MOVES PLAQUE (replaces empty prototype slots)
-    const plaque = this.add.rectangle(166, 214, 312, 100, 0x0b0e1d, 0.95).setDepth(2);
-    plaque.setStrokeStyle(2, 0x4b5882);
-    this.add.rectangle(166, 166, 304, 1, 0xf5b942, 0.65).setDepth(3);
-
-    // Right hero preview card (aligns symmetrically with portraits + synergy plaque: y=56..264)
-    const card = this.add.rectangle(398, 160, 140, 208, 0x0b0d18, 0.94).setDepth(2);
-    card.setStrokeStyle(2, 0x4b5882);
-
-    const footOriginY = HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight;
-    if (this.twoPlayer) {
-      this.addGroundedShadow(368, 150, 44, 12, 9);
-      this.addGroundedShadow(428, 150, 44, 12, 9);
-      this.previewSprite = this.add
-        .sprite(368, 149, 'hero-danny', HERO_FRAMES.idle[0])
-        .setOrigin(0.5, footOriginY)
-        .setScale(0.84)
-        .setDepth(10);
-      this.previewSpriteP2 = this.add
-        .sprite(428, 149, 'hero-brian', HERO_FRAMES.idle[0])
-        .setOrigin(0.5, footOriginY)
-        .setFlipX(true)
-        .setScale(0.84)
-        .setDepth(10);
-    } else {
-      this.addGroundedShadow(398, 153, 56, 15, 9);
-      this.previewSprite = this.add
-        .sprite(398, 152, 'hero-danny', HERO_FRAMES.idle[0])
-        .setOrigin(0.5, footOriginY)
-        .setDepth(10);
-    }
-
+    // Below: whoever is picked, full size
+    const [x1, x2] = this.twoPlayer ? [150, 330] : [150, 0];
+    this.previewSprite = this.addPreview(x1, 'hero-danny');
+    this.previewSpriteP2 = this.twoPlayer ? this.addPreview(x2, 'hero-brian').setFlipX(true) : null;
     this.detailContainer = this.add.container(0, 0).setDepth(10);
 
-    // Bottom info strip
-    const bot = this.add.rectangle(CENTER_X, 304, 456, 62, 0x0a0d19, 0.94).setDepth(2);
-    bot.setStrokeStyle(2, 0xf5b942);
-
-    // Clickable confirm hint
-    const goZone = this.add.rectangle(CENTER_X, 348, 360, 18, 0x000000, 0).setInteractive({ useHandCursor: true });
-    goZone.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.p1Locked || playerDevices.pad(0) || this.confirmTimerMs >= 0 || isSceneTransitioning(this)) return;
-      fmSynth.unlock();
-      this.lockPlayer1();
-    });
-
     this.refreshView(false, false);
+  }
+
+  private addPreview(x: number, texture: string): Phaser.GameObjects.Sprite {
+    this.addGroundedShadow(x, HERO_FOOT_Y + 1, 56, 15, 9);
+    return this.add
+      .sprite(x, HERO_FOOT_Y, texture, HERO_FRAMES.idle[0])
+      .setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight)
+      .setDepth(10);
   }
 
   private addGroundedShadow(x: number, y: number, w: number, h: number, depth: number): void {
@@ -372,109 +329,39 @@ export class CharacterSelectScene extends Phaser.Scene {
     this.refreshPortraitFrames();
     this.detailContainer.removeAll(true);
 
-    // Row 2 TRIO SYNERGY & QUICK MOVES PLAQUE contents
-    this.detailContainer.add(
-      this.add
-        .bitmapText(166, 176, FONT_SMALL, 'TRIO SYNERGY & QUICK MOVES', 8)
-        .setOrigin(0.5)
-        .setTint(0xffcf44)
-    );
-
-    SYNERGY_ROLES.forEach((role, idx) => {
-      const y = 192 + idx * 12;
-      const active = role.id === p1Id || (this.twoPlayer && role.id === p2Id);
-      const dot = this.add.rectangle(24, y, 5, 5, role.color, active ? 1 : 0.45);
-      const txt = this.add
-        .bitmapText(34, y, FONT_SMALL, role.label, 8)
-        .setOrigin(0, 0.5)
-        .setTint(active ? role.color : 0x8f9bb8);
-      this.detailContainer.add([dot, txt]);
-    });
-
-    this.detailContainer.add(this.add.rectangle(166, 226, 290, 1, 0x2f3858));
-
-    const playerLine = (slot: 0 | 1, locked: boolean) => {
-      const action = locked ? 'UNDO' : 'LOCK';
-      const key = playerGlyph(locked ? 'jump' : 'attack', slot);
-      const move = playerDevices.pad(slot) ? 'D-PAD' : slot === 0 ? 'WASD' : 'ARROWS';
-      return `P${slot + 1} ${playerDevices.label(slot)}  ${move}  ${key}:${action}`;
-    };
-    const line1 = this.twoPlayer ? playerLine(0, this.p1Locked) : `${formatPromptGlyph('attack')}:HIT/SHOOT  ${formatPromptGlyph('jump')}:JUMP  ${formatPromptGlyph('special')}:SUPER`;
-    const assist = true ? `${formatPromptGlyph('assist')}:ASSIST ` : '';
-    const line2 = this.twoPlayer ? playerLine(1, this.p2Locked) :
-      `${formatPromptGlyph('swap')}:SWAP ${assist}${formatPromptGlyph('dodge')}:ROLL ${formatPromptGlyph('throw')}:THROW`;
-    this.detailContainer.add([
-      this.add.bitmapText(166, 238, FONT_SMALL, line1, 8).setOrigin(0.5).setTint(0x48e0f0),
-      this.add.bitmapText(166, 252, FONT_SMALL, line2, 8).setOrigin(0.5).setTint(0xdbe2f4)
-    ]);
-
-    const stats: Array<[string, number]> = [
-      ['PWR', def.stats.power],
-      ['SPD', def.stats.speed],
-      ['TEC', def.stats.technique],
-      ['JMP', def.stats.jump]
-    ];
+    const text = (x: number, y: number, font: string, str: string, size: number, tint: number) =>
+      this.add.bitmapText(x, y, font, str, size).setTint(tint);
 
     if (this.twoPlayer) {
-      this.detailContainer.add(
-        this.add
-          .bitmapText(362, 164, FONT_SMALL, `1P:${def.shortName}`, 8)
-          .setOrigin(0.5)
-          .setTint(this.p1Locked ? 0x3be07e : def.accentColor)
-      );
-      this.detailContainer.add(
-        this.add
-          .bitmapText(434, 164, FONT_SMALL, `2P:${def2.shortName}`, 8)
-          .setOrigin(0.5)
-          .setTint(this.p2Locked ? 0x3be07e : def2.accentColor)
-      );
-    } else {
-      this.detailContainer.add(
-        this.add.bitmapText(398, 168, FONT_MED, def.shortName, 12).setOrigin(0.5).setTint(def.accentColor)
-      );
+      const taken = this.p1Idx === this.p2Idx && (this.p1Locked || this.p2Locked);
+      const caption = (hero: typeof def, x: number, locked: boolean) =>
+        this.detailContainer.add(
+          text(x, 326, FONT_MED, locked ? 'READY!' : taken ? 'TAKEN' : hero.shortName, 12, locked ? 0x3be07e : taken ? 0xe63946 : hero.accentColor)
+            .setOrigin(0.5)
+        );
+      caption(def, 150, this.p1Locked);
+      caption(def2, 330, this.p2Locked);
+      return;
     }
 
+    const left = 214;
+    this.detailContainer.add([
+      text(left, 204, FONT_SMALL, def.shortName, 16, def.accentColor),
+      text(left, 226, FONT_MED, def.title, 12, 0xdbe2f4)
+    ]);
+    const stats: Array<[string, number]> = [
+      ['POWER', def.stats.power],
+      ['SPEED', def.stats.speed],
+      ['TECH', def.stats.technique],
+      ['JUMP', def.stats.jump]
+    ];
     stats.forEach(([label, val], idx) => {
-      const y = 190 + idx * 18;
-      this.detailContainer.add(this.add.bitmapText(338, y, FONT_MED, label, 12).setOrigin(0, 0.5).setTint(0xdbe2f4));
+      const y = 256 + idx * 16;
+      this.detailContainer.add(text(left, y, FONT_SMALL, label, 8, 0x9ca4c0).setOrigin(0, 0.5));
       for (let s = 0; s < 5; s++) {
-        this.detailContainer.add(
-          this.add.rectangle(388 + s * 14, y, 10, 8, s < val ? 0xffcf44 : 0x252c44)
-        );
+        this.detailContainer.add(this.add.rectangle(left + 62 + s * 18, y, 14, 7, s < val ? 0xffcf44 : 0x252c44));
       }
     });
-
-    // Bottom move list (sized strictly inside 456px box)
-    this.detailContainer.add(
-      this.add.bitmapText(24, 279, FONT_MED, `${def.shortName} - ${def.title}`, 12).setTint(0xffcf44)
-    );
-    this.detailContainer.add(
-      this.add.bitmapText(24, 298, FONT_MED, `BLITZ: ${def.blitzName}`, 12).setTint(0xdce2f5)
-    );
-    this.detailContainer.add(
-      this.add
-        .bitmapText(24, 317, FONT_SMALL, `SP: ${def.specialDefName} / ${def.specialOffName}`.slice(0, 52), 8)
-        .setTint(0x48e0f0)
-    );
-    const padActive = gamepadToast.isConnected();
-    const back = padActive ? `${PAD.back[1]} / ESC` : 'ESC';
-    const join = SHARED_KEYS.map(keys => keys.attack[0]).join(' / ');
-    const hint =
-      this.confirmTimerMs >= 0
-        ? 'LETS ROCK! LOADING STAGE...'
-        : this.twoPlayer
-          ? this.p1Idx === this.p2Idx && (this.p1Locked || this.p2Locked)
-            ? `P${this.p1Locked ? 2 : 1} - HERO TAKEN! MOVE LEFT OR RIGHT`
-            : `${join} OR PAD BUTTON TO JOIN   ${back}: EXIT`
-          : padActive
-            ? `LEFT/RIGHT: PICK  ${formatPromptGlyph('attack')}: FIGHT  ${back}: EXIT`
-            : `CLICK/${formatPromptGlyph('attack')}: FIGHT  ${back}: EXIT`;
-    this.detailContainer.add(
-      this.add
-        .bitmapText(CENTER_X, 348, FONT_SMALL, hint, 8)
-        .setOrigin(0.5)
-        .setTint(this.confirmTimerMs >= 0 ? 0x3be07e : 0x9ca4c0)
-    );
   }
 
   public update(_time: number, delta: number): void {

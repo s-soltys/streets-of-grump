@@ -77,20 +77,16 @@
   },
   "uglysonic": {
    "kind": "bossPoses",
-   "who": "a parody of a badly designed movie hedgehog mascot: tall skinny humanoid body covered in blue fur, disturbingly human face with tiny separate eyes and full human teeth, blue spikes, bare human-like hands, worn-out red sneakers.",
+   "who": "a failed realistic movie costume of a blue hedgehog: a tall skinny human-shaped body completely covered in short royal blue fur, pale tan furry chest, a mane of long blue quills swept back, small pointed ears, an unsettling almost human face with small separate eyes, black nose and a grin full of real human teeth, bare human-like pale hands, worn red and white running shoes.",
    "windup": "crouched low, winding up like a spring",
    "strike": "flying kick with one leg stretched out",
    "strike2": "curled into a tight spinning blue ball",
    "guard": "arms crossed in front of the face",
    "roar": "unsettling huge smile showing all teeth, arms spread",
-   "ref": "shot:sonic-boss",
-   "crop": [
-    0.5,
-    0.4,
-    1,
-    0.95
-   ],
-   "key": "magenta"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "magenta",
+   "style": "creature"
   },
   "uglysonic-walk": {
    "kind": "bossWalk",
@@ -167,12 +163,13 @@
   },
   "barista": {
    "kind": "enemy",
-   "who": "a smug Berlin barista with round glasses, wool beanie, tattooed arms, denim apron, holding a chrome espresso steam wand connected to a small milk can on the back.",
+   "who": "a lean smug Berlin barista in his thirties with round glasses, grey wool beanie, trimmed beard, tattooed forearms, rolled-up linen shirt, dark denim apron and brown boots, holding a chrome espresso steam wand connected by a hose to a steel milk can carried on the back.",
    "windup": "pulling the steam wand back",
    "strike": "blasting a short cone of white steam from the wand, attached to the nozzle",
-   "ref": null,
+   "ref": "cast:style-heroes",
    "crop": null,
-   "key": "green"
+   "key": "green",
+   "style": "hero"
   },
   "garderobe": {
    "kind": "enemy",
@@ -212,17 +209,13 @@
   },
   "malky": {
    "kind": "enemy",
-   "who": "a tiny furious bald man with ginger eyebrows in an oversized shiny purple tracksuit with white stripes; short, with a big head.",
+   "who": "a short stocky furious bald man in his fifties with ginger eyebrows, in a shiny dark purple tracksuit with white stripes and white trainers; realistic adult proportions, only shorter and broader than others.",
    "windup": "head pulled back",
    "strike": "flying headbutt forward",
-   "ref": "shot:lineup-glasgow",
-   "crop": [
-    0,
-    0.45,
-    0.25,
-    0.85
-   ],
-   "key": "green"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "green",
+   "style": "hero"
   },
   "senga": {
    "kind": "enemy",
@@ -272,45 +265,33 @@
   },
   "murloc": {
    "kind": "enemy",
-   "who": "a small gurgling blue fish-man with red fins, bulging yellow eyes and a purple bumbag, holding a crude spear.",
+   "who": "a hunched blue-grey fish-man the size of a boy, wet scaly skin, red spiny fins on head and back, wide mouth full of needle teeth, small yellow eyes, webbed feet, a purple bumbag around the hips, holding a crude bone spear.",
    "windup": "spear pulled back",
    "strike": "spear thrust",
-   "ref": "shot:lineup-wow",
-   "crop": [
-    0,
-    0.35,
-    0.28,
-    0.85
-   ],
-   "key": "green"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "green",
+   "style": "creature"
   },
   "grok": {
    "kind": "enemy",
-   "who": "a huge green orc warrior with a black topknot, tusks and gigantic red spiked shoulder pads far wider than the body, holding a small shopping list.",
+   "who": "a huge green-skinned orc warrior with natural heavy muscles, small head with tusks and a black topknot, worn dark red spiked iron shoulder plates, fur boots, leather kilt, holding a small paper shopping list.",
    "windup": "both fists raised overhead",
    "strike": "both fists slammed down in front",
-   "ref": "shot:lineup-wow",
-   "crop": [
-    0.22,
-    0.2,
-    0.55,
-    0.85
-   ],
-   "key": "magenta"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "magenta",
+   "style": "creature"
   },
   "gnome": {
    "kind": "enemy",
-   "who": "a small white-bearded gnome miner with goggles, holding a pickaxe, carrying an enormous patched sack overflowing with gold coins on the back.",
+   "who": "a small sturdy dwarf miner with a grey beard, brass goggles, leather coat and boots, holding a pickaxe, carrying a big patched sack of gold coins on the back; weathered realistic face, small eyes.",
    "windup": "pickaxe over the shoulder",
    "strike": "pickaxe swing",
-   "ref": "shot:lineup-wow",
-   "crop": [
-    0.48,
-    0.25,
-    0.8,
-    0.85
-   ],
-   "key": "green"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "green",
+   "style": "hero"
   },
   "sirafk": {
    "kind": "enemy",
@@ -328,110 +309,83 @@
   },
   "whelp": {
    "kind": "enemy",
-   "who": "a cute aggressive baby black dragon with orange belly, small wings and big head, walking on two legs.",
+   "who": "a young black dragon as big as a dog standing on its hind legs: scaly charcoal skin, dull orange belly plates, small horns, leathery wings, long snout with teeth, lizard proportions with a small head.",
    "windup": "cheeks puffed, head pulled back",
    "strike": "breathing a short flame to the right, attached to the mouth",
-   "ref": null,
+   "ref": "cast:style-heroes",
    "crop": null,
-   "key": "green"
+   "key": "green",
+   "style": "creature"
   },
   "motobug": {
    "kind": "enemy",
-   "who": "a red ladybird robot fused with a motorcycle, one big front wheel, chrome arms, a cracked blue error-screen for a face.",
+   "who": "a worn humanoid robot fused with a red motorcycle: one front wheel instead of legs plus a kickstand leg, dark red spotted ladybird shell armour, chrome arms with fists, cracked dark blue screen as a face. A believable worn machine.",
    "windup": "leaning back, front wheel lifted",
    "strike": "full throttle charge, leaning forward",
-   "ref": "shot:lineup-sonic",
-   "crop": [
-    0,
-    0.3,
-    0.28,
-    0.85
-   ],
-   "key": "green"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "green",
+   "style": "hero"
   },
   "buzzkill": {
    "kind": "enemy",
-   "who": "a yellow and black robotic wasp standing on two legs, clear wings, party blower in the mouth, sharp stinger.",
+   "who": "a slender humanoid robot shaped like a wasp, standing on two legs: scratched yellow and black metal plates, visible joints, thin clear wings, small head with dark glass eyes, a party blower as mouth, a sharp metal stinger. A believable worn machine.",
    "windup": "curling up with the stinger pulled back",
    "strike": "flying forward with the stinger pointing right",
-   "ref": "shot:lineup-sonic",
-   "crop": [
-    0.25,
-    0.25,
-    0.47,
-    0.85
-   ],
-   "key": "green"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "green",
+   "style": "hero"
   },
   "crab": {
    "kind": "enemy",
-   "who": "a red crab robot in a tall white chef hat, apron and moustache, with two big meatballs for claws.",
+   "who": "a worn industrial robot shaped like a red crab on four jointed metal legs, low and wide, with rusty red armour plates, dark glass eyes, a small white chef hat and stained apron, two big meatballs held in its claws. A believable worn machine, no face, no moustache.",
    "windup": "one meatball claw raised",
    "strike": "slamming a meatball claw forward",
-   "ref": "shot:lineup-sonic",
-   "crop": [
-    0.4,
-    0.35,
-    0.7,
-    0.85
-   ],
-   "key": "green"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "green",
+   "style": "hero"
   },
   "knuckle": {
    "kind": "enemy",
-   "who": "a muscular bouncer with long red dreadlocks, spiked white gloves, black vest and red and white boots, holding a gigantic sandwich.",
+   "who": "a tall muscular nightclub bouncer with long dark red dreadlocks, white studded boxing gloves, black leather vest, black cargo trousers and red boots, holding a very big sandwich. A real human being with a human face.",
    "windup": "giant sandwich raised overhead",
    "strike": "punching downward with a spiked glove",
-   "ref": "shot:lineup-sonic",
-   "crop": [
-    0.7,
-    0.28,
-    1,
-    0.85
-   ],
-   "key": "green"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "green",
+   "style": "hero"
   },
   "chicken": {
    "kind": "enemy",
-   "who": "a big enraged white chicken with red comb and glowing red eyes, wings spread like fists.",
+   "who": "an enraged big white rooster standing upright, as high as a man's hip, with real ruffled feathers, red comb and wattles, orange scaly legs with claws, wings spread like fists.",
    "windup": "crouching with wings back",
    "strike": "flying peck attack to the right, claws first",
-   "ref": "shot:lineup-ffzelda",
-   "crop": [
-    0,
-    0.25,
-    0.3,
-    0.85
-   ],
-   "key": "green"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "green",
+   "style": "creature"
   },
   "tonberry": {
    "kind": "enemy",
-   "who": "a small green lizard creature in a dark green hooded robe with a white apron, a lantern in one hand and a chef's knife in the other.",
+   "who": "a small hunched lizard man in a worn dark olive hooded robe with a stained white apron, dark scaly tail and hands, small yellow eyes in the shadow of the hood, a brass lantern in one hand and a chef's knife in the other.",
    "windup": "knife pulled back slowly",
    "strike": "one enormous knife stab forward",
-   "ref": "shot:lineup-ffzelda",
-   "crop": [
-    0.28,
-    0.3,
-    0.53,
-    0.85
-   ],
-   "key": "magenta"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "magenta",
+   "style": "creature"
   },
   "cactus": {
    "kind": "enemy",
-   "who": "a living green cactus person with two black dot eyes and an oval mouth, stiff running limbs and yellow spines on the head.",
+   "who": "a living saguaro cactus as tall as a man, walking on two thick stiff cactus legs with two raised cactus arms bent like a runner, ribbed dark green skin with rows of real spines, dried yellow flowers on the head, two dark hollow eye holes and a dark hollow mouth in the bark.",
    "windup": "body curled tight, spines bristling",
    "strike": "arms and legs thrown out, spines sticking far out to the right",
-   "ref": "shot:lineup-ffzelda",
-   "crop": [
-    0.5,
-    0.25,
-    0.75,
-    0.85
-   ],
-   "key": "magenta"
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "magenta",
+   "style": "creature"
   },
   "floridaman": {
    "kind": "enemy",
@@ -766,25 +720,28 @@
    "kind": "grid",
    "cols": 6,
    "rows": 2,
-   "what": "Row 1 (side view, driving to the right): (1) a red and white customs road barrier with stacked paper forms; (2) a tall gate made of stretched red tape; (3) a ramp with yellow arrows; (4) a big golden star coin seen from the front; (5) the same coin seen from the side; (6) a red double-decker bus facing right. Row 2: (7) a black motorcycle courier with a bowler hat facing left; (8) a flying customs drone with bowler hat and clipboard; (9) the same drone dropping a paper form; (10) a round mine made of crumpled red tape; (11) a huge armoured toll booth on wheels with a cannon facing left; (12) the same toll booth firing.",
-   "ref": null,
-   "key": "green"
+   "what": "Row 1 (side view, driving to the right): (1) a red and white customs road barrier with stacked paper forms; (2) a tall gate made of stretched red tape; (3) a ramp with yellow arrows; (4) a big golden star coin seen from the front; (5) the same coin seen from the side; (6) a real London double-decker bus in dark red, long and tall with correct proportions, side view, front to the right. Row 2: (7) a customs courier in a black suit and bowler hat, realistic adult, riding a black classic motorcycle toward the LEFT; (8) a flying customs drone with bowler hat and clipboard; (9) the same drone dropping a paper form; (10) a round mine made of crumpled red tape; (11) a huge armoured toll booth on wheels with a cannon facing left; (12) the same toll booth firing. Same style as the reference image, which shows characters of the same game: believable, realistically proportioned vehicles and machines with worn paint, dents, soft shading in many tones, muted slightly dark colours without pure white, thin contours in a dark shade of the neighbouring colour. NOT cartoon, NOT comic, NOT toy-like, no thick black outlines. Do not draw the people from the reference.",
+   "ref": "cast:style-heroes",
+   "key": "green",
+   "crop": null
   },
   "race-convertible": {
    "kind": "grid",
    "cols": 4,
    "rows": 3,
-   "what": "Strict TOP-DOWN view, nose pointing UP: a hot pink convertible car with a white interior and small jet flames, one driver visible from above. Row 1: driver with big curly brown hair and red cape; row 2: driver is a ninja with black hood; row 3: driver with dark hair with one blond streak and burgundy hoodie. Columns: (1) straight; (2) banking to the left; (3) banking to the right; (4) boosting with long blue-white flames at the back.",
-   "ref": null,
-   "key": "green"
+   "what": "Strict TOP-DOWN view, nose pointing UP: a 1980s hot pink sports convertible with realistic length and proportions with a white interior and small jet flames, one driver visible from above. Row 1: driver with big curly brown hair and red cape; row 2: driver is a ninja with black hood; row 3: driver with dark hair with one blond streak and burgundy hoodie. Columns: (1) straight; (2) banking to the left; (3) banking to the right; (4) boosting with long blue-white flames at the back. Same style as the reference image, which shows characters of the same game: believable, realistically proportioned vehicles and machines with worn paint, dents, soft shading in many tones, muted slightly dark colours without pure white, thin contours in a dark shade of the neighbouring colour. NOT cartoon, NOT comic, NOT toy-like, no thick black outlines. Do not draw the people from the reference.",
+   "ref": "cast:style-heroes",
+   "key": "green",
+   "crop": null
   },
   "race-vice": {
    "kind": "grid",
    "cols": 5,
    "rows": 2,
-   "what": "Strict TOP-DOWN view. Row 1: (1) a concrete road block with warning stripes; (2) a police spike strip with blue and red lights at both ends; (3) a boost pad with cyan arrows pointing up; (4) a round turquoise power-up with a palm tree; (5) a round pink power-up with a heart. Row 2 (nose pointing DOWN): (6) a police helicopter; (7) the same helicopter with a glowing searchlight cannon; (8) a police boat-shaped hover turret; (9) a giant police airship with flashing blue and red lights; (10) the same airship damaged and burning.",
-   "ref": null,
-   "key": "green"
+   "what": "Strict TOP-DOWN view. Row 1: (1) a concrete road block with warning stripes; (2) a police spike strip with blue and red lights at both ends; (3) a boost pad with cyan arrows pointing up; (4) a round turquoise power-up with a palm tree; (5) a round pink power-up with a heart. Row 2 (nose pointing DOWN): (6) a police helicopter; (7) the same helicopter with a glowing searchlight cannon; (8) a police boat-shaped hover turret; (9) a giant police airship with flashing blue and red lights; (10) the same airship damaged and burning. Same style as the reference image, which shows characters of the same game: believable, realistically proportioned vehicles and machines with worn paint, dents, soft shading in many tones, muted slightly dark colours without pure white, thin contours in a dark shade of the neighbouring colour. NOT cartoon, NOT comic, NOT toy-like, no thick black outlines. Do not draw the people from the reference.",
+   "ref": "cast:style-heroes",
+   "key": "green",
+   "crop": null
   },
   "race-vice-road": {
    "kind": "free",
@@ -899,7 +856,7 @@
   },
   "jk-head": {
    "kind": "free",
-   "where": "Sprite sheet for the last boss of a 2D side-scrolling arcade beat-em-up, crisp 32-bit pixel art with hue-tinted dark outlines, funny horror cartoon caricature. One character: the woman of the reference image turned into ONE single gigantic head without a body. Clearly the same woman: feminine face, arched eyebrows, blue eyes with eyeliner, rose lipstick, wavy shoulder-length strawberry blonde hair. The joke is her JAW: a comically oversized, long, angular, bony lantern jaw like a crescent moon or a cartoon witch, ending in one square solid chin with hard straight edges and corners. The chin is smooth and flat in front, NO cleft, NO dimple, NO fold, NO round shapes. Torn manuscript pages and purple ink stains grow out of the skin along the jaw line and cheeks. At the bottom a short neck in a torn navy blue coat collar and cream blouse. Wide 16:9 image, exact grid of 4 columns by 2 rows, 8 poses, one per cell, generous empty space between them, nothing crossing cells, identical design, colours and scale in every cell, neck on the same line in each row, always facing the RIGHT edge of the image in three-quarter side view.\nRow 1: (1) smug calm glare, mouth closed; (2) wind-up: head tilted back, jaw pulled in, chin raised high; (3) the chin move: face pushed forward to the RIGHT, teeth clenched, jaw thrust out horizontally to the RIGHT as far as it goes; (4) shouting: mouth wide open to the RIGHT.\nRow 2: (5) recoiling from a hit, eyes squeezed shut; (6) defeated: eyes rolled up, mouth hanging open, head sunk to one side; (7) dizzy: crossed eyes, mouth crooked; (8) roaring with laughter, teeth visible. No spit, no tongue.",
+   "where": "Sprite sheet for the last boss of a 2D side-scrolling arcade beat-em-up, crisp 32-bit pixel art with hue-tinted dark outlines, funny body horror. One character: the woman of the reference image turned into ONE single gigantic head without a body. Clearly the same woman: feminine face, arched eyebrows, blue eyes with eyeliner, rose lipstick, wavy shoulder-length strawberry blonde hair. The joke is her JAW: a comically oversized, long, angular, bony lantern jaw ending in one square solid chin with hard straight edges and corners. The chin is smooth and flat in front, NO cleft, NO dimple, NO fold, NO round shapes. Torn manuscript pages and purple ink stains grow out of the skin along the jaw line and cheeks. At the bottom a short neck in a torn navy blue coat collar and cream blouse. Wide 16:9 image, exact grid of 4 columns by 2 rows, 8 poses, one per cell, generous empty space between them, nothing crossing cells, identical design, colours and scale in every cell, neck on the same line in each row, always facing the RIGHT edge of the image in three-quarter side view.\nRow 1: (1) smug calm glare, mouth closed; (2) wind-up: head tilted back, jaw pulled in, chin raised high; (3) the chin move: face pushed forward to the RIGHT, teeth clenched, jaw thrust out horizontally to the RIGHT as far as it goes; (4) shouting: mouth wide open to the RIGHT.\nRow 2: (5) recoiling from a hit, eyes squeezed shut; (6) defeated: eyes rolled up, mouth hanging open, head sunk to one side; (7) dizzy: crossed eyes, mouth crooked; (8) roaring with laughter, teeth visible. No spit, no tongue. Art style: realistic painted early 1990s arcade boss sprite: natural skin with pores and wrinkles, real bone structure, small realistic eyes, hair with many strands, soft shading in many small tones, slightly dark natural colours without pure white, thin contours in a dark shade of the neighbouring colour. NOT cartoon, NOT comic, NOT manga, no thick black outlines.",
    "ref": "sheet:boss-jk",
    "crop": [
     0.03,
@@ -922,9 +879,23 @@
     0.5
    ],
    "key": "green"
+  },
+  "portraits-uglysonic": {
+   "kind": "portraits",
+   "a": "EXACTLY the blue creature of the reference image, seen close up: human-like face with small separate eyes, black nose, tan muzzle, a grin full of real human teeth, long swept-back royal blue fur quills, small pointed ears; realistic, unsettling, painted with soft shading, no cartoon outlines",
+   "b": "the same creature wearing a worn red scarf",
+   "ref": "cast:uglysonic",
+   "crop": [
+    0,
+    0.02,
+    0.18,
+    0.5
+   ]
   }
  },
  "mid": "Scenery layer for a 2D side-scrolling arcade beat-em-up, crisp detailed 32-bit pixel art, rich colours, cinematic light. {where} Wide 16:9 image made of EXACTLY TWO full-width horizontal strips of equal height stacked on top of each other with one hard straight cut in the middle; the lower strip continues the upper strip to the right. Each strip is a flat straight-on view of: {mid}\nSCALE IS CRITICAL: this stands directly behind fighters. A normal door or a standing person would fill 60 percent of the height of its strip. So show only the ground floor and the lower part of the first floor of buildings, large and close, few big objects instead of many small ones. The base of everything runs along the bottom edge of its strip.\n{sky}\nNo characters, no people, no user interface, no real brand logos, no large text. The left and right ends of both strips are plain so that the layer can repeat.",
  "free": "{where}",
- "grid": "Sprite sheet of separate objects for a 2D arcade game, crisp 32-bit pixel art with dark outlines. Exact grid of {cols} columns by {rows} rows, one object per cell, centred, generous empty space, nothing crossing cells, same light. {what}"
+ "grid": "Sprite sheet of separate objects for a 2D arcade game, crisp 32-bit pixel art. Exact grid of {cols} columns by {rows} rows, one object per cell, centred, generous empty space, nothing crossing cells, same light. {what}",
+ "styleHero": "Art style: exactly like the fighters in the reference image, which come from the same game: grounded early 1990s arcade beat-em-up sprites. Realistic adult anatomy, about seven heads tall, small head and hands, natural face; soft shaded volumes with many small tones; muted, slightly dark palette without pure white; thin contours in a dark shade of the neighbouring colour. NOT cartoon, NOT comic, NOT manga, NOT chibi, no thick black outlines, no big heads, no exaggerated grimaces. The reference shows only the style: draw a different subject, none of the people in it.",
+ "styleCreature": "Art style: like the fighters in the reference image, which come from the same game: grounded early 1990s arcade beat-em-up sprites. Believable anatomy with weight, bones and muscles, small eyes, real fur, skin, scales or plant texture; soft shaded volumes with many small tones; natural, slightly dark colours without pure white; thin contours in a dark shade of the neighbouring colour. NOT cartoon, NOT comic, NOT manga, NOT cute, NOT a mascot, no thick black outlines. The reference shows only the style: draw a different subject, none of the people in it."
 }

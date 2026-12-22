@@ -16,7 +16,7 @@ import { pickBanterPayload } from '../data/banter';
 import { FIGHTER_MAP } from '../data/characters';
 import { HERO_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
-import { playerGlyph, formatPromptGlyph, gamepadToast } from '../systems/GamepadToast';
+import { playerGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
   RaceContinueController,
@@ -539,9 +539,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
     if (!this.startAtBoss) {
       this.showStageIntroCard();
-      if (true) {
-        this.showControlHintPill();
-      }
     }
 
     // Emit initial HUD snapshot immediately so HudScene paints cleanly on frame 1
@@ -3489,34 +3486,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
             duration: 240,
             ease: 'Quad.easeIn',
             onComplete: () => card.destroy()
-          });
-        });
-      }
-    });
-  }
-
-  private showControlHintPill(): void {
-    const hintText = `${formatPromptGlyph('attack')}:FIRE  ${formatPromptGlyph('jump')}:HOP  ${formatPromptGlyph('special')}:TURBO RAM  ${formatPromptGlyph('swap')}:SWAP`;
-    // Positioned at y=172 (14px below y=103..149 intro card, 17px above y=198 road, clear of bottom-right BanterOverlay)
-    const pill = this.add.container(CENTER_X, 172).setDepth(STAGE_DEPTHS.BANNER - 4).setAlpha(0);
-    const bg = this.add.rectangle(0, 0, 444, 18, 0x070914, 0.84).setStrokeStyle(1, 0x48e0f0, 0.85);
-    const txt = this.add.bitmapText(0, 0, FONT_SMALL, hintText, 8).setOrigin(0.5).setTint(0xdbe2f4);
-    pill.add([bg, txt]);
-
-    this.trackTween({
-      targets: pill,
-      alpha: 1,
-      duration: 220,
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        this.trackTimer(4500, () => {
-          if (!pill.active) return;
-          this.trackTween({
-            targets: pill,
-            alpha: 0,
-            duration: 320,
-            ease: 'Quad.easeIn',
-            onComplete: () => pill.destroy()
           });
         });
       }

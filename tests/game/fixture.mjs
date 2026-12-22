@@ -58,7 +58,17 @@ export async function openGame(browser, t, query = '') {
     game.loop.sleep();
     let time = game.loop.time;
     window.step = (frames = 1) => {
-      for (let i = 0; i < frames; i++) game.headlessStep(time += 1000 / 60, 1000 / 60);
+      for (let i = 0; i < frames; i++) {
+        const changing = game.scene._queue.length > 0;
+        game.headlessStep(time += 1000 / 60, 1000 / 60);
+        // Drawing every frame would be slow, but the frames around a scene change must survive a real render:
+        // art unloaded too early throws here, and in the browser that freezes the game for good.
+        if (changing || game.scene._queue.length > 0) {
+          game.renderer.preRender();
+          game.scene.render(game.renderer);
+          game.renderer.postRender();
+        }
+      }
     };
     window.current = () => game.scene.getScenes(true)[0];
     window.settleLoader = async () => {

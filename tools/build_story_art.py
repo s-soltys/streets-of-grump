@@ -16,8 +16,8 @@ import sys
 import numpy as np
 from PIL import Image
 
-from build_cast_sprites import SRC, clean, key_out
-from build_rowling_sprites import ART, ROOT, components, shrink
+from build_cast_sprites import SRC, clean, source_rgba
+from build_rowling_sprites import ART, ROOT, components, grade, shrink
 from build_stage_layers import loop, resize, save
 
 SCENES = ROOT / "assets-src/story-pitch/art"
@@ -82,23 +82,35 @@ def ending() -> None:
     flat(cover(Image.fromarray(px.round().astype(np.uint8))), "ending-outline.png")
 
 
-def grid(name: str, key: str, cols: int, rows: int, cell: int, fit: int, out: str, groups: list = ()) -> None:
+def grid(name: str, cols: int, rows: int, cell: int, fit: int, out: str, groups: list = ()) -> None:
     """Scale every object of a prop grid to `fit` px. Cells listed in one group share a scale."""
-    rgba = key_out(source(name), key)
+    rgba = source_rgba(name)
     h, w = rgba.shape[:2]
     sheet = np.zeros((rows * cell, cols * cell, 4), np.float32)
+    # Objects may reach over their cell, so sort whole objects into cells instead of cutting along the grid.
+    parts = sorted(components(rgba[..., 3] > 100), key=lambda part: -part[0])
+    bodies, loose = {}, []
+    for part in parts:
+        _, ys, xs = part
+        i = min(rows - 1, int(ys.mean() * rows / h)) * cols + min(cols - 1, int(xs.mean() * cols / w))
+        if i in bodies:
+            loose.append(part)
+        else:
+            bodies[i] = [part]
+    boxes = {i: (p[0][2].min(), p[0][2].max(), p[0][1].min(), p[0][1].max()) for i, p in bodies.items()}
+    for part in loose:
+        if part[0] < 30:
+            continue
+        cx, cy = part[2].mean(), part[1].mean()
+        gap = lambda i: max(0, boxes[i][0] - cx, cx - boxes[i][1]) + max(0, boxes[i][2] - cy, cy - boxes[i][3])
+        bodies[min(boxes, key=gap)].append(part)
     crops = []
     for i in range(rows * cols):
-        r, c = divmod(i, cols)
-        box = rgba[r * h // rows:(r + 1) * h // rows, c * w // cols:(c + 1) * w // cols].copy()
-        solid = box[..., 3] > 100
-        # A neighbour may poke into this cell.
-        for size, ys, xs in components(solid):
-            if size < solid.sum() * 0.01:
-                solid[ys, xs] = False
-        box[~solid] = 0
-        ys, xs = np.nonzero(solid)
-        crops.append(box[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
+        ys = np.concatenate([part[1] for part in bodies[i]])
+        xs = np.concatenate([part[2] for part in bodies[i]])
+        art = np.zeros((ys.max() - ys.min() + 1, xs.max() - xs.min() + 1, 4), np.float32)
+        art[ys - ys.min(), xs - xs.min()] = rgba[ys, xs]
+        crops.append(art)
     scale = [fit / max(a.shape[:2]) for a in crops]
     for group in groups:
         for i in group:
@@ -108,7 +120,7 @@ def grid(name: str, key: str, cols: int, rows: int, cell: int, fit: int, out: st
         y = i // cols * cell + (cell - small.shape[0]) // 2
         x = i % cols * cell + (cell - small.shape[1]) // 2
         sheet[y:y + small.shape[0], x:x + small.shape[1]] = small
-    save(clean(sheet), f"../sprites/{out}")
+    save(clean(grade(sheet)), f"../sprites/{out}")
 
 
 def vice_road() -> None:
@@ -134,10 +146,10 @@ JOBS = {
     "map": world_map,
     "alexanderplatz": lambda: flat(cover(source("bg-alexanderplatz")), "bg-alexanderplatz.png"),
     "ending": ending,
-    "shots": lambda: grid("fx-shots", "magenta", 4, 3, 48, 40, "enemy-shots.png"),
-    "brexit": lambda: grid("race-brexit", "green", 6, 2, 96, 88, "race-hazards.png", [(7, 8), (10, 11)]),
-    "convertible": lambda: grid("race-convertible", "green", 4, 3, 64, 60, "vertical-bikes.png", [range(12)]),
-    "vice": lambda: grid("race-vice", "green", 5, 2, 96, 90, "vertical-hazards.png", [(5, 6), (8, 9)]),
+    "shots": lambda: grid("fx-shots", 4, 3, 48, 40, "enemy-shots.png"),
+    "brexit": lambda: grid("race-brexit", 6, 2, 96, 88, "race-hazards.png", [(7, 8), (10, 11)]),
+    "convertible": lambda: grid("race-convertible", 4, 3, 64, 60, "vertical-bikes.png", [range(12)]),
+    "vice": lambda: grid("race-vice", 5, 2, 96, 90, "vertical-hazards.png", [(5, 6), (8, 9)]),
     "road": vice_road,
 }
 

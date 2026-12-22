@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { WORLDS } from '../data/worlds';
-import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
+import { gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
@@ -56,10 +56,6 @@ export class WorldMapScene extends Phaser.Scene {
     this.mapElapsedSec = 0;
   }
 
-  private getTravelPromptLabel(): string {
-    return `CLICK / ${formatPromptGlyph('attack')} TO TRAVEL!`;
-  }
-
   public create(): void {
     this.inputMgr = new InputManager(this);
     if (this.cameras?.main) {
@@ -72,14 +68,8 @@ export class WorldMapScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = onControlsChange(() => {
-      if (this.goPrompt?.active) {
-        this.goPrompt.setText(this.getTravelPromptLabel());
-      }
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubPad();
       detachToast();
     });
 
@@ -190,10 +180,10 @@ export class WorldMapScene extends Phaser.Scene {
       .setTint(0x48e0f0);
 
     this.goPrompt = this.add
-      .bitmapText(CENTER_X, 337, FONT_MED, this.getTravelPromptLabel(), 12)
+      .bitmapText(CENTER_X, 337, FONT_MED, 'GO!', 12)
       .setOrigin(0.5)
       .setTint(0xffcf44);
-    this.tweens.add({ targets: this.goPrompt, alpha: 0.3, duration: 420, yoyo: true, repeat: -1 });
+    this.tweens.add({ targets: this.goPrompt, alpha: 0.6, duration: 420, yoyo: true, repeat: -1 });
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
       if (this.guardMs <= 0) this.proceed();

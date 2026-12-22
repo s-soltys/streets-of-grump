@@ -42,6 +42,8 @@ def agy_left() -> int:
 
 def prompt_for(cfg: dict, job: dict) -> str:
     text = cfg[job["kind"]].format(**job)
+    if job.get("style"):
+        text += "\n" + cfg["style" + job["style"].capitalize()]
     if "key" in job:
         text += "\n" + cfg["key"][job["key"]] + cfg["keyTail"]
     return text

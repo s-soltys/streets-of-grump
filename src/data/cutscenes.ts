@@ -44,7 +44,7 @@ const SCENES = {
   prologue_party: {
     title: 'LAST ORDERS AT TIPSY BEAR',
     art: 'prologue-party',
-    panelFocusY: 100,
+    panelFocusY: 70,
     music: 'banter_groove',
     lines: [
       anita('GIVE IT UP FOR THE BIRTHDAY GIRL! ...WHERE IS THE BIRTHDAY GIRL?'),
@@ -57,7 +57,7 @@ const SCENES = {
   prologue_blackout: {
     title: 'THE PLOT THICKENS (WITH SMOKE)',
     art: 'prologue-blackout',
-    panelFocusY: 40,
+    panelFocusY: 0,
     lines: [
       jk('LOOKING FOR SOMEONE? I HAVE WRITTEN HER OUT OF THIS CHAPTER.'),
       danny('GIVE HER BACK! IT IS HER BIRTHDAY!'),
@@ -109,7 +109,7 @@ const SCENES = {
   berlin_alex_crows: {
     title: 'THE CROW-NFERENCE',
     art: 'berlin-alex-crows',
-    panelFocusY: 30,
+    panelFocusY: 0,
     music: 'corvid_sanctuary',
     lines: [
       danny('I FEEL INCREDIBLE! AND I REALLY WANT TO EAT SOMETHING OFF THE PAVEMENT!'),
@@ -187,7 +187,7 @@ const SCENES = {
   jk_ritual: {
     title: 'CHANGE OF GENRE',
     art: 'jk-ritual',
-    panelFocusY: 50,
+    panelFocusY: 132,
     lines: [
       jk('YOU WERE MEANT TO GIVE UP IN CHAPTER TWO.'),
       danny('WE DO NOT READ AHEAD!'),
@@ -260,7 +260,7 @@ const SCENES = {
   ffzelda_boss: {
     title: 'ONE-WINGED PIG KING',
     art: 'ffzelda-boss',
-    panelFocusY: 90,
+    panelFocusY: 62,
     lines: [
       seph('I SHALL NEVER BE A MEMORY. ALSO I WOULD LIKE THAT TRIANGLE.'),
       danny('YOUR HAIR IS INCREDIBLE. WHAT DO YOU USE?'),

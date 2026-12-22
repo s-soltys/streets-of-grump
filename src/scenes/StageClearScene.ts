@@ -4,7 +4,7 @@ import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL, GAME_HEIGHT, GAME_WIDTH } fro
 import { FIGHTER_MAP } from '../data/characters';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
-import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
+import { gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import type { ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
@@ -107,10 +107,6 @@ export class StageClearScene extends Phaser.Scene {
     this.ready = false;
   }
 
-  private getContinuePromptLabel(): string {
-    return `CLICK / ${formatPromptGlyph('attack')} TO CONTINUE`;
-  }
-
   public create(): void {
     this.inputMgr = new InputManager(this);
     this.p2ScoreText = null;
@@ -124,14 +120,8 @@ export class StageClearScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPad = onControlsChange(() => {
-      if (this.readyPrompt?.active) {
-        this.readyPrompt.setText(this.getContinuePromptLabel());
-      }
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubPad();
       detachToast();
     });
 
@@ -242,7 +232,7 @@ export class StageClearScene extends Phaser.Scene {
 
     this.add.bitmapText(CENTER_X, 276, FONT_MED, heroDef.victoryLine, 12).setOrigin(0.5).setTint(heroDef.accentColor);
     this.readyPrompt = this.add
-      .bitmapText(CENTER_X, 308, FONT_MED, this.getContinuePromptLabel(), 12)
+      .bitmapText(CENTER_X, 308, FONT_MED, 'NEXT>', 12)
       .setOrigin(0.5)
       .setTint(0xffcf44)
       .setVisible(false);

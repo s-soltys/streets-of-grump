@@ -32,7 +32,7 @@ import { BossEventDirector } from '../systems/BossEventDirector';
 import { CameraDirector } from '../systems/CameraDirector';
 import { CombatSystem } from '../systems/CombatSystem';
 import { FighterController } from '../systems/FighterController';
-import { playerGlyph, formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
+import { playerGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
@@ -246,12 +246,6 @@ export class StageScene extends Phaser.Scene {
   private playerDownWaiting: [boolean, boolean] = [false, false];
 
   private stageStartBanterTimer: Phaser.Time.TimerEvent | null = null;
-  private tipDelayTimer: Phaser.Time.TimerEvent | null = null;
-  private tipContainer: Phaser.GameObjects.Container | null = null;
-  private tipText: Phaser.GameObjects.BitmapText | null = null;
-  private tipTimer: Phaser.Time.TimerEvent | null = null;
-  private activeTipBeat: 0 | 1 | 2 = 0;
-  private w1Beat2Shown = false;
 
   private popups!: StagePopups;
 
@@ -341,12 +335,6 @@ export class StageScene extends Phaser.Scene {
     this.seagullTimerMs = 0;
     this.seagullCooldownMs = 4500;
     this.stageStartBanterTimer = null;
-    this.tipDelayTimer = null;
-    this.tipContainer = null;
-    this.tipText = null;
-    this.tipTimer = null;
-    this.activeTipBeat = 0;
-    this.w1Beat2Shown = false;
     this.fgTileRef = null;
     this.popups = new StagePopups(this);
   }
@@ -364,7 +352,7 @@ export class StageScene extends Phaser.Scene {
     if (this.superMeter.didCrossReadyThreshold(prev, next)) {
       if (f && !this.playerDownWaiting[playerIndex]) {
         fmSynth.sfx('pickup_score');
-        this.popups.show(`HOLD ${formatPromptGlyph('special')}: SUPER!`, f.worldX, f.groundY - 94, 0xffcf44);
+        this.popups.show('SUPER READY!', f.worldX, f.groundY - 94, 0xffcf44);
       }
     } else if (this.superMeter.didCrossQuickReady(prev, next)) {
       if (f && !this.playerDownWaiting[playerIndex]) {
@@ -1051,7 +1039,6 @@ export class StageScene extends Phaser.Scene {
     const leadHero = preferHeroId ?? this.fighters[0]?.fighterId;
     const payload = pickBanterPayload(trigger, key, leadHero);
     if (payload) {
-      this.hideOnboardingTip();
       this.events.emit('hud:banter', payload);
     }
   }
@@ -1272,11 +1259,6 @@ export class StageScene extends Phaser.Scene {
       if (this.cameras?.main) applyRetroCameraFilters(this, this.cameras.main);
     });
     const detachToast = gamepadToast.attachToScene(this);
-    const unsubPadTip = onControlsChange(() => {
-      if (this.tipText?.active && this.activeTipBeat !== 0) {
-        this.tipText.setText(this.getOnboardingTipLabel(this.activeTipBeat));
-      }
-    });
     const onResume = () => {
       this.pauseGuardMs = 180;
     };
@@ -1286,7 +1268,6 @@ export class StageScene extends Phaser.Scene {
       this.superSlowMoMs = 0;
       this.superSlowMoOwner = null;
       unsubSettings();
-      unsubPadTip();
       detachToast();
       for (const r of this.floorReflections.values()) r.destroy();
       this.floorReflections.clear();
@@ -1296,9 +1277,6 @@ export class StageScene extends Phaser.Scene {
       this.cameras?.main?.setZoom(1);
       this.stageStartBanterTimer?.remove(false);
       this.stageStartBanterTimer = null;
-      this.tipDelayTimer?.remove(false);
-      this.tipDelayTimer = null;
-      this.hideOnboardingTip();
       this.bossDirector?.destroy();
       this.teamAssist?.destroy();
       this.parallax?.destroy();
@@ -1545,10 +1523,6 @@ export class StageScene extends Phaser.Scene {
           if (!wave.isBossWave && this.cameraDirector.currentWaveIndex < this.pacedLayout.waves.length) {
             fmSynth.sfx('go_chime');
             this.emitBanter('wave_clear');
-            if (this.stageDef.id === 'w1-1' && !this.w1Beat2Shown) {
-              this.w1Beat2Shown = true;
-              this.showOnboardingTip(2, 4400);
-            }
           }
         },
         onPreBossCutscene: () => {
@@ -1706,80 +1680,10 @@ export class StageScene extends Phaser.Scene {
       this.stageTempObjs.push(top, topEdge, bot, botEdge);
       this.tweens.add({ targets: [top, topEdge], y: '-=16', duration: 420, ease: 'Quad.easeIn', onComplete: () => { top.destroy(); topEdge.destroy(); } });
       this.tweens.add({ targets: [bot, botEdge], y: '+=16', duration: 420, ease: 'Quad.easeIn', onComplete: () => { bot.destroy(); botEdge.destroy(); } });
-      if (this.stageDef.id === 'w1-1') {
-        // Delay Beat 1 onboarding tip until Stage Intro Card finishes (t = 2.1s) & stagger stage-start banter cleanly!
-        this.tipDelayTimer = this.time.delayedCall(2100, () => {
-          this.tipDelayTimer = null;
-          if (this.defeatDramaMode === 'none' && !this.continueMode) {
-            this.showOnboardingTip(1, 4200);
-          }
-        });
-        this.stageStartBanterTimer = this.time.delayedCall(6600, () => {
-          this.emitBanter('stage_start', this.stageDef.id);
-        });
-      } else {
-        this.stageStartBanterTimer = this.time.delayedCall(2100, () => {
-          this.emitBanter('stage_start', this.stageDef.id);
-        });
-      }
-    }
-  }
-
-  private getOnboardingTipLabel(beat: 1 | 2): string {
-    if (beat === 1) {
-      const atk = formatPromptGlyph('attack');
-      const jmp = formatPromptGlyph('jump');
-      const sp = formatPromptGlyph('special');
-      return `${atk}: HIT   ${jmp}: JUMP   ${sp}: SP / HOLD SUPER`;
-    }
-    const roll = formatPromptGlyph('dodge');
-    const assist = formatPromptGlyph('assist');
-    const assistTip = true ? `${assist}: ASSIST   ` : '';
-    return `${roll}: ROLL   ${assistTip}2xFWD: SPRINT`;
-  }
-
-  private hideOnboardingTip(): void {
-    this.tipTimer?.remove(false);
-    this.tipTimer = null;
-    this.activeTipBeat = 0;
-    if (this.tipContainer?.active) {
-      this.tipContainer.destroy();
-    }
-    this.tipContainer = null;
-    this.tipText = null;
-  }
-
-  private showOnboardingTip(beat: 1 | 2, durationMs: number): void {
-    if (!true) return;
-    this.hideOnboardingTip();
-    this.activeTipBeat = beat;
-    const label = this.getOnboardingTipLabel(beat);
-    const w = Math.min(GAME_WIDTH - 24, Math.max(300, label.length * 8 + 24));
-    // Clean bottom-center placement (y = 338) clear of Intro Card & action lane (#169 Sec 2A #3)
-    const container = this.add.container(CENTER_X, 338).setScrollFactor(0).setDepth(STAGE_DEPTHS.BANNER - 2).setAlpha(0);
-    const bg = this.add.rectangle(0, 0, w, 18, 0x070914, 0.86).setStrokeStyle(1, 0x48e0f0, 0.8);
-    const txt = this.add.bitmapText(0, 0, FONT_SMALL, label, 8).setOrigin(0.5).setTint(0xe8eefc);
-    container.add([bg, txt]);
-    this.tipContainer = container;
-    this.tipText = txt;
-
-    this.tweens.add({ targets: container, alpha: 1, duration: 200, ease: 'Quad.easeOut' });
-    this.tipTimer = this.time.delayedCall(durationMs, () => {
-      if (!container.active) return;
-      this.tweens.add({
-        targets: container,
-        alpha: 0,
-        duration: 240,
-        onComplete: () => {
-          if (container.active) container.destroy();
-          if (this.tipContainer === container) {
-            this.tipContainer = null;
-            this.tipText = null;
-            this.activeTipBeat = 0;
-          }
-        }
+      this.stageStartBanterTimer = this.time.delayedCall(2100, () => {
+        this.emitBanter('stage_start', this.stageDef.id);
       });
-    });
+    }
   }
 
   private showStageIntroCard(): void {
@@ -2269,6 +2173,7 @@ export class StageScene extends Phaser.Scene {
       // The name banner introduces a boss. Until then the health bar must not give it away.
       this.bossDirector.isEntranceActive() && !this.bossDirector.bossBanner ? null : this.lastHitEnemy
     );
+    snapshot.bossEntrance = this.bossDirector.isEntranceActive();
     this.events.emit('hud:update', snapshot);
   }
 
@@ -2428,6 +2333,21 @@ export class StageScene extends Phaser.Scene {
     };
   }
 
+  private openPause(): void {
+    this.pauseGuardMs = 180;
+    const data: PauseSceneData = {
+      stageId: this.stageDef.id,
+      stageTitle: `${this.stageDef.stageNumber}: ${this.stageDef.title}`,
+      parentSceneKey: 'StageScene',
+      hasHudScene: true
+    };
+    if (this.scene.isActive('HudScene')) {
+      this.scene.pause('HudScene');
+    }
+    this.scene.pause('StageScene');
+    this.scene.launch('PauseScene', data);
+  }
+
   public update(_time: number, delta: number): void {
     if (isSceneTransitioning(this)) return;
     const rawDtMs = Math.min(delta, 50);
@@ -2530,6 +2450,10 @@ export class StageScene extends Phaser.Scene {
 
     // Boss entrance: combat holds while the boss walks on and says its line (skip on Attack/Start).
     if (this.bossDirector.isEntranceActive()) {
+      if (this.pauseGuardMs <= 0 && this.inputMgr.isEscJustDown()) {
+        this.openPause();
+        return;
+      }
       const skip = inp1.justAttack || inp1.justStart || Boolean(inp2 && (inp2.justAttack || inp2.justStart));
       if (this.bossDirector.updateEntrance(dtSec, dtMs, skip)) {
         this.holdForEntrance(dtSec, dtMs);
@@ -2541,18 +2465,7 @@ export class StageScene extends Phaser.Scene {
     const p1Pause = inp1.justPause;
     const p2Pause = inp2?.justPause;
     if (this.pauseGuardMs <= 0 && (this.inputMgr.isEscJustDown() || p1Pause || p2Pause)) {
-      this.pauseGuardMs = 180;
-      const data: PauseSceneData = {
-        stageId: this.stageDef.id,
-        stageTitle: `${this.stageDef.stageNumber}: ${this.stageDef.title}`,
-        parentSceneKey: 'StageScene',
-        hasHudScene: true
-      };
-      if (this.scene.isActive('HudScene')) {
-        this.scene.pause('HudScene');
-      }
-      this.scene.pause('StageScene');
-      this.scene.launch('PauseScene', data);
+      this.openPause();
       return;
     }
 
@@ -2811,10 +2724,11 @@ export class StageScene extends Phaser.Scene {
           this.resolveSpecialProjectile(proj);
         }
       } else {
+        const shotTop = Math.min(46, (proj.shot?.z ?? 46) + 14);
         for (let j = 0; j < this.fighters.length; j++) {
           const f = this.fighters[j];
           if (this.playerDownWaiting[f.playerIndex] || proj.hitIds.has(f)) continue;
-          if (Math.abs(f.worldX - proj.worldX) <= 24 && Math.abs(f.groundY - proj.groundY) <= 18 && f.z < 46) {
+          if (Math.abs(f.worldX - proj.worldX) <= 24 && Math.abs(f.groundY - proj.groundY) <= 18 && f.z < shotTop) {
             if (f.tryJustEvade()) {
               proj.hitIds.add(f);
               this.handleJustEvade(f);

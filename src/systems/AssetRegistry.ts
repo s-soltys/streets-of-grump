@@ -663,11 +663,31 @@ const STREAMABLE_ANIM_SUFFIXES = [
   'burst'
 ] as const;
 
+// This module also runs in Node (tests, asset checks), so it may use Phaser's types but not its values.
+const SCENE_SHUTDOWN = 8; // Phaser.Scenes.SHUTDOWN
+
+/** Every texture some running or paused scene still draws. Removing one of these stops the game loop for good. */
+function texturesOnScreen(scene: Phaser.Scene): Set<string> {
+  const used = new Set<string>();
+  const visit = (objects: Phaser.GameObjects.GameObject[]) => {
+    for (const obj of objects) {
+      const { texture, list } = obj as Phaser.GameObjects.Image & Phaser.GameObjects.Container;
+      if (texture) used.add(texture.key);
+      if (Array.isArray(list)) visit(list);
+    }
+  };
+  for (const { sys } of scene.game.scene.scenes) {
+    if (sys.settings.status < SCENE_SHUTDOWN) visit(sys.displayList?.list ?? []);
+  }
+  return used;
+}
+
 export function unloadStaleStreamedAssets(scene: Phaser.Scene, keepKeys: Set<string>): void {
   const animMgr = scene.anims;
+  const onScreen = texturesOnScreen(scene);
 
   for (const key of Object.keys(STREAMABLE_ASSETS)) {
-    if (keepKeys.has(key)) continue;
+    if (keepKeys.has(key) || onScreen.has(key)) continue;
     if (!scene.textures.exists(key)) continue;
 
     for (const suf of STREAMABLE_ANIM_SUFFIXES) {
@@ -702,7 +722,9 @@ export function startSceneWithAssets(
   const missing = required.filter((s) => !fromScene.textures.exists(s.key));
 
   if (missing.length === 0) {
-    unloadStaleStreamedAssets(fromScene, keepKeys);
+    // start() only queues the change: the old scene draws one more frame with its own art.
+    const target = fromScene.scene.get(targetKey);
+    target.events.once('create', () => unloadStaleStreamedAssets(target, keepKeys));
     fromScene.scene.start(targetKey, data);
     return;
   }

@@ -35,7 +35,7 @@ body {
 .cabinet-shell {
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   align-items: center;
   justify-items: center;
   gap: 0.65rem;
@@ -200,25 +200,6 @@ body {
 
 #screen-viewport:not(.bloom-off) #game-container canvas {
   filter: contrast(1.06) saturate(1.14) brightness(1.04);
-}
-
-.cabinet-bar--bottom {
-  justify-content: center;
-  padding: 0.34rem 0.65rem;
-}
-
-.footer-hint {
-  margin: 0;
-  font-size: clamp(0.62rem, 0.56rem + 0.18dvw, 0.74rem);
-  color: var(--text-muted);
-  letter-spacing: 0.04em;
-  text-align: center;
-  line-height: 1.4;
-}
-
-.footer-hint .sep {
-  margin: 0 0.5rem;
-  color: #465070;
 }
 
 /* Native <dialog> modal styling following Modern Web Guidance */

@@ -181,6 +181,9 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     role: 'rusher'
   },
   pramdad: grunt('pramdad', 'BUGABOO BORIS', { role: 'rusher', h: 92, hp: 66, speed: 70, reach: 58, dmg: 11, cooldown: 1700, score: 520 }, {
+    frameWidth: 144, // man and pram
+    frameHeight: 144,
+    footAnchorY: 136,
     brain: 'ram',
     tuning: { chargeWindupMs: 620, chargeSpeed: 236, chargeMs: 1150, chargeRange: [90, 330] },
     cry: 'PRECIOUS CARGO!'

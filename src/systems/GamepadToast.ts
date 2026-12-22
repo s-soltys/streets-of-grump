@@ -246,10 +246,10 @@ export class GamepadToastManager {
       );
       const subStr = sanitizeAscii(
         event.connected
-          ? `${formatPromptGlyph('attack', true)}:HIT ${formatPromptGlyph('jump', true)}:JMP ${formatPromptGlyph('swap', true)}:SWP ${formatPromptGlyph('pause', true)}:PAUSE`
+          ? 'READY!'
           : event.connectedCount > 0 && event.activePadName
             ? `${event.activePadName} STILL ACTIVE`
-            : `KEYBOARD: ${formatPromptGlyph('attack', false)} HIT ${formatPromptGlyph('jump', false)} JMP ${formatPromptGlyph('pause', false)}`,
+            : 'KEYBOARD ACTIVE',
         40
       );
 

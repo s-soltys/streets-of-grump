@@ -5,7 +5,6 @@ import { ITEM_FRAME_BOTTOM } from '../data/groundContacts';
 import { ITEM_DEFS } from '../data/items';
 import { ITEMS_SHEET } from '../data/spriteFrames';
 import { playerDevices } from '../systems/PlayerDevices';
-import { playerGlyph } from '../systems/GamepadToast';
 import type { ItemDef, ItemType } from '../types/game';
 
 export class PickupEntity {
@@ -104,9 +103,7 @@ export class PickupEntity {
   }
 
   private formatHintLabel(mode: 'PICK' | 'SWAP', slot: 0 | 1): string {
-    const rawGlyph = playerGlyph(mode === 'SWAP' ? 'throw' : 'attack', slot);
-    const primary = rawGlyph.split('/')[0] || rawGlyph;
-    return `${playerDevices.coop ? 'P' + (slot + 1) + ' ' : ''}${mode} [${primary}]`;
+    return playerDevices.coop ? `P${slot + 1} ${mode}` : mode;
   }
 
   /** Displays or hides contextual device-aware PICK / SWAP micro-prompt when combatReadabilityHints is enabled. */

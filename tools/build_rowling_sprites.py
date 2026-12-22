@@ -128,6 +128,45 @@ def breathe(frame: np.ndarray, waist: int) -> np.ndarray:
     return out
 
 
+# Brightness curve that puts new art on the same scale as the hero sheets: no pure black, no paper white.
+TONE = ([0, 30, 60, 100, 150, 200, 255], [20, 35, 57, 88, 126, 165, 208])
+SHADOW = np.array([29, 21, 35], np.float32)  # the heroes' darkest colour
+
+
+def grade(frame: np.ndarray) -> np.ndarray:
+    """Match the hero sheets: contours in a dark tone of the colour next to them, soft shadows and highlights."""
+    rgb, solid = frame[..., :3].astype(np.float32).copy(), frame[..., 3] > 0
+    luma = lambda c: c @ np.array([0.299, 0.587, 0.114], np.float32)
+
+    def around(values: np.ndarray, reach: int = 2) -> np.ndarray:
+        pad = [(reach, reach), (reach, reach)] + [(0, 0)] * (values.ndim - 2)
+        p, (h, w) = np.pad(values, pad), values.shape[:2]
+        return sum(p[y:y + h, x:x + w] for y in range(2 * reach + 1) for x in range(2 * reach + 1))
+
+    light = luma(rgb)
+    lit = solid & (light > 52)
+    count = around(lit.astype(np.float32))
+    beside = around(np.where(lit[..., None], rgb, 0)) / np.maximum(count, 1)[..., None]
+    rim = solid & (around((~solid).astype(np.float32)) > 0)
+    # A contour is a dark line with something lit beside it. Large dark areas (black clothes) stay as they are.
+    line = solid & (light < 46) & (count > 1)
+    tone = np.where(rim, 0.40, 0.34)[..., None]
+    rgb = np.where(line[..., None], np.maximum(beside * tone, rgb), rgb)
+
+    light = np.maximum(luma(rgb), 1)
+    # Art that is already as dark as the heroes only gets its shadows lifted.
+    bright = np.interp(np.percentile(light[solid], 90), [145, 185], [0, 1]) if solid.any() else 0
+    goal = np.interp(light, *TONE)
+    goal = goal * bright + np.maximum(light, np.minimum(goal, 57)) * (1 - bright)
+    rgb = rgb * (goal / light)[..., None].clip(0, 1.6)
+    grey = luma(rgb)[..., None]
+    span = (rgb.max(-1) - rgb.min(-1)) / np.maximum(rgb.max(-1), 1)
+    rgb = grey + (rgb - grey) * np.interp(span, [0, 0.72, 1], [1, 1, 0.8])[..., None]
+    dark = np.clip((44 - luma(rgb)) / 30, 0, 1)[..., None] * 0.7
+    rgb = rgb * (1 - dark) + np.maximum(SHADOW, rgb) * dark
+    return np.where(solid[..., None], np.dstack([rgb.clip(0, 255), frame[..., 3]]), 0)
+
+
 def sheet(frames: list, cols: int, path: Path) -> None:
     cell = frames[0].shape[0]
     rows = len(frames) // cols
@@ -177,7 +216,7 @@ def build_human() -> None:
     out[7] = place(cell, foot, p[5], p[5].shape[1] / 2, 80)
     for slot, frame in zip([8, 9, 10, 11, 12, 13, 1, 2], walk):
         out[slot] = frame
-    sheet(out, 4, SPRITES / "boss-jk.png")
+    sheet([grade(f) for f in out], 4, SPRITES / "boss-jk.png")
 
 
 def build_beast() -> None:
@@ -196,13 +235,13 @@ def build_beast() -> None:
     out[7] = place(cell, foot, m[7], m[7].shape[1] / 2, 104)
     for slot, frame in zip([8, 9, 10, 11, 12, 13, 1, 2], walk):
         out[slot] = frame
-    sheet(out, 4, SPRITES / "boss-jk-beast.png")
+    sheet([grade(f) for f in out], 4, SPRITES / "boss-jk-beast.png")
 
     raw = poses("mutation")
     first = HUMAN_H * 0.95 / raw[0].shape[0]
     last = BEAST_H / raw[7].shape[0]
     grown = [shrink(x, first + (last - first) * (i / 7) ** 1.3) for i, x in enumerate(raw)]
-    sheet([body(x) if i else place(cell, foot, x, band_x(x[:, :int(x.shape[1] * 0.75)], 0.86, 1), 104)
+    sheet([grade(body(x) if i else place(cell, foot, x, band_x(x[:, :int(x.shape[1] * 0.75)], 0.86, 1), 104))
            for i, x in enumerate(grown)], 4, SPRITES / "mutation-jk.png")
 
 

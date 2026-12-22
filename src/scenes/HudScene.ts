@@ -3,7 +3,8 @@ import Phaser from 'phaser';
 import { CENTER_X, FONT_MED, FONT_SMALL, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
 import { FIGHTER_MAP } from '../data/characters';
 import { BanterOverlay } from '../systems/BanterOverlay';
-import { gamepadToast, onControlsChange, playerGlyph } from '../systems/GamepadToast';
+import { gamepadToast } from '../systems/GamepadToast';
+import { PORTRAIT_ANIM_MAP } from '../systems/PortraitTalkController';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters } from '../systems/CameraEffects';
 import { settingsStore } from '../systems/SettingsStore';
@@ -25,13 +26,8 @@ export type { HudSnapshot, HudWeaponSnapshot };
 const ENEMY_BAR_COLORS = [0xe63946, 0xffd633, 0x3be07e, 0xc084fc] as const;
 const MAX_ARMOR_PIPS = 5;
 
-const BOSS_HUD_TO_ANIM: Readonly<Record<string, string>> = {
-  'hud-boss_sven': 'portrait-boss-sven-anim',
-  'hud-boss_baki': 'portrait-boss-baki-anim',
-  'hud-boss_yujiro': 'portrait-boss-yujiro-anim',
-  'hud-jk': 'portrait-boss-jk-anim',
-  'hud-jk-beast': 'portrait-boss-jk-beast-anim'
-};
+/** 'hud-duke' -> the talking portrait sheet of 'portrait-duke'. */
+const bossAnimKey = (hudKey: string): string | undefined => PORTRAIT_ANIM_MAP[`portrait-${hudKey.slice(4)}`];
 
 interface WeaponBadgeUi {
   container: Phaser.GameObjects.Container;
@@ -93,14 +89,11 @@ export class HudScene extends Phaser.Scene {
   private p1HpGray!: Phaser.GameObjects.Rectangle;
   private p1HpFill!: Phaser.GameObjects.Rectangle;
   private p1BenchBars: BenchBarUi[] = [];
-  private p1SwapLbl!: Phaser.GameObjects.BitmapText;
   private p1SwapPip!: Phaser.GameObjects.Rectangle;
-  private p1AssistLbl!: Phaser.GameObjects.BitmapText;
   private p1AssistBox!: Phaser.GameObjects.Rectangle;
   private p1AssistPip!: Phaser.GameObjects.Rectangle;
   private p1WeaponUi!: WeaponBadgeUi;
   private p1PowerUi!: HeroPowerUi;
-  private p1SpecialGlyph = 'C';
 
   private p2Group!: Phaser.GameObjects.Container;
   private p2Frame!: Phaser.GameObjects.Rectangle;
@@ -112,14 +105,11 @@ export class HudScene extends Phaser.Scene {
   private p2HpGray!: Phaser.GameObjects.Rectangle;
   private p2HpFill!: Phaser.GameObjects.Rectangle;
   private p2BenchBars: BenchBarUi[] = [];
-  private p2SwapLbl!: Phaser.GameObjects.BitmapText;
   private p2SwapPip!: Phaser.GameObjects.Rectangle;
-  private p2AssistLbl!: Phaser.GameObjects.BitmapText;
   private p2AssistBox!: Phaser.GameObjects.Rectangle;
   private p2AssistPip!: Phaser.GameObjects.Rectangle;
   private p2WeaponUi!: WeaponBadgeUi;
   private p2PowerUi!: HeroPowerUi;
-  private p2SpecialGlyph = 'L';
 
   // Lightweight Horizontal/Vertical Race Telemetry Strip (visible only when snap.raceHud is present)
   private raceContainer!: Phaser.GameObjects.Container;
@@ -292,7 +282,6 @@ export class HudScene extends Phaser.Scene {
     const unsub = settingsStore.subscribe(() => {
       if (this.cameras?.main) applyRetroCameraFilters(this, { overlay: true });
     });
-    const unsubPad = onControlsChange(() => this.syncControlGlyphs());
     const detachToast = gamepadToast.attachToScene(this);
 
     // Top HUD strip (480x56, 0.88 opacity + crisp 1px lower border eliminates y=48..55 parallax bleed)
@@ -310,20 +299,18 @@ export class HudScene extends Phaser.Scene {
     this.p1HpGray = this.add.rectangle(48, 21, 0, 10, 0xcbd5e1, 0.65).setOrigin(0, 0.5).setVisible(false);
     this.p1HpFill = this.add.rectangle(48, 21, 158, 10, 0xffd633).setOrigin(0, 0.5);
 
-    // Bottom micro-row: Q/LB Swap glyph + SwapPip + 2 Bench Bars + E/LT Assist glyph + AssistPip (x=48..206)
-    this.p1SwapLbl = this.add.bitmapText(48, 43, FONT_SMALL, 'Q', 8).setTint(0x9ca4c0);
-    this.p1SwapPip = this.add.rectangle(66, 47, 20, 5, 0x3be07e).setOrigin(0, 0.5);
+    // Bottom micro-row: swap cooldown, the two benched heroes, assist cooldown (x=48..206)
+    this.p1SwapPip = this.add.rectangle(48, 47, 20, 5, 0x3be07e).setOrigin(0, 0.5);
 
     for (let i = 0; i < 2; i++) {
-      const bx = 92 + i * 28;
+      const bx = 74 + i * 28;
       const box = this.add.rectangle(bx + 12, 47, 24, 5, 0x261218).setStrokeStyle(1, 0x3f4a70);
       const grayBar = this.add.rectangle(bx + 1, 47, 0, 3, 0xcbd5e1, 0.65).setOrigin(0, 0.5).setVisible(false);
       const bar = this.add.rectangle(bx + 1, 47, 22, 3, 0x3be07e).setOrigin(0, 0.5);
       this.p1BenchBars.push({ box, grayBar, bar, lastWidth: 22, lastGrayWidth: 0, lastColor: 0x3be07e });
     }
-    this.p1AssistLbl = this.add.bitmapText(152, 43, FONT_SMALL, 'E', 8).setTint(0x9ca4c0);
-    this.p1AssistBox = this.add.rectangle(181, 47, 20, 5, 0x161a2e).setStrokeStyle(1, 0x3f4a70);
-    this.p1AssistPip = this.add.rectangle(172, 47, 18, 3, 0x48e0f0).setOrigin(0, 0.5);
+    this.p1AssistBox = this.add.rectangle(196, 47, 20, 5, 0x161a2e).setStrokeStyle(1, 0x3f4a70);
+    this.p1AssistPip = this.add.rectangle(187, 47, 18, 3, 0x48e0f0).setOrigin(0, 0.5);
 
     // 1P Weapon Badge (below enemy bar when visible in 1P brawler mode, else y=60)
     this.p1WeaponUi = this.buildWeaponBadge(8, 60);
@@ -345,11 +332,9 @@ export class HudScene extends Phaser.Scene {
     this.p2HpGray = this.add.rectangle(GAME_WIDTH - 206, 21, 0, 10, 0xcbd5e1, 0.65).setOrigin(0, 0.5).setVisible(false);
     this.p2HpFill = this.add.rectangle(GAME_WIDTH - 206, 21, 158, 10, 0x48e0f0).setOrigin(0, 0.5);
 
-    this.p2SwapLbl = this.add.bitmapText(GAME_WIDTH - 48, 43, FONT_SMALL, 'Q', 8).setOrigin(1, 0).setTint(0x9ca4c0);
-    this.p2SwapPip = this.add.rectangle(GAME_WIDTH - 86, 47, 20, 5, 0x3be07e).setOrigin(0, 0.5);
-    this.p2AssistLbl = this.add.bitmapText(GAME_WIDTH - 152, 43, FONT_SMALL, 'E', 8).setOrigin(1, 0).setTint(0x9ca4c0);
-    this.p2AssistBox = this.add.rectangle(GAME_WIDTH - 181, 47, 20, 5, 0x161a2e).setStrokeStyle(1, 0x3f4a70);
-    this.p2AssistPip = this.add.rectangle(GAME_WIDTH - 190, 47, 18, 3, 0x48e0f0).setOrigin(0, 0.5);
+    this.p2SwapPip = this.add.rectangle(GAME_WIDTH - 68, 47, 20, 5, 0x3be07e).setOrigin(0, 0.5);
+    this.p2AssistBox = this.add.rectangle(GAME_WIDTH - 196, 47, 20, 5, 0x161a2e).setStrokeStyle(1, 0x3f4a70);
+    this.p2AssistPip = this.add.rectangle(GAME_WIDTH - 205, 47, 18, 3, 0x48e0f0).setOrigin(0, 0.5);
 
     const p2Elems: Phaser.GameObjects.GameObject[] = [
       this.p2Frame,
@@ -361,14 +346,12 @@ export class HudScene extends Phaser.Scene {
       this.p2HpTrail,
       this.p2HpGray,
       this.p2HpFill,
-      this.p2SwapLbl,
       this.p2SwapPip,
-      this.p2AssistLbl,
       this.p2AssistBox,
       this.p2AssistPip
     ];
     for (let i = 0; i < 2; i++) {
-      const bx = GAME_WIDTH - 116 - i * 28;
+      const bx = GAME_WIDTH - 98 - i * 28;
       const box = this.add.rectangle(bx + 12, 47, 24, 5, 0x261218).setStrokeStyle(1, 0x3f4a70);
       const grayBar = this.add.rectangle(bx + 1, 47, 0, 3, 0xcbd5e1, 0.65).setOrigin(0, 0.5).setVisible(false);
       const bar = this.add.rectangle(bx + 1, 47, 22, 3, 0x3be07e).setOrigin(0, 0.5);
@@ -468,7 +451,7 @@ export class HudScene extends Phaser.Scene {
     ]);
 
     // ---- Arcade Style Rank Badge (D -> C -> B -> A -> S -> SS) + Combo Counter ----
-    this.comboContainer = this.add.container(GAME_WIDTH - 10, 134).setVisible(false);
+    this.comboContainer = this.add.container(GAME_WIDTH - 10, 140).setVisible(false);
     this.comboBg = this.add.rectangle(-65, 2, 130, 34, 0x070914, 0.84).setStrokeStyle(1, 0x454e72);
     this.comboGradeBox = this.add.rectangle(-114, -1, 24, 20, 0x101428, 0.96).setStrokeStyle(2, 0xffcf44);
     this.comboGradeText = this.add.bitmapText(-114, -1, FONT_MED, 'D', 12).setOrigin(0.5).setTint(0xffcf44);
@@ -530,7 +513,6 @@ export class HudScene extends Phaser.Scene {
 
     // ---- Non-blocking Bottom-Right Comic Banter Overlay (x=282..474, y=306..356) ----
     this.banterOverlay = new BanterOverlay(this);
-    this.syncControlGlyphs();
     this.syncOptionalMetersVisibility();
 
     const sourceScene = this.scene.get(this.sourceSceneKey);
@@ -542,7 +524,6 @@ export class HudScene extends Phaser.Scene {
     sourceScene?.events?.on('hud:banter', onBanter);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsub();
-      unsubPad();
       detachToast();
       sourceScene?.events?.off('hud:update', onHud);
       sourceScene?.events?.off('hud:banter', onBanter);
@@ -555,15 +536,6 @@ export class HudScene extends Phaser.Scene {
       this.gradePopTween?.stop();
       this.gradePopTween = null;
     });
-  }
-
-  private syncControlGlyphs(): void {
-    this.p1SwapLbl?.setText(playerGlyph('swap', 0).split('/')[0]);
-    this.p2SwapLbl?.setText(playerGlyph('swap', 1).split('/')[0]);
-    this.p1AssistLbl?.setText(playerGlyph('assist', 0));
-    this.p2AssistLbl?.setText(playerGlyph('assist', 1));
-    this.p1SpecialGlyph = playerGlyph('special', 0).split('/')[0];
-    this.p2SpecialGlyph = playerGlyph('special', 1).split('/')[0];
   }
 
   private buildHeroPowerUi(slot: 0 | 1): HeroPowerUi {
@@ -609,10 +581,8 @@ export class HudScene extends Phaser.Scene {
     this.setHeroPowerUiVisible(this.p1PowerUi, showSuper);
     this.setHeroPowerUiVisible(this.p2PowerUi, showSuper);
 
-    this.p1AssistLbl?.setVisible(showAssist);
     this.p1AssistBox?.setVisible(showAssist);
     this.p1AssistPip?.setVisible(showAssist);
-    this.p2AssistLbl?.setVisible(showAssist);
     this.p2AssistBox?.setVisible(showAssist);
     this.p2AssistPip?.setVisible(showAssist);
   }
@@ -864,8 +834,8 @@ export class HudScene extends Phaser.Scene {
     animSize = 38,
     staticSize = 36
   ): void {
-    const animKey = BOSS_HUD_TO_ANIM[hudKey];
-    if (true && animKey && this.textures.exists(animKey)) {
+    const animKey = bossAnimKey(hudKey);
+    if (animKey && this.textures.exists(animKey)) {
       const has4f = this.textures.get(animKey).frameTotal - 1 >= 4;
       const frame = roar ? (has4f ? 3 : 2) : 0;
       if (img.texture.key !== animKey || Number(img.frame.name) !== frame) {
@@ -880,7 +850,7 @@ export class HudScene extends Phaser.Scene {
 
   private hasBossOrEnemyPortrait(hudKey: string | undefined): boolean {
     if (!hudKey) return false;
-    const animKey = BOSS_HUD_TO_ANIM[hudKey];
+    const animKey = bossAnimKey(hudKey);
     return this.textures.exists(hudKey) || Boolean(animKey && this.textures.exists(animKey));
   }
 
@@ -964,7 +934,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private updateComboDisplay(snap: HudSnapshot): void {
-    if (snap.comboCount >= 2 && snap.comboTimerMs > 0) {
+    if (snap.comboCount >= 2 && snap.comboTimerMs > 0 && !snap.bossBanner && !snap.bossEntrance) {
       if (!this.comboContainer.visible) this.comboContainer.setVisible(true);
 
       const info = getStyleRankInfo(snap.comboCount);
@@ -1042,7 +1012,6 @@ export class HudScene extends Phaser.Scene {
     const isP1 = slot === 0;
     const frame = isP1 ? this.p1Frame : this.p2Frame;
     const ui = isP1 ? this.p1PowerUi : this.p2PowerUi;
-    const glyph = isP1 ? this.p1SpecialGlyph : this.p2SpecialGlyph;
 
     if (!superModeOn) {
       this.setHeroPowerUiVisible(ui, false);
@@ -1082,7 +1051,7 @@ export class HudScene extends Phaser.Scene {
     } else if (chargeRatio > 0) {
       ui.tag.setText('CHG').setTint(0xffffff);
     } else if (sFull) {
-      ui.tag.setText(`MAX ${glyph}`).setTint(blinkSlow ? 0xffcf44 : 0xffffff);
+      ui.tag.setText('MAX').setTint(blinkSlow ? 0xffcf44 : 0xffffff);
     } else if (sQuick) {
       ui.tag.setText('SP').setTint(0x48e0f0);
     } else {
@@ -1302,7 +1271,6 @@ export class HudScene extends Phaser.Scene {
     if (this.lastP1SwapReady !== p1Ready) {
       this.lastP1SwapReady = p1Ready;
       this.p1SwapPip.setFillStyle(p1Ready ? 0x3be07e : 0xf59e0b);
-      this.p1SwapLbl.setTint(p1Ready ? 0x3be07e : 0x7c86a8);
     }
 
     if (!isRace && true) {
@@ -1312,7 +1280,6 @@ export class HudScene extends Phaser.Scene {
         this.lastP1AssistW = a1W;
         this.p1AssistPip.width = a1W;
         this.p1AssistPip.setFillStyle(a1 >= 1 ? 0x48e0f0 : 0xf59e0b);
-        this.p1AssistLbl.setTint(a1 >= 1 ? 0x48e0f0 : 0x7c86a8);
       }
     }
     this.applyHeroPowerMode(
@@ -1389,7 +1356,6 @@ export class HudScene extends Phaser.Scene {
       if (this.lastP2SwapReady !== p2Ready) {
         this.lastP2SwapReady = p2Ready;
         this.p2SwapPip.setFillStyle(p2Ready ? 0x3be07e : 0xf59e0b);
-        this.p2SwapLbl.setTint(p2Ready ? 0x3be07e : 0x7c86a8);
       }
 
       if (!isRace && true) {
@@ -1399,7 +1365,6 @@ export class HudScene extends Phaser.Scene {
           this.lastP2AssistW = a2W;
           this.p2AssistPip.width = a2W;
           this.p2AssistPip.setFillStyle(a2 >= 1 ? 0x48e0f0 : 0xf59e0b);
-          this.p2AssistLbl.setTint(a2 >= 1 ? 0x48e0f0 : 0x7c86a8);
         }
       }
       this.applyHeroPowerMode(
@@ -1431,8 +1396,6 @@ export class HudScene extends Phaser.Scene {
       this.lowHpEdgeRight.setVisible(false);
       this.lowHpEdgeTop.setVisible(false);
       this.lowHpEdgeBottom.setVisible(false);
-      this.p1SwapLbl.setTint(this.lastP1SwapReady ? 0x3be07e : 0x7c86a8);
-      if (p2.active) this.p2SwapLbl.setTint(this.lastP2SwapReady ? 0x3be07e : 0x7c86a8);
     } else {
       const minPct = p1Danger ? p1Pct : 0.25;
       const freq = minPct <= 0.15 ? 0.008 : 0.005;
@@ -1442,10 +1405,6 @@ export class HudScene extends Phaser.Scene {
       this.lowHpEdgeRight.setVisible(true).setAlpha(edgeAlpha);
       this.lowHpEdgeTop.setVisible(true).setAlpha(edgeAlpha * 0.72);
       this.lowHpEdgeBottom.setVisible(true).setAlpha(edgeAlpha * 0.72);
-      if (p1Danger && p1Ready) this.p1SwapLbl.setTint(beat > 0.6 ? 0xffcf44 : 0x3be07e);
-      else this.p1SwapLbl.setTint(this.lastP1SwapReady ? 0x3be07e : 0x7c86a8);
-      if (p2Danger && this.lastP2SwapReady) this.p2SwapLbl.setTint(beat > 0.6 ? 0xffcf44 : 0x3be07e);
-      else if (p2.active) this.p2SwapLbl.setTint(this.lastP2SwapReady ? 0x3be07e : 0x7c86a8);
     }
 
     // ---- Center Stage, Timer & GO >>> ----
@@ -1463,14 +1422,15 @@ export class HudScene extends Phaser.Scene {
       this.lastTimerLow = timerLow;
       this.timerText.setTint(timerLow ? 0xff4c4c : 0xffcf44);
     }
-    if (this.goContainer.visible !== snap.showGo) {
-      this.goContainer.setVisible(snap.showGo);
+    const showGo = snap.showGo && !snap.bossBanner;
+    if (this.goContainer.visible !== showGo) {
+      this.goContainer.setVisible(showGo);
     }
 
     this.updateRaceHud(snap.raceHud, p2.active);
     this.updateBossBanner(snap);
     this.updateComboDisplay(snap);
-    this.banterOverlay?.setBossBannerActive(Boolean(snap.bossBanner));
+    this.banterOverlay?.setBossBannerActive(Boolean(snap.bossBanner || snap.bossEntrance));
     this.banterOverlay?.setDimmed(Boolean(snap.banterDimAlpha));
 
     // ---- Productized P101: Smaller Top Enemy Bar (1P header / 2P slim centered pill) ----
