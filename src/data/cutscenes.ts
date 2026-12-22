@@ -1,208 +1,331 @@
-import type { CutsceneDef } from '../types/game';
+import type { CutsceneDef, CutsceneLine } from '../types/game';
 
-export const CUTSCENES: Record<string, CutsceneDef> = {
-  intro: {
-    id: 'intro',
-    title: 'PROLOGUE: GLASGOW 199X',
-    panelKey: 'cutscene-intro',
-    lines: [
-      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'GLASGOW, BOW TO MY CURSED QUILL! WITH ONE RETCON, YOUR CITY, MUSIC, AND MAGIC TURN GREY!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'WHOA! SOME WEIRD FORCE JUST BOUND US TOGETHER! WE GOTTA FIGHT OUR WAY OUT OF GLASGOW!' },
-      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '...' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'IM THE VIDEO GAME BOY, AND WERE CLEARING EVERY STOP ON THE CLOCKWORK! SWAP IN!' }
-    ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w1-1' }
-  },
-  glasgow_subway_banter: {
-    id: 'glasgow_subway_banter',
-    title: 'DUKE STREET & SEAGULLS',
-    panelKey: 'cutscene-intro',
+/**
+ * Lines stay under 105 characters so the dialogue box never needs more than four rows.
+ * `panelFocusY` is where the slow pan over the 480x360 picture comes to rest.
+ */
+
+type Style = CutsceneLine['style'];
+
+const voice = (speaker: string, portraitKey: string, side: 'left' | 'right', accentColor: number) =>
+  (text: string, style?: Style): CutsceneLine => ({ speaker, portraitKey, side, accentColor, text, ...(style ? { style } : {}) });
+
+const danny = voice('DANNY SEXBANG', 'portrait-danny', 'left', 0x3fa9f5);
+const brian = voice('NINJA BRIAN', 'portrait-brian', 'left', 0xe63946);
+const arin = voice('ARIN HANSON', 'portrait-arin', 'left', 0xf59e0b);
+const jk = voice('J.K. ROWLING', 'portrait-jk', 'right', 0xc084fc);
+const anita = voice('ANITA PILSNER', 'portrait-anita', 'right', 0xf472b6);
+const sven = voice('SVEN', 'portrait-boss_sven', 'right', 0x38bdf8);
+const baki = voice('BAKI HANMA', 'portrait-boss_baki', 'right', 0xef4444);
+const yujiro = voice('YUJIRO HANMA', 'portrait-boss_yujiro', 'right', 0xdc2626);
+const crow = voice('ELDER CORVID', 'portrait-corvid_elder', 'right', 0xa855f7);
+const duke = voice('THE DUKE', 'portrait-duke', 'right', 0x5fb39c);
+const guild = voice('GUILD LEADER', 'portrait-guild', 'right', 0x94a3b8);
+const leeroy = voice('LEEROY JENKINS', 'portrait-leeroy', 'right', 0xfacc15);
+const sonic = voice('UGLY SONIC', 'portrait-uglysonic', 'right', 0x60a5fa);
+const seph = voice('SEPHIGANON', 'portrait-sephiganon', 'right', 0x4ade80);
+const lucia = voice('LUCIA', 'portrait-lucia', 'right', 0xfb7185);
+const jason = voice('JASON', 'portrait-jason', 'right', 0x2dd4bf);
+
+type SceneSpec = Omit<CutsceneDef, 'id' | 'nextScene' | 'nextData' | 'panelKey'>;
+
+const toStage = (stageId: string, startAtBoss = false) => ({
+  nextScene: 'StageRouter' as const,
+  nextData: startAtBoss ? { stageId, startAtBoss: true } : { stageId }
+});
+const toCutscene = (cutsceneId: string) => ({ nextScene: 'CutsceneScene' as const, nextData: { cutsceneId } });
+const toMap = (nextCutsceneId: string, clearedWorld: number) => ({
+  nextScene: 'WorldMapScene' as const,
+  nextData: { nextCutsceneId, clearedWorld }
+});
+
+const SCENES = {
+  // ---------------------------------------------------------------- PROLOGUE
+  prologue_party: {
+    title: 'LAST ORDERS AT TIPSY BEAR',
+    art: 'prologue-party',
+    panelFocusY: 100,
     music: 'banter_groove',
     lines: [
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WAIT A SECOND. WHY DOES THAT HORSE STATUE HAVE A TRAFFIC CONE ON ITS HEAD? IS THAT LORE?!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'ITS A GLASGOW TRADITION, ARIN! LIKE PUTTING A CROWN ON A LEGEND. HONESTLY I RESPECT THE VIBE.' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'COOL, WELL A SEAGULL THE SIZE OF A MICROWAVE JUST EYEBALLED MY HAGGIS. THAT BIRD WANTS BLOOD!' },
-      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (SLOWLY DRAWS TWO SHURIKENS AND NODS AT THE SKY.)' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'WHOA, EASY BRIAN! SAVE THE STARS FOR THE CLOCKWORK SUBCRAWL -- NEXT STOP, WEST END!' }
+      anita('GIVE IT UP FOR THE BIRTHDAY GIRL! ...WHERE IS THE BIRTHDAY GIRL?'),
+      danny('SHE WENT FOR DRINKS! ONE ROUND! THIRTY MINUTES AGO!'),
+      arin('SO SHE GOT SERVED FASTER THAN ANYONE IN BERLIN HISTORY.'),
+      brian('... (HAS ALREADY EATEN THE CORNER PIECE.)')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w1-2' }
+    ...toCutscene('prologue_blackout')
   },
-  glasgow_docks_banter: {
-    id: 'glasgow_docks_banter',
-    title: 'RIFT OVER THE CLYDE',
-    panelKey: 'cutscene-intro',
+  prologue_blackout: {
+    title: 'THE PLOT THICKENS (WITH SMOKE)',
+    art: 'prologue-blackout',
+    panelFocusY: 40,
+    lines: [
+      jk('LOOKING FOR SOMEONE? I HAVE WRITTEN HER OUT OF THIS CHAPTER.'),
+      danny('GIVE HER BACK! IT IS HER BIRTHDAY!'),
+      jk('HA! YOU WILL NEVER WORK OUT MY PLAN. IT HAS A PROLOGUE, SEVEN PARTS AND AN APP.'),
+      arin('SHE KIDNAPPED HER AND SHE IS MONOLOGUING? DOUBLE CRIME!'),
+      anita('SHE ALSO DID NOT TIP. GO GET HER, BOYS.')
+    ],
+    ...toCutscene('berlin_prenzlberg')
+  },
+
+  // ---------------------------------------------------------------- BERLIN
+  berlin_prenzlberg: {
+    title: 'WORLD 1: BERLIN',
+    art: 'berlin-prenzlberg',
+    panelFocusY: 110,
     music: 'banter_groove',
     lines: [
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'WE MADE IT THROUGH THE SUBWAY! LOOK AT THE RIVER -- THAT GIANT PURPLE VORTEX CANNOT BE GOOD.' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'THAT SEAGULL STOLE HALF MY LUNCH AND NOW THE SKY IS TEARING OPEN! WORST TOUR STOP EVER!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'AT LEAST THE IRN-BRU TASTED LIKE ELECTRIC BUBBLEGUM! WAIT... IS THAT A GIANT CONE ON THE PIER?!' },
-      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (CRACKS EVERY KNUCKLE IN PERFECT SYMPHONY.)' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'OH GREAT, A TRAFFIC CONE BOSS. LETS KNOCK HIS LID OFF AND JUMP THROUGH THAT BERLIN PORTAL!' }
+      danny('CHECK EVERY CLUB! SHE COULD BE ANYWHERE WITH A COAT CHECK!'),
+      arin('WHY DOES EVERY PRAM HERE HAVE SUSPENSION?'),
+      brian('... (IS OVERTAKEN BY A PRAM.)')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w1-3' }
+    ...toStage('w1-1')
   },
-  glasgow_boss_intro: {
-    id: 'glasgow_boss_intro',
-    title: 'FINNIESTON DOCKS',
-    panelKey: 'cutscene-intro',
+  berlin_sven: {
+    title: 'HEUTE LEIDER NICHT',
+    art: 'berlin-sven',
+    panelFocusY: 60,
     lines: [
-      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'PAST THE SUBCRAWL? IMPRESSIVE. UNFORTUNATELY, MY BERLIN RIFT IS ALREADY OPEN!' },
-      { speaker: 'LORD CONEHEAD', portraitKey: 'portrait-boss_cone', side: 'right', accentColor: 0xf97316, text: 'NAE AMERICAN ROCKSTAR PASSES THIS PIER! FOR THE GLORY OF DUKE STREET!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'HE ENCHANTED THE STATUE CONE?! BRIAN, HAND ME A TRAFFIC BAT!' }
+      sven('HEUTE LEIDER NICHT.'),
+      arin('HE SAYS WELCOME, AND HE LOVES OUR OUTFITS!'),
+      sven('DU VIELLEICHT. DU NICHT. UND DER UMHANG? UM GOTTES WILLEN.'),
+      arin('HE SAYS THE CAPE IS A GIFT FROM GOD.'),
+      brian('... (IS WAVED THROUGH. COMES BACK OUT OF LOYALTY.)')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w1-3', startAtBoss: true }
+    ...toStage('w1-2', true)
   },
-  berlin_intro: {
-    id: 'berlin_intro',
-    title: 'WORLD 2: BERLIN',
-    panelKey: 'cutscene-berlin',
-    lines: [
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE ESCAPED GLASGOW! NOW KREUZBERG... QUICK, GRAB A DONER AND A CLUB-MATE!' },
-      { speaker: 'SVEN GATEKEEPER', portraitKey: 'portrait-boss_sven', side: 'right', accentColor: 0x38bdf8, text: 'HEUTE LEIDER NICHT. AND WATCH THE U8 TUNNEL... SOME SHREDDED KID IS LOOKING FOR A FIGHT.' },
-      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (PUTS ON ALL-BLACK SHADES.)' }
-    ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w2-1' }
-  },
-  berlin_arrival_banter: {
-    id: 'berlin_arrival_banter',
-    title: 'WORLD 2: KREUZBERG NIGHT',
-    panelKey: 'cutscene-berlin',
-    music: 'banter_groove',
-    lines: [
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE LANDED IN BERLIN! QUICK, WHAT IS THIS CLUB-MATE STUFF? IT TASTES LIKE LIQUID ELECTRIC ASHTRAY!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'DUDE, GIVE IT THREE SIPS -- SUDDENLY I CAN HEAR COLORS AND MY HAIR IS VIBRATING AT 140 BPM!' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'HEY, WHY IS THAT HUGE BOUNCER STARING AT YOUR SPARKLY BLUE SPANDEX? ARE WE UNDERDRESSED?!' },
-      { speaker: 'SVEN GATEKEEPER', portraitKey: 'portrait-boss_sven', side: 'right', accentColor: 0x38bdf8, text: 'HEUTE LEIDER NICHT. NO CAPES. AND WATCH THE U8 TUNNEL... SOME SHREDDED KID IS HUNTING FIGHTERS.' },
-      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (SLIPS ON ALL-BLACK SHADES. PASSES THE DRESS CODE INSTANTLY.)' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'AW COME ON, BRIAN GOT IN?! FINE -- GRAB A DONER AND LETS BRAWL THROUGH KOTTI!' }
-    ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w2-1' }
-  },
-  berlin_baki_ambush: {
-    id: 'berlin_baki_ambush',
-    title: 'U8 EXPRESS: THE GRAPPLER',
-    panelKey: 'cutscene-baki',
+  berlin_u8_baki: {
+    title: 'ZURUECKBLEIBEN, BITTE',
+    art: 'berlin-u8-baki',
+    panelFocusY: 70,
     music: 'baki_arena',
     lines: [
-      { speaker: 'NARRATOR', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, style: 'baki_narrator', text: 'BENEATH BERLIN, A 17-YEAR-OLD WHO TRAINS AGAINST IMAGINARY 100KG MANTISES BLOCKED THE TRACKS.' },
-      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, text: 'HEH. ROWLING SAID YOU GUYS ARE STRONG. SHOW ME IF YOU CAN EVEN TOUCH MY SHADOW!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'UH... ARIN? WHY CAN I HEAR BOSS MUSIC COMING FROM HIS ABS?!' }
+      baki('THE AUTHOR SAID STRONG PEOPLE WOULD BE ON THIS TRAIN. I DO NOT SEE ANY YET.'),
+      arin('WE HAVE A VALID TICKET AND WE ARE NOT AFRAID TO USE IT!'),
+      baki('GOOD. HOLD ON TO THE POLE.')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w2-2', startAtBoss: true }
+    ...toStage('w1-3', true)
   },
-  berlin_baki_rematch: {
-    id: 'berlin_baki_rematch',
-    title: 'UNDERGROUND FIGHT DOME',
-    panelKey: 'cutscene-baki',
+  berlin_alex_crows: {
+    title: 'THE CROW-NFERENCE',
+    art: 'berlin-alex-crows',
+    panelFocusY: 30,
+    music: 'corvid_sanctuary',
+    lines: [
+      danny('I FEEL INCREDIBLE! AND I REALLY WANT TO EAT SOMETHING OFF THE PAVEMENT!'),
+      crow('THAT PASSES. MOSTLY.', 'corvid_mystic'),
+      arin('THE ANGRY ONE JUST STOLE MY FRIES. IS THAT PART OF THE BLESSING?'),
+      crow('THAT IS THE PRICE. THE BOY WENT TO KOTTI. HIS FATHER IS IN TOWN. GOOD LUCK.', 'corvid_mystic')
+    ],
+    ...toStage('w1-4')
+  },
+  berlin_kotti: {
+    title: 'FAMILY MEETING AT KOTTI',
+    art: 'berlin-kotti-hanmas',
+    panelFocusY: 60,
     music: 'baki_arena',
     lines: [
-      { speaker: 'NARRATOR', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, style: 'baki_narrator', text: 'WHEN THREE DORKS RETURN FROM A ROOFTOP FULL OF CROWS, EVEN THE UNDERGROUND ARENA HOLDS ITS BREATH.' },
-      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, text: 'WAIT... THAT VIOLET FEATHER AURA! OKAY, NOW I AM ACTUALLY TRYING!' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE GOT BLESSED BY ACTUAL BERLIN CORVIDS! EAT CROW-POWER, ABS-BOY!' }
+      baki('YOU CAME BACK. AND YOU SMELL OF CROW.'),
+      danny('THAT IS CALLED CHARACTER DEVELOPMENT!'),
+      baki('MY FATHER IS WATCHING FROM THE KEBAB SHOP. DO NOT EMBARRASS ME.')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w2-3', startAtBoss: true }
+    ...toStage('w1-4', true)
   },
-  berlin_hanma_exit: {
-    id: 'berlin_hanma_exit',
-    title: 'THE HANMA DENIAL',
-    panelKey: 'cutscene-baki',
+  berlin_spaghetti: {
+    title: 'SPAGHETTI EPILOGUE',
+    art: 'berlin-spaghetti',
+    panelFocusY: 60,
     music: 'banter_groove',
     lines: [
-      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', side: 'right', accentColor: 0xef4444, text: 'WHEW! GOOD WARM-UP. OBVIOUSLY WE WERE JUST PRETENDING TO LOSE. TOTALLY TRAINING!' },
-      { speaker: 'YUJIRO HANMA', portraitKey: 'portrait-boss_yujiro', side: 'right', accentColor: 0xdc2626, text: 'KUKUKU... AS IF THREE SPANDEX CLOWNS HAD A REAL CHANCE! MY DEMON BACK WAS ASLEEP!' },
-      { speaker: 'NARRATOR', portraitKey: 'portrait-boss_yujiro', side: 'right', accentColor: 0xef4444, style: 'baki_narrator', text: 'YES, THE TWO STRONGEST CREATURES ON EARTH DEFINITELY MEANT TO GET LAUNCHED BY A TRAFFIC CONE.' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'DID THEY JUST... BACKFLIP THROUGH THE CONCRETE CEILING?! ...ANYWAY, NEXT RIFT!' }
+      yujiro('ELBOWS. OFF. THE TABLE.'),
+      baki('MY IMAGINARY PASTA IS TOO SALTY.'),
+      arin('GUYS, MY SPAGHETTI IS SHOWING ME SCOTLAND.'),
+      danny('THEN WE FOLLOW THE NOODLE.'),
+      brian('... (ASKS FOR THE BILL. PAYS IN SHURIKENS.)')
     ],
-    nextScene: 'CutsceneScene',
-    nextData: { cutsceneId: 'rift_highway_intro' }
+    ...toMap('glasgow_street', 1)
   },
-  rift_highway_intro: {
-    id: 'rift_highway_intro',
-    title: 'W2-R: RIFT HIGHWAY!',
-    panelKey: 'cutscene-berlin',
+
+  // ---------------------------------------------------------------- GLASGOW
+  glasgow_street: {
+    title: 'WORLD 2: GLASGOW',
+    art: 'glasgow-street',
+    panelFocusY: 90,
     music: 'banter_groove',
     lines: [
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'THE HANMAS JUST BACKFLIPPED THROUGH THE ROOF AND ROWLINGS PORTAL IS CLOSING FAST!' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'HOW ARE WE GONNA CATCH A DIMENSIONAL RIFT ON FOOT?! WAIT -- IS THAT A TURBO U-BAHN SIDECAR BIKE?!' },
-      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (HOTWIRES THE ENGINE WITH ONE KUNAI. HEADLIGHT GLOWS VIOLET.)' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'NINJA BRIAN, DID YOU JUST STEAL A MAGIC BERLIN HOVER-CHOPPER?! YOU ARE A PH.D GENIUS!' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'HOP ON! HIT RAMPS, BLAST THOSE DRONES, AND SWAP DRIVERS! FULL THROTTLE TO FANTASY!' }
+      arin('IS IT RAINING SIDEWAYS?'),
+      danny('NO, THAT IS JUST HOW THEY SAY HELLO!'),
+      brian('... (OPENS AN UMBRELLA. THE UMBRELLA LEAVES.)')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w2-r' }
+    ...toStage('w2-1')
   },
-  fantasy_intro: {
-    id: 'fantasy_intro',
-    title: 'WORLD 3: THE RIFT',
-    panelKey: 'cutscene-fantasy',
+  glasgow_duke: {
+    title: 'NOBODY MENTIONS IT',
+    art: 'glasgow-duke',
+    panelFocusY: 60,
     lines: [
-      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'ENOUGH! WELCOME TO MY FANTASY REALM! TRAPPED IN RETRO TROPES FOREVER!' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WHOA! CLAY POTS, RUINS, AND A SWORD?! I HAVE TRAINED MY WHOLE LIFE FOR THIS!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'OH NO, AN AIRSHIP! AND IS THAT... A GIANT BUSTER BLADE?! LETS GO!' }
+      jk('THEY HAVE COME TO PUT YOU IN A MUSEUM, YOUR GRACE.'),
+      duke('I HAVE STOOD STILL SINCE 1844. YOU HAVE MY FULL ATTENTION.'),
+      danny('SIR, YOU HAVE A... DOES HE KNOW?'),
+      brian('... (SHAKES HIS HEAD. SLOWLY.)')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w3-1' }
+    ...toStage('w2-2', true)
   },
-  fantasy_airship_banter: {
-    id: 'fantasy_airship_banter',
-    title: 'SKYSHIP & WATER TEMPLES',
-    panelKey: 'cutscene-fantasy',
+  brexit_tunnel: {
+    title: 'THE SECRET WAY OUT',
+    art: 'brexit-tunnel',
+    panelFocusY: 60,
     music: 'banter_groove',
     lines: [
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE SMASHED EVERY CLAY POT IN THOSE RUINS AND NOT ONE HEART PIECE! THANK GOD THERE IS NO WATER TEMPLE!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'SHH! DONT SAY THAT OUT LOUD OR ROWLING WILL RETCON IN IRON BOOTS! LOOK UP -- A CRYSTAL AIRSHIP!' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'OH NO, EVERY THREE STEPS ON AN AIRSHIP IS A RANDOM ENCOUNTER WITH SIX MAGES! MY BLOOD PRESSURE!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'JUST HARMONIZE WITH MY POWER CHORDS, BUDDY! OOOOOH, FIGHTING ON A BOAT IN THE CLOUDS!' },
-      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (POLISHES BUSTER BLADE WITH TERRIFYING CALM.)' }
+      duke('THE AUTHOR LIED TO ME. TAKE THE EMERGENCY EXIT. IT IS THE ONLY WAY OUT OF GLASGOW.'),
+      danny('THE SIGN SAYS BREXIT. HOW LONG IS THIS TUNNEL?'),
+      arin('IT SAID TWO YEARS. THEN SOMEONE CROSSED IT OUT. FOUR TIMES.'),
+      duke('GODSPEED. AND WHY DOES EVERYONE KEEP LOOKING ABOVE MY EYES?')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w3-2' }
+    ...toStage('w2-r')
   },
-  spire_ascent_intro: {
-    id: 'spire_ascent_intro',
-    title: 'W3-R: RETCON SPIRE ASCENT!',
-    panelKey: 'cutscene-fantasy',
+  jk_ritual: {
+    title: 'CHANGE OF GENRE',
+    art: 'jk-ritual',
+    panelFocusY: 50,
+    lines: [
+      jk('YOU WERE MEANT TO GIVE UP IN CHAPTER TWO.'),
+      danny('WE DO NOT READ AHEAD!'),
+      jk('THEN I SHALL CHANGE THE GENRE. FALL INTO SOMEBODY ELSE\'S BOOKS.'),
+      arin('THOSE ARE NOT BOOKS. THOSE ARE VIDEO GAMES. THIS IS THE BEST PUNISHMENT EVER!')
+    ],
+    ...toMap('wow_level', 2)
+  },
+
+  // ---------------------------------------------------------------- RETCON REALMS
+  wow_level: {
+    title: 'WORLD 3: RETCON REALMS',
+    art: 'wow-level',
+    panelFocusY: 110,
     music: 'banter_groove',
     lines: [
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'WE BEAT THE AIRSHIP CAPTAIN, BUT ROWLINGS FLOATING SPIRE IS TEN MILES STRAIGHT UP! NO STAIRS?!' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'OH GREAT, AN OBSIDIAN TOWER WITH ZERO ELEVATORS! WAIT -- ARE THOSE ENCHANTED CRYSTAL SKIFFS?!' },
-      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (IGNITES VERTICAL THRUSTERS WITH ONE DEATH GLARE. ZERO SAFETY BELTS.)' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'DUDE, WERE GOING FULL VERTICAL ARCADE SHOOTER! DODGE PILLARS, HIT WIND PADS, AND GRAB ORBS!' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'HOLD ONTO YOUR SPANDEX! NEXT STOP: TOP FLOOR OF THE RETCON SPIRE! FULL VERTICAL THROTTLE!' }
+      arin('BRING ME TEN BOAR LIVERS? IT HAS ONE LIVER! THE BOAR HAS ONE LIVER!'),
+      brian('... (COMES BACK WITH TEN LIVERS.)'),
+      danny('NOBODY ASK HIM ANYTHING.')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w3-r' }
+    ...toStage('w3-1')
+  },
+  wow_leeroy: {
+    title: 'AT LEAST HE HAS CHICKEN',
+    art: 'wow-leeroy',
+    panelFocusY: 80,
+    lines: [
+      guild('WE HAVE A 32.33, REPEATING OF COURSE, PERCENT CHANCE OF SURVIVAL. ANY QUESTIONS?'),
+      leeroy('ALL RIGHT, TIME\'S UP! LET\'S DO THIS!'),
+      danny('WAIT, WHO IS THAT AND WHY IS HE ALREADY RUNNING?')
+    ],
+    ...toStage('w3-2', true)
+  },
+  sonic_level: {
+    title: 'GREEN GRILL ZONE',
+    art: 'sonic-level',
+    panelFocusY: 100,
+    music: 'banter_groove',
+    lines: [
+      arin('GOTTA GO FAST! ...GOTTA SIT DOWN.'),
+      danny('WHO BUILDS A ROAD UPSIDE DOWN?!'),
+      brian('... (SENDS A FAX.)')
+    ],
+    ...toStage('w3-3')
+  },
+  sonic_boss: {
+    title: 'THE FIRST TRAILER',
+    art: 'sonic-boss',
+    panelFocusY: 100,
+    lines: [
+      sonic('THEY REDREW ME. OVER TEETH.'),
+      arin('WE ARE ALL VERY SORRY AND PLEASE DO NOT SMILE.'),
+      sonic('(SMILES.)'),
+      brian('... (LOOKS AWAY FOR THE FIRST TIME IN HIS LIFE.)')
+    ],
+    ...toStage('w3-4', true)
+  },
+  ffzelda_level: {
+    title: 'THE LEGEND OF FINAL FANTASY',
+    art: 'ffzelda-level',
+    panelFocusY: 110,
+    music: 'banter_groove',
+    lines: [
+      arin('YOU GOT A SMALL KEY! IT OPENS A SMALL DISAPPOINTMENT!'),
+      danny('WHY ARE THEY ALL WAITING IN A LINE?'),
+      arin('IT IS THEIR TURN, DANNY. HAVE SOME RESPECT. AND DO NOT TOUCH THE CHICKEN.')
+    ],
+    ...toStage('w3-5')
+  },
+  ffzelda_boss: {
+    title: 'ONE-WINGED PIG KING',
+    art: 'ffzelda-boss',
+    panelFocusY: 90,
+    lines: [
+      seph('I SHALL NEVER BE A MEMORY. ALSO I WOULD LIKE THAT TRIANGLE.'),
+      danny('YOUR HAIR IS INCREDIBLE. WHAT DO YOU USE?'),
+      seph('...DESPAIR. AND CONDITIONER.')
+    ],
+    ...toStage('w3-6', true)
+  },
+  gta_getaway: {
+    title: 'THE GETAWAY',
+    art: 'gta-level',
+    panelFocusY: 90,
+    music: 'banter_groove',
+    lines: [
+      lucia('WHO ARE THESE CLOWNS?'),
+      jason('NO IDEA. BUT THE COPS HATE THEM MORE THAN US. KEEP THEM.'),
+      arin('WE WAITED THIRTEEN YEARS TO MEET YOU!'),
+      lucia('HER SHIPS ARE UP THERE. TAKE THE CAR. MIND THE RAMP.'),
+      jason('LUCIA, THE ONE IN THE CAPE IS DRIVING.')
+    ],
+    ...toStage('w3-r')
+  },
+
+  // ---------------------------------------------------------------- FINALE
+  airships: {
+    title: 'WORLD 4: FLEET STREET',
+    art: 'airships',
+    panelFocusY: 90,
+    lines: [
+      jk('FOUR WORLDS! AND YOU STILL HAVE NOT READ THE TERMS!'),
+      danny('WE JUST WANT TO FINISH THE CAKE!'),
+      jk('CREW! CUT THE GANGPLANKS. AND SOMEBODY PARK THAT CAR.')
+    ],
+    ...toStage('w4-1')
   },
   final_boss_intro: {
-    id: 'final_boss_intro',
-    title: 'RETCON SPIRE THRONE',
-    panelKey: 'cutscene-fantasy',
+    title: 'THE FINAL DRAFT',
+    art: 'airships',
+    panelFocusY: 0,
     lines: [
-      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'SO, THREE DORKS DEFEATED MY CONE, MY BOUNCER, AND MY SKYSHIP! NOW MEET MY FINAL DRAFT!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'TIME TO SHOW HER THAT FRIENDSHIP, MUSIC, AND A HAPPY BIRTHDAY BEAT ANY RETCON!' },
-      { speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', side: 'left', accentColor: 0xe63946, text: '... (SHARPENS EVERY KUNAI.)' }
+      jk('YOU PUNCHED MY BOUNCER, MY DUKE AND MY HEDGEHOG. I WAS NOT FINISHED WITH THEM.'),
+      danny('THIS IS ABOUT ONE THING, LADY. IT IS HER BIRTHDAY, AND THE CANDLES ARE GOING OUT.'),
+      brian('... (SHARPENS EVERY KUNAI.)')
     ],
-    nextScene: 'StageRouter',
-    nextData: { stageId: 'w3-3', startAtBoss: true }
+    ...toStage('w4-2', true)
   },
   grand_ending: {
-    id: 'grand_ending',
-    title: 'REALITY RESTORED!',
-    panelKey: 'cutscene-fantasy',
+    title: 'CANCELLED AFTER ONE SEASON',
+    art: 'prologue-party',
+    panelFocusY: 60,
+    music: 'banter_groove',
     lines: [
-      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', side: 'right', accentColor: 0xc084fc, text: 'NOOO! MY CURSED QUILL! MY PLOT HOLES! I DEMAND AN UNNECESSARY TWEET CLARIFICATION!' },
-      { speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', side: 'left', accentColor: 0xf59e0b, text: 'WE DID IT! NO MORE RETCONS, AND GLASGOW AND BERLIN ARE BACK TO NORMAL!' },
-      { speaker: 'DANNY SEXBANG', portraitKey: 'portrait-danny', side: 'left', accentColor: 0x3fa9f5, text: 'TIME TO CELEBRATE THE GREATEST BIRTHDAY OF ALL TIME!' }
+      arin('ROWLING SAYS SHE WILL EXPLAIN EVERYTHING IN A VERY LONG POST. NOBODY READ IT.'),
+      anita('LIGHTS! MUSIC! WE PICK UP EXACTLY WHERE WE STOPPED!'),
+      brian('... (HAS SAVED HER THE LAST SLICE OF CAKE.)'),
+      danny('WAIT. THE DOOR...')
     ],
     nextScene: 'EndingScene',
     nextData: {}
   }
-};
+} satisfies Record<string, SceneSpec & { art: string } & Pick<CutsceneDef, 'nextScene' | 'nextData'>>;
+
+export type CutsceneId = keyof typeof SCENES;
+
+export const FIRST_CUTSCENE: CutsceneId = 'prologue_party';
+
+export const CUTSCENES: Record<string, CutsceneDef> = Object.fromEntries(
+  Object.entries(SCENES).map(([id, { art, ...scene }]) => [id, { id, panelKey: `scene-${art}`, ...scene } as CutsceneDef])
+);

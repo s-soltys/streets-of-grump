@@ -7,10 +7,9 @@ import {
   FONT_MED,
   FONT_SMALL,
   GAME_HEIGHT,
-  GAME_WIDTH,
-  PORTRAIT_SIZE
+  GAME_WIDTH
 } from '../config/display';
-import { CUTSCENES } from '../data/cutscenes';
+import { CUTSCENES, FIRST_CUTSCENE } from '../data/cutscenes';
 import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
@@ -27,9 +26,20 @@ interface CutsceneInitData {
   cutsceneId?: string;
 }
 
-const PORTRAIT_BASE_Y = 268;
-const PANEL_BASE_X = CENTER_X;
-const PANEL_BASE_Y = 112;
+/** Window the 480x360 scene art shows through; the camera drifts down it and settles on `panelFocusY`. */
+const PANEL_TOP = 26;
+const PANEL_H = 210;
+const PAN_MS = 5200;
+/** Largest crop offset that still fills the window. */
+const PAN_MAX = GAME_HEIGHT - PANEL_H;
+
+const DLG_Y = 289;
+const DLG_H = 98;
+const DLG_TOP = DLG_Y - DLG_H / 2;
+const PORTRAIT_DIM = 84;
+const PORTRAIT_X = 60;
+const TEXT_X = 112;
+const TEXT_W = 340;
 
 export class CutsceneScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -43,8 +53,6 @@ export class CutsceneScene extends Phaser.Scene {
   private readonly portraitTalk = new PortraitTalkController();
 
   private panelImage!: Phaser.GameObjects.Image;
-  private panelTrimTop: Phaser.GameObjects.Rectangle | null = null;
-  private panelTrimBot: Phaser.GameObjects.Rectangle | null = null;
   private speakerText!: Phaser.GameObjects.BitmapText;
   private bodyText!: Phaser.GameObjects.BitmapText;
   private lineCounterText!: Phaser.GameObjects.BitmapText;
@@ -59,8 +67,8 @@ export class CutsceneScene extends Phaser.Scene {
   }
 
   public init(data: CutsceneInitData): void {
-    const id = data?.cutsceneId ?? 'intro';
-    this.def = CUTSCENES[id] ?? CUTSCENES.intro;
+    const id = data?.cutsceneId ?? FIRST_CUTSCENE;
+    this.def = (CUTSCENES as Record<string, CutsceneDef>)[id] ?? CUTSCENES[FIRST_CUTSCENE];
     this.lineIdx = 0;
     this.charCount = 0;
     this.typeDelayMs = 0;
@@ -68,8 +76,6 @@ export class CutsceneScene extends Phaser.Scene {
     this.guardMs = 220;
     this.elapsedSec = 0;
     this.nextHintTween = null;
-    this.panelTrimTop = null;
-    this.panelTrimBot = null;
   }
 
   public create(): void {
@@ -99,13 +105,14 @@ export class CutsceneScene extends Phaser.Scene {
 
     this.add.rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x090a14);
 
-    this.add.bitmapText(CENTER_X, 14, FONT_MED, this.def.title, 12).setOrigin(0.5).setTint(0xffcf44);
-    this.panelImage = this.add.image(PANEL_BASE_X, PANEL_BASE_Y, this.def.panelKey).setDisplaySize(GAME_WIDTH, 168);
-    this.panelTrimTop = this.add.rectangle(CENTER_X, 28, GAME_WIDTH, 1, 0xffcf44, 0.9);
-    this.panelTrimBot = this.add.rectangle(CENTER_X, 196, GAME_WIDTH, 1, 0xffcf44, 0.9);
+    this.add.bitmapText(CENTER_X, 13, FONT_MED, this.def.title, 12).setOrigin(0.5).setTint(0xffcf44);
+    this.panelImage = this.add.image(0, PANEL_TOP, this.def.panelKey).setOrigin(0, 0);
+    this.panPanel();
+    this.add.rectangle(CENTER_X, PANEL_TOP, GAME_WIDTH, 1, 0xffcf44, 0.9);
+    this.add.rectangle(CENTER_X, PANEL_TOP + PANEL_H, GAME_WIDTH, 1, 0xffcf44, 0.9);
 
     const dlgBox = this.add
-      .rectangle(CENTER_X, 268, 456, 122, 0x101324, 0.96)
+      .rectangle(CENTER_X, DLG_Y, 456, DLG_H, 0x101324, 0.96)
       .setInteractive({ useHandCursor: true })
       .setName('dlg-box');
     dlgBox.setStrokeStyle(2, 0x5c6896);
@@ -113,27 +120,27 @@ export class CutsceneScene extends Phaser.Scene {
       if (this.guardMs <= 0 && !isSceneTransitioning(this)) this.advance();
     });
 
-    this.frameBorder = this.add.rectangle(68, PORTRAIT_BASE_Y, PORTRAIT_SIZE + 6, PORTRAIT_SIZE + 6, 0x0b0d18);
+    this.frameBorder = this.add.rectangle(PORTRAIT_X, DLG_Y, PORTRAIT_DIM + 4, PORTRAIT_DIM + 4, 0x0b0d18);
     this.frameBorder.setStrokeStyle(2, 0xf5b942);
     this.portrait = this.add
-      .image(68, PORTRAIT_BASE_Y, this.def.lines[0].portraitKey)
-      .setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
+      .image(PORTRAIT_X, DLG_Y, this.def.lines[0].portraitKey)
+      .setDisplaySize(PORTRAIT_DIM, PORTRAIT_DIM);
 
-    this.speakerText = this.add.bitmapText(128, 216, FONT_MED, '', 12).setTint(0xffcf44);
+    this.speakerText = this.add.bitmapText(TEXT_X, DLG_TOP + 8, FONT_MED, '', 12).setTint(0xffcf44);
     this.lineCounterText = this.add
-      .bitmapText(456, 218, FONT_SMALL, '', 8)
+      .bitmapText(456, DLG_TOP + 10, FONT_SMALL, '', 8)
       .setOrigin(1, 0)
       .setTint(0x7c86a8);
-    this.bodyText = this.add.bitmapText(128, 236, FONT_MED, '', 12).setMaxWidth(322).setTint(0xf2f4fa);
+    this.bodyText = this.add.bitmapText(TEXT_X, DLG_TOP + 27, FONT_MED, '', 12).setMaxWidth(TEXT_W).setTint(0xf2f4fa);
 
     this.nextHint = this.add
-      .bitmapText(456, 318, FONT_SMALL, 'NEXT>', 8)
+      .bitmapText(456, DLG_Y + 39, FONT_SMALL, 'NEXT>', 8)
       .setOrigin(1, 0.5)
       .setTint(0xffcf44)
       .setVisible(false);
 
     this.skipHint = this.add
-      .bitmapText(CENTER_X, 346, FONT_SMALL, this.getSkipHintLabel(), 8)
+      .bitmapText(CENTER_X, 350, FONT_SMALL, this.getSkipHintLabel(), 8)
       .setOrigin(0.5)
       .setTint(0x7c86a8)
       .setInteractive({ useHandCursor: true });
@@ -142,6 +149,15 @@ export class CutsceneScene extends Phaser.Scene {
     });
 
     this.loadLine();
+  }
+
+  /** Slow film pan over the tall art, from the far end of the picture to its focus. */
+  private panPanel(): void {
+    const focus = Phaser.Math.Clamp(this.def.panelFocusY ?? PAN_MAX / 2, 0, PAN_MAX);
+    const start = focus > PAN_MAX / 2 ? 0 : PAN_MAX;
+    const t = Phaser.Math.Easing.Sine.InOut(Math.min(1, (this.elapsedSec * 1000) / PAN_MS));
+    const top = Math.round(start + (focus - start) * t);
+    this.panelImage.setCrop(0, top, GAME_WIDTH, PANEL_H).setY(PANEL_TOP - top);
   }
 
   private getSkipHintLabel(): string {
@@ -158,14 +174,14 @@ export class CutsceneScene extends Phaser.Scene {
       const desired = this.portraitTalk.update(dtMs, line.text, this.charCount, this.lineDone);
       if (this.portrait.texture.key !== animKey || Number(this.portrait.frame.name) !== desired) {
         this.portrait.setTexture(animKey, desired);
-        this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
+        this.portrait.setDisplaySize(PORTRAIT_DIM, PORTRAIT_DIM);
       }
       // Rock-steady portrait framing on animated strips (zero fidgety vertical bounce!)
-      this.portrait.y = PORTRAIT_BASE_Y;
+      this.portrait.y = DLG_Y;
     } else if (this.portrait.texture.key !== line.portraitKey) {
       this.portrait.setTexture(line.portraitKey);
-      this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
-      this.portrait.y = PORTRAIT_BASE_Y;
+      this.portrait.setDisplaySize(PORTRAIT_DIM, PORTRAIT_DIM);
+      this.portrait.y = DLG_Y;
     }
 
     // Subtle calm speaker border glow while active
@@ -205,29 +221,29 @@ export class CutsceneScene extends Phaser.Scene {
 
     const animKey = resolvePortraitAnimKey(this, line.portraitKey);
     this.portrait.setTexture(animKey ?? line.portraitKey, animKey ? 0 : undefined);
-    this.portrait.setDisplaySize(PORTRAIT_SIZE, PORTRAIT_SIZE);
+    this.portrait.setDisplaySize(PORTRAIT_DIM, PORTRAIT_DIM);
 
     const leftSide = line.side === 'left';
-    const px = leftSide ? 68 : GAME_WIDTH - 68;
-    this.frameBorder.setPosition(px, PORTRAIT_BASE_Y);
+    const px = leftSide ? PORTRAIT_X : GAME_WIDTH - PORTRAIT_X;
+    this.frameBorder.setPosition(px, DLG_Y);
     this.frameBorder.setStrokeStyle(2, line.accentColor);
-    this.portrait.setPosition(px, PORTRAIT_BASE_Y);
+    this.portrait.setPosition(px, DLG_Y);
     this.frameBorder.setScale(1);
 
     const isHeroPortrait =
       line.portraitKey.includes('danny') || line.portraitKey.includes('arin') || line.portraitKey.includes('brian');
     this.portrait.setFlipX(!leftSide && isHeroPortrait);
 
-    const textX = leftSide ? 128 : 24;
-    this.speakerText.setPosition(textX, 216);
+    const textX = leftSide ? TEXT_X : 22;
+    this.speakerText.setPosition(textX, DLG_TOP + 8);
     this.speakerText.setText(line.style === 'baki_narrator' ? `[${line.speaker}]` : line.speaker);
     this.speakerText.setTint(line.accentColor);
 
-    const hintBaseX = leftSide ? 456 : 352;
-    this.lineCounterText.setPosition(hintBaseX, 218).setText(`${this.lineIdx + 1}/${this.def.lines.length}`);
+    const hintBaseX = leftSide ? 456 : 366;
+    this.lineCounterText.setPosition(hintBaseX, DLG_TOP + 10).setText(`${this.lineIdx + 1}/${this.def.lines.length}`);
     this.nextHintTween?.stop();
     this.nextHintTween = null;
-    this.nextHint.setPosition(hintBaseX, 318).setAlpha(1);
+    this.nextHint.setPosition(hintBaseX, DLG_Y + 39).setAlpha(1);
     this.nextHintTween = this.tweens.add({
       targets: this.nextHint,
       x: hintBaseX + 3,
@@ -238,7 +254,7 @@ export class CutsceneScene extends Phaser.Scene {
       ease: 'Sine.easeInOut'
     });
 
-    this.bodyText.setPosition(textX, 236);
+    this.bodyText.setPosition(textX, DLG_TOP + 27);
     this.bodyText.setText('');
   }
 
@@ -285,12 +301,9 @@ export class CutsceneScene extends Phaser.Scene {
     this.elapsedSec += dtMs / 1000;
     if (this.guardMs > 0) this.guardMs = Math.max(0, this.guardMs - dtMs);
 
-    // Productized P43: slow film pan with crisp 1px #ffcf44 horizontal trims
-    this.panelTrimTop?.setVisible(true);
-    this.panelTrimBot?.setVisible(true);
-    this.panelImage.setDisplaySize(Math.round(GAME_WIDTH * 1.035), Math.round(168 * 1.035));
-    this.panelImage.x = PANEL_BASE_X + Math.sin(this.elapsedSec * 0.38) * 5.0;
-    this.panelImage.y = PANEL_BASE_Y + Math.cos(this.elapsedSec * 0.28) * 1.8;
+    // The art is unloaded in the last frame of the fade-out, so leave it alone from there on
+    if (isSceneTransitioning(this)) return;
+    this.panPanel();
 
     const line = this.def.lines[this.lineIdx];
     if (!line) return;
@@ -317,7 +330,7 @@ export class CutsceneScene extends Phaser.Scene {
 
     this.syncPortraitFrame(dtMs);
 
-    if (this.guardMs > 0 || isSceneTransitioning(this)) return;
+    if (this.guardMs > 0) return;
 
     const inp = this.inputMgr.poll(0, false, this.time.now);
     if (inp.justStart || this.inputMgr.isEscJustDown()) {

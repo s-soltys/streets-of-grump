@@ -19,65 +19,25 @@ const danny = (text: string): BossEntranceLine => ({ speaker: 'DANNY SEXBANG', p
 const brian = (text: string): BossEntranceLine => ({ speaker: 'NINJA BRIAN', portraitKey: 'portrait-brian', accentColor: 0xe63946, text });
 const arin = (text: string): BossEntranceLine => ({ speaker: 'ARIN HANSON', portraitKey: 'portrait-arin', accentColor: 0xf59e0b, text });
 
+const boss = (name: string, epithet: string, portrait: string, accentColor: number, line: string, answer: BossEntranceLine): BossEntranceDef => ({
+  name,
+  epithet,
+  lines: [{ speaker: name, portraitKey: `portrait-${portrait}`, accentColor, text: line }, answer]
+});
+
 const ENTRANCES: Readonly<Record<string, BossEntranceDef>> = {
-  jock: {
-    name: 'AULD JOCK',
-    epithet: 'BARRAS BRAWLER',
-    lines: [{ speaker: 'AULD JOCK', accentColor: 0xf97316, text: 'MARKET IS SHUT, PAL.' }, arin('IT IS 11 PM. WE FIGURED.')]
-  },
-  'jock@w3-2': {
-    name: 'AIR CAPTAIN',
-    epithet: 'SKY DREADNOUGHT',
-    lines: [{ speaker: 'AIR CAPTAIN', accentColor: 0x48e0f0, text: 'NO REFUNDS ON THIS FLIGHT.' }, danny('WE NEVER EVEN GOT PEANUTS!')]
-  },
-  conehead: {
-    name: 'LORD CONEHEAD',
-    epithet: 'DUKE OF THE CLYDE',
-    lines: [
-      { speaker: 'LORD CONEHEAD', portraitKey: 'portrait-boss_cone', accentColor: 0xf97316, text: 'NOBODY LEAVES GLASGOW.' },
-      danny('NICE... HELMET.')
-    ]
-  },
-  sven: {
-    name: 'SVEN',
-    epithet: 'GUARDIAN OF THE DOOR',
-    lines: [
-      { speaker: 'SVEN', portraitKey: 'portrait-boss_sven', accentColor: 0x38bdf8, text: 'HEUTE LEIDER NICHT.' },
-      arin('HE SAYS HE LOVES OUR OUTFITS!')
-    ]
-  },
-  baki: {
-    name: 'BAKI HANMA',
-    epithet: 'SON OF OGRE',
-    lines: [
-      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', accentColor: 0xf59e0b, text: 'HOLD ON TO THE POLE.' },
-      arin('WE HAVE A VALID TICKET!')
-    ]
-  },
-  'baki@w2-3': {
-    name: 'BAKI HANMA',
-    epithet: 'SON OF OGRE',
-    lines: [
-      { speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', accentColor: 0xf59e0b, text: 'YOU CAME BACK. GOOD.' },
-      brian('...')
-    ]
-  },
-  yujiro: {
-    name: 'YUJIRO HANMA',
-    epithet: 'THE OGRE',
-    lines: [
-      { speaker: 'YUJIRO HANMA', portraitKey: 'portrait-boss_yujiro', accentColor: 0xef4444, text: 'SON. MOVE.' },
-      danny('YOUR DAD CAME?!')
-    ]
-  },
-  jk: {
-    name: 'J.K. ROWLING',
-    epithet: 'AUTHOR OF ALL THIS',
-    lines: [
-      { speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', accentColor: 0xc084fc, text: 'YOU SHOULD HAVE QUIT IN CHAPTER TWO.' },
-      danny('WE SKIPPED TO THE END!')
-    ]
-  }
+  sven: boss('SVEN', 'GUARDIAN OF THE DOOR', 'boss_sven', 0x38bdf8, 'NAECHSTER.', arin('HE SAYS WE ARE NEXT!')),
+  baki: boss('BAKI HANMA', 'SON OF OGRE', 'boss_baki', 0xf59e0b, 'HOLD ON TO THE POLE.', arin('WE HAVE A VALID TICKET!')),
+  'baki@w1-4': boss('BAKI HANMA', 'SON OF OGRE', 'boss_baki', 0xf59e0b, 'YOU CAME BACK. GOOD.', brian('...')),
+  yujiro: boss('YUJIRO HANMA', 'THE OGRE', 'boss_yujiro', 0xef4444, 'SON. MOVE.', danny('YOUR DAD CAME?!')),
+  jock: boss('AULD JOCK', 'BARRAS MARKET, STALL 9', 'jock', 0xf97316, 'YE TOUCH IT, YE BUY IT.', arin('IT IS A SOCK.')),
+  duke_horse: boss('THE DUKE', 'STANDING STILL SINCE 1844', 'duke', 0x5fb39c, 'YOU HAVE MY FULL ATTENTION.', danny('NOBODY. SAY. ANYTHING.')),
+  jk_draft: boss('J.K. ROWLING', 'AUTHOR OF ALL THIS', 'jk', 0xc084fc, 'NOBODY SKIPS TO THE CLIFF.', danny('WE TOOK THE TUNNEL!')),
+  leeroy: boss('LEEROY JENKINS', 'DID NOT HEAR THE PLAN', 'leeroy', 0xfacc15, 'LEEEEEROOOOOY JENKINS!', danny('NOBODY SAID GO!')),
+  uglysonic: boss('UGLY SONIC', 'AS SEEN IN THE FIRST TRAILER', 'uglysonic', 0x60a5fa, 'I CAN SMILE NOW. LOOK.', arin('PLEASE NO.')),
+  sephiganon: boss('SEPHIGANON', 'TWO VILLAINS, ONE BUDGET', 'sephiganon', 0x4ade80, 'WAIT FOR THE CHOIR. ...NOW.', danny('THEY ARE REALLY GOOD!')),
+  cliffhanger: boss('CAPTAIN CLIFFHANGER', 'TO BE CONTINUED', 'captain', 0x48e0f0, 'AND THEN, SUDDENLY...', arin('HE NEVER FINISHES A SENTENCE!')),
+  jk: boss('J.K. ROWLING', 'AUTHOR OF ALL THIS', 'jk', 0xc084fc, 'YOU SHOULD HAVE QUIT IN CHAPTER TWO.', danny('WE SKIPPED TO THE END!'))
 };
 
 export function getBossEntrance(type: EnemyType, stageId: string): BossEntranceDef | undefined {

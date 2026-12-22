@@ -82,14 +82,14 @@ v3.0 keeps scene files lean and zero-duplication across brawler, horizontal race
 
 - **Option C Hybrid Streaming Architecture (`src/audio/fmSynth.ts`, `src/audio/trackManifest.ts`, `tools/render_soundtrack.py`):**
   - **Online / Desktop / GitHub Pages / Pi Zero 2 W (`modern`):** Lazy-fetches 21 studio-mastered 96kbps VBR MP3s (`public/assets/audio/*.mp3`, `6.03 MiB <= 6.5 MiB`), decodes via `decodeAudioData()`, loops sample-exactly via `loopStartSec`/`loopEndSec` inside a **2-track LRU cache (`< 9 MB` RAM)** with 180ms equal-power crossfades, and routes through the shared `musicMixFilter` (preserving 650Hz Pause muffle!), warm dynamic combat EQ, and live FFT `AnalyserNode`.
-  - **Offline Single-File Standalone HTML (`tools/build_standalone.py`):** Explicitly excludes `assets/audio/*.mp3` so `dist-standalone/streets-of-grump.html` stays cleanly `< 15.0 MiB` and automatically plays the rebuilt **Warm Web Audio v3 Engine** (band-limited `PeriodicWave` analog wavetables + anti-fatigue velvet EQ: `-4.0 dB @ 3.2 kHz`, `-2.8 dB @ 9.5 kHz`, `14.5 kHz` LPF, 7 persistent shared DSP buses).
+  - **Slow network or no MP3:** plays the rebuilt **Warm Web Audio v3 Engine** (band-limited `PeriodicWave` analog wavetables + anti-fatigue velvet EQ: `-4.0 dB @ 3.2 kHz`, `-2.8 dB @ 9.5 kHz`, `14.5 kHz` LPF, 7 persistent shared DSP buses).
   - **Classic Mode (`modernAudioMix: false`):** Live click-free A/B switch to warm 16-bit YM2612 FM.
   - **65 Dual-Mode SFX (`src/audio/sfx.ts`):** Adds `gun_laser`, `gun_smg`, `gun_arcane`, `grenade_bounce`, and `gun_empty_click` across Modern and Classic modes.
   - **Hard Acoustic CI Gate (`tools/qa_audio_audit.py`):** All 21 MP3s verified for Centroid `850–1650 Hz`, `2.5–6.5 kHz <= 5.5%`, Harsh/Body `<= -10.5 dB`, `-14.0 ± 1.2 LUFS`, True Peak `<= -0.8 dBTP` (`0` clips), and Loop-Seam `< -42 dB`.
 
 ---
 
-## 6. Pi Zero 2 W VRAM, Audio & Single-File Standalone Budget Guardrails
+## 6. Pi Zero 2 W VRAM, Audio & Budget Guardrails
 
 | Metric | v1.2 (`5cea056`) | v2.0 Wave 4 | v2.1 Wave 5 | v3.0 Wave 6 Actual | Hard Guardrail |
 |---|---|---|---|---|---|
@@ -97,7 +97,6 @@ v3.0 keeps scene files lean and zero-duplication across brawler, horizontal race
 | Uncompressed RGBA8 VRAM | `45.79 MB` | `50.30 MB` | `52.57 MB` | **`59.35 MB`** *(`4.65 MB` under WARN)* | **WARN `64 MB` / FAIL `72 MB`** |
 | Max Single Texture Edge | `1224×96` | `1224×96` | `1224×96` | **`1224×96`** *(V3 heroes `960×960`)* | **`<= 1280px`** (Pi VideoCore IV safe) |
 | Studio MP3 Soundtrack (21) | — | — | — | **`6.03 MiB`** *(`< 9 MB` 2-track LRU RAM)* | **`<= 6.5 MiB`** disk / 2-track LRU |
-| Offline Standalone HTML | `11.76 MiB` | `12.69 MiB` | `13.31 MiB` | **`14.01 MiB`** *(`0` embedded MP3s)* | **WARN `15.0 MiB` / FAIL `16.0 MiB`** |
 | Web Audio Fallback Voices | `<= 34` / `<= 22` | `<= 36` / `<= 22` | `<= 36` / `<= 22` | **`<= 36` / `<= 22` lowCpu** | Zero voice theft; 7 persistent DSP buses |
 
 

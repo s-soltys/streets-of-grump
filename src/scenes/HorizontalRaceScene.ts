@@ -60,17 +60,21 @@ import type {
 } from '../types/game';
 
 /**
- * W2-R: RIFT HIGHWAY - High-Speed Horizontal Racing / Shooter Stage (480x360).
+ * W2-R: THE BREXIT - high-speed horizontal race and shooter (480x360).
  *
- * 60-second Berlin-to-Fantasy dimensional highway chase supporting full 1P + 2P Co-op:
- * - 5 smooth highway lanes (LANE_YS = [212, 242, 272, 302, 332]), steering x in [44..290]
+ * 60 seconds through the tunnel, 1P or 2P:
+ * - 5 lanes (LANE_YS = [212, 242, 272, 302, 332]), steering x in [44..290]
  * - Hero-specific auto-fire weapon patterns (shared via RaceWeaponPatterns.ts)
- * - Hover-hop Jump over Violet Rift Barriers (CLEAN JUMP! +200)
- * - Boost Ramps auto-launching over Rift Chasms through Golden Star Ring arcs
- * - 0-HP Turbo Ram Shield smashing Roadblocks & Rival Bikers (RAM KILL! +400)
- * - Live 600ms Driver Swap with bench gray-health regen & independent 2P rejoin
- * - Climactic Retcon Pursuit Turret chase boss (kill +4000 OR escape clear at 62s +1500)
+ * - Hop over red tape gates (CLEAN JUMP! +200)
+ * - Ramps launch over gaps in the road through coin arcs
+ * - 0-HP turbo ram smashes barriers & rivals (RAM KILL! +400)
+ * - Live 600ms driver swap with bench gray-health regen & independent 2P rejoin
+ * - Toll booth chase boss (kill +4000 OR escape clear at 62s +1500)
  */
+
+/** Rival traffic in race-hazards.png. */
+const BUS_FRAME = 5;
+const COURIER_FRAME = 6;
 
 const DEFAULT_LANE_YS = [212, 242, 272, 302, 332] as const;
 const PLAYER_MIN_X = 44;
@@ -114,30 +118,6 @@ const BOSS_MINE_PATTERNS: ReadonlyArray<readonly number[]> = [
   [0, 2, 3],
   [0, 1, 3]
 ];
-
-const DEFAULT_RACE_CONFIG: HorizontalRaceConfig = {
-  trackLength: 28000,
-  durationSec: 62,
-  baseScrollSpeed: 285,
-  turboScrollSpeed: 400,
-  laneYs: DEFAULT_LANE_YS,
-  walkMinY: PLAYER_MIN_Y,
-  walkMaxY: PLAYER_MAX_Y,
-  playerMinX: PLAYER_MIN_X,
-  playerMaxX: PLAYER_MAX_X,
-  bossChaseStartDist: 21000,
-  bossChaseStartSec: DEFAULT_BOSS_WARN_SEC,
-  bossHp: 420,
-  bossHpHard: 520,
-  bossName: 'RETCON TURRET',
-  bossHudKey: 'hud-jk',
-  skyKey: 'sky-rift-highway',
-  farKey: 'far-berlin-skyline',
-  farKeyPhase2: 'far-fantasy-islands',
-  roadKey: 'road-rift-highway',
-  music: 'rift_highway',
-  events: []
-};
 
 interface PlayerBike {
   playerIndex: 0 | 1;
@@ -326,7 +306,7 @@ interface ScheduledEncounter {
 
 export class HorizontalRaceScene extends Phaser.Scene {
   private stageDef!: StageDef;
-  private raceConfig: HorizontalRaceConfig = DEFAULT_RACE_CONFIG;
+  private raceConfig!: HorizontalRaceConfig;
   private laneYs: readonly number[] = DEFAULT_LANE_YS;
   private bossWarnSec = DEFAULT_BOSS_WARN_SEC;
   private bossEnterSec = DEFAULT_BOSS_WARN_SEC + 3.2;
@@ -342,12 +322,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
   // Parallax & Highway layers
   private skyTile!: Phaser.GameObjects.TileSprite;
-  private farBerlinTile: Phaser.GameObjects.TileSprite | null = null;
-  private farFantasyTile: Phaser.GameObjects.TileSprite | null = null;
   private roadTile!: Phaser.GameObjects.TileSprite;
-  private roadFallbackDashes: Phaser.GameObjects.Rectangle[] = [];
-  private riftOverlayRect!: Phaser.GameObjects.Rectangle;
-  private lastRiftOverlayColor = 0x7c3aed;
   private speedLines: SpeedLine[] = [];
   private sparks: SparkParticle[] = [];
 
@@ -371,7 +346,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private raceTimeSec = 0;
   private scrollSpeedPx = 265;
   private displayedSpeedKmh = 172;
-  private riftCrossfade = 0;
   private bossPhaseActive = false;
   private ringsCollected = 0;
   private startAtBoss = false;
@@ -419,26 +393,11 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
   public init(data?: StageInitData): void {
     const requestedId = data?.stageId ?? sessionStore.state.currentStageId ?? 'w2-r';
-    const def = getStageDef(requestedId);
-    this.stageDef = def.id === 'w2-r' || requestedId !== 'w2-r' ? def : {
-      ...def,
-      id: 'w2-r',
-      worldIndex: 1,
-      stageNumber: 'W2-R',
-      title: 'RIFT HIGHWAY',
-      subtitle: 'BERLIN TO FANTASY',
-      mode: 'horizontal_race',
-      music: 'rift_highway',
-      timeLimit: 65,
-      worldClearAfter: 2,
-      nextCutsceneId: 'fantasy_intro'
-    };
+    const requested = getStageDef(requestedId);
+    this.stageDef = requested.horizontalRace ? requested : getStageDef('w2-r');
     sessionStore.state.currentStageId = this.stageDef.id;
 
-    this.raceConfig = {
-      ...DEFAULT_RACE_CONFIG,
-      ...(this.stageDef.horizontalRace ?? {})
-    };
+    this.raceConfig = this.stageDef.horizontalRace!;
     this.laneYs =
       this.raceConfig.laneYs && this.raceConfig.laneYs.length === 5
         ? this.raceConfig.laneYs
@@ -463,8 +422,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.raceTimeSec = 0;
     this.scrollSpeedPx = this.getScheduledBaseScrollSpeed(0);
     this.displayedSpeedKmh = Math.round((this.scrollSpeedPx / 285) * 185);
-    this.riftCrossfade = 0;
-    this.lastRiftOverlayColor = 0x7c3aed;
     this.bossPhaseActive = false;
     this.ringsCollected = 0;
     sessionStore.results.beginAttempt();
@@ -506,7 +463,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.schedule = [];
     this.speedLines = [];
     this.sparks = [];
-    this.roadFallbackDashes = [];
     this.activeTimers = [];
     this.activeTweens = [];
   }
@@ -566,7 +522,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
     // Support ?stage=w2-r&boss=1 deep-link jumping directly to boss warning
     if (this.startAtBoss) {
       this.raceTimeSec = this.bossWarnSec - 0.15;
-      this.riftCrossfade = 1.0;
       this.scrollSpeedPx = 360;
       this.displayedSpeedKmh = Math.round((360 / 285) * 185);
       for (let i = 0; i < this.schedule.length; i++) {
@@ -574,7 +529,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
           this.schedule[i].fired = true;
         }
       }
-      this.applyCrossfadeVisuals();
     }
 
     const hudInit: HudInitData = {
@@ -674,7 +628,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.projectiles.length = 0;
     this.speedLines.length = 0;
     this.sparks.length = 0;
-    this.roadFallbackDashes.length = 0;
     this.hitSetPool.length = 0;
     this.boss = null;
     this.schedule.length = 0;
@@ -712,109 +665,18 @@ export class HorizontalRaceScene extends Phaser.Scene {
       .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x0b081b)
       .setDepth(STAGE_DEPTHS.SKY - 5);
 
-    // 1. Sky / Rift Vortex band (y = 54..202)
-    const skyKey = this.textures.exists(this.raceConfig.skyKey)
-      ? this.raceConfig.skyKey
-      : this.textures.exists('sky-rift-highway')
-        ? 'sky-rift-highway'
-        : this.textures.exists('sky-glasgow-rift')
-          ? 'sky-glasgow-rift'
-          : 'sky-berlin-night';
+    // Tunnel wall (y = 54..204)
+    this.skyTile = this.add
+      .tileSprite(0, 54, GAME_WIDTH, 150, this.raceConfig.skyKey)
+      .setOrigin(0, 0)
+      .setDepth(STAGE_DEPTHS.SKY);
 
-    if (this.textures.exists(skyKey)) {
-      this.skyTile = this.add
-        .tileSprite(0, 54, GAME_WIDTH, 150, skyKey)
-        .setOrigin(0, 0)
-        .setDepth(STAGE_DEPTHS.SKY);
-    } else {
-      // Pure procedural gradient fallback if even legacy skies are absent
-      const g = this.add.graphics().setDepth(STAGE_DEPTHS.SKY);
-      g.fillGradientStyle(0x160a2e, 0x160a2e, 0x3b1263, 0x3b1263, 1);
-      g.fillRect(0, 54, GAME_WIDTH, 150);
-      this.skyTile = this.add
-        .tileSprite(0, 54, GAME_WIDTH, 150, '__DEFAULT')
-        .setOrigin(0, 0)
-        .setAlpha(0)
-        .setDepth(STAGE_DEPTHS.SKY);
-    }
-
-    // 2. Far Horizon Crossfade: Berlin Skyline -> Fantasy Islands/Castle
-    const berlinKey = this.textures.exists(this.raceConfig.farKey)
-      ? this.raceConfig.farKey
-      : 'far-berlin-skyline';
-    if (this.textures.exists(berlinKey)) {
-      this.farBerlinTile = this.add
-        .tileSprite(0, 54, GAME_WIDTH, 148, berlinKey)
-        .setOrigin(0, 0)
-        .setAlpha(0.86)
-        .setTint(0xd8b4fe)
-        .setDepth(STAGE_DEPTHS.FAR_LANDMARK);
-    }
-
-    const fantasyKey =
-      this.raceConfig.farKeyPhase2 && this.textures.exists(this.raceConfig.farKeyPhase2)
-        ? this.raceConfig.farKeyPhase2
-        : this.textures.exists('far-fantasy-islands')
-          ? 'far-fantasy-islands'
-          : 'far-fantasy-castle';
-    if (this.textures.exists(fantasyKey)) {
-      this.farFantasyTile = this.add
-        .tileSprite(0, 54, GAME_WIDTH, 148, fantasyKey)
-        .setOrigin(0, 0)
-        .setAlpha(0)
-        .setTint(0xf5e1ff)
-        .setDepth(STAGE_DEPTHS.FAR_LANDMARK + 1);
-    }
-
-    // Subtle rift energy wash between sky & highway
-    this.riftOverlayRect = this.add
-      .rectangle(CENTER_X, 128, GAME_WIDTH, 148, 0x7c3aed, 0.08)
-      .setDepth(STAGE_DEPTHS.MIDGROUND);
-
-    // 3. Glowing 5-Lane Highway Deck (y = 198..360)
-    const hasCustomRoad = this.textures.exists(this.raceConfig.roadKey);
-    const hasRiftRoad = hasCustomRoad || this.textures.exists('road-rift-highway');
-    const roadKey = hasCustomRoad
-      ? this.raceConfig.roadKey
-      : this.textures.exists('road-rift-highway')
-        ? 'road-rift-highway'
-        : 'road-berlin';
-
-    if (this.textures.exists(roadKey)) {
-      this.roadTile = this.add
-        .tileSprite(0, 198, GAME_WIDTH, 162, roadKey)
-        .setOrigin(0, 0)
-        .setTint(0x8890b0)
-        .setDepth(STAGE_DEPTHS.ROAD);
-    } else {
-      this.add
-        .rectangle(CENTER_X, 279, GAME_WIDTH, 162, 0x16182c)
-        .setDepth(STAGE_DEPTHS.ROAD);
-      this.roadTile = this.add
-        .tileSprite(0, 198, GAME_WIDTH, 162, '__DEFAULT')
-        .setOrigin(0, 0)
-        .setAlpha(0)
-        .setDepth(STAGE_DEPTHS.ROAD);
-    }
-
-    // Crisp neon highway guardrails (top y=198 & bottom y=354)
-    this.add.rectangle(CENTER_X, 198, GAME_WIDTH, 3, 0x48e0f0, 0.85).setDepth(STAGE_DEPTHS.ROAD_FX);
-    this.add.rectangle(CENTER_X, 200, GAME_WIDTH, 1, 0xc084fc, 0.7).setDepth(STAGE_DEPTHS.ROAD_FX);
-    this.add.rectangle(CENTER_X, 353, GAME_WIDTH, 3, 0xc084fc, 0.8).setDepth(STAGE_DEPTHS.ROAD_FX);
-    this.add.rectangle(CENTER_X, 356, GAME_WIDTH, 2, 0x48e0f0, 0.65).setDepth(STAGE_DEPTHS.ROAD_FX);
-
-    // Disable fallback dashes (alpha = 0) whenever custom road-rift-highway is loaded to eliminate asphalt noise
-    if (!hasRiftRoad) {
-      for (let li = 0; li < this.laneYs.length - 1; li++) {
-        const divY = Math.round((this.laneYs[li] + this.laneYs[li + 1]) * 0.5);
-        for (let d = 0; d < 8; d++) {
-          const dash = this.add
-            .rectangle(d * 68 + 20, divY, 26, 2, li % 2 === 0 ? 0x48e0f0 : 0xc084fc, 0.42)
-            .setDepth(STAGE_DEPTHS.ROAD_FX);
-          this.roadFallbackDashes.push(dash);
-        }
-      }
-    }
+    // Five-lane road (y = 198..360); the 150px tile is stretched to the taller deck
+    this.roadTile = this.add
+      .tileSprite(0, 198, GAME_WIDTH, 162, this.raceConfig.roadKey)
+      .setOrigin(0, 0)
+      .setTileScale(1, 162 / 150)
+      .setDepth(STAGE_DEPTHS.ROAD);
   }
 
   private rebuildSpeedLines(): void {
@@ -848,25 +710,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
         speedMult: 1.4 + Math.random() * 0.8,
         baseLen: len
       });
-    }
-  }
-
-  private applyCrossfadeVisuals(): void {
-    const cf = clamp(this.riftCrossfade, 0, 1);
-    if (this.farBerlinTile) {
-      this.farBerlinTile.setAlpha(0.86 * (1 - cf));
-    }
-    if (this.farFantasyTile) {
-      this.farFantasyTile.setAlpha(0.92 * cf);
-    }
-    if (this.riftOverlayRect) {
-      const pulse = 0.07 + 0.08 * Math.sin(this.raceTimeSec * 4.2);
-      this.riftOverlayRect.setAlpha(pulse + cf * 0.06);
-      const targetColor = cf > 0.72 ? 0xa855f7 : 0x7c3aed;
-      if (this.lastRiftOverlayColor !== targetColor) {
-        this.lastRiftOverlayColor = targetColor;
-        this.riftOverlayRect.setFillStyle(targetColor);
-      }
     }
   }
 
@@ -1151,16 +994,16 @@ export class HorizontalRaceScene extends Phaser.Scene {
       ease: 'Quad.easeOut',
       onComplete: () => flash.destroy()
     });
-    this.spawnPopup('RIFT BREACH!', CENTER_X, 138, 0xe879f9);
+    this.spawnPopup('MIND THE GAP!', CENTER_X, 138, 0xe879f9);
   }
 
   private triggerBossWarning(): void {
     this.bossPhaseActive = true;
     this.safeSfx('boss_warning');
     this.setMusicIntensity(1);
-    const bossLabel = this.raceConfig.bossName || 'RETCON TURRET';
+    const bossLabel = this.raceConfig.bossName;
     this.bossBanner = `WARNING! ${bossLabel}`;
-    this.bossTagline = 'PURSUIT TURRET MK-IV';
+    this.bossTagline = 'CUSTOMS CONTROL - PLEASE FORM A QUEUE';
     this.bossHudKey = this.raceConfig.bossHudKey ?? 'hud-jk';
     this.bossBannerMs = 3100;
     this.addShake(3.2, 240);
@@ -1413,9 +1256,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
       const chasmCont = this.add.container(chasmX, midY).setDepth(STAGE_DEPTHS.ROAD_FX + 2);
       const voidRect = this.add
         .rectangle(0, 0, chasmW, spanH + 8, 0x070312, 0.95)
-        .setStrokeStyle(2, 0xc084fc, 0.9);
-      const innerCrack = this.add.rectangle(0, 0, chasmW - 14, spanH - 6, 0x3b0764, 0.55);
-      const shimmer = this.add.rectangle(0, 0, chasmW - 30, 4, 0xe879f9, 0.7);
+        .setStrokeStyle(2, 0x48e0f0, 0.9);
+      const innerCrack = this.add.rectangle(0, 0, chasmW - 14, spanH - 6, 0x0b3a4a, 0.55);
+      const shimmer = this.add.rectangle(0, 0, chasmW - 30, 4, 0x9be7f5, 0.7);
       chasmCont.add([voidRect, innerCrack, shimmer]);
 
       this.obstacles.push({
@@ -1551,7 +1394,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     let sprite: Phaser.GameObjects.Sprite | null = null;
     if (this.hasRaceHazards) {
       sprite = this.add
-        .sprite(SPAWN_X, y + 4, 'race-hazards', 5)
+        .sprite(SPAWN_X, y + 4, 'race-hazards', Math.random() < 0.5 ? BUS_FRAME : COURIER_FRAME)
         .setOrigin(0.5, 0.78)
         .setScale(0.74)
         .setDepth(y);
@@ -1758,8 +1601,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
       visual.add(sprite);
     } else {
       // Menacing Retcon Quill Pursuit Gunship Turret fallback
-      const backWing = this.add.triangle(16, -24, -22, 16, 26, -18, 22, 22, 0x3b0764).setStrokeStyle(2, 0xc084fc);
-      const lowWing = this.add.triangle(16, 24, -22, -16, 26, 18, 22, -22, 0x3b0764).setStrokeStyle(2, 0xc084fc);
+      const backWing = this.add.triangle(16, -24, -22, 16, 26, -18, 22, 22, 0x1f2937).setStrokeStyle(2, 0xffcf44);
+      const lowWing = this.add.triangle(16, 24, -22, -16, 26, 18, 22, -22, 0x1f2937).setStrokeStyle(2, 0xffcf44);
       const hull = this.add.ellipse(0, 0, 74, 46, 0x1e1636).setStrokeStyle(3, 0xe879f9);
       const barrelTop = this.add.rectangle(-34, -10, 28, 8, 0x475569).setStrokeStyle(1, 0xffcf44);
       const barrelBot = this.add.rectangle(-34, 10, 28, 8, 0x475569).setStrokeStyle(1, 0xffcf44);
@@ -1796,7 +1639,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     };
 
     this.hudBuilder.setEnemy(
-      this.raceConfig.bossName || 'RETCON TURRET',
+      this.raceConfig.bossName,
       maxHp,
       maxHp,
       2,
@@ -1853,7 +1696,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.safeSfx('boss_transform');
       this.addShake(3.8, 260);
       this.triggerHitZoom(1.04, 150);
-      this.spawnPopup('TURRET OVERDRIVE!', b.x - 44, b.y - 62, 0xf472b6);
+      this.spawnPopup('EXTRA PAPERWORK!', b.x - 44, b.y - 62, 0xf472b6);
       this.warnAndSpawnDrone(0);
       this.trackTimer(350, () => this.warnAndSpawnDrone(4));
     }
@@ -1938,7 +1781,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
     // Keep HUD boss bar synced with zero allocations
     this.hudBuilder.setEnemy(
-      this.raceConfig.bossName || 'RETCON TURRET',
+      this.raceConfig.bossName,
       Math.max(0, b.hp),
       b.maxHp,
       2,
@@ -1962,11 +1805,11 @@ export class HorizontalRaceScene extends Phaser.Scene {
           .setScale(1, 0.45);
         const centerLine = this.add.rectangle(beamEndX * 0.5, ly, beamEndX, 2, 0xffcf44, 0.85);
         const mark1 = this.add
-          .bitmapText(180, ly, FONT_SMALL, '<< LASER >>', 8)
+          .bitmapText(180, ly, FONT_SMALL, '<< FORMS >>', 8)
           .setOrigin(0.5)
           .setTint(0xffcf44);
         const mark2 = this.add
-          .bitmapText(Math.min(320, beamEndX - 42), ly, FONT_SMALL, '<< LASER >>', 8)
+          .bitmapText(Math.min(320, beamEndX - 42), ly, FONT_SMALL, '<< FORMS >>', 8)
           .setOrigin(0.5)
           .setTint(0xff4c4c);
         b.laserTelegraphBands.push(band);
@@ -1996,7 +1839,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     b.hp = 0;
     this.damageBatcher.flushAll(this.onFlushDamageNumber);
     this.hudBuilder.setEnemy(
-      this.raceConfig.bossName || 'RETCON TURRET',
+      this.raceConfig.bossName,
       0,
       b.maxHp,
       2,
@@ -2126,7 +1969,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     } else {
       fmSynth.playTrack('stage_clear');
     }
-    this.bossBanner = killedBoss ? 'GUNSHIP DESTROYED!' : 'PORTAL BREACHED!';
+    this.bossBanner = killedBoss ? 'TOLL BOOTH CLOSED!' : 'YOU HAVE LEFT!';
     this.bossTagline = 'WELCOME TO FANTASY REALM';
     this.bossHudKey = undefined;
     this.bossBannerMs = killedBoss ? 1250 : 950;
@@ -2366,7 +2209,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
           timeLeft: Math.max(0, Math.round(this.escapeClearSec - this.raceTimeSec)),
           stageScore: sessionStore.results.stageScore,
           mode: 'horizontal_race',
-          extraBonusLabel: 'RIFT RINGS',
+          extraBonusLabel: 'GOLD COINS',
           extraBonusValue: this.ringsCollected * 250
         };
         this.scene.stop('HudScene');
@@ -2424,8 +2267,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
     // Crossfade horizon 18s -> 41s
     if (this.raceTimeSec >= 18) {
-      this.riftCrossfade = clamp((this.raceTimeSec - 18) / 23, 0, 1);
-      this.applyCrossfadeVisuals();
     }
 
     // Trigger scripted encounters
@@ -2472,20 +2313,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private updateParallaxAndSpeedlines(dtSec: number, roadPxPerSec: number): void {
-    this.skyTile.tilePositionX += roadPxPerSec * 0.16 * dtSec;
-    if (this.farBerlinTile && this.farBerlinTile.alpha > 0.01) {
-      this.farBerlinTile.tilePositionX += roadPxPerSec * 0.34 * dtSec;
-    }
-    if (this.farFantasyTile && this.farFantasyTile.alpha > 0.01) {
-      this.farFantasyTile.tilePositionX += roadPxPerSec * 0.34 * dtSec;
-    }
+    this.skyTile.tilePositionX += roadPxPerSec * 0.5 * dtSec;
     this.roadTile.tilePositionX += roadPxPerSec * dtSec;
-
-    for (let i = 0; i < this.roadFallbackDashes.length; i++) {
-      const d = this.roadFallbackDashes[i];
-      d.x -= roadPxPerSec * dtSec;
-      if (d.x < -30) d.x += 544;
-    }
 
     const boostScale = clamp(roadPxPerSec / 285, 1, 1.8);
     for (let i = 0; i < this.speedLines.length; i++) {
@@ -2863,7 +2692,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
             ob.hitPlayerMask |= pBit;
             bike.vz = 260;
             this.damagePlayerBike(bike, 14);
-            this.spawnPopup('RIFT JOLT!', bike.x, bike.y - 38, 0xe879f9);
+            this.spawnPopup('RED TAPE!', bike.x, bike.y - 38, 0xe879f9);
           }
         } else if (ob.kind === 'rift_barrier') {
           if (bike.z >= ob.heightZ) {
@@ -2878,7 +2707,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
             if (!bike.clearedBarriers.has(ob.id)) {
               bike.clearedBarriers.add(ob.id);
               this.awardScore(bike.playerIndex, 150, bike.x, bike.y - 40);
-              this.spawnPopup('RIFT PHASE! +150', bike.x, bike.y - 40, 0x48e0f0);
+              this.spawnPopup('TAPE CUT! +150', bike.x, bike.y - 40, 0x48e0f0);
               this.registerComboHit(bike.playerIndex);
             }
           } else if ((ob.hitPlayerMask & pBit) === 0) {
@@ -2983,7 +2812,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
           this.awardScore(bike.playerIndex, pts, r.x, r.y - r.z - 28);
           this.safeSfx(streak >= 3 ? 'combo_rank' : 'pickup_score');
           this.spawnFx('star_burst', r.x, r.y - r.z - 12, 0xffcf44, 0.72);
-          this.spawnPopup(`STAR RING +${pts}`, r.x, r.y - r.z - 32, 0xffcf44);
+          this.spawnPopup(`COIN +${pts}`, r.x, r.y - r.z - 32, 0xffcf44);
           this.registerComboHit(bike.playerIndex);
           break;
         }
@@ -3081,9 +2910,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
         en.x += en.vx * dtSec;
         en.weavePhase += en.weaveSpeed * dtSec;
         en.y = clamp(en.baseY + Math.sin(en.weavePhase) * en.weaveAmp, PLAYER_MIN_Y + 4, PLAYER_MAX_Y - 4);
-        if (en.sprite && this.hasRaceHazards) {
-          en.sprite.setFrame(Math.floor(en.animMs / 100) % 2 === 0 ? 5 : 6);
-        }
         if (!en.hasFired && en.x <= 420) {
           if (en.fireTimerMs > 0) {
             en.fireTimerMs -= dtMs;
@@ -3207,10 +3033,10 @@ export class HorizontalRaceScene extends Phaser.Scene {
     if (!(this.boss && !this.boss.defeated && !this.boss.escaped)) {
       const label =
         en.kind === 'rival_biker'
-          ? 'SPELL-BIKER'
+          ? Number(en.sprite?.frame.name) === BUS_FRAME ? 'RED BUS' : 'COURIER'
           : en.kind === 'rift_drone'
-            ? 'RIFT DRONE'
-            : 'RIFT MINE';
+            ? 'FORM DRONE'
+            : 'TAPE MINE';
       this.hudBuilder.setEnemy(label, Math.max(0, en.hp), en.maxHp, 1, false);
       this.lastHudEnemyTimerMs = 2600;
     }
@@ -3642,7 +3468,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setTint(0xffcf44);
     const sub = this.add
-      .bitmapText(0, 10, FONT_SMALL, this.stageDef.subtitle || 'BERLIN TO FANTASY', 8)
+      .bitmapText(0, 10, FONT_SMALL, this.stageDef.subtitle, 8)
       .setOrigin(0.5)
       .setTint(0x48e0f0);
     card.add([plate, title, sub]);

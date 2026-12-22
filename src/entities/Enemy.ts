@@ -2,8 +2,9 @@ import Phaser from 'phaser';
 import { ENEMY_DEFS } from '../data/enemies';
 import { resolveEntitySize } from '../data/entitySizes';
 import * as motion from '../systems/CombatMotion';
+import { ENEMY_BRAINS, type EnemyBrain, type EnemyWorld } from '../systems/EnemyBrains';
 import { BOSS_V4_FRAMES, BOSS_EXTENDED_FRAMES, ENEMY_EXTENDED_FRAMES, ENEMY_V4_FRAMES, ENEMY_FRAMES } from '../data/spriteFrames';
-import type { Difficulty, EnemyDef, EnemyType, EntitySizeProfile } from '../types/game';
+import type { Difficulty, EnemyDef, EnemyRole, EnemyShotKind, EnemyType, EntitySizeProfile, ItemType } from '../types/game';
 import type { FighterEntity } from './Fighter';
 
 export type EnemyState =
@@ -34,6 +35,20 @@ export interface EnemyHitResult {
   wallJuggle?: boolean;
 }
 
+/** Everything an enemy needs from the stage it fights in. */
+export interface EnemyCallbacks {
+  /** Returns true when the blow connected (or the hero had to dodge it). */
+  onMeleeHit: (enemy: EnemyEntity, dmg: number, reachX: number, knock: boolean) => boolean;
+  onCastProjectile: (enemy: EnemyEntity, spread?: boolean) => void;
+  onEnemyShot: (enemy: EnemyEntity, kind: EnemyShotKind) => void;
+  onBossSlam: (enemy: EnemyEntity, color: number) => void;
+  onJkMeteor: (x: number, groundY: number) => void;
+  onNextForm: (enemy: EnemyEntity) => void;
+  onDrop: (item: ItemType, x: number, groundY: number) => void;
+  onCry: (enemy: EnemyEntity, text: string) => void;
+  world: EnemyWorld;
+}
+
 type PlannedEnemyMove = 'attack1' | 'attack2' | 'charge' | 'slam' | 'guard' | 'teleport' | 'jk_meteor';
 
 const ENEMY_GRAVITY_Z = 960; // 1.5x of legacy 640
@@ -42,17 +57,33 @@ const ENEMY_GRAVITY_Z = 960; // 1.5x of legacy 640
 const BOSS_STRIDE_PX: Partial<Record<EnemyType, number>> = {
   baki: 74,
   sven: 82,
-  conehead: 82,
   yujiro: 84,
+  duke_horse: 116,
+  duke: 80,
+  leeroy: 78,
+  uglysonic: 74,
+  sephiganon: 80,
+  jk_draft: 72,
   jk: 72,
   jk_beast: 118
+};
+
+const CHARGING_ROLES: ReadonlySet<EnemyRole> = new Set<EnemyRole>([
+  'rusher', 'midboss', 'boss_duke', 'boss_leeroy', 'boss_sonic', 'boss_seph', 'boss_sven', 'boss_baki', 'boss_yujiro', 'boss_beast'
+]);
+
+const AFTERIMAGE_TINT: Partial<Record<EnemyRole, number>> = {
+  boss_baki: 0xf97316,
+  boss_yujiro: 0xef4444,
+  boss_sonic: 0x60a5fa,
+  boss_leeroy: 0xffcf44
 };
 
 const MUTATION_ANIM = 'mutation-jk:mutate';
 
 export class EnemyEntity {
   public readonly scene: Phaser.Scene;
-  public readonly def: EnemyDef;
+  public def: EnemyDef;
   public readonly sizeProfile: EntitySizeProfile;
   public readonly difficulty: Difficulty;
   public readonly displayName: string;
@@ -139,11 +170,26 @@ export class EnemyEntity {
   private grappleBreakMs = 0;
   private thrownEchoAccumMs = 0;
 
+  // Scratch space for this enemy's brain, see src/systems/EnemyBrains.ts.
+  private readonly brain?: EnemyBrain;
+  private world?: EnemyWorld;
+  public brainMs = 0;
+  public brainCount = 0;
+  public wanderX: number;
+  public awake = false;
+  /** Attacks go straight through. */
+  public intangible = false;
+  private dizzyMs = 0;
+  private frameSec = 0;
+  private turnMs = 0;
+  private cried = false;
+  private dropped = false;
+
   public dead = false;
   private knockedFlat = false;
   private baseTint = 0xffffff;
   private deathTimerMs = 0;
-  public defeatSubPhase: 'none' | 'boss_stagger' | 'boss_collapse' | 'normal_fall' = 'none';
+  public defeatSubPhase: 'none' | 'boss_stagger' | 'boss_collapse' | 'normal_fall' | 'escape' = 'none';
   private defeatElapsedMs = 0;
   private defeatBurstStage = 0;
   private normalShudderMs = 0;
@@ -158,6 +204,8 @@ export class EnemyEntity {
   ) {
     this.scene = scene;
     this.def = ENEMY_DEFS[type];
+    this.brain = this.def.brain && ENEMY_BRAINS[this.def.brain];
+    this.wanderX = x;
     this.sizeProfile = resolveEntitySize(this.def);
     this.difficulty = difficulty;
     const pool = this.def.variants;
@@ -235,7 +283,51 @@ export class EnemyEntity {
 
   /** Dead, dying or mid-mutation: attacks pass through without hits, numbers or combo credit. */
   public isUntouchable(): boolean {
-    return this.dead || this.state === 'dying' || this.state === 'mutate';
+    return this.dead || this.intangible || this.state === 'dying' || this.state === 'mutate';
+  }
+
+  /** The wave can end without this one. A sleeper only counts once somebody woke it. */
+  public isBystander(): boolean {
+    return Boolean(this.def.bystander) && !this.awake;
+  }
+
+  /** Stands there and takes it. Hits do not end it early. */
+  public makeDizzy(ms: number): void {
+    this.clearSlamWarning();
+    this.clearTelegraphGlint();
+    this.state = 'hurt';
+    this.stateTimerMs = ms;
+    this.dizzyMs = ms;
+    this.vx = 0;
+    this.superArmor = 0;
+    this.bossPoiseBurstMs = 0;
+    this.bossHitStreak = 0;
+    this.attackCooldownMs = Math.max(this.attackCooldownMs, ms + 400);
+    this.playAnim(this.scene.anims.exists(`${this.def.textureKey}:dizzy`) ? 'dizzy' : 'hurt', false);
+  }
+
+  /** Waits in place, flat on the floor or just standing around. */
+  public rest(lyingDown: boolean): void {
+    this.state = 'idle';
+    if (!lyingDown) {
+      this.playAnim('idle', true);
+      return;
+    }
+    this.sprite.stop();
+    this.sprite.setFrame(ENEMY_FRAMES.knockdown[0]);
+  }
+
+  public walkTo(x: number, groundY: number, speedFactor: number): void {
+    this.facing = x >= this.worldX ? 1 : -1;
+    this.moveToward(x, groundY, speedFactor, this.frameSec);
+  }
+
+  /** Leaves without being beaten. */
+  public vanish(): void {
+    if (this.dead || this.state === 'dying') return;
+    this.enterDyingState(this.facing);
+    this.defeatSubPhase = 'escape';
+    this.dropped = true;
   }
 
   /** Last hit point gone, but there is another form: double over, then hand over to the director. */
@@ -302,6 +394,12 @@ export class EnemyEntity {
     this.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
   }
 
+  /** The gate into the arena is not for everybody: some are already lying there. */
+  public placeInArena(x: number): void {
+    this.worldX = this.prevWorldX = this.wanderX = x;
+    this.state = 'idle';
+  }
+
   public startSkyDrop(startZ = 240): void {
     this.z = startZ;
     this.vz = -120;
@@ -328,6 +426,15 @@ export class EnemyEntity {
     if (this.sizeProfile.sizeClass === 'colossus') return { rx: 150, ry: 54 };
     if (this.sizeProfile.sizeClass === 'large_boss') return { rx: 112, ry: 42 };
     return { rx: 88, ry: 34 };
+  }
+
+  /** Second wind: harder hits, more armor and, if drawn, the torn-shirt sheet from here on. */
+  public unleash(): void {
+    this.ogreUnleashed = true;
+    const key = this.def.rageTextureKey;
+    if (!key || !this.scene.textures.exists(key)) return;
+    this.def = { ...this.def, textureKey: key };
+    this.sprite.setTexture(key, this.sprite.frame.name);
   }
 
   public playAnim(suffix: string, ignoreIfPlaying = true): void {
@@ -496,6 +603,7 @@ export class EnemyEntity {
     const floorHp = this.scriptedInvincibleFloor > 0 ? Math.ceil(this.maxHp * this.scriptedInvincibleFloor) : 0;
     this.hp = Math.max(floorHp, this.hp - effDmg);
     this.triggerSquash(0.87, 1.12, 115);
+    if (this.world) this.brain?.onHurt?.(this, this.world);
 
     if (this.hp <= 0 && this.def.nextForm) {
       this.collapseIntoNextForm(dirFrom);
@@ -505,6 +613,13 @@ export class EnemyEntity {
     if (this.hp <= 0) {
       this.enterDyingState(dirFrom);
       return { killed: true, blocked: false, wallJuggle: inWallJuggleWindow || undefined };
+    }
+
+    if (this.dizzyMs > 0) {
+      this.hitFlashMs = 100;
+      this.sprite.setTint(0xffffff);
+      this.sprite.setTintMode(Phaser.TintModes.FILL);
+      return { killed: false, blocked: false };
     }
 
     // Crisp SoR4 corner Wall-Bounce Juggle follow-up pop (max 2 pops per knockdown!)
@@ -653,6 +768,15 @@ export class EnemyEntity {
     this.hitFlashMs = 110;
     this.sprite.setTint(0xffffff);
     this.sprite.setTintMode(Phaser.TintModes.FILL);
+    this.intangible = false;
+    this.dizzyMs = 0;
+
+    if (this.def.escapes) {
+      this.defeatSubPhase = 'escape';
+      this.vx = dirFrom * 40;
+      this.playAnim('hurt', false);
+      return;
+    }
 
     if (this.def.isBoss) {
       // Phase 1: Dramatic stagger-recoil + rapid shudder + 3 staggered bursts (0..750ms) -> Phase 2 collapse (750..1550ms)
@@ -851,7 +975,22 @@ export class EnemyEntity {
     if (this.def.role === 'caster') {
       return !inMelee || absX > 78 ? 'attack2' : 'attack1';
     }
-    if (this.def.role === 'boss_cone' || this.def.role === 'boss_sven') {
+    if (this.def.role === 'slammer') {
+      return this.def.tuning?.leap || inMelee ? 'slam' : 'attack1';
+    }
+    if (this.def.role === 'boss_leeroy') {
+      if (!inMelee || roll < 0.5) return 'charge';
+      return roll < 0.8 ? 'attack1' : 'slam';
+    }
+    if (this.def.role === 'boss_sonic') {
+      return !inMelee || roll < 0.4 ? 'charge' : 'attack1';
+    }
+    if (this.def.role === 'boss_seph') {
+      if (!inMelee) return 'charge';
+      if (roll < 0.22) return 'guard';
+      return phase >= 2 && roll < 0.42 ? 'slam' : 'attack1';
+    }
+    if (this.def.role === 'boss_duke' || this.def.role === 'boss_sven') {
       if (!inMelee && inChargeRange) {
         if (phase >= 2 && inSlamRange && roll < 0.38) return 'slam';
         return 'charge';
@@ -894,17 +1033,14 @@ export class EnemyEntity {
     walkMinY: number,
     walkMaxY: number,
     canTakeAttackSlot: boolean,
-    callbacks: {
-      onMeleeHit: (enemy: EnemyEntity, dmg: number, reachX: number, knock: boolean) => void;
-      onCastProjectile: (enemy: EnemyEntity, spread?: boolean) => void;
-      onBossSlam: (enemy: EnemyEntity, color: number) => void;
-      onJkMeteor: (x: number, groundY: number) => void;
-      onNextForm: (enemy: EnemyEntity) => void;
-    },
+    callbacks: EnemyCallbacks,
     realDtMs = dtMs,
     sharedView?: { readonly scrollX: number; readonly viewWidth: number }
   ): void {
     if (this.dead) return;
+    this.world = callbacks.world;
+    this.frameSec = dtSec;
+    this.brain?.tick?.(this, callbacks.world, dtMs);
 
     if (this.partnerBusyMs > 0) this.partnerBusyMs = Math.max(0, this.partnerBusyMs - dtMs);
     if (this.bossPoiseBurstMs > 0) {
@@ -930,6 +1066,29 @@ export class EnemyEntity {
 
     if (this.state === 'dying') {
       this.defeatElapsedMs += realDtMs;
+      if (!this.dropped && this.def.dropOnDefeat) {
+        callbacks.onDrop(this.def.dropOnDefeat, this.worldX, this.groundY);
+      }
+      this.dropped = true;
+
+      if (this.defeatSubPhase === 'escape') {
+        this.worldX += this.vx * dtSec;
+        this.vx *= Math.pow(0.05, dtSec);
+        const gone = Math.max(0, (this.defeatElapsedMs - 260) / 420);
+        if (gone > 0 && this.defeatBurstStage === 0) {
+          this.defeatBurstStage = 1;
+          this.onGroundImpact?.(this.worldX, this.groundY, false);
+        }
+        this.sprite.setAlpha(Math.max(0, 1 - gone));
+        this.shadow.setAlpha(Math.max(0, 0.7 * (1 - gone)));
+        if (gone >= 1) {
+          this.dead = true;
+          this.destroy();
+          return;
+        }
+        this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX - 36, lockMaxX + 36);
+        return;
+      }
 
       if (this.defeatSubPhase === 'boss_stagger' || this.defeatSubPhase === 'boss_collapse') {
         // Iconic Streets of Rage 2/4 multi-phase Boss Defeat Drama (#166 / #169 Sec 1B)
@@ -1255,6 +1414,7 @@ export class EnemyEntity {
 
     if (this.state === 'hurt' || this.state === 'guard') {
       this.stateTimerMs -= dtMs;
+      this.dizzyMs = Math.max(0, this.dizzyMs - dtMs);
       this.worldX += this.vx * dtSec;
       this.vx *= Math.pow(0.05, dtSec);
       if (this.state === 'guard' && this.hitFlashMs <= 0) {
@@ -1352,10 +1512,10 @@ export class EnemyEntity {
 
     if (this.state === 'windup') {
       this.stateTimerMs -= dtMs;
-      this.facing = dx >= 0 ? 1 : -1;
+      this.faceTarget(dx, dtMs);
 
       // Non-obscuring modern-retro telegraph: subtle warm MULTIPLY pulse + crisp 4-point arcade star glint!
-      const isRowling = this.def.role === 'boss_jk' || this.def.role === 'boss_beast';
+      const isRowling = this.isRowling();
       const telegraphColor =
         this.plannedMove === 'charge'
           ? 0xff5252
@@ -1400,6 +1560,7 @@ export class EnemyEntity {
         this.spellFired = false;
         this.slamFired = false;
         const phase = this.getBossPhase();
+        const tuning = this.def.tuning;
 
         if (this.plannedMove === 'jk_meteor') {
           this.clearSlamWarning();
@@ -1422,13 +1583,23 @@ export class EnemyEntity {
         } else if (this.plannedMove === 'slam') {
           this.state = 'slam';
           this.stateTimerMs = this.def.role === 'boss_yujiro' ? 620 : 580;
+          if (tuning?.leap) {
+            // Up and over, landing where the hero stands now.
+            this.z = 1;
+            this.vz = 340;
+            this.vx = Phaser.Math.Clamp(dx / 0.66, -260, 260);
+          }
           if (this.def.isBoss) this.superArmor = Math.max(this.superArmor, this.getMaxSuperArmor());
           this.playAnim(this.def.role === 'boss_beast' ? 'roar' : 'attack2', false);
         } else if (this.plannedMove === 'charge') {
           this.clearSlamWarning();
           this.state = 'charge';
           if (this.def.isBoss) this.superArmor = Math.max(this.superArmor, this.getMaxSuperArmor());
-          if (this.def.role === 'boss_baki') {
+          if (tuning?.chargeSpeed) {
+            this.stateTimerMs = tuning.chargeMs ?? 500;
+            this.vx = this.facing * tuning.chargeSpeed;
+            this.playAnim('attack2', false);
+          } else if (this.def.role === 'boss_baki') {
             this.stateTimerMs = 500;
             this.vx = this.facing * (phase === 3 ? 315 : 282);
             this.playAnim('attack2', false);
@@ -1436,7 +1607,7 @@ export class EnemyEntity {
             this.stateTimerMs = 580;
             this.vx = this.facing * 238;
             this.playAnim('attack1', false);
-          } else if (this.def.role === 'boss_cone' || this.def.role === 'boss_sven' || this.def.role === 'boss_beast') {
+          } else if (this.def.role === 'boss_sven' || this.def.role === 'boss_beast') {
             this.stateTimerMs = 640;
             this.vx = this.facing * (phase === 3 ? 252 : 214);
             this.playAnim('attack1', false);
@@ -1490,7 +1661,11 @@ export class EnemyEntity {
       this.stateTimerMs -= dtMs;
       if (!this.attackHitDone && this.stateTimerMs < 200) {
         this.attackHitDone = true;
-        callbacks.onMeleeHit(this, this.def.attackDamage, this.def.attackRangeX, this.def.isBoss);
+        const knock = this.def.isBoss || Boolean(this.def.tuning?.knockdown);
+        if (!callbacks.onMeleeHit(this, this.def.attackDamage, this.def.attackRangeX, knock)) {
+          this.brain?.onMiss?.(this, callbacks.world);
+          if (this.dizzyMs > 0) return;
+        }
       }
       if (this.stateTimerMs <= 0) {
         this.state = 'idle';
@@ -1521,7 +1696,9 @@ export class EnemyEntity {
         }
       } else if ((this.def.role === 'caster' || this.def.role === 'boss_jk') && !this.spellFired && this.stateTimerMs < 240) {
         this.spellFired = true;
-        callbacks.onCastProjectile(this, this.def.role === 'boss_jk' && this.getBossPhase() >= 2);
+        const shot = this.def.tuning?.shot;
+        if (shot) callbacks.onEnemyShot(this, shot.kind);
+        else callbacks.onCastProjectile(this, this.def.role === 'boss_jk' && this.getBossPhase() >= 2);
       }
       if (this.stateTimerMs <= 0) {
         this.state = 'idle';
@@ -1536,14 +1713,18 @@ export class EnemyEntity {
     if (this.state === 'charge') {
       this.stateTimerMs -= dtMs;
       this.worldX += this.vx * dtSec;
-      if ((this.def.role === 'boss_baki' || this.def.role === 'boss_yujiro') && !false) {
+      if (this.brain?.charging) {
+        this.brain.charging(this, target, callbacks.world, [lockMinX, lockMaxX]);
+        if (this.state !== 'charge') return;
+      }
+      if (AFTERIMAGE_TINT[this.def.role] !== undefined) {
         this.afterimageAccum += dtMs;
         if (this.afterimageAccum >= 52) {
           this.afterimageAccum = 0;
           const ghost = this.scene.add.sprite(this.sprite.x, this.sprite.y, this.def.textureKey, this.sprite.frame.name);
           ghost.setOrigin(0.5, this.sizeProfile.footAnchorY / this.sizeProfile.frameHeight);
           ghost.setFlipX(this.sprite.flipX);
-          ghost.setTint(this.def.role === 'boss_yujiro' ? 0xef4444 : 0xf97316);
+          ghost.setTint(AFTERIMAGE_TINT[this.def.role] ?? 0xffffff);
           ghost.setAlpha(0.45);
           ghost.setDepth(this.groundY - 0.5);
           this.scene.tweens.add({ targets: ghost, alpha: 0, duration: 190, onComplete: () => ghost.destroy() });
@@ -1575,27 +1756,26 @@ export class EnemyEntity {
       }
       // Handle dramatic sky-drop landing (used by Yujiro Hanma!)
       if (this.z > 0) {
+        this.worldX += this.vx * dtSec;
         this.z += this.vz * dtSec;
         this.vz -= 1020 * dtSec;
         if (this.z <= 0) {
           this.z = 0;
           this.vz = 0;
+          this.vx = 0;
           this.clearSlamWarning();
           this.triggerSquash(1.15, 0.85, 125);
           this.onGroundImpact?.(this.worldX, this.groundY, true);
           if (!this.slamFired) {
             this.slamFired = true;
-            callbacks.onBossSlam(this, this.def.role === 'boss_yujiro' ? 0xef4444 : 0xf97316);
+            callbacks.onBossSlam(this, this.getBossAuraColor());
           }
           this.stateTimerMs = Math.min(this.stateTimerMs, 280);
         }
       } else if (!this.slamFired && this.stateTimerMs < 280) {
         this.slamFired = true;
         this.clearSlamWarning();
-        if (this.def.role === 'boss_sven') callbacks.onBossSlam(this, 0x38bdf8);
-        else if (this.def.role === 'boss_cone') callbacks.onBossSlam(this, 0xf97316);
-        else if (this.def.role === 'boss_yujiro') callbacks.onBossSlam(this, 0xef4444);
-        else if (this.def.role === 'boss_beast') callbacks.onBossSlam(this, 0xc084fc);
+        callbacks.onBossSlam(this, this.getBossAuraColor());
       }
       if (this.stateTimerMs <= 0 && this.z <= 0) {
         this.clearSlamWarning();
@@ -1618,7 +1798,11 @@ export class EnemyEntity {
     }
 
     // Tactical flank slot pacing (persistent flankSign flips only at arena edges to eliminate magnet oscillation!)
-    this.facing = dx >= 0 ? 1 : -1;
+    this.faceTarget(dx, dtMs);
+    if (this.brain?.think?.(this, target, callbacks.world, dtMs, [lockMinX, lockMaxX])) {
+      this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 18, lockMaxX - 18);
+      return;
+    }
     if (!canTakeAttackSlot && !this.def.isBoss) {
       if (this.flankSign === -1 && target.worldX - 96 < lockMinX + 36) this.flankSign = 1;
       else if (this.flankSign === 1 && target.worldX + 96 > lockMaxX - 36) this.flankSign = -1;
@@ -1638,40 +1822,37 @@ export class EnemyEntity {
       absX <= 280 &&
       absY <= 32;
     const inChargeRange =
-      (this.def.role === 'rusher' ||
-        this.def.role === 'midboss' ||
-        this.def.role === 'boss_cone' ||
-        this.def.role === 'boss_sven' ||
-        this.def.role === 'boss_baki' ||
-        this.def.role === 'boss_yujiro' ||
-        this.def.role === 'boss_beast') &&
-      absX >= 80 &&
-      absX <= 235 &&
+      CHARGING_ROLES.has(this.def.role) &&
+      absX >= (this.def.tuning?.chargeRange?.[0] ?? 80) &&
+      absX <= (this.def.tuning?.chargeRange?.[1] ?? 235) &&
       absY <= this.sizeProfile.meleeDepthToleranceY + 4;
 
-    if (this.attackCooldownMs <= 0 && (inMelee || inSpellRange || inChargeRange)) {
+    const inLeapRange = Boolean(this.def.tuning?.leap) && visible && absX <= 190 && absY <= 40;
+
+    if (this.attackCooldownMs <= 0 && (inMelee || inSpellRange || inChargeRange || inLeapRange)) {
       this.plannedMove = this.chooseNextMove(absX, inMelee, inSpellRange, inChargeRange);
       this.state = 'windup';
       const isHard = this.difficulty === 'hard';
+      if (this.def.cry && !this.cried) {
+        this.cried = true;
+        callbacks.onCry(this, this.def.cry);
+      }
+      const tuning = this.def.tuning;
       // Fair readable windup windows (#163 Sec 3B #3): slam 460/390, charge 360/300, grunt melee 240/200!
       if (this.plannedMove === 'slam') {
         this.stateTimerMs = isHard ? 390 : 460;
         if (this.def.isBoss) this.superArmor = Math.max(this.superArmor, this.getMaxSuperArmor());
-        const slamColor =
-          this.def.role === 'boss_sven'
-            ? 0x38bdf8
-            : this.def.role === 'boss_yujiro' || this.def.role === 'boss_beast'
-              ? this.getBossAuraColor()
-              : 0xf97316;
-        this.showSlamWarning(slamColor);
+        this.showSlamWarning(this.getBossAuraColor());
       } else if (this.plannedMove === 'jk_meteor') {
         this.stateTimerMs = isHard ? 300 : 360;
         this.superArmor = Math.max(this.superArmor, this.getMaxSuperArmor());
       } else if (this.plannedMove === 'charge') {
-        this.stateTimerMs = isHard ? 300 : 360;
+        this.stateTimerMs = tuning?.chargeWindupMs ?? 360;
+        if (isHard) this.stateTimerMs *= 0.84;
         if (this.def.isBoss) this.superArmor = Math.max(this.superArmor, this.getMaxSuperArmor());
       } else {
-        this.stateTimerMs = this.def.isBoss ? (isHard ? 210 : 250) : (isHard ? 200 : 240);
+        this.stateTimerMs = tuning?.windupMs ?? (this.def.isBoss ? 250 : 240);
+        if (isHard) this.stateTimerMs *= 0.84;
       }
       // Heavy grunts get brief 1-hit poise during windup
       if (this.sizeProfile.sizeClass === 'heavy' && !this.def.isBoss) {
@@ -1700,6 +1881,17 @@ export class EnemyEntity {
     this.syncVisuals(dtSec, walkMinY, walkMaxY, lockMinX + 18, lockMaxX - 18);
   }
 
+  /** Slow turners keep their back to whoever walked around them. */
+  private faceTarget(dx: number, dtMs: number): void {
+    const wanted = dx >= 0 ? 1 : -1;
+    if (wanted === this.facing) {
+      this.turnMs = 0;
+      return;
+    }
+    this.turnMs += dtMs;
+    if (this.turnMs >= (this.def.tuning?.turnMs ?? 0)) this.facing = wanted;
+  }
+
   private moveToward(goalX: number, goalY: number, speedFactor: number, dtSec: number): void {
     const mx = goalX - this.worldX;
     const my = goalY - this.groundY;
@@ -1711,15 +1903,16 @@ export class EnemyEntity {
     }
     this.state = 'walk';
     this.playAnim('walk', true);
-    this.worldX += (mx / dist) * this.def.walkSpeedX * speedFactor * dtSec;
-    this.groundY += (my / dist) * this.def.walkSpeedY * speedFactor * dtSec;
+    const pace = speedFactor * dtSec * (this.world ? this.brain?.speed?.(this.world) ?? 1 : 1);
+    this.worldX += (mx / dist) * this.def.walkSpeedX * pace;
+    this.groundY += (my / dist) * this.def.walkSpeedY * pace;
   }
 
   private sampleMotion(): motion.Pose | undefined {
     const total = this.sprite.texture.frameTotal - 1;
     const boss = this.def.isBoss && !this.def.isMidBoss;
     if (this.state === 'walk' || this.state === 'enter') {
-      if (total < 16 || this.def.type === 'blackmage') return;
+      if (total < 16 || this.def.hover) return;
       const seq = boss ? (total >= 48 ? BOSS_V4_FRAMES.walk : BOSS_EXTENDED_FRAMES.walk) : ENEMY_EXTENDED_FRAMES.walk;
       const gait = motion.enemyStride(this.stridePhase, (this.worldX - this.prevWorldX) * this.facing,
         this.groundY - this.prevGroundY, BOSS_STRIDE_PX[this.def.type] ?? this.sizeProfile.strideCyclePx, seq);
@@ -1730,7 +1923,7 @@ export class EnemyEntity {
       const threshold = this.state === 'attack1' ? 200 : this.def.role === 'boss_baki' ? 220 : 240;
       if (total < (boss ? 48 : 24)) {
         if (total < 16) return;
-        return motion.compactStrike(this.stateTimerMs, this.strikeDuration, threshold, boss, this.state === 'attack2');
+        return motion.compactStrike(this.stateTimerMs, this.strikeDuration, threshold, boss, this.state === 'attack2', total === 20 ? 3 : undefined);
       }
       const seq = (boss ? BOSS_V4_FRAMES : ENEMY_V4_FRAMES)[this.state];
       return motion.enemyStrike(seq, this.stateTimerMs, this.strikeDuration, threshold);
@@ -1801,9 +1994,9 @@ export class EnemyEntity {
     this.shadow.setScale(this.shadowBaseScaleX * sc, this.shadowBaseScaleY * sc);
     this.shadow.setDepth(this.groundY - 1);
 
-    // Gentle hover bob for the floating Retcon Mage
+    // Floating enemies bob a little.
     const hover =
-      this.state !== 'dying' && this.state !== 'knockdown' && this.def.type === 'blackmage'
+      this.state !== 'dying' && this.state !== 'knockdown' && this.def.hover
         ? Math.round(Math.sin(this.scene.time.now * 0.007) * 2) + 2
         : 0;
     this.sprite.setPosition(rx + this.jitterOffsetX + (pose?.x ?? 0) * this.facing, Math.round(this.groundY - this.z - hover));
@@ -1823,8 +2016,14 @@ export class EnemyEntity {
       }
     } else if (isTumbleState && this.z > 2 && !this.isThrowHoisted) {
       this.sprite.setAngle(Phaser.Math.Clamp(-this.vz * 0.055, -14, 12) * this.facing);
+    } else if (this.def.role === 'boss_sonic' && this.state === 'charge') {
+      // Curled up: roll around the middle of the ball instead of his feet.
+      this.sprite.setOrigin(0.5, (this.sizeProfile.footAnchorY - 28) / this.sizeProfile.frameHeight);
+      this.sprite.y -= 28;
+      this.sprite.setAngle((this.scene.time.now * 0.9 * this.facing) % 360);
     } else if (this.sprite.angle !== 0) {
       this.sprite.setAngle(0);
+      this.sprite.setOrigin(0.5, this.sizeProfile.footAnchorY / this.sizeProfile.frameHeight);
     }
 
     // Single composed scale pass: P05 squash-stretch -> P14 get-up rise -> P13 boss-only very subtle breathing
@@ -1848,10 +2047,16 @@ export class EnemyEntity {
     this.updateArmorAura();
   }
 
+  private isRowling(): boolean {
+    return this.def.role === 'boss_jk' || this.def.role === 'boss_beast';
+  }
+
   private getBossAuraColor(): number {
     if (this.def.role === 'boss_yujiro') return 0xef4444;
-    if (this.def.role === 'boss_sven') return 0x38bdf8;
-    if (this.def.role === 'boss_jk' || this.def.role === 'boss_beast') return 0xc084fc;
+    if (this.def.role === 'boss_sven' || this.def.role === 'boss_sonic') return 0x38bdf8;
+    if (this.def.role === 'boss_seph') return 0x84cc16;
+    if (this.def.role === 'boss_leeroy') return 0xffcf44;
+    if (this.isRowling()) return 0xc084fc;
     return 0xf97316;
   }
 

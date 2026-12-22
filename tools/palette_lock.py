@@ -10,7 +10,7 @@ Pure Python + Pillow (zero numpy dependency):
      reference `f0`, pulling hue/saturation/value drift back into tight lock while
      preserving highlight/shadow pixel-art shading.
   3. Quantizes and saves RGBA sprite sheets as lossless indexed PNG-8 (`mode='P'`
-     with exact `tRNS` alpha index 0), cutting disk & standalone HTML size ~74%.
+     with exact `tRNS` alpha index 0), cutting disk size ~74%.
 """
 
 from __future__ import annotations

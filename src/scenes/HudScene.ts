@@ -26,7 +26,6 @@ const ENEMY_BAR_COLORS = [0xe63946, 0xffd633, 0x3be07e, 0xc084fc] as const;
 const MAX_ARMOR_PIPS = 5;
 
 const BOSS_HUD_TO_ANIM: Readonly<Record<string, string>> = {
-  'hud-boss_cone': 'portrait-boss-conehead-anim',
   'hud-boss_sven': 'portrait-boss-sven-anim',
   'hud-boss_baki': 'portrait-boss-baki-anim',
   'hud-boss_yujiro': 'portrait-boss-yujiro-anim',
@@ -392,7 +391,7 @@ export class HudScene extends Phaser.Scene {
     const raceBg = this.add.rectangle(CENTER_X, 65, 232, 14, 0x070914, 0.86).setStrokeStyle(1, 0xa855f7);
     const raceProgBg = this.add.rectangle(244, 65, 88, 5, 0x1b1f38).setStrokeStyle(1, 0x384166);
     this.raceProgFill = this.add.rectangle(200, 65, 0, 4, 0x48e0f0).setOrigin(0, 0.5);
-    this.raceRingsText = this.add.bitmapText(128, 61, FONT_SMALL, 'RINGS:00', 8).setTint(0xffcf44);
+    this.raceRingsText = this.add.bitmapText(128, 61, FONT_SMALL, 'COINS:00', 8).setTint(0xffcf44);
     this.raceSpeedText = this.add.bitmapText(352, 61, FONT_SMALL, '285KMH', 8).setOrigin(1, 0).setTint(0x48e0f0);
 
     const p1TurboBg = this.add.rectangle(62, 65, 108, 14, 0x070914, 0.86).setStrokeStyle(1, 0xf5b942);
@@ -819,7 +818,7 @@ export class HudScene extends Phaser.Scene {
     const rings = Math.max(0, Math.floor(race.ringsCollected));
     if (rings !== this.lastRaceRings) {
       this.lastRaceRings = rings;
-      this.raceRingsText.setText(`RINGS:${String(rings).padStart(2, '0')}`);
+      this.raceRingsText.setText(`COINS:${String(rings).padStart(2, '0')}`);
     }
     const kmh = Math.max(0, Math.round(race.speedKmh));
     if (kmh !== this.lastRaceSpeed) {
@@ -1169,7 +1168,7 @@ export class HudScene extends Phaser.Scene {
 
     const barW = twoPlayer ? (hasArmor ? 96 : 134) : (hasPortrait ? 158 : 179);
     const barH = twoPlayer ? 4 : 6;
-    const trimmedName = e.name.slice(0, twoPlayer ? 10 : 14);
+    const trimmedName = e.name.slice(0, twoPlayer ? 13 : 17);
     if (this.lastEnemyName !== trimmedName) {
       this.lastEnemyName = trimmedName;
       this.compactEnemyName.setText(trimmedName);

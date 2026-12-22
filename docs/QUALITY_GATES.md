@@ -13,7 +13,6 @@ npm run qa:assets -- --strict          # Pure Python + Pillow CI harness (all 9 
 python3 tools/qa_audio_audit.py --all  # Symbolic + acoustic FFT/LUFS/True-Peak/Loop-Seam audit on all 21 MP3s -> exit 0
 npm run typecheck                      # TypeScript strict check (tsc --noEmit) -> exit 0
 npm run build:prod                     # Production bundle (Studio stripped, 21 MP3s preserved) -> exit 0
-npm run build:standalone               # Offline single-file HTML (< 15.0 MiB target, 0 embedded MP3s) -> exit 0
 ```
 
 Plus **mandatory visual inspection**: every newly generated or modified sprite sheet, portrait strip, weapon rig sheet, or stage layer MUST be inspected on a zoomed contact sheet / diff heatmap via `view_file` (never ship blind on numbers alone).
@@ -91,7 +90,7 @@ Wave 6 permanently eliminated emotion-jumping dialogue portraits (where talking 
 2. **Zero Chroma-Key Fringe (`0.00%`), `sel-out` Contours & Dark-Fighter Rim Lift:**
    - Extract on solid `#FF00FF` (or `#00FF00` for magenta/violet art) via 8-CC segmentation, 3-ring despill, crisp alpha thresholding, `min_island_px=10` cleanup, hue-tinted dark contours (`sel-out`), and cool cyan/lavender rim lift on dark silhouettes.
 3. **Living Sanctuary Integrity Gate (`sanctuary`, Gate 3C):**
-   - `public/assets/art/bg-corvid-sanctuary.png` (`480×360` RGB): **0 baked static sky-bird blobs**, 0 frozen feathers, dormant floor runes.
+   - `public/assets/art/bg-alexanderplatz.png`: opaque `480×360`.
    - `corvid-sanctuary.png` (`256×192`, `4×4`) & `corvid-elder.png` (`384×160`, `4×2`): 0 empty frames, `0.0%` chroma, perched talon `maxY` spread `<= 1px`.
    - `PERCH_SLOTS` in `CorvidRitualScene.ts`: all coordinates within `[8..472, 48..348]`, `0` Act 4 banner overlaps `(67..413, 10..74)`.
 
@@ -107,8 +106,8 @@ Every scrolling stage uses the declarative 5-layer `StageVisualTemplate` rendere
 | **L1 Far Landmark** | `far-*.png` (`768×164`, train `768×120`) | RGBA | `0.32×` | Transparent upper sky; seamless horizontal wrap |
 | **L2 Midground** | `mid-*.png` (`960×166`) | RGBA | `0.62×` | **Cutouts `>= 28%`** (target `35–55%`); premultiplied-alpha seamless wrap (`rawA <= 2.0`, slope `<= 2.0%`, cliff `<= 8px`) |
 | **L3 Horizontal Road** | `road-*.png` (`256×150`, `256×158` `W2-R`) | RGB | `1.00×` | Orthographic straightening; 2× horizontal wrap (`wrapMAD <= 18.0`, `ratio <= 2.25×`) |
-| **L3 Vertical Road (`W3-R`)** | `road-spire-ascent.png` (`320×256`) | RGB | Vertical Y | Excluded from H-wrap; **vertical wrap (`y=h-1 \| y=0`)**: `wrapMAD_Y <= 14.0`, `ratio <= 2.25×` |
-| **Vertical Side Wall (`W3-R`)** | `wall-spire-ascent.png` (`96×256`) | RGBA | `0.55×` Y | Mirrored right via `flipX`; **vertical wrap**: `wrapMAD_Y <= 16.0`, `rawA <= 2.0`, `0.0%` chroma |
+| **L3 Vertical Road (`W3-R`)** | `road-vice-sky.png` (`320×512`) | RGB | Vertical Y | Excluded from H-wrap; **vertical wrap (`y=h-1 \| y=0`)**: `wrapMAD_Y <= 14.0`, `ratio <= 2.25×` |
+| **Vertical Side Wall (`W3-R`)** | `wall-vice-sky.png` (`96×512`) | RGBA | `0.55×` Y | Mirrored right via `flipX`; **vertical wrap**: `wrapMAD_Y <= 16.0`, `rawA <= 2.0`, `0.0%` chroma |
 | **2D Arena Floor (`W3-B+`)** | `floor-*.png` (`256×256` tileable) | RGB | 2D X & Y | 2D tileable **H+V seamless wrap** (`wrapMAD_X <= 16.0`, `wrapMAD_Y <= 16.0`, ratios `<= 2.25×`) |
 | **L3.5 `ROAD_FX`** | Depth **`-5`** (`STAGE_DEPTHS.ROAD_FX`) | Runtime | `1.00×` | Wet shimmers, curb shadows, headlight pools, and rift reflections ALWAYS sit at depth `-5` |
 | **L4 Foreground** | `fg-*.png` (`960×360`) | RGBA | `1.22×` | **`>= 80%` empty transparent**; sparse ~480px framing; auto-dims during combat locks |
@@ -122,7 +121,7 @@ Every scrolling stage uses the declarative 5-layer `StageVisualTemplate` rendere
 
 *Streets of Grump* v3.0 adopts **Option C Hybrid Audio** (`src/audio/{fmSynth,tracks,sfx,trackManifest}.ts`, `tools/render_soundtrack.py`, `tools/qa_audio_audit.py`):
 - **Web / Desktop / GitHub Pages / Raspberry Pi Zero 2 W (`modern` default):** Lazy-streams **21 studio-mastered 96kbps VBR MP3 tracks** (`public/assets/audio/*.mp3`, **`6.03 MiB <= 6.5 MiB`**) decoded into a **2-track LRU cache (`< 9 MB` RAM)** with sample-exact looping (`loopStartSec`/`loopEndSec` in `trackManifest.ts`), smooth 180ms equal-power crossfades, shared 650Hz Pause muffle, warm dynamic combat EQ lift, and live FFT spectrum analysis.
-- **Offline Single-File Standalone HTML (`dist-standalone/streets-of-grump.html`) & Slow-Network Fallback:** Deliberately excludes `assets/audio/*.mp3` from Base64 embedding (`tools/build_standalone.py`) so the offline HTML stays cleanly `< 15.0 MiB` and automatically runs the rebuilt **Warm Web Audio v3 Engine** (band-limited `PeriodicWave` analog wavetables + anti-fatigue velvet master EQ: `-4.0 dB @ 3.2 kHz`, `-2.8 dB @ 9.5 kHz`, `14.5 kHz` LPF, zero stacked upper-mid spikes).
+- **Slow-Network Fallback:** automatically runs the rebuilt **Warm Web Audio v3 Engine** (band-limited `PeriodicWave` analog wavetables + anti-fatigue velvet master EQ: `-4.0 dB @ 3.2 kHz`, `-2.8 dB @ 9.5 kHz`, `14.5 kHz` LPF, zero stacked upper-mid spikes).
 - **Classic Mode (`modernAudioMix: false`):** Click-free live A/B switch to warm band-limited 16-bit YM2612-style FM synth.
 - **65 Dual-Mode SFX (`src/audio/sfx.ts`):** Includes 5 new v3.0 weapon SFX (`gun_laser`, `gun_smg`, `gun_arcane`, `grenade_bounce`, `gun_empty_click`), zero-click `attachCleanup` GC hygiene, and anti-stacking rate guards.
 
@@ -155,10 +154,10 @@ Every one of the 21 studio MP3s MUST pass all 6 hard acoustic measurements (zero
 3. **Never Call `this.tweens.killAll()`:** Track scene tweens, timers, and ephemeral FX in self-pruning `Set`s so active camera Wipe filters never freeze.
 4. **Zero-Allocation Hot Loops:** Pool per-frame HUD snapshots, `WeaponRigTransform` scratch structs, and hoisted `compactInPlace` predicates; dirty-check all `HudScene` writes; pre-bake static Graphics layers once.
 5. **Strict Printable ASCII (`32..126`) & Text-Fit Ceilings:**
-   - **Hard Gate (`ascii`):** `0` non-ASCII chars in comment-stripped `src/{scenes,entities,systems,data,config}/` (excl. Studio-only `storyArc.ts`).
+   - **Hard Gate (`ascii`):** `0` non-ASCII chars in comment-stripped `src/{scenes,entities,systems,data,config}/`.
    - **Hard Gate (`integrity`):** Every `IN_STAGE_BANTER` line ASCII `32..126` & `<= 46` chars; every `CUTSCENES` line ASCII `32..126` & `<= 4` BMFont-12 wrapped rows (`<= 104` chars hard cap; author new lines `<= 96` chars).
 
-### Pi Zero 2 W Hardware & Standalone Bundle Ceilings (Wave 6 v3.0 Actuals)
+### Pi Zero 2 W Hardware Ceilings (Wave 6 v3.0 Actuals)
 - **Active Uncompressed RGBA8 VRAM (`budget` Gate):**
   - Wave 6 v3.0 actual: **`59.35 MB`** across **`115`** active runtime PNGs (**`4.65 MB` below `64 MB WARN`**, **`12.65 MB` below `72 MB HARD FAIL`**!).
   - **`<= 64 MB`:** Safe upfront preload in `BootScene`.
@@ -166,7 +165,6 @@ Every one of the 21 studio MP3s MUST pass all 6 hard acoustic measurements (zero
   - **`> 72 MB`:** **HARD FAIL** — mandatory `WorldLoaderScene` lazy streaming.
 - **Single-Texture WebGL Ceiling:** Every active PNG MUST satisfy `max(width, height) <= 1280px` (V3 64f hero sheets strictly `960×960`).
 - **Studio Audio RAM & Bundle Ceiling:** 2-track decoded LRU `< 9 MB` RAM; 21 MP3s on disk `6.03 MiB <= 6.5 MiB`.
-- **Offline Standalone Bundle (`integrity` Gate):** `WARN > 15.0 MiB`, **HARD FAIL `> 16.0 MiB`**, **0 embedded `assets/audio/*.mp3`**.
 - **`piPerformanceMode` Caps:** Cap simultaneous Web Audio fallback voices `<= 22`, zero chorus LFO, auto-skip `bossIntroCards`, disable WebGL camera filters & heavy ghost afterimages, lock `CameraDirector2D` zoom to `1.0`, cap sanctuary ravens (`8`).
 
 ---
@@ -179,10 +177,10 @@ Every one of the 21 studio MP3s MUST pass all 6 hard acoustic measurements (zero
 | **2. Hero, Boss, Enemy & Biker Fidelity** | `characters` | Strict `--require-v3-heroes` (default ON): all `hero-*.png` `960×960` 64f V3 (`0` empty in `0..63`, `Walk10 adjFullIoU [0.58..0.84]`, `halfFullMax <= 0.79`, `torsoRet >= 0.85`, `Sprint6 headX <= 2.5px`, `Idle4 footSpan <= 3px`, `D1 >= 40px`, `I0!=I3 >= 100px`, `|h24-h47| <= 12px`, `f48/f50 >= 35px`, **64/64 `weaponSockets.ts` `alpha > 0`**); ALL 5 16f bosses (`[8..13,1,2]`), ALL 9 16f enemies + `miniboss-jock` (`[8..15]`), ALL 3 6f bikers (`864×120`): `halfLegIoU <= 0.68` (hover ok on `boss-jk`, `enemy-blackmage`), `torsoRet >= 0.84`, `footSpread <= 1px`, `headX <= 1.5px` (`<= 2.5px` Conehead), `0` chroma, `0` islands `<= 8px` | Hard Fail |
 | **3A. World Objects & Weapon Rig** | `world` | Exact dims for all 15 sheets incl. `held-weapons.png` (`720×60` 12f), `items.png` (`648×36` 18f), `hand-clasps.png` (`64×96` `4×6`), `fx-weapons.png` (`288×96` `6×2`) with `0` empty cells, `0.00%` chroma, `0` islands `<= 8px` + `0.00%` chroma across all sprite families | Hard Fail |
 | **3B. Seamless Stage Layers** | `stages` | `mid-*` `960×166`, cutout `>= 28%`, seamless alpha wrap (`rawA <= 2.0`); `fg-*` `960×360`, transparent `>= 80%`; horizontal `road-*` 2× wrap (`<= 18.0`, `<= 2.25×`, excludes vertical roads); `sky-*` `768×156` (`<= 12.0`) | Hard Fail (`WARN` -> Fail in `--strict`) |
-| **3C. Living Sanctuary** | `sanctuary` | `bg-corvid-sanctuary.png` `480×360` RGB w/ `0` baked sky-bird blobs; `corvid-sanctuary` & `corvid-elder` 0 empty, `0.0%` chroma, perched talon `maxY` spread `<= 1px`; `PERCH_SLOTS` in `[8..472, 48..348]` & `0` Act 4 banner overlaps `(67..413, 10..74)` | Hard Fail |
-| **3D. Race & Multi-Mode** | `race` | `race-bikes` (`12/12`, `noseX <= 2px`, `wheelY <= 3px`), `race-hazards` (`12/12`), `vertical-bikes` (`12/12`, cross-row `minY <= 2px`), `vertical-hazards` (`10/10`), vertical wrap on `road-spire-ascent` (`320×256` RGB, `wrapMAD_Y <= 14.0`, `<= 2.25×`) & `wall-spire-ascent` (`96×256` RGBA, `wrapMAD_Y <= 16.0`, `rawA <= 2.0`), auto 2D H+V wrap on future `floor-*.png` | Hard Fail |
-| **4A. BMFont ASCII Safety** | `ascii` | `0` non-ASCII chars in comment-stripped `src/{scenes,entities,systems,data,config}/` (excl. `storyArc.ts`) | Hard Fail |
+| **3C. Living Sanctuary** | `sanctuary` | `bg-alexanderplatz.png` opaque `480×360`; `corvid-sanctuary` & `corvid-elder` 0 empty, `0.0%` chroma, perched talon `maxY` spread `<= 1px`; `PERCH_SLOTS` in `[8..472, 48..348]` & `0` Act 4 banner overlaps `(67..413, 10..74)` | Hard Fail |
+| **3D. Race & Multi-Mode** | `race` | `race-bikes` (`12/12`, `noseX <= 2px`, `wheelY <= 3px`), `race-hazards` (`12/12`), `vertical-bikes` (`12/12`, cross-row `minY <= 2px`), `vertical-hazards` (`10/10`), vertical wrap on `road-vice-sky` (`320×512` RGB, `wrapMAD_Y <= 14.0`, `<= 2.25×`) & `wall-vice-sky` (`96×512` RGBA, `wrapMAD_Y <= 16.0`, `rawA <= 2.0`), auto 2D H+V wrap on future `floor-*.png` | Hard Fail |
+| **4A. BMFont ASCII Safety** | `ascii` | `0` non-ASCII chars in comment-stripped `src/{scenes,entities,systems,data,config}/` | Hard Fail |
 | **4B. Pi Zero 2 W Budget** | `budget` | Active RGBA8 VRAM `<= 72 MB` (`WARN` at `64 MB`; Wave 6 actual `59.35 MB` across `115` PNGs), every active texture `max(w, h) <= 1280px` | Hard Fail |
-| **5. Catalog, Audio & Boot Parity** | `integrity` | `MusicTrack === RAW_TRACKS === MUSIC_TRACK_CATALOG` (**`21/21`**), `public/assets/audio/*.mp3` ↔ `trackManifest.ts` (**`21/21`**, exact bytes, `<= 6.5 MiB`), `SfxName === sfx.ts switch === SFX_CATALOG` (**`65/65`** incl. 5 v3.0 weapon SFX), `0` invalid runtime audio literals, `IN_STAGE_BANTER` ASCII `<= 46` chars, `CUTSCENES` ASCII `<= 4` BMFont rows (`<= 104` chars), `BootScene.ts` ↔ `public/assets/{art,sprites,font}` 100% PNG parity (`audio/*.mp3` lazy-streamed), optional standalone HTML ceiling (`WARN > 15 MiB`, `FAIL > 16 MiB`, `0` embedded MP3s) | Hard Fail |
+| **5. Catalog, Audio & Boot Parity** | `integrity` | `MusicTrack === RAW_TRACKS === MUSIC_TRACK_CATALOG` (**`21/21`**), `public/assets/audio/*.mp3` ↔ `trackManifest.ts` (**`21/21`**, exact bytes, `<= 6.5 MiB`), `SfxName === sfx.ts switch === SFX_CATALOG` (**`65/65`** incl. 5 v3.0 weapon SFX), `0` invalid runtime audio literals, `IN_STAGE_BANTER` ASCII `<= 46` chars, `CUTSCENES` ASCII `<= 4` BMFont rows (`<= 104` chars), `BootScene.ts` ↔ `public/assets/{art,sprites,font}` 100% PNG parity (`audio/*.mp3` lazy-streamed) | Hard Fail |
 
 

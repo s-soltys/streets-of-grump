@@ -2,13 +2,12 @@ import { GAME_HEIGHT, STAGE_DEPTHS } from '../config/display';
 import type {
   AmbientPresetId,
   ParallaxLayerSpec,
-  StageDef,
-  StageVisualTemplate,
-  StageWeather
+  StageMood,
+  StageVisualTemplate
 } from '../types/game';
 
 /**
- * Canonical 5-layer vertical layout bands for the 480x360 Modern-Retro stage template.
+ * Vertical layout of the stage layers on the 480x360 canvas.
  *
  * Layer 0 (Sky, 0.12x):          y=55..211  (768x156 seamless RGB + ambient drift, flush under HUD & into road top)
  * Layer 1 (Far Landmarks, 0.32x):y=48..212  (768x164 seamless RGBA, transparent upper sky)
@@ -31,16 +30,6 @@ export const PARALLAX_BANDS = {
     lockDimAlpha: 0.08
   }
 } as const;
-
-export interface StageTemplateOverrides {
-  sky?: Partial<ParallaxLayerSpec>;
-  farLandmark?: Partial<ParallaxLayerSpec>;
-  midground?: Partial<ParallaxLayerSpec>;
-  road?: Partial<ParallaxLayerSpec>;
-  foreground?: Partial<ParallaxLayerSpec> | null;
-  midDynamicKey?: string;
-  curbShadowAlpha?: number;
-}
 
 function skyLayer(textureKey: string, driftSpeedX: number, extra?: Partial<ParallaxLayerSpec>): ParallaxLayerSpec {
   return {
@@ -105,49 +94,33 @@ function fgLayer(textureKey: string, extra?: Partial<ParallaxLayerSpec>): Parall
   };
 }
 
-/**
- * Reusable declarative visual templates for all 9 campaign stages.
- * Future Worlds 4+ can instantiate any preset with `buildStageTemplate(presetId, overrides)`
- * or compose new themes via `createCustomStageTemplate(...)`.
- */
+/** The new stage art carries its skyline inside a taller sky strip, so there is no far layer. */
+const FULL_SKY = { y: 46, height: 166 } as const;
+
+function streetTemplate(
+  name: string,
+  ambientPreset: AmbientPresetId,
+  mood: StageMood,
+  opts: { drift?: number; curb?: number; tint?: number; roadTint?: number; foreground?: string } = {}
+): StageVisualTemplate {
+  const tint = opts.tint === undefined ? {} : { tint: opts.tint };
+  return {
+    sky: skyLayer(`sky-${name}`, opts.drift ?? 5, { ...FULL_SKY, ...tint }),
+    farLandmark: farLayer(''),
+    midground: midLayer(`mid-${name}`, tint),
+    road: roadLayer(`road-${name}`, opts.roadTint === undefined ? tint : { tint: opts.roadTint }),
+    foreground: opts.foreground ? fgLayer(opts.foreground, { alpha: 0.22, lockDimAlpha: 0.08 }) : undefined,
+    ambientPreset,
+    mood,
+    curbShadowAlpha: opts.curb ?? 0.3
+  };
+}
+
+/** One look per campaign stage. */
 export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> = {
-  glasgow_neon_rain: {
-    sky: skyLayer('sky-glasgow-night', 7),
-    farLandmark: farLayer('far-glasgow-skyline'),
-    midground: midLayer('mid-glasgow-street'),
-    road: roadLayer('road-glasgow'),
-    foreground: fgLayer('fg-glasgow-street', { alpha: 0.24, lockDimAlpha: 0.08 }),
-    ambientPreset: 'glasgow_neon_rain',
-    curbShadowAlpha: 0.34
-  },
-  glasgow_subway_plaza: {
-    sky: skyLayer('sky-glasgow-night', 6),
-    farLandmark: farLayer('far-glasgow-skyline'),
-    midground: midLayer('mid-glasgow-subway'),
-    road: roadLayer('road-subway'),
-    foreground: fgLayer('fg-glasgow-street', { alpha: 0.22, lockDimAlpha: 0.08 }),
-    ambientPreset: 'glasgow_subway_plaza',
-    curbShadowAlpha: 0.32
-  },
-  glasgow_docks_rift: {
-    sky: skyLayer('sky-glasgow-rift', 11),
-    farLandmark: farLayer('far-glasgow-skyline', { tint: 0xdcc8ff }),
-    midground: midLayer('mid-glasgow-docks'),
-    road: roadLayer('road-docks'),
-    foreground: fgLayer('fg-glasgow-docks', { alpha: 0.25, lockDimAlpha: 0.08 }),
-    ambientPreset: 'glasgow_docks_rift',
-    curbShadowAlpha: 0.34
-  },
-  berlin_kotti_night: {
-    sky: skyLayer('sky-berlin-night', 8),
-    farLandmark: farLayer('far-berlin-skyline'),
-    midground: midLayer('mid-berlin-street'),
-    road: roadLayer('road-berlin'),
-    foreground: fgLayer('fg-berlin-urban', { alpha: 0.24, lockDimAlpha: 0.08 }),
-    ambientPreset: 'berlin_kotti_night',
-    curbShadowAlpha: 0.34
-  },
-  berlin_ubahn_express: {
+  berlin_prenzlberg: streetTemplate('prenzlberg', 'berlin_prenzlberg', 'leaves', { curb: 0.22 }),
+  berlin_club: streetTemplate('club', 'berlin_club', 'club', { curb: 0.34 }),
+  berlin_ubahn: {
     sky: skyLayer('sky-berlin-underground', 0, { scrollFactorX: 0.15 }),
     farLandmark: farLayer('sky-berlin-underground', {
       y: PARALLAX_BANDS.SKY.y,
@@ -160,139 +133,36 @@ export const STAGE_VISUAL_PRESETS: Record<AmbientPresetId, StageVisualTemplate> 
     midground: midLayer('mid-berlin-ubahn'),
     road: roadLayer('road-ubahn'),
     foreground: fgLayer('fg-berlin-urban', { alpha: 0.22, lockDimAlpha: 0.08 }),
-    ambientPreset: 'berlin_ubahn_express',
+    ambientPreset: 'berlin_ubahn',
+    mood: 'subway',
     curbShadowAlpha: 0.36
   },
-  berlin_fight_dome: {
-    sky: skyLayer('sky-berlin-underground', 4, { scrollFactorX: 0.14 }),
-    farLandmark: farLayer('far-baki-crowd', { scrollFactorX: 0.34 }),
-    midground: midLayer('mid-baki-arena'),
-    road: roadLayer('road-baki-arena'),
-    foreground: fgLayer('fg-berlin-urban', {
-      alpha: 0.22,
-      lockDimAlpha: 0.08,
-      tint: 0xffd8d8
-    }),
-    ambientPreset: 'berlin_fight_dome',
-    curbShadowAlpha: 0.38
-  },
-  rift_highway: {
-    sky: skyLayer('sky-rift-highway', 28, { scrollFactorX: 0.16 }),
-    farLandmark: farLayer('far-berlin-skyline', { scrollFactorX: 0.36, tint: 0xd8b4fe }),
-    midground: midLayer('mid-berlin-street', { scrollFactorX: 0.68, alpha: 0.72, tint: 0xc4b5fd }),
-    road: roadLayer('road-rift-highway'),
-    foreground: fgLayer('fg-berlin-urban', { alpha: 0.20, lockDimAlpha: 0.08, tint: 0xc084fc }),
-    ambientPreset: 'rift_highway',
-    curbShadowAlpha: 0.28
-  },
-  fantasy_emerald_meadow: {
-    sky: skyLayer('sky-fantasy-meadow', 9),
-    farLandmark: farLayer('far-fantasy-castle'),
-    midground: midLayer('mid-fantasy-zelda'),
-    road: roadLayer('road-zelda'),
-    foreground: fgLayer('fg-fantasy-ruins', { alpha: 0.26, lockDimAlpha: 0.08 }),
-    ambientPreset: 'fantasy_emerald_meadow',
-    curbShadowAlpha: 0.24
-  },
-  fantasy_sky_airship: {
-    sky: skyLayer('sky-fantasy-clouds', 34),
-    farLandmark: farLayer('far-fantasy-islands', { driftSpeedX: 14 }),
-    midground: midLayer('mid-fantasy-airship'),
-    road: roadLayer('road-airship'),
-    foreground: fgLayer('fg-fantasy-airship', { alpha: 0.24, lockDimAlpha: 0.08 }),
-    ambientPreset: 'fantasy_sky_airship',
-    curbShadowAlpha: 0.28
-  },
-  fantasy_retcon_throne: {
-    sky: skyLayer('sky-fantasy-storm', 18),
-    farLandmark: farLayer('far-fantasy-spires', { driftSpeedX: 6 }),
-    midground: midLayer('mid-fantasy-throne'),
-    road: roadLayer('road-throne'),
+  berlin_kotti: streetTemplate('kotti', 'berlin_kotti', 'drizzle', { curb: 0.34, foreground: 'fg-berlin-urban' }),
+  glasgow_street: streetTemplate('glasgow', 'glasgow_street', 'rain', { curb: 0.34, foreground: 'fg-glasgow-street' }),
+  glasgow_exchange: streetTemplate('exchange', 'glasgow_exchange', 'rain', { curb: 0.34 }),
+  glasgow_brexit: streetTemplate('brexit', 'glasgow_brexit', 'none', { drift: 28 }),
+  glasgow_cliff: streetTemplate('cliff', 'glasgow_cliff', 'storm', { drift: 16 }),
+  realm_orcrimmar: streetTemplate('orcrimmar', 'realm_orcrimmar', 'embers', { curb: 0.24 }),
+  realm_lair: streetTemplate('lair', 'realm_lair', 'embers', { drift: 0, curb: 0.34 }),
+  realm_greengrill: streetTemplate('greengrill', 'realm_greengrill', 'leaves', { drift: 12, curb: 0.2, roadTint: 0xc4d0c0 }),
+  realm_trailer: streetTemplate('greengrill', 'realm_trailer', 'embers', { drift: 9, curb: 0.3, tint: 0xffb48c }),
+  realm_crystal: streetTemplate('crystaltemple', 'realm_crystal', 'sparkles', { drift: 0 }),
+  realm_cathedral: {
+    sky: skyLayer('sky-fantasy-storm', 18, { tint: 0xffb070 }),
+    farLandmark: farLayer('far-fantasy-spires', { driftSpeedX: 6, tint: 0xffa060 }),
+    midground: midLayer('mid-fantasy-throne', { tint: 0xffc89a }),
+    road: roadLayer('road-throne', { tint: 0xffcfa4 }),
     foreground: fgLayer('fg-fantasy-throne', { alpha: 0.24, lockDimAlpha: 0.08 }),
-    ambientPreset: 'fantasy_retcon_throne',
+    ambientPreset: 'realm_cathedral',
+    mood: 'embers',
     curbShadowAlpha: 0.36
-  }
+  },
+  realm_vice: streetTemplate('vicebeach', 'realm_vice', 'breeze', { drift: 4, curb: 0.18, roadTint: 0xdccfe0 }),
+  realm_vice_sky: streetTemplate('vicebeach', 'realm_vice_sky', 'none', { drift: 14 }),
+  finale_fleet: streetTemplate('fleet', 'finale_fleet', 'breeze', { drift: 34 }),
+  finale_draft: streetTemplate('fleet', 'finale_draft', 'storm', { drift: 60, curb: 0.36, tint: 0xd9c2ff })
 };
 
-/**
- * Clones a canonical stage visual preset and cleanly applies optional overrides.
- */
-export function buildStageTemplate(
-  presetId: AmbientPresetId,
-  overrides?: StageTemplateOverrides
-): StageVisualTemplate {
-  const base = STAGE_VISUAL_PRESETS[presetId];
-  const fg =
-    overrides?.foreground === null
-      ? undefined
-      : base.foreground
-        ? { ...base.foreground, ...(overrides?.foreground ?? {}) }
-        : overrides?.foreground
-          ? fgLayer(overrides.foreground.textureKey ?? 'fg-glasgow-street', overrides.foreground)
-          : undefined;
-
-  return {
-    sky: { ...base.sky, ...(overrides?.sky ?? {}) },
-    farLandmark: { ...base.farLandmark, ...(overrides?.farLandmark ?? {}) },
-    midground: { ...base.midground, ...(overrides?.midground ?? {}) },
-    road: { ...base.road, ...(overrides?.road ?? {}) },
-    foreground: fg,
-    midDynamicKey: overrides?.midDynamicKey !== undefined ? overrides.midDynamicKey : base.midDynamicKey,
-    ambientPreset: base.ambientPreset,
-    curbShadowAlpha: overrides?.curbShadowAlpha ?? base.curbShadowAlpha ?? 0.3
-  };
-}
-
-/**
- * Declarative builder for brand-new future stages (Worlds 4+, bonus arenas, remixes).
- */
-export function createCustomStageTemplate(config: {
-  skyKey: string;
-  farLandmarkKey: string;
-  midgroundKey: string;
-  roadKey: string;
-  foregroundKey?: string;
-  midDynamicKey?: string;
-  ambientPreset: AmbientPresetId;
-  skyDriftSpeedX?: number;
-  farDriftSpeedX?: number;
-  curbShadowAlpha?: number;
-}): StageVisualTemplate {
-  return {
-    sky: skyLayer(config.skyKey, config.skyDriftSpeedX ?? 8),
-    farLandmark: farLayer(config.farLandmarkKey, { driftSpeedX: config.farDriftSpeedX }),
-    midground: midLayer(config.midgroundKey),
-    road: roadLayer(config.roadKey),
-    foreground: config.foregroundKey ? fgLayer(config.foregroundKey) : undefined,
-    midDynamicKey: config.midDynamicKey,
-    ambientPreset: config.ambientPreset,
-    curbShadowAlpha: config.curbShadowAlpha ?? 0.3
-  };
-}
-
-const WEATHER_TO_PRESET: Record<StageWeather, AmbientPresetId> = {
-  rain: 'glasgow_neon_rain',
-  subway_plaza: 'glasgow_subway_plaza',
-  docks_rift: 'glasgow_docks_rift',
-  berlin_night: 'berlin_kotti_night',
-  ubahn_express: 'berlin_ubahn_express',
-  club_lights: 'berlin_fight_dome',
-  baki_arena: 'berlin_fight_dome',
-  rift_highway: 'rift_highway',
-  zelda_meadow: 'fantasy_emerald_meadow',
-  airship_clouds: 'fantasy_sky_airship',
-  throne_storm: 'fantasy_retcon_throne'
-};
-
-/**
- * Resolves a StageDef's visual template, falling back cleanly for legacy/minimal defs.
- */
-export function resolveStageVisuals(stage: StageDef): StageVisualTemplate {
-  if (stage.visuals) return stage.visuals;
-  const preset = WEATHER_TO_PRESET[stage.weather] ?? 'glasgow_neon_rain';
-  return buildStageTemplate(preset, {
-    sky: { textureKey: stage.skylineKey },
-    midground: { textureKey: stage.midBgKey },
-    road: { textureKey: stage.roadKey }
-  });
+export function buildStageTemplate(presetId: AmbientPresetId): StageVisualTemplate {
+  return STAGE_VISUAL_PRESETS[presetId];
 }

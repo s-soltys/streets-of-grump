@@ -2,9 +2,7 @@ import Phaser from 'phaser';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL } from '../config/display';
 import {
   CORE_ASSETS,
-  initInlineAssets,
   registerAnimationsForKeys,
-  resolveAsset,
   startSceneWithAssets
 } from '../systems/AssetRegistry';
 import { applyRetroCameraFilters } from '../systems/CameraEffects';
@@ -21,7 +19,6 @@ export class BootScene extends Phaser.Scene {
 
   public preload(): void {
     this.failedAssets.clear();
-    initInlineAssets();
 
     const barW = 240;
     const barH = 18;
@@ -41,25 +38,25 @@ export class BootScene extends Phaser.Scene {
 
     for (const spec of CORE_ASSETS) {
       if (spec.kind === 'spritesheet') {
-        this.load.spritesheet(spec.key, resolveAsset(spec.path), {
+        this.load.spritesheet(spec.key, spec.path, {
           frameWidth: spec.frameWidth ?? 120,
           frameHeight: spec.frameHeight ?? 120
         });
       } else {
-        this.load.image(spec.key, resolveAsset(spec.path));
+        this.load.image(spec.key, spec.path);
       }
     }
 
     // Dual integer BMFonts: native 8px ('arcade') + native 12px ('arcade12')
     this.load.bitmapFont(
       FONT_SMALL,
-      resolveAsset('assets/font/arcade-font.png'),
-      resolveAsset('assets/font/arcade-font.xml')
+      'assets/font/arcade-font.png',
+      'assets/font/arcade-font.xml'
     );
     this.load.bitmapFont(
       FONT_MED,
-      resolveAsset('assets/font/arcade-font-12.png'),
-      resolveAsset('assets/font/arcade-font-12.xml')
+      'assets/font/arcade-font-12.png',
+      'assets/font/arcade-font-12.xml'
     );
   }
 

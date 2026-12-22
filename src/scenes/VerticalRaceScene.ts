@@ -60,20 +60,19 @@ import type {
 } from '../types/game';
 
 /**
- * W3-R: RETCON SPIRE ASCENT - Top-Down Vertical Arcade Shmup / Racer (480x360).
+ * W3-R: OFF THE MAP - top-down getaway in a pink convertible (480x360).
  *
- * 55-second vertical skyway ascent supporting full 1P + 2P Co-op:
- * - 5 vertical spire lanes (LANE_XS = [96, 168, 240, 312, 384]), bounds x=76..404, y=112..330
- * - Normalized 8-way steering (vx=250, vy=210) with +-10 deg roll bank & bank_L/R sprite frames
- * - Upward auto-fire via RaceWeaponPatterns.ts (+2 angled +-22 deg wing shots & 25% faster
- *   cadence during 7.5s Spread-Shot Orb!)
- * - Jump: 360ms Arcane Barrel-Roll Vault (z=52px, 550ms CD) vaulting Arcane Lightning Walls
- * - Special / Dodge Button ONLY: Solar Updraft Turbo Ram (3.5s CD, 450ms surge, 380ms invuln)
- *   shattering Falling Obsidian Pillars & Swooping Gargoyles (SKY RAM! +400)
- * - Wind Boost Pads -> 3-5 Golden Star Gate chains, Arcane Aegis Shield Orb (70px bullet-clear),
- *   Irn-Bru Heal Orb (+45 HP), live 600ms Driver Swap + 5 HP/s bench regen & independent 2P rejoin
- * - Climactic SPIRE GATEKEEPER GOLEM mini-boss (440/540 HP, Twin Eye-Beam, Pillar Barrage,
- *   Phase 2 radial 8-way orb ring + flank Gargoyles; kill +4500 or Summit Breach at 55s +1500)
+ * 55 seconds up the causeway and off the ramp, 1P or 2P:
+ * - 5 lanes (LANE_XS = [96, 168, 240, 312, 384]), bounds x=76..404, y=112..330
+ * - Normalized 8-way steering (vx=250, vy=210) with bank_L/R sprite frames
+ * - Upward auto-fire via RaceWeaponPatterns.ts (+2 angled wing shots & 25% faster
+ *   cadence during the 7.5s palm orb)
+ * - Jump: 360ms hop (z=52px, 550ms CD) over spike strips
+ * - Special / Dodge: turbo ram (3.5s CD, 450ms surge, 380ms invuln) through road blocks & helicopters
+ * - Boost pads -> coin chains, heart shield orb (70px bullet-clear), Irn-Bru (+45 HP),
+ *   live 600ms driver swap + 5 HP/s bench regen & independent 2P rejoin
+ * - HMS SUBTEXT airship boss (440/540 HP, twin beams, road block barrage, phase 2 radial ring +
+ *   flank helicopters; kill +4500 or escape at 55s +1500)
  */
 
 const DEFAULT_LANE_XS = [96, 168, 240, 312, 384] as const;
@@ -124,35 +123,6 @@ const GOLEM_PILLAR_PATTERNS: ReadonlyArray<readonly number[]> = [
   [0, 1, 3]
 ];
 const WING_ANGLES_DEG: readonly number[] = [-22, 22];
-
-const DEFAULT_VRACE_CONFIG: VerticalRaceConfig = {
-  scrollDirection: 'up',
-  trackLength: 24500,
-  durationSec: DEFAULT_ESCAPE_CLEAR_SEC,
-  baseScrollSpeed: 240,
-  boostScrollSpeed: 355,
-  laneXs: DEFAULT_LANE_XS,
-  roadMinX: 80,
-  roadMaxX: 400,
-  playerMinX: PLAYER_MIN_X,
-  playerMaxX: PLAYER_MAX_X,
-  playerMinY: PLAYER_MIN_Y,
-  playerMaxY: PLAYER_MAX_Y,
-  roadKey: 'road-spire-ascent',
-  wallKey: 'wall-spire-ascent',
-  skyKey: 'sky-fantasy-storm',
-  roadTextureKey: 'road-spire-ascent',
-  sideWallTextureKey: 'wall-spire-ascent',
-  farBackdropKey: 'sky-fantasy-storm',
-  music: 'spire_ascent',
-  bossAtDist: 15200,
-  bossWarnSec: DEFAULT_BOSS_WARN_SEC,
-  bossStartSec: DEFAULT_BOSS_START_SEC,
-  bossHp: 440,
-  bossHpHard: 540,
-  bossName: 'SPIRE GATEKEEPER GOLEM',
-  events: []
-};
 
 interface PlayerSkiff {
   playerIndex: 0 | 1;
@@ -287,7 +257,7 @@ interface VerticalProjectile {
   visual: Phaser.GameObjects.GameObject;
 }
 
-interface SpireGolemBoss {
+interface WarshipBoss {
   active: boolean;
   defeated: boolean;
   escaped: boolean;
@@ -335,7 +305,7 @@ interface ScheduledBeat {
 
 export class VerticalRaceScene extends Phaser.Scene {
   private stageDef!: StageDef;
-  private raceConfig: VerticalRaceConfig = DEFAULT_VRACE_CONFIG;
+  private raceConfig!: VerticalRaceConfig;
   private laneXs: readonly number[] = DEFAULT_LANE_XS;
   private bossWarnSec = DEFAULT_BOSS_WARN_SEC;
   private bossStartSec = DEFAULT_BOSS_START_SEC;
@@ -366,7 +336,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   private pickups: VerticalPickup[] = [];
   private enemies: VerticalEnemy[] = [];
   private projectiles: VerticalProjectile[] = [];
-  private boss: SpireGolemBoss | null = null;
+  private boss: WarshipBoss | null = null;
   private schedule: ScheduledBeat[] = [];
   private readonly hitSetPool: Set<number>[] = [];
   private readonly targetCursor = { next: 0 };
@@ -431,10 +401,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.stageDef = def.mode === 'vertical_race' ? def : getStageDef('w3-r');
     sessionStore.state.currentStageId = this.stageDef.id;
 
-    this.raceConfig = {
-      ...DEFAULT_VRACE_CONFIG,
-      ...(this.stageDef.verticalRaceConfig ?? this.stageDef.verticalRace ?? {})
-    };
+    this.raceConfig = this.stageDef.verticalRace!;
     this.laneXs =
       this.raceConfig.laneXs && this.raceConfig.laneXs.length === 5
         ? this.raceConfig.laneXs
@@ -533,7 +500,7 @@ export class VerticalRaceScene extends Phaser.Scene {
 
     window.dispatchEvent(
       new CustomEvent('sog:stage-change', {
-        detail: `W3: FANTASY - ${this.stageDef.stageNumber}`
+        detail: `W3: ${this.stageDef.title}`
       })
     );
 
@@ -554,7 +521,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.cleanupSceneResources();
     });
 
-    this.buildSpireCorridor();
+    this.buildCorridor();
     this.rebuildSpeedStreaks();
     this.spawnPlayerSkiffs();
     this.continueCtrl.build(this);
@@ -697,69 +664,34 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.events.emit('hud:banter', payload);
   }
 
-  // ==================== SPIRE CORRIDOR & PARALLAX LAYERS ====================
+  // ==================== CAUSEWAY & PARALLAX LAYERS ====================
 
-  private buildSpireCorridor(): void {
+  private buildCorridor(): void {
     const playH = GAME_HEIGHT - PLAYFIELD_TOP_Y;
+    const { skyKey, roadKey, wallKey } = this.raceConfig;
 
-    this.add
-      .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x0a0718)
-      .setDepth(STAGE_DEPTHS.SKY - 5);
+    this.skyTile = this.add
+      .tileSprite(0, PLAYFIELD_TOP_Y, GAME_WIDTH, playH, skyKey)
+      .setOrigin(0, 0)
+      .setTileScale(1, 2)
+      .setDepth(STAGE_DEPTHS.SKY);
 
-    // 1. Reused storm sky backdrop visible along flanks & spire chasm (0.18x scroll)
-    const skyKey = this.raceConfig.skyKey ?? this.raceConfig.farBackdropKey ?? 'sky-fantasy-storm';
-    if (this.textures.exists(skyKey)) {
-      this.skyTile = this.add
-        .tileSprite(0, PLAYFIELD_TOP_Y, GAME_WIDTH, playH, skyKey)
-        .setOrigin(0, 0)
-        .setTileScale(1, 2)
-        .setAlpha(0.85)
-        .setDepth(STAGE_DEPTHS.SKY);
-    }
+    // 320x256 road tiled at x=80..400, 1.0x scroll
+    this.roadTile = this.add
+      .tileSprite(80, PLAYFIELD_TOP_Y, 320, playH, roadKey)
+      .setOrigin(0, 0)
+      .setDepth(STAGE_DEPTHS.ROAD);
 
-    // 2. Central obsidian Spire bridge road (320x256 tiled at x=80..400, 1.0x scroll, darkened for figure-ground pop)
-    const roadKey = this.raceConfig.roadKey ?? this.raceConfig.roadTextureKey ?? 'road-spire-ascent';
-    if (this.textures.exists(roadKey)) {
-      this.roadTile = this.add
-        .tileSprite(80, PLAYFIELD_TOP_Y, 320, playH, roadKey)
-        .setOrigin(0, 0)
-        .setTint(0x7c82a8)
-        .setDepth(STAGE_DEPTHS.ROAD);
-    } else {
-      this.add
-        .rectangle(CENTER_X, PLAYFIELD_TOP_Y + playH * 0.5, 320, playH, 0x18132a)
-        .setDepth(STAGE_DEPTHS.ROAD);
-      this.roadTile = this.add
-        .tileSprite(80, PLAYFIELD_TOP_Y, 320, playH, '__DEFAULT')
-        .setOrigin(0, 0)
-        .setAlpha(0)
-        .setDepth(STAGE_DEPTHS.ROAD);
-    }
-
-    // Subtle arcane lane-edge rails flanking road x=80 & x=400
-    this.add
-      .rectangle(80, PLAYFIELD_TOP_Y + playH * 0.5, 2, playH, 0x38bdf8, 0.52)
-      .setDepth(STAGE_DEPTHS.ROAD_FX);
-    this.add
-      .rectangle(400, PLAYFIELD_TOP_Y + playH * 0.5, 2, playH, 0x38bdf8, 0.52)
-      .setDepth(STAGE_DEPTHS.ROAD_FX);
-
-    // 3. Left & Right Spire Gothic Walls (96x256 RGBA: left x=0..96, right flipX x=384..480 at 0.78x scroll)
-    const wallKey = this.raceConfig.wallKey ?? this.raceConfig.sideWallTextureKey ?? 'wall-spire-ascent';
-    if (this.textures.exists(wallKey)) {
-      this.leftWallTile = this.add
-        .tileSprite(0, PLAYFIELD_TOP_Y, 96, playH, wallKey)
-        .setOrigin(0, 0)
-        .setDepth(STAGE_DEPTHS.ROAD_FX + 4);
-      this.rightWallTile = this.add
-        .tileSprite(384, PLAYFIELD_TOP_Y, 96, playH, wallKey)
-        .setOrigin(0, 0)
-        .setFlipX(true)
-        .setDepth(STAGE_DEPTHS.ROAD_FX + 4);
-    } else {
-      this.add.rectangle(36, PLAYFIELD_TOP_Y + playH * 0.5, 72, playH, 0x161026).setDepth(STAGE_DEPTHS.ROAD_FX + 4);
-      this.add.rectangle(444, PLAYFIELD_TOP_Y + playH * 0.5, 72, playH, 0x161026).setDepth(STAGE_DEPTHS.ROAD_FX + 4);
-    }
+    // Roadside strips: left x=0..96, mirrored right x=384..480
+    this.leftWallTile = this.add
+      .tileSprite(0, PLAYFIELD_TOP_Y, 96, playH, wallKey)
+      .setOrigin(0, 0)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 4);
+    this.rightWallTile = this.add
+      .tileSprite(384, PLAYFIELD_TOP_Y, 96, playH, wallKey)
+      .setOrigin(0, 0)
+      .setFlipX(true)
+      .setDepth(STAGE_DEPTHS.ROAD_FX + 4);
   }
 
   private rebuildSpeedStreaks(): void {
@@ -1006,7 +938,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     });
     add(14.5, () => {
       this.spawnPickup('spread_orb', this.laneXs[ln(2)], SPAWN_TOP_Y);
-      this.spawnPopup('SPREAD ORB!', this.laneXs[ln(2)], 96, 0x48e0f0);
+      this.spawnPopup('PALM ORB!', this.laneXs[ln(2)], 96, 0x48e0f0);
     });
     add(15.4, () => {
       // X-cross Page-Swarm ribbon!
@@ -1071,9 +1003,9 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.triggerGolemWarning();
     });
 
-    // --- 37-55s: SPIRE GATEKEEPER GOLEM Mini-Boss ---
+    // --- 37-55s: PURSUIT WARSHIP Mini-Boss ---
     add(this.bossStartSec, () => {
-      this.spawnSpireGolem();
+      this.spawnWarship();
     });
 
     this.schedule.sort((a, b) => a.atSec - b.atSec);
@@ -1092,7 +1024,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       ease: 'Quad.easeOut',
       onComplete: () => flash.destroy()
     });
-    this.spawnPopup('STORM CLOUDBREAK!', CENTER_X, 134, 0x48e0f0);
+    this.spawnPopup('SUNSET MODE!', CENTER_X, 134, 0x48e0f0);
   }
 
   private triggerGolemWarning(): void {
@@ -1100,8 +1032,8 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.safeSfx('boss_warning');
     this.safeSfx('golem_roar');
     this.setMusicIntensity(1);
-    this.bossBanner = 'WARNING! SPIRE GATEKEEPER';
-    this.bossTagline = 'OBSIDIAN COLOSSUS GOLEM';
+    this.bossBanner = 'WARNING! HMS SUBTEXT';
+    this.bossTagline = 'THE FLEET HAS NOTICED YOU';
     this.bossHudKey = this.raceConfig.bossHudKey ?? 'hud-jk';
     this.bossBannerMs = 3000;
     this.addShake(3.8, 300);
@@ -1218,7 +1150,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   private warnAndSpawnLightningWall(laneStart: number, laneEnd: number): void {
     const lanes: number[] = [];
     for (let l = laneStart; l <= laneEnd; l++) lanes.push(l);
-    this.addTopWarning(lanes, 'VAULT!', 0x48e0f0, () => {
+    this.addTopWarning(lanes, 'JUMP!', 0x48e0f0, () => {
       this.spawnLightningWall(laneStart, laneEnd);
     });
   }
@@ -1552,9 +1484,9 @@ export class VerticalRaceScene extends Phaser.Scene {
     }
   }
 
-  // ==================== SPIRE GATEKEEPER GOLEM MINI-BOSS ====================
+  // ==================== PURSUIT WARSHIP MINI-BOSS ====================
 
-  private spawnSpireGolem(): void {
+  private spawnWarship(): void {
     if (this.boss) return;
     const isHard = settingsStore.get().difficulty === 'hard';
     const isCoop = this.skiffs.length > 1;
@@ -1616,7 +1548,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     const bossHudName =
       this.raceConfig.bossName && this.raceConfig.bossName.length <= 14
         ? this.raceConfig.bossName
-        : 'SPIRE GOLEM';
+        : 'HMS SUBTEXT';
     this.hudBuilder.setEnemy(
       bossHudName,
       maxHp,
@@ -1628,7 +1560,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.lastHudEnemyTimerMs = 99999;
   }
 
-  private updateSpireGolem(dtSec: number, dtMs: number): void {
+  private updateWarship(dtSec: number, dtMs: number): void {
     const b = this.boss;
     if (!b || !b.active || b.defeated || b.escaped) return;
 
@@ -1670,9 +1602,9 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.safeSfx('boss_transform');
       this.addShake(4.2, 320);
       this.triggerHitZoom(1.04, 150);
-      this.spawnPopup('GOLEM OVERDRIVE!', b.x, b.y + 42, 0xf472b6);
+      this.spawnPopup('MAYDAY, MAYDAY!', b.x, b.y + 42, 0xf472b6);
       this.emitBanter(pickBanterPayload('boss_phase', 'golem_p2', 'brian'));
-      this.fireGolemRadialRing(b);
+      this.fireWarshipRadialRing(b);
       this.warnAndSpawnGargoyle(0);
       this.trackTimer(340, () => this.warnAndSpawnGargoyle(4));
     }
@@ -1696,7 +1628,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         b.attackState = 'beam_telegraph';
         b.attackTimerMs = GOLEM_BEAM_TELEGRAPH_MS;
         b.beamHitMask = 0;
-        this.buildGolemBeamVisuals(b, false);
+        this.buildWarshipBeamVisuals(b, false);
         this.safeSfx('boss_alert');
       } else if (moveIdx === 1) {
         // 2. Obsidian Fist-Barrage: drops 3 shootable Pillars (always leaves 2 safe lanes!)
@@ -1717,7 +1649,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         // 3. Phase 2 Slow 8-Way Radial Arcane Orb Ring (wide >= 42px gaps!)
         b.attackState = 'radial_ring';
         b.attackTimerMs = 950;
-        this.fireGolemRadialRing(b);
+        this.fireWarshipRadialRing(b);
       }
     } else if (b.attackState === 'beam_telegraph') {
       const windup = clamp(1 - b.attackTimerMs / GOLEM_BEAM_TELEGRAPH_MS, 0, 1);
@@ -1731,7 +1663,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       if (b.attackTimerMs <= 0) {
         b.attackState = 'beam_fire';
         b.attackTimerMs = 560;
-        this.buildGolemBeamVisuals(b, true);
+        this.buildWarshipBeamVisuals(b, true);
         this.safeSfx('rift_laser');
         this.addShake(3.2, 220);
       }
@@ -1751,7 +1683,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         }
       }
       if (b.attackTimerMs <= 0) {
-        this.clearGolemBeamVisuals(b);
+        this.clearWarshipBeamVisuals(b);
         b.attackState = 'idle';
         b.attackTimerMs = b.phase2Triggered ? 950 : 1220;
       }
@@ -1763,7 +1695,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     const bossHudName =
       this.raceConfig.bossName && this.raceConfig.bossName.length <= 14
         ? this.raceConfig.bossName
-        : 'SPIRE GOLEM';
+        : 'HMS SUBTEXT';
     this.hudBuilder.setEnemy(
       bossHudName,
       Math.max(0, b.hp),
@@ -1775,7 +1707,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.lastHudEnemyTimerMs = 99999;
   }
 
-  private fireGolemRadialRing(b: SpireGolemBoss): void {
+  private fireWarshipRadialRing(b: WarshipBoss): void {
     this.safeSfx('rift_laser');
     const count = 8;
     const speed = 115;
@@ -1788,8 +1720,8 @@ export class VerticalRaceScene extends Phaser.Scene {
     }
   }
 
-  private buildGolemBeamVisuals(b: SpireGolemBoss, firing: boolean): void {
-    this.clearGolemBeamVisuals(b);
+  private buildWarshipBeamVisuals(b: WarshipBoss, firing: boolean): void {
+    this.clearWarshipBeamVisuals(b);
     const cont = this.add.container(0, 0).setDepth(STAGE_DEPTHS.POPUP - 10);
     const startY = b.y + 22;
     const spanH = GAME_HEIGHT - startY;
@@ -1817,7 +1749,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     b.beamVisuals = cont;
   }
 
-  private clearGolemBeamVisuals(b: SpireGolemBoss): void {
+  private clearWarshipBeamVisuals(b: WarshipBoss): void {
     b.beamTelegraphBands.length = 0;
     if (b.beamVisuals) {
       b.beamVisuals.destroy(true);
@@ -1825,7 +1757,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     }
   }
 
-  private defeatSpireGolem(killerPlayerIndex: 0 | 1): void {
+  private defeatWarship(killerPlayerIndex: 0 | 1): void {
     const b = this.boss;
     if (!b || b.defeated || b.escaped) return;
     b.defeated = true;
@@ -1834,7 +1766,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     const bossHudName =
       this.raceConfig.bossName && this.raceConfig.bossName.length <= 14
         ? this.raceConfig.bossName
-        : 'SPIRE GOLEM';
+        : 'HMS SUBTEXT';
     this.hudBuilder.setEnemy(
       bossHudName,
       0,
@@ -1843,7 +1775,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       true,
       this.raceConfig.bossHudKey ?? 'hud-jk'
     );
-    this.clearGolemBeamVisuals(b);
+    this.clearWarshipBeamVisuals(b);
     this.clearAllEnemyHazards();
     this.fadeOutRemainingRoadProps();
 
@@ -1919,7 +1851,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     const b = this.boss;
     if (b && !b.defeated && !b.escaped) {
       b.escaped = true;
-      this.clearGolemBeamVisuals(b);
+      this.clearWarshipBeamVisuals(b);
       this.trackTween({
         targets: [b.visual, b.shadow, b.halo],
         y: '-=90',
@@ -1953,8 +1885,8 @@ export class VerticalRaceScene extends Phaser.Scene {
     } else {
       fmSynth.playTrack('stage_clear');
     }
-    this.bossBanner = killedBoss ? 'GOLEM SHATTERED!' : 'SUMMIT BREACHED!';
-    this.bossTagline = 'APPROACHING RETCON THRONE';
+    this.bossBanner = killedBoss ? 'SUBTEXT IS DOWN!' : 'RAMP REACHED!';
+    this.bossTagline = 'NEXT STOP: THE FLEET';
     this.bossHudKey = undefined;
     this.bossBannerMs = killedBoss ? 1250 : 950;
     // Emit vr_clear_danny after short clear banner dismisses so BanterOverlay displays cleanly
@@ -2191,7 +2123,7 @@ export class VerticalRaceScene extends Phaser.Scene {
           timeLeft: Math.max(0, Math.round(this.escapeClearSec - this.raceTimeSec)),
           stageScore: sessionStore.results.stageScore,
           mode: 'vertical_race',
-          extraBonusLabel: 'STAR GATES',
+          extraBonusLabel: 'GOLD COINS',
           extraBonusValue: this.gatesCollected * 250
         };
         this.scene.stop('HudScene');
@@ -2271,7 +2203,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.updateStarGates(dtSec, dtMs);
     this.updatePickups(dtSec, dtMs);
     this.updateEnemies(dtSec, dtMs);
-    this.updateSpireGolem(dtSec, dtMs);
+    this.updateWarship(dtSec, dtMs);
     this.updateProjectiles(dtSec, dtMs);
     this.updateSparks(dtSec, dtMs);
     this.damageBatcher.update(dtMs, this.onFlushDamageNumber);
@@ -2531,7 +2463,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.addShake(2.4, 160);
     this.spawnFx('shock_ring', skiff.x, skiff.y - 12, 0x48e0f0, 0.95);
     this.spawnSparks(skiff.x, skiff.y + 14, 0xffcf44, 7);
-    this.spawnPopup('SOLAR RAM!', skiff.x, skiff.y - 36, 0x48e0f0);
+    this.spawnPopup('TURBO RAM!', skiff.x, skiff.y - 36, 0x48e0f0);
   }
 
   private firePlayerWeapon(skiff: PlayerSkiff): void {
@@ -2716,7 +2648,7 @@ export class VerticalRaceScene extends Phaser.Scene {
             this.safeSfx('wind_boost');
             this.spawnFx('shock_ring', sk.x, sk.y, 0x3be07e, 1.05);
             this.spawnSparks(sk.x, sk.y + 10, 0x48e0f0, 6);
-            this.spawnPopup('WIND BOOST!', sk.x, sk.y - 36, 0x3be07e);
+            this.spawnPopup('BOOST!', sk.x, sk.y - 36, 0x3be07e);
             if (!this.windBanterFired) {
               this.windBanterFired = true;
               this.emitBanter(pickBanterPayload('high_combo', 'w3-r', 'arin'));
@@ -2728,14 +2660,14 @@ export class VerticalRaceScene extends Phaser.Scene {
               sk.clearedWalls.add(ob.id);
               this.awardScore(sk.playerIndex, 200, sk.x, sk.y - 36);
               this.safeSfx('combo_cheer');
-              this.spawnPopup('CLEAN VAULT! +200', sk.x, sk.y - 36, 0x3be07e);
+              this.spawnPopup('CLEAN JUMP! +200', sk.x, sk.y - 36, 0x3be07e);
               this.registerComboHit(sk.playerIndex);
             }
           } else if (sk.turboActiveMs > 0 || sk.turboInvulnMs > 0) {
             if (!sk.clearedWalls.has(ob.id)) {
               sk.clearedWalls.add(ob.id);
               this.awardScore(sk.playerIndex, 150, sk.x, sk.y - 36);
-              this.spawnPopup('ARCANE PHASE! +150', sk.x, sk.y - 36, 0x48e0f0);
+              this.spawnPopup('TURBO THROUGH! +150', sk.x, sk.y - 36, 0x48e0f0);
               this.registerComboHit(sk.playerIndex);
             }
           } else if ((ob.hitPlayerMask & pBit) === 0) {
@@ -2749,7 +2681,7 @@ export class VerticalRaceScene extends Phaser.Scene {
             this.spawnFx('hit_heavy', ob.x, ob.y, 0xffcf44, 1.1);
             this.spawnSparks(ob.x, ob.y, 0xffcf44, 7);
             this.awardScore(sk.playerIndex, RACE_TURBO_CONFIG.ramKillBonus, ob.x, ob.y - 28);
-            this.spawnPopup('SKY RAM! +400', ob.x, ob.y - 30, 0xffcf44);
+            this.spawnPopup('RAM KILL! +400', ob.x, ob.y - 30, 0xffcf44);
             this.registerComboHit(sk.playerIndex);
             this.addShake(2.8, 120);
             this.destroyObstacle(ob);
@@ -2828,7 +2760,7 @@ export class VerticalRaceScene extends Phaser.Scene {
           this.awardScore(sk.playerIndex, pts, g.x, g.y - 18);
           this.safeSfx(streak >= 3 ? 'combo_rank' : 'pickup_score');
           this.spawnFx('star_burst', g.x, g.y, 0xffcf44, 0.72);
-          this.spawnPopup(`STAR GATE +${pts}`, g.x, g.y - 24, 0xffcf44);
+          this.spawnPopup(`COIN +${pts}`, g.x, g.y - 24, 0xffcf44);
           this.registerComboHit(sk.playerIndex);
           break;
         }
@@ -2890,7 +2822,7 @@ export class VerticalRaceScene extends Phaser.Scene {
             sk.hasShield = true;
             this.safeSfx('shield_pickup');
             this.spawnFx('shock_ring', sk.x, sk.y, 0xffcf44, 0.95);
-            this.spawnPopup('ARCANE AEGIS!', sk.x, sk.y - 36, 0xffcf44);
+            this.spawnPopup('HEART SHIELD!', sk.x, sk.y - 36, 0xffcf44);
             const prefer: FighterId = this.shieldBanterCount++ % 2 === 0 ? sk.fighterId : (sk.fighterId === 'brian' ? 'danny' : 'brian');
             this.emitBanter(pickBanterPayload('weapon_pickup', 'vr_shield', prefer));
           } else {
@@ -3047,10 +2979,10 @@ export class VerticalRaceScene extends Phaser.Scene {
     if (!(this.boss && !this.boss.defeated && !this.boss.escaped)) {
       const label =
         en.kind === 'gargoyle'
-          ? 'SPIRE GARGOYLE'
+          ? 'POLICE HELICOPTER'
           : en.kind === 'spell_turret'
-            ? 'SPELL TURRET'
-            : 'CURSED PAGE';
+            ? 'HOVER PATROL'
+            : 'STRAY PAGE';
       this.hudBuilder.setEnemy(label, Math.max(0, en.hp), en.maxHp, 1, false);
       this.lastHudEnemyTimerMs = 2400;
     }
@@ -3072,7 +3004,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.spawnSparks(en.x, en.y, viaRam ? 0x48e0f0 : 0xffcf44, en.kind === 'page_swarm' ? 4 : 7);
 
     if (viaRam) {
-      this.spawnPopup(`SKY RAM! +${pts}`, en.x, en.y - 28, 0xffcf44);
+      this.spawnPopup(`RAM KILL! +${pts}`, en.x, en.y - 28, 0xffcf44);
       this.addShake(2.6, 110);
       this.registerComboHit(playerIndex);
     } else {
@@ -3148,7 +3080,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   }
 
   private resolvePlayerProjectileHits(pr: VerticalProjectile): void {
-    // 1. Spire Gatekeeper Golem Boss
+    // 1. Pursuit warship Boss
     const b = this.boss;
     if (b && b.active && !b.defeated && !b.escaped && !(pr.hitIds && pr.hitIds.has(-999))) {
       if (Math.abs(pr.x - b.x) <= 48 && Math.abs(pr.y - b.y) <= 42) {
@@ -3167,7 +3099,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         this.registerComboHit(pr.playerIndex);
         if (b.hp <= 0) {
           this.damageBatcher.flushTarget(-999, this.onFlushDamageNumber);
-          this.defeatSpireGolem(pr.playerIndex);
+          this.defeatWarship(pr.playerIndex);
         }
         if (!pr.piercing) {
           this.destroyProjectile(pr);
@@ -3513,7 +3445,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setTint(0xffcf44);
     const sub = this.add
-      .bitmapText(0, 10, FONT_SMALL, this.stageDef.subtitle || 'SKYWAY OVERDRIVE', 8)
+      .bitmapText(0, 10, FONT_SMALL, this.stageDef.subtitle, 8)
       .setOrigin(0.5)
       .setTint(0x48e0f0);
     card.add([plate, title, sub]);

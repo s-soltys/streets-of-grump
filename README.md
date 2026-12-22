@@ -1,6 +1,6 @@
-# Streets of Grump: Rage of the Realms (v3.0 Birthday Edition)
+# Streets of Grump: The Birthday Heist (v3.0 Birthday Edition)
 
-A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) across **3 worlds, 9 brawls and 2 races** against **Lord Conehead**, **Baki & Yujiro Hanma**, and satirical final villain **J.K. Rowling**.
+A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling beat 'em up built on **Phaser 4.3.0**, **TypeScript**, and **Vite**, starring **Danny Sexbang**, **Ninja Brian** (Ninja Sex Party), and **Arin Hanson** (Game Grumps) in **The Birthday Heist**: somebody took the birthday girl from her own party. **4 worlds, 16 brawls and 2 races** from a Berlin club queue through Glasgow and four other video games to an armada of floating ships, against **Sven**, **Baki & Yujiro Hanma**, **the Duke**, **Leeroy Jenkins**, **Ugly Sonic**, **Sephiganon** and **J.K. Rowling**.
 
 [Play locally](#play-locally) · [Couch co-op and controls](#controls) · [Verify a build](#verify-locally) · [Implementation progress](docs/IMPROVEMENT_PLAN.md#implementation-progress)
 
@@ -9,7 +9,7 @@ A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling b
 - **Play Game:** https://s-soltys.github.io/streets-of-grump/
 - **Dev Content Studio:** https://s-soltys.github.io/streets-of-grump/studio/
 - **Music Lab (old vs new soundtrack, seam check):** https://s-soltys.github.io/streets-of-grump/music-lab/
-- **Direct Test Shortcuts:** [Corvid Sanctuary Ritual](https://s-soltys.github.io/streets-of-grump/?scene=CorvidRitualScene) · [W2-3 Baki + Yujiro Fight Dome](https://s-soltys.github.io/streets-of-grump/?stage=w2-3&boss=1&corvid=1) · [Hanma Exit Cutscene](https://s-soltys.github.io/streets-of-grump/?cutscene=berlin_hanma_exit)
+- **Direct Test Shortcuts:** [Crow ceremony](https://s-soltys.github.io/streets-of-grump/?scene=CorvidRitualScene) · [Baki and Yujiro at Kottbusser Tor](https://s-soltys.github.io/streets-of-grump/?stage=w1-4&boss=1&corvid=1) · [Final boss](https://s-soltys.github.io/streets-of-grump/?stage=w4-2&boss=1&corvid=1)
 
 > Published from `main` to the `gh-pages` branch root by `.github/workflows/deploy-pages.yml`. Every open pull request also gets its own preview at `https://s-soltys.github.io/streets-of-grump/pr-preview/pr-<N>/` (link posted as a PR comment); it is deleted automatically when the PR is merged or closed. Manual production deploy: `gh workflow run deploy-pages.yml --ref main` (or `bash tools/publish_pages.sh`).
 
@@ -40,7 +40,7 @@ A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling b
   - 13 live-toggleable flags across `TitleScene -> OPTIONS & FLAGS`, in-game `PauseScene -> FEATURE FLAGS`, `/studio/` Tab 5, and non-destructive URL query overrides (`?ff=modernAudioMix:0,dynamicHitZoom:1`, `?ff=+damageNumbers,-foregroundParallax`, `?ff=piPerformanceMode:1`, or `?ff=reset`).
 - **Dev Content Studio (`/studio/`) & 1-Click Live Combat Sandbox:**
   - Browse all **28 animated sprite/world sheets** (auto-detecting 16-frame `4×4` bosses with `walk 6f` / `guard` / `roar`, Play/Pause, `PREV -1` / `STEP +1`, speed, zoom, Flip-X, Corvid Aura, sockets/hurtboxes, live **Held Weapon Preview**, 1:1 Size-Class Scale Strip, and **`TEST LIVE ->`** 1-click sandbox launch via `?stage=...&hero=...&weapon=...`), **Live 480×360 5-Layer Parallax Stage Composite Previewer** + **All 9 Live Animated Portrait Strips** with mood chips + full 85-asset Art gallery, **Music & SFX Jukebox** (live Modern/Classic A/B, **Combat Intensity 0/1/2** audition, Pause Muffle preview, 45 SFX, 32-bar spectrum), **Story Arc Timeline + Markdown Notebook**, and **Feature Flags + Arcade Records Panel**.
-  - Strippable via `npm run build:prod` (`VITE_DISABLE_STUDIO=true`) and automatically omitted from single-file offline exports.
+  - Strippable via `npm run build:prod` (`VITE_DISABLE_STUDIO=true`).
 
 </details>
 
@@ -48,7 +48,7 @@ A modern-retro `480×360` *Streets of Rage 2 & 4*-inspired 2.5D belt-scrolling b
 
 - [Game audit](docs/GAME_AUDIT.md) and [implementation plan](docs/IMPROVEMENT_PLAN.md) with co-op progress, evidence and remaining playtests.
 - [`docs/TEMPLATES.md`](docs/TEMPLATES.md) — Drop-in recipes for Heroes `#4–#6`, Giant `colossus` Bosses, Weapons, 5-Layer Parallax Stages, and Feature Flags.
-- [`story/CHARACTER_BIBLES.md`](story/CHARACTER_BIBLES.md) & [`story/STORY_ARC.md`](story/STORY_ARC.md) — Locked v1.2 visual briefs, palettes, size classes, and narrative/gameplay phases.
+- [`story/STORY_ARC.md`](story/STORY_ARC.md): the story stop by stop, its rules, and how to make more art. [`story/CHARACTER_BIBLES.md`](story/CHARACTER_BIBLES.md): visual briefs, palettes and size classes.
 - [`docs/PROPOSED_REFACTORS.md`](docs/PROPOSED_REFACTORS.md) — Scoped future architectural proposals.
 
 ## Play Locally
@@ -71,10 +71,7 @@ npm run dev
 npm run typecheck         # Strict TypeScript check
 npm run build             # Multi-page build (game + /studio/)
 npm run build:prod        # Production build WITHOUT /studio/
-npm run build:standalone  # Single-file offline HTML export (no /studio/)
 ```
-
-The standalone command runs a production build in a temporary directory, then writes `dist-standalone/streets-of-grump.html`. It leaves the web and Studio build in `dist/` intact.
 
 ### Verify locally
 
@@ -88,7 +85,7 @@ npx playwright install chromium --only-shell
 npm run verify
 ```
 
-`npm run verify` checks types, runs unit tests, builds the offline edition, checks assets and audio, builds the web game and Studio, then runs the Chromium tests. It never publishes. A local `.githooks/pre-push` hook runs `npm run verify` automatically before `git push` (wired by `npm install` or `npm run hooks:install`). For a shorter loop, `npm test` runs the unit tests. Run `npm run test:game` after rebuilding both the standalone and web editions to test those files, including two scripted Normal co-op campaigns.
+`npm run verify` checks types, runs unit tests, checks assets and audio, builds the web game and Studio, then runs the Chromium tests. It never publishes. A local `.githooks/pre-push` hook runs `npm run verify` automatically before `git push` (wired by `npm install` or `npm run hooks:install`). For a shorter loop, `npm test` runs the unit tests. Run `npm run test:game` after `npm run build`. It includes two scripted Normal co-op campaigns.
 
 ## Controls
 

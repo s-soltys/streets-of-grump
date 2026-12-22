@@ -15,7 +15,7 @@ This guide defines how Streets of Grump pitches visual improvements behind multi
 
 1. **Zero regressions when `'off'`**: Every new flag defaults to `'off'`, keeping baseline gameplay and tests identical until promoted.
 2. **Gate 4A ASCII safety**: Everything under `src/{scenes,entities,systems,data,config}/` (including `src/systems/VisualFlags.ts`) must remain strictly printable ASCII (`32..126`).
-3. **Production & offline isolation**: Never import from `src/studio/` in game runtime code. Keep `dist-standalone/streets-of-grump.html` under `15.0 MiB`.
+3. **Production & offline isolation**: Never import from `src/studio/` in game runtime code.
 4. **Preview isolation**: Studio's inline sandbox passes `?embed=1&vfMode=preview&vf=<key>:<variant>` so previewing one pitch never reads or overwrites the user's saved Studio flags.
 5. **Compact GitHub Issue URLs**: `OPEN GITHUB ISSUE` uses a compact table + minified JSON body capped so `encodeURIComponent(urlBody).length <= 3600` (full URL `< 4200` chars) to avoid GitHub HTTP 414 URI-length errors, while `COPY MARKDOWN` and `COPY AGENT PROMPT` keep the full verbose report.
 
@@ -71,5 +71,5 @@ For each entry in `decisions`:
 4. Add a matching 4-second looping animated preview case for each new flag in `src/studio/pitchPreviews.ts`.
 5. Run the full verification suite:
    ```bash
-   npm run typecheck && npm test && npm run qa:assets -- --strict && npm run build:standalone && npm run build && npm run test:game
+   npm run typecheck && npm test && npm run qa:assets -- --strict && npm run build && npm run test:game
    ```

@@ -40,9 +40,9 @@ import {
   RACE_HAZARDS_SHEET,
   SEAGULL_SHEET
 } from '../data/spriteFrames';
-import { resolveStageVisuals } from '../data/stageTemplates';
-import { getStageDef } from '../data/worlds';
-import type { EnemyType } from '../types/game';
+import { PORTRAIT_ANIM_MAP } from './PortraitTalkController';
+import { ALL_STAGES, getStageDef } from '../data/worlds';
+import type { EnemyType, StageDef, StageVisualTemplate } from '../types/game';
 
 export interface AssetSpec {
   kind: 'image' | 'spritesheet';
@@ -52,49 +52,6 @@ export interface AssetSpec {
   frameHeight?: number;
 }
 
-declare global {
-  interface Window {
-    __SOG_INLINE_ASSETS__?: Record<string, { mime: string; b64: string }>;
-  }
-}
-
-const inlineAssetMap = new Map<string, { mime: string; b64: string }>();
-const blobUrlCache = new Map<string, string>();
-const pathToKeys = new Map<string, string>();
-
-/**
- * Moves inline base64 assets injected by the standalone exporter into module scope
- * and removes `window.__SOG_INLINE_ASSETS__` immediately so runtime checks see it cleared.
- */
-export function initInlineAssets(): void {
-  if (typeof window === 'undefined' || !window.__SOG_INLINE_ASSETS__) return;
-  const raw = window.__SOG_INLINE_ASSETS__;
-  for (const key of Object.keys(raw)) {
-    inlineAssetMap.set(key, raw[key]);
-  }
-  delete window.__SOG_INLINE_ASSETS__;
-}
-
-export function resolveAsset(path: string): string {
-  const inline = inlineAssetMap.get(path);
-  if (!inline) return path;
-  const cached = blobUrlCache.get(path);
-  if (cached) return cached;
-  const bin = atob(inline.b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], { type: inline.mime }));
-  blobUrlCache.set(path, url);
-  return url;
-}
-
-export function revokeAssetBlob(path: string): void {
-  const url = blobUrlCache.get(path);
-  if (url) {
-    URL.revokeObjectURL(url);
-    blobUrlCache.delete(path);
-  }
-}
 
 function imgSpec(key: string, path: string): AssetSpec {
   return { kind: 'image', key, path };
@@ -106,84 +63,35 @@ function sheetSpec(key: string, path: string, frameWidth: number, frameHeight: n
 
 const HERO_CORE_PORTRAIT_IDS = ['danny', 'brian', 'arin'] as const;
 
-const STREAMABLE_PORTRAIT_IDS = [
-  'jk',
-  'jk-beast',
-  'boss_cone',
-  'boss_sven',
-  'boss_baki',
-  'boss_yujiro',
-  'corvid_elder'
-] as const;
+const HERO_PORTRAIT_KEYS = ['portrait-danny', 'portrait-brian', 'portrait-arin'];
+/** Portrait id -> talking strip. Each id also has a still portrait and a HUD face. */
+const STREAMABLE_PORTRAITS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(PORTRAIT_ANIM_MAP)
+    .filter(([key]) => !HERO_PORTRAIT_KEYS.includes(key))
+    .map(([key, anim]) => [key.slice('portrait-'.length), anim])
+);
 
-const BOSS_ELDER_ANIM_PORTRAITS = [
-  'portrait-boss-conehead-anim',
-  'portrait-boss-sven-anim',
-  'portrait-boss-baki-anim',
-  'portrait-boss-yujiro-anim',
-  'portrait-boss-jk-anim',
-  'portrait-boss-jk-beast-anim',
-  'portrait-corvid-elder-anim'
-] as const;
+const SCREEN_ART_KEYS = ['bg-alexanderplatz', 'ending-outline'] as const;
 
-const STREAMABLE_KEY_ART_KEYS = [
-  'ending-birthday',
-  'bg-corvid-sanctuary',
-  'cutscene-intro',
-  'cutscene-berlin',
-  'cutscene-baki',
-  'cutscene-fantasy'
-] as const;
+/** Every layer texture a stage look needs. */
+function layerKeys(visuals: StageVisualTemplate): string[] {
+  return [
+    visuals.sky.textureKey,
+    visuals.farLandmark.textureKey,
+    visuals.midground.textureKey,
+    visuals.road.textureKey,
+    visuals.foreground?.textureKey,
+    visuals.midDynamicKey
+  ].filter((k): k is string => Boolean(k));
+}
 
-const STREAMABLE_PARALLAX_KEYS = [
-  // Layer 0 Skies
-  'sky-glasgow-night',
-  'sky-glasgow-rift',
-  'sky-berlin-night',
-  'sky-berlin-underground',
-  'sky-rift-highway',
-  'sky-fantasy-meadow',
-  'sky-fantasy-clouds',
-  'sky-fantasy-storm',
-  // Layer 1 Far Landmarks
-  'far-glasgow-skyline',
-  'far-berlin-skyline',
-  'far-berlin-ubahn-train',
-  'far-baki-crowd',
-  'far-fantasy-castle',
-  'far-fantasy-islands',
-  'far-fantasy-spires',
-  // Layer 2 Midground Architecture
-  'mid-glasgow-street',
-  'mid-glasgow-subway',
-  'mid-glasgow-docks',
-  'mid-berlin-street',
-  'mid-berlin-ubahn',
-  'mid-baki-arena',
-  'mid-fantasy-zelda',
-  'mid-fantasy-airship',
-  'mid-fantasy-throne',
-  // Layer 3 Roads & Spire Corridor
-  'road-glasgow',
-  'road-subway',
-  'road-docks',
-  'road-berlin',
-  'road-ubahn',
-  'road-baki-arena',
-  'road-rift-highway',
-  'road-zelda',
-  'road-airship',
-  'road-spire-ascent',
-  'wall-spire-ascent',
-  'road-throne',
-  // Layer 4 Foreground Parallax
-  'fg-glasgow-street',
-  'fg-glasgow-docks',
-  'fg-berlin-urban',
-  'fg-fantasy-ruins',
-  'fg-fantasy-airship',
-  'fg-fantasy-throne'
-] as const;
+function raceKeys(stage: StageDef): string[] {
+  const h = stage.horizontalRace;
+  if (h) return [h.skyKey, h.roadKey, 'race-bikes', 'race-hazards'];
+  const v = stage.verticalRace;
+  if (v) return [v.skyKey, v.roadKey, v.wallKey, 'vertical-bikes', 'vertical-hazards', 'race-hazards'];
+  return [];
+}
 
 function buildCoreAssets(): AssetSpec[] {
   const specs: AssetSpec[] = [
@@ -240,6 +148,7 @@ function buildCoreAssets(): AssetSpec[] {
       FX_WEAPONS_SHEET.frameHeight
     ),
     sheetSpec('fx', 'assets/sprites/fx.png', FX_SHEET.frameWidth, FX_SHEET.frameHeight),
+    sheetSpec('enemy-shots', 'assets/sprites/enemy-shots.png', 48, 48),
     sheetSpec(
       'corvid-fx',
       'assets/sprites/corvid-fx.png',
@@ -263,25 +172,26 @@ function buildStreamableAssets(): Record<string, AssetSpec> {
   const map: Record<string, AssetSpec> = {};
   const add = (spec: AssetSpec) => {
     map[spec.key] = spec;
-    pathToKeys.set(spec.path, spec.key);
   };
 
-  for (const k of STREAMABLE_KEY_ART_KEYS) {
-    add(imgSpec(k, `assets/art/${k}.png`));
+  const art = new Set<string>(SCREEN_ART_KEYS);
+  for (const scene of Object.values(CUTSCENES)) art.add(scene.panelKey);
+  for (const stage of ALL_STAGES) {
+    if (stage.waves.length > 0) for (const k of layerKeys(stage.visuals)) art.add(k);
+    for (const k of raceKeys(stage)) if (/^(sky|road|wall)-/.test(k)) art.add(k);
   }
-  for (const k of STREAMABLE_PARALLAX_KEYS) {
-    add(imgSpec(k, `assets/art/${k}.png`));
-  }
-  for (const id of STREAMABLE_PORTRAIT_IDS) {
+  for (const k of art) add(imgSpec(k, `assets/art/${k}.png`));
+
+  for (const [id, anim] of Object.entries(STREAMABLE_PORTRAITS)) {
     add(imgSpec(`portrait-${id}`, `assets/art/portrait-${id}.png`));
     add(imgSpec(`hud-${id}`, `assets/art/hud-${id}.png`));
-  }
-  for (const k of BOSS_ELDER_ANIM_PORTRAITS) {
-    add(sheetSpec(k, `assets/art/${k}.png`, HERO_PORTRAIT_ANIM_SHEET.frameWidth, HERO_PORTRAIT_ANIM_SHEET.frameHeight));
+    add(sheetSpec(anim, `assets/art/${anim}.png`, HERO_PORTRAIT_ANIM_SHEET.frameWidth, HERO_PORTRAIT_ANIM_SHEET.frameHeight));
   }
   for (const def of Object.values(ENEMY_DEFS)) {
     const size = resolveEntitySize(def);
-    add(sheetSpec(def.textureKey, `assets/sprites/${def.textureKey}.png`, size.frameWidth, size.frameHeight));
+    for (const key of [def.textureKey, def.rageTextureKey]) {
+      if (key) add(sheetSpec(key, `assets/sprites/${key}.png`, size.frameWidth, size.frameHeight));
+    }
   }
   for (const bk of ['biker-glasgow', 'biker-berlin', 'biker-fantasy']) {
     add(sheetSpec(bk, `assets/sprites/${bk}.png`, BIKER_SHEET.frameWidth, BIKER_SHEET.frameHeight));
@@ -329,18 +239,8 @@ export const CORE_ASSETS: readonly AssetSpec[] = buildCoreAssets();
 export const STREAMABLE_ASSETS: Readonly<Record<string, AssetSpec>> = buildStreamableAssets();
 export const CORE_ASSET_KEYS: ReadonlySet<string> = new Set(CORE_ASSETS.map((a) => a.key));
 
-const PORTRAIT_ANIM_BY_STATIC: Readonly<Record<string, string>> = {
-  'portrait-boss_cone': 'portrait-boss-conehead-anim',
-  'portrait-boss_sven': 'portrait-boss-sven-anim',
-  'portrait-boss_baki': 'portrait-boss-baki-anim',
-  'portrait-boss_yujiro': 'portrait-boss-yujiro-anim',
-  'portrait-jk': 'portrait-boss-jk-anim',
-  'portrait-jk-beast': 'portrait-boss-jk-beast-anim',
-  'portrait-corvid_elder': 'portrait-corvid-elder-anim'
-};
-
 const ENEMY_KEY_TO_DEF = new Map<string, (typeof ENEMY_DEFS)[EnemyType]>(
-  Object.values(ENEMY_DEFS).map((d) => [d.textureKey, d])
+  Object.values(ENEMY_DEFS).flatMap((d) => [d.textureKey, d.rageTextureKey ?? d.textureKey].map((k) => [k, d] as const))
 );
 
 const BIKER_KEYS = new Set<string>(['biker-glasgow', 'biker-berlin', 'biker-fantasy']);
@@ -355,23 +255,20 @@ function pushStreamableKey(keys: Set<string>, key?: string | null): void {
 function addPortraitBundle(keys: Set<string>, portraitKey?: string | null): void {
   if (!portraitKey) return;
   pushStreamableKey(keys, portraitKey);
-  if (portraitKey.startsWith('portrait-')) {
-    pushStreamableKey(keys, `hud-${portraitKey.slice('portrait-'.length)}`);
-  }
-  const animKey = PORTRAIT_ANIM_BY_STATIC[portraitKey];
-  if (animKey) pushStreamableKey(keys, animKey);
+  const id = portraitKey.replace(/^portrait-/, '');
+  pushStreamableKey(keys, `hud-${id}`);
+  pushStreamableKey(keys, STREAMABLE_PORTRAITS[id]);
 }
 
 function addEnemyBundle(keys: Set<string>, enemyType: EnemyType): void {
   const def = ENEMY_DEFS[enemyType];
   if (!def) return;
   pushStreamableKey(keys, def.textureKey);
+  pushStreamableKey(keys, def.rageTextureKey);
   if (def.portraitKey) addPortraitBundle(keys, def.portraitKey);
   if (def.hudKey) pushStreamableKey(keys, def.hudKey);
-  if (def.nextForm) {
-    pushStreamableKey(keys, 'mutation-jk');
-    addEnemyBundle(keys, def.nextForm);
-  }
+  if (def.nextForm === 'jk_beast') pushStreamableKey(keys, 'mutation-jk');
+  if (def.nextForm) addEnemyBundle(keys, def.nextForm);
 }
 
 export function getRequiredAssetsForScene(
@@ -383,17 +280,7 @@ export function getRequiredAssetsForScene(
   if (targetKey === 'StageScene') {
     const stageId = typeof data?.stageId === 'string' ? data.stageId : 'w1-1';
     const stageDef = getStageDef(stageId);
-    const visuals = resolveStageVisuals(stageDef);
-
-    pushStreamableKey(keys, visuals.sky.textureKey);
-    pushStreamableKey(keys, visuals.farLandmark.textureKey);
-    pushStreamableKey(keys, visuals.midground.textureKey);
-    pushStreamableKey(keys, visuals.road.textureKey);
-    pushStreamableKey(keys, visuals.foreground?.textureKey);
-    pushStreamableKey(keys, visuals.midDynamicKey);
-    if (visuals.ambientPreset === 'berlin_ubahn_express') {
-      pushStreamableKey(keys, 'far-berlin-ubahn-train');
-    }
+    for (const k of layerKeys(stageDef.visuals)) pushStreamableKey(keys, k);
 
     for (const wave of stageDef.waves) {
       for (const sp of wave.spawns) {
@@ -412,30 +299,13 @@ export function getRequiredAssetsForScene(
       }
     }
 
-    // Dynamic boss entrances spawned by BossEventDirector
-    if (stageDef.id === 'w2-2' || stageDef.id === 'w2-3') {
-      addEnemyBundle(keys, 'yujiro');
-    }
-  } else if (targetKey === 'HorizontalRaceScene') {
-    pushStreamableKey(keys, 'sky-rift-highway');
-    pushStreamableKey(keys, 'far-berlin-skyline');
-    pushStreamableKey(keys, 'far-fantasy-islands');
-    pushStreamableKey(keys, 'mid-berlin-street');
-    pushStreamableKey(keys, 'road-rift-highway');
-    pushStreamableKey(keys, 'fg-berlin-urban');
-    pushStreamableKey(keys, 'race-bikes');
-    pushStreamableKey(keys, 'race-hazards');
-    pushStreamableKey(keys, 'biker-berlin');
-    addPortraitBundle(keys, 'portrait-jk');
-  } else if (targetKey === 'VerticalRaceScene') {
-    pushStreamableKey(keys, 'sky-fantasy-storm');
-    pushStreamableKey(keys, 'road-spire-ascent');
-    pushStreamableKey(keys, 'wall-spire-ascent');
-    pushStreamableKey(keys, 'vertical-bikes');
-    pushStreamableKey(keys, 'vertical-hazards');
-    pushStreamableKey(keys, 'race-hazards');
-    addPortraitBundle(keys, 'portrait-corvid_elder');
-    addPortraitBundle(keys, 'portrait-jk');
+    // Yujiro drops in on his own.
+    if (stageDef.waves.some((w) => w.dadArrives)) addEnemyBundle(keys, 'yujiro');
+  } else if (targetKey === 'HorizontalRaceScene' || targetKey === 'VerticalRaceScene') {
+    const fallback = targetKey === 'HorizontalRaceScene' ? 'w2-r' : 'w3-r';
+    const stage = getStageDef(typeof data?.stageId === 'string' ? data.stageId : fallback);
+    for (const k of raceKeys(stage)) pushStreamableKey(keys, k);
+    for (const p of stage.radioPortraits ?? []) addPortraitBundle(keys, p);
   } else if (targetKey === 'CutsceneScene') {
     const cutsceneId = typeof data?.cutsceneId === 'string' ? data.cutsceneId : '';
     const def = CUTSCENES[cutsceneId];
@@ -446,13 +316,14 @@ export function getRequiredAssetsForScene(
       }
     }
   } else if (targetKey === 'CorvidRitualScene') {
-    pushStreamableKey(keys, 'bg-corvid-sanctuary');
+    pushStreamableKey(keys, 'bg-alexanderplatz');
+    for (const k of layerKeys(getStageDef('w1-3').visuals)) pushStreamableKey(keys, k); // the U8 the hero lost on
     pushStreamableKey(keys, 'corvid-sanctuary');
     pushStreamableKey(keys, 'corvid-elder');
     addPortraitBundle(keys, 'portrait-corvid_elder');
     addPortraitBundle(keys, 'portrait-jk');
   } else if (targetKey === 'EndingScene') {
-    pushStreamableKey(keys, 'ending-birthday');
+    pushStreamableKey(keys, 'ending-outline');
   }
 
   const out: AssetSpec[] = [];
@@ -655,12 +526,18 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
           makeAnim(scene, key, 'grapple_break', ENEMY_V4_30_FRAMES.grapple_break, 8, 0);
         }
       } else if (isBossSheet && total >= 16) {
-        makeAnim(scene, key, 'idle', BOSS_EXTENDED_FRAMES.idle, 4, -1);
+        // 20-frame sheets carry a wind-up in frame 3 and extra breathing, tremble, roar and dizzy poses.
+        const full = total >= 20;
+        makeAnim(scene, key, 'idle', full ? [0, 16] : BOSS_EXTENDED_FRAMES.idle, full ? 2.4 : 4, -1);
         makeAnim(scene, key, 'walk', BOSS_EXTENDED_FRAMES.walk, 10, -1);
         makeAnim(scene, key, 'attack1', BOSS_EXTENDED_FRAMES.attack1, 8, 0);
         makeAnim(scene, key, 'attack2', BOSS_EXTENDED_FRAMES.attack2, 8, 0);
         makeAnim(scene, key, 'guard', BOSS_EXTENDED_FRAMES.guard, 6, 0);
-        makeAnim(scene, key, 'roar', BOSS_EXTENDED_FRAMES.roar, 6, 0);
+        makeAnim(scene, key, 'roar', full ? [15, 18] : BOSS_EXTENDED_FRAMES.roar, full ? 8 : 6, full ? -1 : 0);
+        if (full) {
+          makeAnim(scene, key, 'windup', [3, 17], 16, -1);
+          makeAnim(scene, key, 'dizzy', [6, 19], 5, -1);
+        }
         makeAnim(scene, key, 'hurt', BOSS_EXTENDED_FRAMES.hurt, 8, 0);
         makeAnim(scene, key, 'knockdown', BOSS_EXTENDED_FRAMES.knockdown, 5, 0);
         // The beast never guards: its guard slot holds the claw wind-up.
@@ -671,6 +548,7 @@ export function registerAnimationsForKeys(scene: Phaser.Scene, keys: Iterable<st
         makeAnim(scene, key, 'attack1', ENEMY_EXTENDED_FRAMES.attack1, 8, 0);
         makeAnim(scene, key, 'attack2', ENEMY_EXTENDED_FRAMES.attack2, 8, 0);
         makeAnim(scene, key, 'guard', ENEMY_EXTENDED_FRAMES.guard, 6, 0);
+        if (key !== 'miniboss-jock') makeAnim(scene, key, 'windup', [2], 8, 0);
         makeAnim(scene, key, 'hurt', ENEMY_EXTENDED_FRAMES.hurt, 8, 0);
         makeAnim(scene, key, 'knockdown', ENEMY_EXTENDED_FRAMES.knockdown, 5, 0);
       } else {
@@ -755,6 +633,7 @@ const STREAMABLE_ANIM_SUFFIXES = [
   'hurt',
   'knockdown',
   'windup',
+  'dizzy',
   'mutate',
   'grappled',
   'grappled_hit',
@@ -793,8 +672,6 @@ export function unloadStaleStreamedAssets(scene: Phaser.Scene, keepKeys: Set<str
       }
     }
     scene.textures.remove(key);
-    const spec = STREAMABLE_ASSETS[key];
-    if (spec) revokeAssetBlob(spec.path);
   }
 }
 

@@ -10,6 +10,7 @@ import {
   PORTRAIT_SIZE
 } from '../config/display';
 import { FIGHTER_MAP, PLAYABLE_IDS, ROSTER_SLOTS } from '../data/characters';
+import { FIRST_CUTSCENE } from '../data/cutscenes';
 import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { formatPromptGlyph, gamepadToast, playerGlyph, onControlsChange } from '../systems/GamepadToast';
 import { PAD, SHARED_KEYS } from '../systems/Controls';
@@ -487,7 +488,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         const p2Lead = PLAYABLE_IDS[this.p2Idx];
         sessionStore.startNewCampaign(this.twoPlayer, p1Lead, p2Lead, this.startStageId);
         if (this.startStageId === 'w1-1') {
-          transitionToScene(this, 'CutsceneScene', { cutsceneId: 'intro' }, 200);
+          transitionToScene(this, 'CutsceneScene', { cutsceneId: FIRST_CUTSCENE }, 200);
         } else {
           launchStage(this, this.startStageId, { stageId: this.startStageId }, { transitionMs: 200 });
         }

@@ -4,7 +4,7 @@
 Usage:
     OPENROUTER_API_KEY=... python3 tools/generate_story_concepts.py [--model ID] [--force] [shot ...]
 
-Writes src/studio/storyArt/<shot>.webp (4:3). Images come from OpenRouter. The key is read
+Writes assets-src/story-pitch/art/<shot>.webp (4:3). Images come from OpenRouter. The key is read
 from the environment only and is never printed or stored. Existing shots are skipped unless named explicitly or --force is given.
 """
 import argparse
@@ -23,7 +23,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMPTS = ROOT / "assets-src/story-pitch/prompts.json"
-OUT = ROOT / "src/studio/storyArt"
+OUT = ROOT / "assets-src/story-pitch/art"
 SPRITES = ROOT / "public/assets/sprites"
 ART = ROOT / "public/assets/art"
 DEFAULT_MODEL = "openai/gpt-image-2.6-sunburst"

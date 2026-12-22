@@ -69,7 +69,7 @@ function createMockCtx(frames) {
           : src.includes('items.png') ? [648, 36]
             : src.includes('world-map-bg') ? [480, 360]
               : src.includes('enemy-corner') || src.includes('enemy-subcrawl') ? [720, 720]
-                : src.includes('boss-conehead') ? [640, 640]
+                : src.includes('boss-yujiro') ? [640, 800]
                   : src.includes('hero-brian') || src.includes('hero-arin') ? [960, 960]
                     : src.includes('props.png') ? [1224, 96]
                       : src.includes('fx.png') ? [432, 360]

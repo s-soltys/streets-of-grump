@@ -95,11 +95,16 @@ export async function openGame(browser, t, query = '') {
     await page.keyboard.up(key);
     await advance(frames);
   };
+  /** Skip the prologue panels and stand in W1-1. */
+  const toStage = async () => {
+    for (let i = 0; i < 6 && await scene() === 'CutsceneScene'; i++) await press('Enter', 45);
+    assert.equal(await scene(), 'StageScene');
+  };
   const selectCoop = async () => {
     await press('ArrowDown');
     await press('Enter', 36);
     assert.equal(await scene(), 'CharacterSelectScene');
     assert.equal(await page.evaluate(() => current().twoPlayer), true);
   };
-  return { page, advance, scene, press, selectCoop };
+  return { page, advance, scene, press, selectCoop, toStage };
 }

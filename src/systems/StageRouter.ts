@@ -106,8 +106,8 @@ export function advanceAfterCutscene(
 export function advanceAfterStageClear(fromScene: Phaser.Scene, clearedStageId: string): void {
   const stage = getStageDef(clearedStageId);
 
-  if (stage.id === 'w2-3') {
-    sessionStore.unlockStoryNode('berlin_dome_hanmas', 'hanma_respect');
+  if (stage.waves.some((wave) => wave.dadArrives)) {
+    sessionStore.unlockStoryNode('berlin_kotti_hanmas', 'hanma_respect');
   }
   const { nextScene, nextData } = afterClear(stage);
   if (nextScene === 'StageRouter' && typeof nextData.stageId === 'string') {

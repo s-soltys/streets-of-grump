@@ -27,7 +27,7 @@ const bundle = await build({
 const stored = '{"highestWorld":2,"stageBests":{"w1-1":{"bestScore":2000,"bestGrade":"A","clears":1},"bad":null},"leaderboard":[null]}';
 globalThis.localStorage = { getItem: () => stored };
 const {
-  glyph, SHARED_KEYS, PlayerDevices, CameraDirector, afterClear, afterCutscene, ALL_STAGES, CUTSCENES,
+  glyph, SHARED_KEYS, PlayerDevices, CameraDirector, afterClear, afterCutscene, ALL_STAGES, CUTSCENES, FIRST_CUTSCENE,
   DEFAULT_SETTINGS, parseSettings, sessionStore, SuperMeterSystem, progressStore,
   DEFAULT_VISUAL_FLAGS, VISUAL_FLAG_KEYS, parseVisualFlags, parseVisualFlagQuery,
   serializeVisualFlagQuery, visualFlags,
@@ -52,13 +52,22 @@ test('older cabinet records survive corrupt neighbors and missing defaults', () 
 });
 
 test('cutscene and clear destinations resolve with bonus race stages always enabled', () => {
-  assert.equal(ALL_STAGES.length, 11);
+  assert.equal(ALL_STAGES.length, 18);
   const stage = id => ALL_STAGES.find(s => s.id === id);
-  const exit = afterCutscene(CUTSCENES.berlin_hanma_exit);
-  assert.equal(exit.nextScene, 'CutsceneScene');
-  assert.equal(exit.nextData.cutsceneId, 'rift_highway_intro');
-  const airship = afterClear(stage('w3-2'));
-  assert.equal(airship.nextData.cutsceneId, 'spire_ascent_intro');
+  // Follow the whole story from the first panel: every stage once, in order, then the ending.
+  const order = [];
+  let step = { nextScene: 'CutsceneScene', nextData: { cutsceneId: FIRST_CUTSCENE } };
+  for (let i = 0; i < 80 && step.nextScene !== 'EndingScene'; i++) {
+    const data = step.nextData;
+    if (data.stageId) {
+      order.push(data.stageId);
+      const def = stage(data.stageId);
+      if (def.preBossCutsceneId) assert.ok(CUTSCENES[def.preBossCutsceneId], def.preBossCutsceneId);
+      step = afterClear(def);
+    } else step = afterCutscene(CUTSCENES[data.cutsceneId ?? data.nextCutsceneId]);
+  }
+  assert.equal(step.nextScene, 'EndingScene');
+  assert.deepEqual(order, ALL_STAGES.map(s => s.id));
   for (const { nextData: data } of [
     ...ALL_STAGES.map(s => afterClear(s)),
     ...Object.values(CUTSCENES).map(c => afterCutscene(c))

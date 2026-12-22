@@ -19,9 +19,8 @@ import {
 } from '../systems/PortraitTalkController';
 import { sessionStore } from '../systems/SessionStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
-import { isSceneTransitioning } from '../systems/SceneTransition';
+import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
-import { launchStage } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
 interface RitualInitData {
@@ -39,7 +38,7 @@ interface CouncilLine {
   mystic?: boolean;
 }
 
-type PerchSurface = 'branch' | 'brick' | 'railing' | 'ground';
+type PerchSurface = 'branch' | 'ledge' | 'wire' | 'ground';
 
 interface PerchPoint {
   x: number;
@@ -112,301 +111,99 @@ interface OrbitingHeroFeather {
   speed: number;
 }
 
+const elder = (text: string, accentColor = 0xc084fc): CouncilLine => ({
+  speaker: 'ELDER CORVID',
+  portraitKey: 'portrait-corvid_elder',
+  side: 'right',
+  accentColor,
+  mystic: true,
+  text
+});
+
+const hero = (fighterId: FighterId, speaker: string, accentColor: number, text: string): CouncilLine => ({
+  speaker,
+  fighterId,
+  portraitKey: `portrait-${fighterId}`,
+  side: 'left',
+  accentColor,
+  text
+});
+
 const COUNCIL_LINES: CouncilLine[] = [
-  {
-    speaker: 'ELDER CORVID',
-    portraitKey: 'portrait-corvid_elder',
-    side: 'right',
-    accentColor: 0xc084fc,
-    mystic: true,
-    text: 'CAW... WELCOME, STRANGELY BOUND WARRIORS. THE PARLIAMENT OF RAVENS AND CROWS SAW YOUR DEFEAT.'
-  },
-  {
-    speaker: 'DANNY SEXBANG',
-    fighterId: 'danny',
-    portraitKey: 'portrait-danny',
-    side: 'left',
-    accentColor: 0x3fa9f5,
-    text: 'WAIT... A MYSTICAL BERLIN CROW COUNCIL?! THIS IS THE MOST METAL YET WHOLESOME THING EVER!'
-  },
-  {
-    speaker: 'ARIN HANSON',
-    fighterId: 'arin',
-    portraitKey: 'portrait-arin',
-    side: 'left',
-    accentColor: 0xf59e0b,
-    text: 'IS THAT RAVEN JUDGING MY POSTURE? ALSO WHY DO I FEEL LIKE IT HOLDS A 40-YEAR GRUDGE?!'
-  },
-  {
-    speaker: 'NINJA BRIAN',
-    fighterId: 'brian',
-    portraitKey: 'portrait-brian',
-    side: 'left',
-    accentColor: 0xe63946,
-    text: '... (EXCHANGES A DEEP TELEPATHIC NOD WITH THE ELDER RAVEN.)'
-  },
-  {
-    speaker: 'ARIN HANSON',
-    fighterId: 'arin',
-    portraitKey: 'portrait-arin',
-    side: 'left',
-    accentColor: 0xf59e0b,
-    text: 'WAIT DID YOU TWO JUST TELEPATHICALLY BOND?! NOBODY TOLD ME CROWS HAD WI-FI!'
-  },
-  {
-    speaker: 'ELDER CORVID',
-    portraitKey: 'portrait-corvid_elder',
-    side: 'right',
-    accentColor: 0xc084fc,
-    mystic: true,
-    text: 'WE NEVER FORGET A LOYAL FRIEND OR A SHINY GIFT. YOUR HEARTS SHINE BRIGHTER THAN ANY CROWN!'
-  },
-  {
-    speaker: 'ELDER CORVID',
-    portraitKey: 'portrait-corvid_elder',
-    side: 'right',
-    accentColor: 0xfacc15,
-    mystic: true,
-    text: 'REMEMBER EVERY FRIEND AND FOE. STEP INTO THE RUNE CIRCLE AND CLAIM THE CORVID BLESSING!'
-  }
+  elder('CAW. YOU LOST TO A TEENAGER ON PUBLIC TRANSPORT. WE HAVE ALL SEEN IT.'),
+  hero('danny', 'DANNY SEXBANG', 0x3fa9f5, 'ARE YOU... THE SPIRITS OF THE CITY?'),
+  elder('WE ARE HERE FOR THE DROPPED CURRYWURST. BUT YES. ALSO THAT.'),
+  hero('arin', 'ARIN HANSON', 0xf59e0b, 'THAT ONE IS LOOKING AT ME LIKE I OWE IT MONEY.'),
+  hero('brian', 'NINJA BRIAN', 0xe63946, '... (EXCHANGES A LONG, RESPECTFUL NOD WITH THE ELDER.)'),
+  elder('THE MASKED ONE FED US HALF A CROISSANT IN 2009. WE NEVER FORGET A SNACK.'),
+  elder('STAND ON THE COMPASS. TONIGHT THE CITY LENDS YOU ITS WINGS.', 0xfacc15)
 ];
 
 type Phase = 'rescue' | 'council' | 'ritual' | 'complete';
 
-// Calibrated pixel landmarks measured directly on clean crow-free bg-corvid-sanctuary.png (480x360)
+// Landmarks measured on bg-alexanderplatz.png (480x360)
 const PORTRAIT_BASE_Y = 298;
-const RUNE_CENTER_X = 239;
-const RUNE_CENTER_Y = 304;
-const RUNE_RX = 126;
+const RUNE_CENTER_X = 240;
+const RUNE_CENTER_Y = 275;
+const RUNE_RX = 160;
 const RUNE_RY = 37;
 
+// The Elder arrives on top of the world clock, chants above the compass, and settles at its foot
 const ELDER_KEYSTONE_X = 240;
-const ELDER_KEYSTONE_Y = 143;
+const ELDER_KEYSTONE_Y = 112;
 const ELDER_HOVER_X = 240;
 const ELDER_HOVER_Y = 166;
 const ELDER_PEDESTAL_X = 240;
-const ELDER_PEDESTAL_Y = 235;
+const ELDER_PEDESTAL_Y = 226;
 
 const RAVEN_FOOT_ORIGIN_Y = 43 / 48;
 const ELDER_FOOT_ORIGIN_Y = 72 / 80;
 const FLIGHT_Y_OFFSET = -16;
 
-// Exact warm amber lantern positions calibrated on bg-corvid-sanctuary.png
+/** Street lamps on the square: x, y, halo size. */
 const LANTERN_COORDS: ReadonlyArray<readonly [number, number, number]> = [
-  [105, 145, 56],
-  [225, 107, 56],
-  [360, 180, 48],
-  [432, 174, 52]
+  [65, 168, 40],
+  [122, 183, 32],
+  [380, 183, 32],
+  [442, 172, 40]
 ];
 
-// 17 pixel-calibrated architectural perches across oak boughs, brick walls, arch shoulders, rails & cobbles.
-// High-canopy birds (#3, #4, #5) gracefully land onto lower courtyard/oak perches for Act 4 so ZERO birds
-// are obscured by the sleek upper CORVID AWAKENING banner (y=10..74).
+// Perches on the clock, lamps, tram wire, benches and paving. Birds that start up on the
+// clock's orbit rings land on the square in Act 4, clear of the blessing banner (y=10..74).
 const PERCH_SLOTS: readonly PerchSlot[] = [
-  {
-    id: 'oak_trunk',
-    surface: 'branch',
-    x: 24,
-    y: 99,
-    flipX: false,
-    depth: 135,
-    scale: 0.92,
-    hopX: 0,
-    piPriority: 1
-  },
-  {
-    id: 'oak_mid_left',
-    surface: 'branch',
-    x: 86,
-    y: 106,
-    flipX: false,
-    depth: 140,
-    scale: 0.94,
-    hopX: 12,
-    piPriority: 2
-  },
-  {
-    id: 'oak_canopy_moon',
-    surface: 'branch',
-    x: 178,
-    y: 68,
-    flipX: false,
-    depth: 132,
-    scale: 0.88,
-    hopX: 8,
-    piPriority: 0,
-    act4Perch: { x: 66, y: 278, flipX: false, depth: 278, scale: 1.02 }
-  },
-  {
-    id: 'oak_canopy_center',
-    surface: 'branch',
-    x: 216,
-    y: 78,
-    flipX: true,
-    depth: 134,
-    scale: 0.88,
-    hopX: 8,
-    piPriority: 0,
-    act4Perch: { x: 416, y: 276, flipX: true, depth: 276, scale: 1.02 }
-  },
-  {
-    id: 'oak_canopy_tip',
-    surface: 'branch',
-    x: 264,
-    y: 79,
-    flipX: true,
-    depth: 136,
-    scale: 0.84,
-    hopX: 0,
-    piPriority: 0,
-    act4Perch: { x: 132, y: 115, flipX: false, depth: 150, scale: 0.90 }
-  },
-  {
-    id: 'oak_lower_limb',
-    surface: 'branch',
-    x: 150,
-    y: 127,
-    flipX: false,
-    depth: 152,
-    scale: 0.90,
-    hopX: 10,
-    piPriority: 3
-  },
-  {
-    id: 'wall_low_left_a',
-    surface: 'brick',
-    x: 96,
-    y: 212,
-    flipX: false,
-    depth: 202,
-    scale: 0.98,
-    hopX: 16,
-    piPriority: 4
-  },
-  {
-    id: 'wall_low_left_b',
-    surface: 'brick',
-    x: 132,
-    y: 212,
-    flipX: false,
-    depth: 202,
-    scale: 0.94,
-    hopX: 14,
-    piPriority: 0
-  },
-  {
-    id: 'wall_mid_left',
-    surface: 'brick',
-    x: 160,
-    y: 193,
-    flipX: false,
-    depth: 190,
-    scale: 0.94,
-    hopX: 10,
-    piPriority: 0
-  },
-  {
-    id: 'arch_shoulder_left',
-    surface: 'brick',
-    x: 194,
-    y: 143,
-    flipX: false,
-    depth: 166,
-    scale: 0.94,
-    hopX: 0,
-    piPriority: 0
-  },
-  {
-    id: 'arch_shoulder_right',
-    surface: 'brick',
-    x: 286,
-    y: 143,
-    flipX: true,
-    depth: 166,
-    scale: 0.94,
-    hopX: 0,
-    piPriority: 5
-  },
-  {
-    id: 'wall_right_a',
-    surface: 'brick',
-    x: 316,
-    y: 193,
-    flipX: true,
-    depth: 190,
-    scale: 0.96,
-    hopX: 14,
-    piPriority: 0
-  },
-  {
-    id: 'wall_right_b',
-    surface: 'brick',
-    x: 344,
-    y: 193,
-    flipX: true,
-    depth: 190,
-    scale: 0.92,
-    hopX: 10,
-    piPriority: 0
-  },
-  {
-    id: 'terrace_pier',
-    surface: 'brick',
-    x: 376,
-    y: 108,
-    flipX: true,
-    depth: 150,
-    scale: 0.92,
-    hopX: 0,
-    piPriority: 0
-  },
-  {
-    id: 'iron_rail_mid',
-    surface: 'railing',
-    x: 404,
-    y: 106,
-    flipX: true,
-    depth: 146,
-    scale: 0.90,
-    hopX: 12,
-    piPriority: 6
-  },
-  {
-    id: 'far_right_pillar',
-    surface: 'brick',
-    x: 460,
-    y: 64,
-    flipX: true,
-    depth: 138,
-    scale: 0.94,
-    hopX: 0,
-    piPriority: 7
-  },
-  {
-    id: 'courtyard_grudge_crow',
-    surface: 'ground',
-    x: 382,
-    y: 242,
-    flipX: true,
-    depth: 244,
-    scale: 1.04,
-    hopX: 20,
-    piPriority: 8,
-    isGrudgeCrow: true,
-    act4Perch: { x: 388, y: 256, flipX: true, depth: 256, scale: 1.04 }
-  }
+  { id: 'blossom_branch', surface: 'branch', x: 30, y: 62, flipX: false, depth: 135, scale: 0.92, hopX: 0, piPriority: 1 },
+  { id: 'roof_left', surface: 'ledge', x: 24, y: 96, flipX: false, depth: 140, scale: 0.84, hopX: 6, piPriority: 0 },
+  { id: 'orbit_sphere_left', surface: 'ledge', x: 172, y: 80, flipX: false, depth: 132, scale: 0.84, hopX: 0, piPriority: 0,
+    act4Perch: { x: 70, y: 262, flipX: false, depth: 262, scale: 1.02 } },
+  { id: 'orbit_sphere_top', surface: 'ledge', x: 203, y: 54, flipX: false, depth: 134, scale: 0.80, hopX: 0, piPriority: 0,
+    act4Perch: { x: 108, y: 234, flipX: false, depth: 234, scale: 0.98 } },
+  { id: 'orbit_sphere_right', surface: 'ledge', x: 308, y: 64, flipX: true, depth: 136, scale: 0.84, hopX: 0, piPriority: 0,
+    act4Perch: { x: 424, y: 284, flipX: true, depth: 284, scale: 1.04 } },
+  { id: 'clock_rim_far_left', surface: 'ledge', x: 180, y: 118, flipX: false, depth: 164, scale: 0.88, hopX: 0, piPriority: 3 },
+  { id: 'clock_rim_left', surface: 'ledge', x: 202, y: 113, flipX: false, depth: 162, scale: 0.90, hopX: 4, piPriority: 0 },
+  { id: 'clock_rim_right', surface: 'ledge', x: 278, y: 113, flipX: true, depth: 162, scale: 0.90, hopX: 4, piPriority: 5 },
+  { id: 'clock_rim_far_right', surface: 'ledge', x: 300, y: 118, flipX: true, depth: 164, scale: 0.88, hopX: 0, piPriority: 0 },
+  { id: 'lamp_left', surface: 'ledge', x: 65, y: 165, flipX: false, depth: 150, scale: 0.86, hopX: 0, piPriority: 2 },
+  { id: 'lamp_mid_left', surface: 'ledge', x: 122, y: 181, flipX: false, depth: 148, scale: 0.76, hopX: 0, piPriority: 0 },
+  { id: 'lamp_mid_right', surface: 'ledge', x: 380, y: 181, flipX: true, depth: 148, scale: 0.76, hopX: 0, piPriority: 0 },
+  { id: 'lamp_right', surface: 'ledge', x: 442, y: 170, flipX: true, depth: 150, scale: 0.86, hopX: 0, piPriority: 7 },
+  { id: 'tram_wire', surface: 'wire', x: 464, y: 131, flipX: true, depth: 138, scale: 0.80, hopX: 0, piPriority: 6 },
+  { id: 'bench_left', surface: 'ledge', x: 46, y: 214, flipX: false, depth: 216, scale: 0.94, hopX: 8, piPriority: 4 },
+  { id: 'bench_right', surface: 'ledge', x: 464, y: 215, flipX: true, depth: 217, scale: 0.94, hopX: 6, piPriority: 0 },
+  { id: 'grudge_crow', surface: 'ground', x: 392, y: 242, flipX: true, depth: 244, scale: 1.04, hopX: 20, piPriority: 8, isGrudgeCrow: true,
+    act4Perch: { x: 392, y: 256, flipX: true, depth: 256, scale: 1.04 } }
 ];
 
 /**
- * Interactive 4-Act Living Berlin Corvid Sanctuary centerpiece (480x360):
- *  Act 1) U8 Express aftermath rescue + swooping guide raven -> atmospheric Sanctuary Arrival.
- *  Act 2) Living Spiritual Council with full-body Elder Corvid on the Gothic arch keystone,
+ * Interactive 4-act crow ceremony at Alexanderplatz (480x360):
+ *  Act 1) U8 Express aftermath rescue + swooping guide raven -> arrival on the square.
+ *  Act 2) Living Spiritual Council with full-body Elder Corvid on top of the world clock,
  *         17 (8 Pi) individually-behaving perched ravens (curious head-tilts, blinking, ruffling,
  *         two-footed hops, Arin's Grudge Crow, and Brian/Elder's synchronized telepathic nod!).
  *  Act 3) Staggered Bezier flock liftoff into a 3D depth-sorted murmuration vortex sweeping both
- *         behind and in front of Elder Corvid & levitating wind-blown heroes as carved floor runes ignite!
- *  Act 4) Smooth Bezier flock settle back onto architectural perches, Elder Corvid bowing on the
- *         carved stone pedestal, empowered heroes with permanent orbiting feathers, & zero-overlap banner.
+ *         behind and in front of Elder Corvid & levitating wind-blown heroes as the compass mosaic ignites!
+ *  Act 4) Smooth Bezier flock settle back onto the square, Elder Corvid bowing on the
+ *         foot of the clock, empowered heroes with permanent orbiting feathers, & zero-overlap banner.
  */
 export class CorvidRitualScene extends Phaser.Scene {
   private inputMgr!: InputManager;
@@ -560,7 +357,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.resetHeroTints();
     });
 
-    window.dispatchEvent(new CustomEvent('sog:stage-change', { detail: 'W2: CORVID SANCTUARY' }));
+    window.dispatchEvent(new CustomEvent('sog:stage-change', { detail: 'W1: ALEXANDERPLATZ' }));
     this.phaseContainer = this.add.container(0, 0);
     this.startRescuePhase();
   }
@@ -791,7 +588,7 @@ export class CorvidRitualScene extends Phaser.Scene {
           }
           if (idx === 0) {
             const names = rescuers.map((r) => FIGHTER_MAP[r].shortName).join(' & ');
-            rescueLabel.setText(`${names}: TO THE SANCTUARY!`);
+            rescueLabel.setText(`${names}: TO ALEXANDERPLATZ!`);
             fallenSprites.forEach((fs, fi) => {
               fs.setTexture(FIGHTER_MAP[fallenIds[fi]].textureKey, HERO_FRAMES.pickup[0]);
             });
@@ -943,9 +740,9 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.uiLayer = this.add.container(0, 0);
     this.phaseContainer.add([this.bgLayer, this.actorLayer, this.uiLayer]);
 
-    // 1. Clean crow-free Berlin Corvid Sanctuary backdrop (480x360)
+    // 1. Crow-free Alexanderplatz backdrop (480x360)
     this.bgLayer.add(
-      this.add.image(CENTER_X, CENTER_Y, 'bg-corvid-sanctuary').setDisplaySize(GAME_WIDTH, GAME_HEIGHT)
+      this.add.image(CENTER_X, CENTER_Y, 'bg-alexanderplatz').setDisplaySize(GAME_WIDTH, GAME_HEIGHT)
     );
 
     const piPerf = false;
@@ -984,7 +781,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       }
     }
 
-    // Pre-baked carved cobblestone floor rune overlays aligned to (239, 304)
+    // Pre-baked carved cobblestone floor rune overlays aligned to the compass mosaic
     this.buildPrebakedRuneOverlay();
 
     // 2. Spawn the Living Animated Flock (17 ravens standard / 8 prioritized ravens in Pi mode)
@@ -993,7 +790,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       : [...PERCH_SLOTS];
     this.spawnLivingFlock(activeSlots);
 
-    // 3. Spawn Full-Body Elder Corvid gliding gracefully from the moonlit sky onto Central Arch Keystone (240, 143)!
+    // 3. Spawn Full-Body Elder Corvid gliding gracefully from the moonlit sky onto the world clock!
     this.spawnElderCorvidArrival();
 
     // 4. Spawn ALL unlocked heroes staggering/walking cleanly into the courtyard above the dialogue box
@@ -1007,7 +804,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       .rectangle(CENTER_X, 14, 248, 18, 0x0b0818, 0.78)
       .setStrokeStyle(1, 0x7e22ce, 0.52);
     this.titleBanner = this.add
-      .bitmapText(CENTER_X, 14, FONT_MED, 'BERLIN CORVID SANCTUARY', 12)
+      .bitmapText(CENTER_X, 14, FONT_MED, 'ALEXANDERPLATZ, BERLIN', 12)
       .setOrigin(0.5)
       .setTint(0xfacc15);
     this.uiLayer.add([this.titleBannerBg, this.titleBanner]);
@@ -1095,7 +892,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     slots.forEach((slot, i) => {
       const shadowW = slot.surface === 'ground' ? 24 : 18;
       const shadow = this.add
-        .ellipse(slot.x, slot.y + 1, shadowW, 5, 0x05060e, slot.surface === 'railing' ? 0.25 : 0.5)
+        .ellipse(slot.x, slot.y + 1, shadowW, 5, 0x05060e, slot.surface === 'wire' ? 0.25 : 0.5)
         .setDepth(slot.depth - 0.5);
       this.actorLayer.add(shadow);
 
@@ -1184,7 +981,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     fmSynth.sfx('crow_wing_flap');
     this.elderBaseY = ELDER_KEYSTONE_Y;
 
-    // Dramatic moonlit swoop-in onto the Central Gothic Archway Keystone (240, 143)
+    // Dramatic moonlit swoop-in onto the world clock
     this.trackTween({
       targets: this.elderSprite,
       y: ELDER_KEYSTONE_Y,
@@ -1590,19 +1387,19 @@ export class CorvidRitualScene extends Phaser.Scene {
 
   private computeHeroRitualPositions(): Array<{ x: number; y: number }> {
     const count = PLAYABLE_IDS.length;
-    if (count === 1) return [{ x: CENTER_X, y: 314 }];
+    if (count === 1) return [{ x: CENTER_X, y: 290 }];
     if (count === 2) {
       return [
-        { x: CENTER_X - 58, y: 310 },
-        { x: CENTER_X + 58, y: 310 }
+        { x: CENTER_X - 58, y: 284 },
+        { x: CENTER_X + 58, y: 284 }
       ];
     }
     if (count === 3) {
       // Heroic V-formation inside carved stone circle (center hero clear below Elder on pedestal!)
       return [
-        { x: 162, y: 306 },
-        { x: 240, y: 326 },
-        { x: 318, y: 306 }
+        { x: 156, y: 278 },
+        { x: 240, y: 304 },
+        { x: 324, y: 278 }
       ];
     }
     // Dynamic arc supporting future Heroes #4..#6 inside the 252px-wide rune circle
@@ -1611,7 +1408,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       const t = i / (count - 1);
       const angle = Math.PI * (0.14 + t * 0.72); // smooth forward-facing semicircle
       out.push({
-        x: Math.round(RUNE_CENTER_X - Math.cos(angle) * 102),
+        x: Math.round(RUNE_CENTER_X - Math.cos(angle) * 130),
         y: Math.round(RUNE_CENTER_Y + Math.sin(angle) * 24)
       });
     }
@@ -1640,7 +1437,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     // Light up the dormant carved cobblestone rune circle progressively
     this.runeTargetGlow = 1.0;
 
-    // 1. Elder Corvid spreads wings wide, lifts off Arch Keystone (240,143), & hovers chanting at (240,166)!
+    // 1. Elder Corvid spreads wings wide, lifts off the clock & hovers chanting!
     if (this.elderSprite?.active) {
       this.playElderAnim('summon');
       this.elderSprite.setDepth(275);
@@ -1676,7 +1473,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       });
     }
 
-    // 2. Soft expanding arcane glow waves centered precisely on carved cobblestone circle (239, 304)
+    // 2. Soft expanding arcane glow waves centered precisely on the compass mosaic
     for (let i = 0; i < 3; i++) {
       const ring = this.trackEphemeralFx(
         this.add
@@ -2025,7 +1822,7 @@ export class CorvidRitualScene extends Phaser.Scene {
 
     this.spawnHeroOrbitFeathers();
 
-    // Snap Elder Corvid cleanly onto the Carved Stone Pedestal (240, 235)
+    // Snap Elder Corvid cleanly onto the foot of the clock
     if (this.elderSprite?.active) {
       this.elderHoverActive = false;
       this.elderBaseY = ELDER_PEDESTAL_Y;
@@ -2051,7 +1848,7 @@ export class CorvidRitualScene extends Phaser.Scene {
         .setAngle(0)
         .clearTint()
         .setDepth(dest.depth);
-      r.shadow.setPosition(dest.x, dest.y + 1).setAlpha(r.homePerch.surface === 'railing' ? 0.25 : 0.5).setDepth(dest.depth - 0.5);
+      r.shadow.setPosition(dest.x, dest.y + 1).setAlpha(r.homePerch.surface === 'wire' ? 0.25 : 0.5).setDepth(dest.depth - 0.5);
       this.playBirdAnim(r.sprite, 'idle', true);
     });
 
@@ -2093,7 +1890,7 @@ export class CorvidRitualScene extends Phaser.Scene {
       .rectangle(CENTER_X, CENTER_Y, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0)
       .setInteractive({ useHandCursor: true });
     hit.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.phase === 'complete' && this.phaseGuardMs <= 0) this.finishToArena();
+      if (this.phase === 'complete' && this.phaseGuardMs <= 0) this.finishToKotti();
     });
 
     const cta = this.add
@@ -2122,10 +1919,10 @@ export class CorvidRitualScene extends Phaser.Scene {
     });
   }
 
-  private finishToArena(): void {
+  private finishToKotti(): void {
     if (isSceneTransitioning(this)) return;
     fmSynth.sfx('menu_select');
-    launchStage(this, 'w2-3', { stageId: 'w2-3' }, { transitionMs: 200 });
+    transitionToScene(this, 'CutsceneScene', { cutsceneId: 'berlin_alex_crows' }, 200);
   }
 
   // =========================================================================
@@ -2321,7 +2118,7 @@ export class CorvidRitualScene extends Phaser.Scene {
             .setDepth(r.activePerch.depth);
           r.shadow
             .setPosition(r.activePerch.x, r.activePerch.y + 1)
-            .setAlpha(r.homePerch.surface === 'railing' ? 0.25 : 0.5)
+            .setAlpha(r.homePerch.surface === 'wire' ? 0.25 : 0.5)
             .setDepth(r.activePerch.depth - 0.5);
           r.behaviorTimerMs = 900 + Math.random() * 1600;
           this.playBirdAnim(r.sprite, 'idle', true);
@@ -2492,7 +2289,7 @@ export class CorvidRitualScene extends Phaser.Scene {
 
     if (this.phase === 'complete') {
       if (inp.justStart || inp.justAttack || inp.justJump) {
-        this.finishToArena();
+        this.finishToKotti();
       }
     }
   }

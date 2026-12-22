@@ -12,6 +12,9 @@
  *   `s-soltys/streets-of-grump` with structured review feedback.
  */
 
+import { CUTSCENES } from '../data/cutscenes';
+import { ENEMY_DEFS } from '../data/enemies';
+import { PORTRAIT_SHOWCASE_DEFS } from './artCatalog';
 import { ITEM_DEFS } from '../data/items';
 import {
   HAND_CLASPS_SHEET,
@@ -71,71 +74,23 @@ export interface InspectorCharacterSpec {
   defaultAnim: string;
 }
 
-export const CHARACTER_PORTRAIT_MAP: Readonly<Record<string, InspectorPortraitMeta>> = {
-  danny: {
-    portraitKey: 'portrait-danny',
-    animPath: '../assets/art/portrait-danny-anim.png',
-    fallbackPath: '../assets/art/portrait-danny.png',
-    moodLabels: ['NEUTRAL (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'BATTLE SHOUT (f3)'],
-    sampleLine: 'TIME TO KICK BUTT AND ROCK GLASGOW! READY, BRIAN?'
-  },
-  brian: {
-    portraitKey: 'portrait-brian',
-    animPath: '../assets/art/portrait-brian-anim.png',
-    fallbackPath: '../assets/art/portrait-brian.png',
-    moodLabels: ['NEUTRAL (f0)', 'HALF-LID (f1)', 'CALM BLINK (f2)', 'DEATH GLARE (f3)'],
-    sampleLine: '... (SILENT, CALM, LETHAL. EYES NEVER LEAVE THE TARGET.)'
-  },
-  arin: {
-    portraitKey: 'portrait-arin',
-    animPath: '../assets/art/portrait-arin-anim.png',
-    fallbackPath: '../assets/art/portrait-arin.png',
-    moodLabels: ['NEUTRAL (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'GRUMP RAGE (f3)'],
-    sampleLine: 'OH COME ON! MY CHIN IS NOT THAT POWERFUL... OKAY MAYBE!'
-  },
-  conehead: {
-    portraitKey: 'portrait-boss_cone',
-    animPath: '../assets/art/portrait-boss-conehead-anim.png',
-    fallbackPath: '../assets/art/portrait-boss_cone.png',
-    moodLabels: ['STERN SCOWL (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'CONE LIGHTNING (f3)'],
-    sampleLine: 'NONE SHALL CROSS THE TRAFFIC CONE OF GLASGOW!'
-  },
-  sven: {
-    portraitKey: 'portrait-boss_sven',
-    animPath: '../assets/art/portrait-boss-sven-anim.png',
-    fallbackPath: '../assets/art/portrait-boss_sven.png',
-    moodLabels: ['STOIC FROWN (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'CLUB STROBE (f3)'],
-    sampleLine: 'TONIGHT... NOT EVEN ON THE LIST. GO HOME.'
-  },
-  baki: {
-    portraitKey: 'portrait-boss_baki',
-    animPath: '../assets/art/portrait-boss-baki-anim.png',
-    fallbackPath: '../assets/art/portrait-boss_baki.png',
-    moodLabels: ['STOIC STARE (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'DEMON-BRAIN (f3)'],
-    sampleLine: 'INTERESTING... YOUR STANCE HAS ZERO WASTED MOTION.'
-  },
-  yujiro: {
-    portraitKey: 'portrait-boss_yujiro',
-    animPath: '../assets/art/portrait-boss-yujiro-anim.png',
-    fallbackPath: '../assets/art/portrait-boss_yujiro.png',
-    moodLabels: ['OGRE SMIRK (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'CRIMSON ROAR (f3)'],
-    sampleLine: 'KUKUKU... SHOW ME IF YOU CAN SURVIVE THE OGRE!'
-  },
-  jk: {
-    portraitKey: 'portrait-jk',
-    animPath: '../assets/art/portrait-boss-jk-anim.png',
-    fallbackPath: '../assets/art/portrait-jk.png',
-    moodLabels: ['PURSED SCOWL (f0)', 'HALF-OPEN (f1)', 'OPEN TALK (f2)', 'ARCANE ROAR (f3)'],
-    sampleLine: 'I SHALL RETCON YOUR ENTIRE SOUNDTRACK INTO CANON!'
-  },
-  corvid_elder: {
-    portraitKey: 'portrait-corvid_elder',
-    animPath: '../assets/art/portrait-corvid-elder-anim.png',
-    fallbackPath: '../assets/art/portrait-corvid_elder.png',
-    moodLabels: ['SERENE BEAK (f0)', '2px HINGE (f1)', '5px HINGE (f2)', 'PROPHECY (f3)'],
-    sampleLine: 'SEVENTEEN WINGS REMEMBER THE SONG OF THE RIFT.'
-  }
-};
+/** Talking-portrait preview per character; enemies without a portrait have none. */
+export const CHARACTER_PORTRAIT_MAP: Readonly<Record<string, InspectorPortraitMeta>> = Object.fromEntries(
+  PORTRAIT_SHOWCASE_DEFS.map((def): [string, InspectorPortraitMeta] => {
+    const owner = Object.values(ENEMY_DEFS).find((enemy) => enemy.portraitKey === def.portraitKey);
+    const line = Object.values(CUTSCENES).flatMap((c) => c.lines).find((l) => l.portraitKey === def.portraitKey);
+    return [
+      owner?.type ?? def.id,
+      {
+        portraitKey: def.portraitKey,
+        animPath: def.animPath,
+        fallbackPath: def.fallbackPath,
+        moodLabels: def.moodLabels,
+        sampleLine: line?.text ?? '...'
+      }
+    ];
+  })
+);
 
 function loadAllFeedback(): AllFeedbackStore {
   try {

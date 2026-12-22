@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Streets of Grump: Rage of the Realms — RetroPie / EmulationStation Port Script
+# Streets of Grump: The Birthday Heist — RetroPie / EmulationStation Port Script
 # Targets Raspberry Pi Zero 2 W (512MB RAM) & Waveshare GamePi / GPi Case setups
 # ==============================================================================
 set -euo pipefail

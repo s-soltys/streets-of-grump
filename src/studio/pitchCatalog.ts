@@ -1,5 +1,5 @@
 /**
- * Multi-Batch Visual Pitch Registry (Studio-only, excluded from prod/standalone builds).
+ * Multi-Batch Visual Pitch Registry (Studio-only, excluded from production builds).
  *
  * Batches 01-10 are resolved & archived. No active visual pitches.
  */

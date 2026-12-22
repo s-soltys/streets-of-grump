@@ -49,14 +49,15 @@ class SessionStoreClass {
 
   public makeInitialState(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1'): GameSessionState {
     const phases: StoryPhaseId[] = ['bound_by_force'];
-    const completedNodes = ['glasgow_binding'];
-    if (stageId === 'w2-3' || stageId === 'w2-r' || stageId.startsWith('w3-')) {
+    const completedNodes = ['prologue_party'];
+    const isLaterWorld = !stageId.startsWith('w1-');
+    if (isLaterWorld || stageId === 'w1-4') {
       phases.push('corvid_awakening');
       completedNodes.push('berlin_corvid_ritual');
     }
-    if (stageId === 'w2-r' || stageId.startsWith('w3-')) {
+    if (isLaterWorld) {
       phases.push('hanma_respect');
-      completedNodes.push('berlin_dome_hanmas');
+      completedNodes.push('berlin_kotti_hanmas');
     }
     return {
       twoPlayer,

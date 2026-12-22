@@ -73,7 +73,7 @@ python3 tools/stabilize_portraits.py
      victoryLine: 'VICTORY!'
    }
    ```
-3. Add a matching entry to `PORTRAIT_IDS` in `src/scenes/BootScene.ts` (static `portrait-*` / `hud-*` preload — `hero-<id>.png` and `portrait-<id>-anim.png` preload automatically from `ROSTER_SLOTS`!), assign `handClaspRow: 3` (or `4`/`5`) in `src/data/weaponSockets.ts`, and add a `CharacterBrief` in `src/data/storyArc.ts` + `story/CHARACTER_BIBLES.md` for `/studio/` preview.
+3. Add the id to `HERO_CORE_PORTRAIT_IDS` in `src/systems/AssetRegistry.ts` (static `portrait-*` / `hud-*` — `hero-<id>.png` and `portrait-<id>-anim.png` preload automatically from `ROSTER_SLOTS`!), assign `handClaspRow: 3` (or `4`/`5`) in `src/data/weaponSockets.ts`, and add a brief in `src/studio/cast.ts` + `story/CHARACTER_BIBLES.md` for `/studio/` preview.
 
 ---
 
@@ -86,7 +86,7 @@ All spritesheet dimensions, ground shadows, hurtbox radii, Z-depth tolerances, k
 |---|---|---|---|---|---|---|---|---|---|
 | `standard` | `480×480` (`4×4` 16f) | `120×120` | `114` | `82–91 px` | `22 × 16 × 78` | `38×10` | `0.00` | `0` | Corner, Subcrawl, Spati, Raver, ArtGoth, BlackMage (all 16f) |
 | `heavy` | `576×576` (`4×4` 16f) | `144×144` | `136` | `98–106 px` | `30 × 20 × 94` | `50×13` | `0.35` | `1` | Docker, Darknut, Auld Jock, **Baki Hanma** (all 16f) |
-| `large_boss` | `640×640` (`4×4` 16f) | `160×160` | `152` | `120–136 px` | `38 × 26 × 118` | `64×16` | `0.65` | `2` | **Conehead, Sven, Yujiro Hanma, J.K. Rowling** (all 16f) |
+| `large_boss` | `640×640` (`4×4` 16f) | `160×160` | `152` | `120–136 px` | `38 × 26 × 118` | `64×16` | `0.65` | `2` | **Sven, Yujiro Hanma, J.K. Rowling, the Duke** (all 16f) |
 | `colossus` | `832×832` (`4×4` 16f) | `208×208` | `198` | `160–186 px` | `54 × 34 × 156` | `96×22` | `0.90` | `3` | **Future Giant Bosses (Mech / Kaiju / Dragon)** |
 | `biker` | `864×120` (`6×1` 6f) | `144×120` | `114` | `88–92 px` | `34 × 18 × 72` | `68×14` | `0.50` | `1` | **Glasgow E-Biker, U8 Scooter, War-Boar Rider** (all 6f) |
 
@@ -285,7 +285,7 @@ All exploratory visual, combat, stage, audio, and performance toggles live in **
   - All 5 flagship bosses (`boss-*.png`), all 8 regular enemies (`enemy-*.png`) + `miniboss-jock.png` ship 16-frame `4×4` sheets with 8-frame 3/4 walks, and all 3 bikers (`biker-*.png`) ship 6-frame `864×120` sheets.
 - **v3.0 Hybrid Studio-Rendered MP3 + Rebuilt Warm Web Audio Engine (`21` Tracks, `65` SFX):**
   - Web / GitHub Pages / Pi Zero 2 W lazy-stream 21 studio-mastered 96kbps VBR MP3s (`public/assets/audio/*.mp3`, `6.03 MiB`, sample-exact `loopStartSec`/`loopEndSec` in `src/audio/trackManifest.ts`, 2-track decoded LRU `< 9 MB` RAM, 180ms equal-power crossfades).
-  - Offline single-file HTML (`npm run build:standalone`) deliberately excludes `assets/audio/*.mp3` (keeping `dist-standalone/streets-of-grump.html` cleanly `< 15.0 MiB`) and seamlessly runs the rebuilt Warm Web Audio v3 engine (band-limited `PeriodicWave` analog oscillators + anti-fatigue velvet master EQ), with click-free live A/B toggle to Classic 16-Bit YM2612 FM (`modernAudioMix`).
+  - Without an MP3 the game runs the rebuilt Warm Web Audio v3 engine (band-limited `PeriodicWave` analog oscillators + anti-fatigue velvet master EQ), with click-free live A/B toggle to Classic 16-Bit YM2612 FM (`modernAudioMix`).
   - `65` dual-mode SFX including 5 new v3.0 weapon SFX (`gun_laser`, `gun_smg`, `gun_arcane`, `grenade_bounce`, `gun_empty_click`).
 - **19 Runtime Feature Flags (`FeatureFlags.ts`):**
   - `17` default ON (including `bossIntroCards`, `superMeterMode`, `bonusRaceStage`, `bonusVerticalStage`, `inStageBanter`, `teamAssist`) and `2` default OFF (`coopFriendlyFire`, `piPerformanceMode`).

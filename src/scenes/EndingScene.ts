@@ -40,13 +40,22 @@ interface CorvidFlyby {
   glintAccum: number;
 }
 
+/** The last joke: she is back in the doorway, and something is standing behind her. */
+const TEASE_LINES: ReadonlyArray<{ speaker: string; color: number; text: string }> = [
+  { speaker: 'A FAMILIAR OUTLINE', color: 0xffcf44, text: 'SORRY I AM LATE. YOU WILL NOT BELIEVE THE QUEUE.' },
+  { speaker: 'DANNY SEXBANG', color: 0x3fa9f5, text: 'WAIT. WHAT IS THAT BEHIND YOU?' },
+  { speaker: 'A FAMILIAR OUTLINE', color: 0xffcf44, text: 'OH. THAT IS FOR THE SEQUEL.' }
+];
+const TEASE_LINE_MS = 3400;
+const TEASE_GUARD_MS = 420;
+
 const SPARK_COLORS = [0xffcf44, 0x48e0f0, 0xff66cc, 0x3be07e, 0xfef08a, 0xc084fc] as const;
 
 const BIRTHDAY_TOASTS: ReadonlyArray<{ x: number; color: number; lines: readonly string[] }> = [
   {
     x: 118,
     color: 0x3fa9f5,
-    lines: ['DANNY: HAPPY BIRTHDAY!!', 'DANNY: TOTALLY RAD RUN!', 'DANNY: TIME TO PARTY!']
+    lines: ['DANNY: HAPPY BIRTHDAY!!', 'DANNY: WE KEPT YOUR DRINK!', 'DANNY: TIME TO PARTY!']
   },
   {
     x: 240,
@@ -56,7 +65,7 @@ const BIRTHDAY_TOASTS: ReadonlyArray<{ x: number; color: number; lines: readonly
   {
     x: 368,
     color: 0xf59e0b,
-    lines: ['ARIN: VIDEO GAME BOY!!', 'ARIN: BEST BDAY EVER!', 'ARIN: WE SAVED ALL 3!']
+    lines: ['ARIN: BEST BDAY EVER!', 'ARIN: IS IT STILL THERE?', 'ARIN: NOBODY LOOK BACK!']
   }
 ];
 
@@ -72,6 +81,13 @@ export class EndingScene extends Phaser.Scene {
   private hKey: Phaser.Input.Keyboard.Key | null = null;
   private hHeld = false;
   private uiContainer!: Phaser.GameObjects.Container;
+  private teaseIdx = 0;
+  private teaseMs = 0;
+  private teaseBox: Phaser.GameObjects.Container | null = null;
+  private teaseSpeaker!: Phaser.GameObjects.BitmapText;
+  private teaseText!: Phaser.GameObjects.BitmapText;
+  private doorGlow!: Phaser.GameObjects.Ellipse;
+  private watchingEyes: Phaser.GameObjects.Rectangle[] = [];
   private creditsText!: Phaser.GameObjects.BitmapText;
   private footerText!: Phaser.GameObjects.BitmapText;
   private canExit = false;
@@ -92,7 +108,7 @@ export class EndingScene extends Phaser.Scene {
   }
 
   private getFooterLabel(): string {
-    return `CLICK/${formatPromptGlyph('attack')}: FIREWORKS   [H]: PHOTO   ${formatPromptGlyph('pause')}: TITLE`;
+    return `CLICK/${formatPromptGlyph('attack')}: CONFETTI   [H]: PHOTO   ${formatPromptGlyph('pause')}: TITLE`;
   }
 
   public create(): void {
@@ -111,6 +127,9 @@ export class EndingScene extends Phaser.Scene {
     this.elapsedSec = 0;
     this.creditsTimer = null;
     this.photoToastContainer = null;
+    this.teaseIdx = 0;
+    this.teaseMs = 0;
+    this.watchingEyes = [];
 
     if (this.cameras?.main) {
       applyRetroCameraFilters(this, this.cameras.main);
@@ -138,7 +157,11 @@ export class EndingScene extends Phaser.Scene {
       this.clearDynamicFx();
     });
 
-    this.add.image(CENTER_X, CENTER_Y, 'ending-birthday').setDisplaySize(GAME_WIDTH, GAME_HEIGHT).setDepth(0);
+    this.add.image(CENTER_X, CENTER_Y, 'ending-outline').setDisplaySize(GAME_WIDTH, GAME_HEIGHT).setDepth(0);
+    this.doorGlow = this.add
+      .ellipse(243, 112, 104, 128, 0xffb347, 0.12)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(1);
 
     // Pooled celebratory ambient sparkler particles (gated by enhancedAtmosphere + Pi mode)
     for (let i = 0; i < 18; i++) {
@@ -162,9 +185,9 @@ export class EndingScene extends Phaser.Scene {
     this.uiContainer = this.add.container(0, 0).setDepth(30);
 
     const topBanner = this.add.rectangle(CENTER_X, 34, 444, 52, 0x070812, 0.82).setStrokeStyle(2, 0xffcf44);
-    const titleTxt = this.add.bitmapText(CENTER_X, 22, FONT_SMALL, 'HAPPY BIRTHDAY!', 24).setOrigin(0.5).setTint(0xffcf44);
+    const titleTxt = this.add.bitmapText(CENTER_X, 22, FONT_SMALL, 'TO BE CONTINUED', 24).setOrigin(0.5).setTint(0xffcf44);
     const subTxt = this.add
-      .bitmapText(CENTER_X, 46, FONT_MED, 'YOU SAVED ALL THREE REALMS!', 12)
+      .bitmapText(CENTER_X, 46, FONT_MED, 'THE BIRTHDAY GIRL WILL RETURN', 12)
       .setOrigin(0.5)
       .setTint(0xffa4c4);
     this.uiContainer.add([topBanner, titleTxt, subTxt]);
@@ -174,7 +197,7 @@ export class EndingScene extends Phaser.Scene {
     const p1Score = p1.score;
     const isCoop = sessionStore.state.twoPlayer && p2.active;
     const p2Score = isCoop ? p2.score : 0;
-    const runResult = sessionStore.results.finish(settingsStore.get().difficulty, 3);
+    const runResult = sessionStore.results.finish(settingsStore.get().difficulty, 4);
     const rank = runResult.grade;
 
     if (runResult.rank !== null) {
@@ -196,7 +219,7 @@ export class EndingScene extends Phaser.Scene {
       });
     }
 
-    // Compact bottom tally card (y=294..358, h=64) so Ninja Brian's thumbs-up (y=251..292) is 100% uncovered!
+    // Compact bottom tally card (y=294..358, h=64) clear of the doorway and the three heroes' heads
     const cardBg = this.add.rectangle(CENTER_X, 326, 456, 64, 0x070812, 0.9).setStrokeStyle(2, 0x48e0f0);
     this.uiContainer.add(cardBg);
 
@@ -243,9 +266,9 @@ export class EndingScene extends Phaser.Scene {
       'STARRING: DANNY SEXBANG, NINJA BRIAN & ARIN HANSON',
       topEntry
         ? `CABINET #1: ${topEntry.initials} ${String(topEntry.score).padStart(6, '0')} (${topEntry.grade}) - CLEARS: ${progressStore.getTotalClears()}`
-        : 'WORLD 1: GLASGOW - WORLD 2: BERLIN - WORLD 3: FANTASY',
-      'WORLD 1: GLASGOW - WORLD 2: BERLIN - WORLD 3: FANTASY',
-      'HAPPY BIRTHDAY! CLICK OR ATTACK FOR FIREWORKS!'
+        : 'BERLIN - GLASGOW - RETCON REALMS - THE FLEET',
+      'NO CROWS, DUKES OR HEDGEHOGS WERE HARMED. THE DUKE IS A STATUE.',
+      'HAPPY BIRTHDAY! CLICK OR ATTACK FOR CONFETTI!'
     ];
     this.creditsText = this.add.bitmapText(CENTER_X, 334, FONT_SMALL, getLines()[0], 8).setOrigin(0.5).setTint(0xffcf44);
     this.uiContainer.add(this.creditsText);
@@ -277,22 +300,17 @@ export class EndingScene extends Phaser.Scene {
       }
     });
 
-    // Opening celebratory firework duo right after fade-in
-    this.time.delayedCall(520, () => {
-      if (this.scene.isActive()) this.spawnFirework(116, 102, false);
-    });
-    this.time.delayedCall(920, () => {
-      if (this.scene.isActive()) this.spawnFirework(366, 98, false);
-    });
-    this.time.delayedCall(900, () => {
-      this.canExit = true;
-    });
+    this.startTease();
 
     // Interactive pointer handler: click [H]: PHOTO zone to toggle photo mode, click TITLE zone to exit,
     // click anywhere else to launch pixel fireworks, rising confetti, and hero birthday toasts!
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (isSceneTransitioning(this)) return;
       fmSynth.unlock();
+      if (this.teaseBox) {
+        this.nextTeaseLine();
+        return;
+      }
 
       if (!this.photoMode && pointer.y >= 339 && pointer.y <= 358) {
         if (pointer.x >= 210 && pointer.x <= 324) {
@@ -308,6 +326,56 @@ export class EndingScene extends Phaser.Scene {
       const fx = Math.max(28, Math.min(GAME_WIDTH - 28, Math.round(pointer.x)));
       const fy = Math.max(46, Math.min(268, Math.round(pointer.y)));
       this.spawnFirework(fx, fy, true);
+    });
+  }
+
+  private startTease(): void {
+    this.uiContainer.setVisible(false);
+    for (const sp of this.sparklers) sp.obj.setVisible(false);
+    // Low in the dark left corner of the doorway, well clear of her outline
+    this.watchingEyes = [181, 189].map((x) => this.add.rectangle(x, 74, 5, 3, 0xff2d3f, 1).setAlpha(0).setDepth(2));
+
+    const box = this.add.rectangle(CENTER_X, 313, 456, 64, 0x070812, 0.92).setStrokeStyle(2, 0x5c6896);
+    this.teaseSpeaker = this.add.bitmapText(28, 288, FONT_MED, '', 12);
+    this.teaseText = this.add.bitmapText(28, 306, FONT_MED, '', 12).setMaxWidth(424).setTint(0xf2f4fa);
+    this.teaseBox = this.add.container(0, 0, [box, this.teaseSpeaker, this.teaseText]).setDepth(30);
+    this.showTeaseLine();
+  }
+
+  private showTeaseLine(): void {
+    const line = TEASE_LINES[this.teaseIdx];
+    this.teaseMs = 0;
+    this.teaseSpeaker.setText(line.speaker).setTint(line.color);
+    this.teaseText.setText(line.text);
+    if (this.teaseIdx === 1) {
+      fmSynth.sfx('menu_move');
+      this.tweens.add({ targets: this.watchingEyes, alpha: 1, duration: 700, ease: 'Sine.easeIn' });
+    }
+  }
+
+  private nextTeaseLine(): void {
+    if (!this.teaseBox || this.teaseMs < TEASE_GUARD_MS) return;
+    this.teaseIdx += 1;
+    if (this.teaseIdx < TEASE_LINES.length) this.showTeaseLine();
+    else this.finishTease();
+  }
+
+  private finishTease(): void {
+    this.teaseBox?.destroy();
+    this.teaseBox = null;
+    for (const eye of this.watchingEyes) {
+      this.tweens.killTweensOf(eye);
+      this.tweens.add({ targets: eye.setAlpha(1), scaleY: 0, duration: 140, yoyo: true, repeat: -1, repeatDelay: 2600 });
+    }
+    this.syncSparklerVisibility();
+    this.uiContainer.setVisible(true).setAlpha(0);
+    this.tweens.add({ targets: this.uiContainer, alpha: 1, duration: 320 });
+    this.spawnFirework(116, 102, false);
+    this.time.delayedCall(400, () => {
+      if (this.scene.isActive()) this.spawnFirework(366, 98, false);
+    });
+    this.time.delayedCall(600, () => {
+      this.canExit = true;
     });
   }
 
@@ -546,9 +614,21 @@ export class EndingScene extends Phaser.Scene {
     }
   }
 
+  private updateTease(dtMs: number): void {
+    this.teaseMs += dtMs;
+    if (isSceneTransitioning(this)) return;
+    const inp = this.inputMgr.poll(0, false, this.time.now);
+    if (inp.justAttack || inp.justJump || inp.justStart || this.teaseMs >= TEASE_LINE_MS) this.nextTeaseLine();
+  }
+
   public update(_time: number, delta: number): void {
     const dtSec = Math.min(delta, 50) / 1000;
     this.elapsedSec += dtSec;
+    this.doorGlow.setAlpha(0.7 + 0.3 * Math.sin(this.elapsedSec * 2.1));
+    if (this.teaseBox) {
+      this.updateTease(dtSec * 1000);
+      return;
+    }
 
     if (true) {
       const piPerf = false;

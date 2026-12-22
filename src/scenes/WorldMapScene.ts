@@ -105,7 +105,7 @@ export class WorldMapScene extends Phaser.Scene {
 
     this.add.bitmapText(CENTER_X, 52, FONT_MED, `NEXT STOP: ${nextW.name}`, 12).setOrigin(0.5).setTint(0x48e0f0);
 
-    // Sleek glowing hub beacons + 3 persisted stage rank chips (S/A/B/C) & best score summary per world
+    // Hub beacons on the islands, with the name and one rank chip per stage underneath
     WORLDS.forEach((w) => {
       const done = sessionStore.state.clearedWorlds.includes(w.index + 1) || w.index < this.clearedWorld;
       const isNext = w.index === nextIdx;
@@ -122,31 +122,25 @@ export class WorldMapScene extends Phaser.Scene {
         .setStrokeStyle(1, 0x0b0d18);
 
       // World tag & name neatly backed by a compact dark pill for high readability over island art
-      const worldTag = `W${w.index + 1} ${w.name.split(' ')[0]}`;
-      const namePillW = Math.min(126, Math.max(88, worldTag.length * 10 + 10));
+      const nameY = w.mapY + 62;
+      const namePillW = Math.min(118, Math.max(84, w.name.length * 9 + 8));
       this.add
-        .rectangle(w.mapX, w.mapY + 25, namePillW, 16, 0x070914, 0.8)
+        .rectangle(w.mapX, nameY, namePillW, 16, 0x070914, 0.8)
         .setStrokeStyle(1, done ? 0x2d7a4f : isNext ? 0x8c6d1f : 0x2e3652, 0.75);
       this.add
-        .bitmapText(w.mapX, w.mapY + 25, FONT_MED, worldTag, 12)
+        .bitmapText(w.mapX, nameY, FONT_MED, w.name, 12)
         .setOrigin(0.5)
         .setTint(done ? 0x3be07e : isNext ? 0xffcf44 : 0xbac4df);
 
-      // Stage chips showing persisted S/A/B/C rank for every cleared stage (adapts cleanly to 3 or 4+ stages)
-      let worldBestScore = 0;
-      let anyPersisted = false;
+      // Stage chips showing persisted S/A/B/C rank for every cleared stage (two to eight per world)
       const chipCount = w.stages.length;
-      const chipStep = chipCount > 3 ? 19 : 22;
-      const chipW = chipCount > 3 ? 16 : 18;
+      const chipStep = chipCount > 5 ? 14 : 19;
+      const chipW = chipCount > 5 ? 12 : 16;
       w.stages.forEach((st, si) => {
         const best = progressStore.getStageBest(st.id);
-        if (best) {
-          anyPersisted = true;
-          if (best.bestScore > worldBestScore) worldBestScore = best.bestScore;
-        }
         const stDone = sessionStore.state.clearedStages.includes(st.id) || done || best !== null;
         const px = Math.round(w.mapX + (si - (chipCount - 1) / 2) * chipStep);
-        const py = w.mapY + 42;
+        const py = nameY + 17;
         const chipCol = best ? getGradeColor(best.bestGrade) : stDone ? 0x3be07e : w.themeColor;
         this.add
           .rectangle(px, py, chipW, 12, stDone ? 0x10172b : isNext ? 0x221c34 : 0x151a2e, 0.94)
@@ -157,23 +151,6 @@ export class WorldMapScene extends Phaser.Scene {
           .setOrigin(0.5)
           .setTint(best ? chipCol : stDone ? 0x3be07e : 0x5c6896);
       });
-
-      const statusLabel = anyPersisted
-        ? `BEST ${String(worldBestScore).padStart(5, '0')}`
-        : done
-          ? 'CLEAR'
-          : isNext
-            ? 'NEXT!'
-            : 'LOCKED';
-      const statusTint = anyPersisted ? 0xffcf44 : done ? 0x3be07e : isNext ? 0xffa4c4 : 0x8f9bb8;
-      const statusPillW = Math.max(54, statusLabel.length * 8 + 12);
-      this.add
-        .rectangle(w.mapX, w.mapY + 57, statusPillW, 13, 0x070914, 0.88)
-        .setStrokeStyle(1, statusTint, 0.65);
-      this.add
-        .bitmapText(w.mapX, w.mapY + 57, FONT_SMALL, statusLabel, 8)
-        .setOrigin(0.5)
-        .setTint(statusTint);
 
       if (isNext) {
         this.arrivalRing = halo;
@@ -201,41 +178,19 @@ export class WorldMapScene extends Phaser.Scene {
       this.traveler.add([beaconGlow, core]);
     }
 
-    // Bottom info card displaying cleared world's persisted stage records (rank + best score) & next world info
-    this.add.rectangle(CENTER_X, 306, 446, 84, 0x0b0d18, 0.93).setStrokeStyle(2, nextW.themeColor);
+    // Bottom info card: where next, and how the run is going
+    this.add.rectangle(CENTER_X, 314, 446, 72, 0x0b0d18, 0.93).setStrokeStyle(2, nextW.themeColor);
+    this.add.bitmapText(CENTER_X, 288, FONT_SMALL, nextW.subtitle, 8).setOrigin(0.5).setTint(nextW.themeColor);
+    this.add.bitmapText(CENTER_X, 301, FONT_SMALL, nextW.description, 8).setOrigin(0.5).setTint(0xdbe2f4);
+    const score = String(sessionStore.state.players[0].score).padStart(6, '0');
+    const top = String(progressStore.getTopScore()).padStart(6, '0');
     this.add
-      .bitmapText(CENTER_X, 274, FONT_SMALL, `${nextW.subtitle}`, 8)
-      .setOrigin(0.5)
-      .setTint(nextW.themeColor);
-
-    const prevStageSummary = prevW.stages
-      .map((st) => {
-        const rec = progressStore.getStageBest(st.id);
-        return rec ? `${st.stageNumber}:${rec.bestGrade} ${rec.bestScore}` : `${st.stageNumber}:--`;
-      })
-      .join(prevW.stages.length > 3 ? ' ' : '  ');
-    this.add
-      .bitmapText(CENTER_X, 287, FONT_SMALL, prevStageSummary.slice(0, 52), 8)
-      .setOrigin(0.5)
-      .setTint(0xffcf44);
-
-    this.add
-      .bitmapText(CENTER_X, 300, FONT_SMALL, nextW.description, 8)
-      .setOrigin(0.5)
-      .setTint(0xdbe2f4);
-    this.add
-      .bitmapText(
-        CENTER_X,
-        316,
-        FONT_MED,
-        `SCORE: ${String(sessionStore.state.players[0].score).padStart(6, '0')}  HI: ${String(progressStore.getTopScore()).padStart(6, '0')}`,
-        12
-      )
+      .bitmapText(CENTER_X, 317, FONT_MED, `SCORE: ${score}  HI: ${top}`, 12)
       .setOrigin(0.5)
       .setTint(0x48e0f0);
 
     this.goPrompt = this.add
-      .bitmapText(CENTER_X, 336, FONT_MED, this.getTravelPromptLabel(), 12)
+      .bitmapText(CENTER_X, 337, FONT_MED, this.getTravelPromptLabel(), 12)
       .setOrigin(0.5)
       .setTint(0xffcf44);
     this.tweens.add({ targets: this.goPrompt, alpha: 0.3, duration: 420, yoyo: true, repeat: -1 });

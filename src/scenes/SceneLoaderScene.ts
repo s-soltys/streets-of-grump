@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { CENTER_X, CENTER_Y, FONT_SMALL } from '../config/display';
 import {
   registerAnimationsForKeys,
-  resolveAsset,
   unloadStaleStreamedAssets,
   type SceneLoaderPayload
 } from '../systems/AssetRegistry';
@@ -44,12 +43,12 @@ export class SceneLoaderScene extends Phaser.Scene {
 
     for (const spec of missing) {
       if (spec.kind === 'spritesheet') {
-        this.load.spritesheet(spec.key, resolveAsset(spec.path), {
+        this.load.spritesheet(spec.key, spec.path, {
           frameWidth: spec.frameWidth ?? 120,
           frameHeight: spec.frameHeight ?? 120
         });
       } else {
-        this.load.image(spec.key, resolveAsset(spec.path));
+        this.load.image(spec.key, spec.path);
       }
     }
   }

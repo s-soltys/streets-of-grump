@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """16-bit Sega Genesis (Streets of Rage 2 style) sprite, road, and bitmap-font generator
-for Streets of Grump: Rage of the Realms.
+for Streets of Grump: The Birthday Heist.
 
 Outputs:
   public/assets/sprites/hero-danny.png     (512x448, 8x7 of 64x64, 56f)

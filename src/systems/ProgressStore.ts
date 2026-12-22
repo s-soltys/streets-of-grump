@@ -3,11 +3,12 @@
  *
  * Stores campaign unlock progression, per-stage best scores & arcade grades (S/A/B/C),
  * and the top-5 arcade cabinet high-score table in localStorage under
- * `'streets-of-grump-progress-v1'`, with 100% graceful in-memory fallback when
- * localStorage is unavailable (private browsing, sandboxed iframes, or file:// standalone).
+ * `PROGRESS_STORAGE_KEY`, with 100% graceful in-memory fallback when
+ * localStorage is unavailable (private browsing or sandboxed iframes).
  */
 
 export type ArcadeGrade = 'S' | 'A' | 'B' | 'C';
+export type WorldNumber = 1 | 2 | 3 | 4;
 
 export interface StageBestRecord {
   stageId: string;
@@ -27,13 +28,14 @@ export interface HighScoreEntry {
 }
 
 export interface CampaignProgressState {
-  highestWorld: 1 | 2 | 3;
+  highestWorld: WorldNumber;
   totalClears: number;
   stageBests: Record<string, StageBestRecord>;
   leaderboard: HighScoreEntry[];
 }
 
-export const PROGRESS_STORAGE_KEY = 'streets-of-grump-progress-v1';
+/** v2: the Birthday Heist campaign reused stage ids, so v1 bests belong to stages that no longer exist. */
+export const PROGRESS_STORAGE_KEY = 'streets-of-grump-progress-v2';
 
 const MAX_LEADERBOARD_ENTRIES = 5;
 
@@ -55,7 +57,7 @@ export const DEFAULT_LEADERBOARD: readonly HighScoreEntry[] = [
     score: 45000,
     heroId: 'danny',
     difficulty: 'hard',
-    worldReached: 3,
+    worldReached: 4,
     grade: 'S',
     isDefault: true
   },
@@ -143,12 +145,9 @@ function sanitizeScore(raw: unknown): number | null {
   return Math.floor(raw);
 }
 
-function sanitizeWorldNumber(raw: unknown): 1 | 2 | 3 {
+function sanitizeWorldNumber(raw: unknown): WorldNumber {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1;
-  const n = Math.floor(raw);
-  if (n >= 3) return 3;
-  if (n >= 2) return 2;
-  return 1;
+  return Math.max(1, Math.min(4, Math.floor(raw))) as WorldNumber;
 }
 
 function sanitizeDifficulty(raw: unknown): 'normal' | 'hard' {
@@ -325,7 +324,7 @@ export class ProgressStoreClass {
 
   public recordStageClear(
     stageId: string,
-    worldNumber: 1 | 2 | 3,
+    worldNumber: WorldNumber,
     score: number,
     grade: ArcadeGrade
   ): { isNewBestScore: boolean; isNewBestGrade: boolean } {
@@ -405,7 +404,7 @@ export class ProgressStoreClass {
     return this.state.leaderboard.map((entry) => ({ ...entry }));
   }
 
-  public getHighestWorld(): 1 | 2 | 3 {
+  public getHighestWorld(): WorldNumber {
     return this.state.highestWorld;
   }
 

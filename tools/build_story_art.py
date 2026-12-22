@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Build the story scenes, full-screen backdrops and race art of the Birthday Heist.
+
+    python3 tools/build_story_art.py [name ...]
+
+  scene-<id>.png          480x360  cutscene art, shown through a slowly panning window
+  title-bg, world-map-bg, bg-alexanderplatz, ending-outline   480x360
+  enemy-shots.png         4x3 of 48   everything enemies throw
+  race-hazards.png        6x2 of 96   Brexit tunnel
+  vertical-bikes.png      4x3 of 64   pink convertible
+  vertical-hazards.png    5x2 of 96   Vice sky highway
+  road-vice-sky.png, wall-vice-sky.png   vertically looping
+"""
+import sys
+
+import numpy as np
+from PIL import Image
+
+from build_cast_sprites import SRC, clean, key_out
+from build_rowling_sprites import ART, ROOT, components, shrink
+from build_stage_layers import loop, resize, save
+
+SCENES = ROOT / "assets-src/story-pitch/art"
+SCREEN = (480, 360)
+
+
+def flat(im: Image.Image, name: str) -> None:
+    im.convert("RGB").quantize(256, Image.MEDIANCUT, kmeans=2, dither=Image.NONE).save(ART / name, optimize=True)
+    print(f"{name}: {im.width}x{im.height}, {(ART / name).stat().st_size // 1024} KB")
+
+
+def cover(im: Image.Image, shift: float = 0.0) -> Image.Image:
+    """Fill the 4:3 screen; `shift` moves the crop window as a share of the image width."""
+    h = im.height
+    w = min(im.width, round(h * 4 / 3))
+    x = round((im.width - w) / 2 + shift * im.width)
+    return im.crop((x, 0, x + w, h)).resize(SCREEN, Image.LANCZOS)
+
+
+def source(name: str) -> Image.Image:
+    return Image.open(SRC / f"{name}.webp").convert("RGB")
+
+
+def scenes() -> None:
+    for path in sorted(SCENES.glob("*.webp")):
+        if path.stem.startswith("lineup-") or path.stem in ("jk-designs", "act4-open"):
+            continue
+        flat(cover(Image.open(path).convert("RGB")), f"scene-{path.stem}.png")
+
+
+def world_map() -> None:
+    im = source("world-map")
+    small = np.asarray(im.resize((480, round(480 * im.height / im.width)), Image.LANCZOS)).astype(np.float32)
+    top = (360 - small.shape[0]) // 2
+    out = np.zeros((360, 480, 3), np.float32)
+    out[:] = np.median(small[2:6].reshape(-1, 3), axis=0)
+    out[top:top + small.shape[0]] = small
+    # Soften the two joins into the flat sea.
+    for i in range(12):
+        t = i / 12
+        for y in (top + i, top + small.shape[0] - 1 - i):
+            out[y] = out[0] * (1 - t) + out[y] * t
+    flat(Image.fromarray(out.round().astype(np.uint8)), "world-map-bg.png")
+
+
+def ending() -> None:
+    """Danny wears gold cuffs and bare hands everywhere else, so repaint the red gauntlets."""
+    px = np.asarray(source("ending-outline")).astype(np.float32).copy()
+    h, w = px.shape[:2]
+
+    def recolour(x0: float, y0: float, x1: float, y1: float, dark: tuple, light: tuple) -> None:
+        box = px[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)]
+        r, g, b = box[..., 0], box[..., 1], box[..., 2]
+        red = (r > 60) & (r > g * 1.9) & (r > b * 1.7)
+        t = np.clip((r[red] - 60) / 170, 0, 1)[:, None]
+        box[red] = np.array(dark) * (1 - t) + np.array(light) * t
+
+    gold, skin = ((120, 70, 10), (255, 214, 90)), ((130, 72, 52), (246, 190, 150))
+    recolour(0.225, 0.352, 0.268, 0.452, *gold)
+    recolour(0.362, 0.825, 0.402, 0.892, *gold)
+    recolour(0.362, 0.892, 0.402, 0.985, *skin)
+    flat(cover(Image.fromarray(px.round().astype(np.uint8))), "ending-outline.png")
+
+
+def grid(name: str, key: str, cols: int, rows: int, cell: int, fit: int, out: str, groups: list = ()) -> None:
+    """Scale every object of a prop grid to `fit` px. Cells listed in one group share a scale."""
+    rgba = key_out(source(name), key)
+    h, w = rgba.shape[:2]
+    sheet = np.zeros((rows * cell, cols * cell, 4), np.float32)
+    crops = []
+    for i in range(rows * cols):
+        r, c = divmod(i, cols)
+        box = rgba[r * h // rows:(r + 1) * h // rows, c * w // cols:(c + 1) * w // cols].copy()
+        solid = box[..., 3] > 100
+        # A neighbour may poke into this cell.
+        for size, ys, xs in components(solid):
+            if size < solid.sum() * 0.01:
+                solid[ys, xs] = False
+        box[~solid] = 0
+        ys, xs = np.nonzero(solid)
+        crops.append(box[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
+    scale = [fit / max(a.shape[:2]) for a in crops]
+    for group in groups:
+        for i in group:
+            scale[i] = min(scale[j] for j in group)
+    for i, art in enumerate(crops):
+        small = shrink(art, scale[i])
+        y = i // cols * cell + (cell - small.shape[0]) // 2
+        x = i % cols * cell + (cell - small.shape[1]) // 2
+        sheet[y:y + small.shape[0], x:x + small.shape[1]] = small
+    save(clean(sheet), f"../sprites/{out}")
+
+
+def vice_road() -> None:
+    im = np.asarray(source("race-vice-road")).astype(np.float32)
+    h, w = im.shape[:2]
+    left, right = 0.243, 0.757
+
+    def strip(x0: float, x1: float, width: int, out: str, tint: tuple = (1, 1, 1)) -> None:
+        px = im[:, int(x0 * w):int(x1 * w)]
+        px = resize(px, width, round(h * width / px.shape[1]))
+        px = px[:min(px.shape[0], 552)]
+        px = loop(px.transpose(1, 0, 2), range(24, 41)).transpose(1, 0, 2)
+        save(np.clip(px * np.array(tint), 0, 255), out)
+
+    # A darker violet deck, so the pink car and the pickups stand out.
+    strip(left, right, 320, "road-vice-sky.png", (0.52, 0.5, 0.74))
+    strip(0, left, 96, "wall-vice-sky.png")
+
+
+JOBS = {
+    "scenes": scenes,
+    "title": lambda: flat(cover(source("title-berlin")), "title-bg.png"),
+    "map": world_map,
+    "alexanderplatz": lambda: flat(cover(source("bg-alexanderplatz")), "bg-alexanderplatz.png"),
+    "ending": ending,
+    "shots": lambda: grid("fx-shots", "magenta", 4, 3, 48, 40, "enemy-shots.png"),
+    "brexit": lambda: grid("race-brexit", "green", 6, 2, 96, 88, "race-hazards.png", [(7, 8), (10, 11)]),
+    "convertible": lambda: grid("race-convertible", "green", 4, 3, 64, 60, "vertical-bikes.png", [range(12)]),
+    "vice": lambda: grid("race-vice", "green", 5, 2, 96, 90, "vertical-hazards.png", [(5, 6), (8, 9)]),
+    "road": vice_road,
+}
+
+if __name__ == "__main__":
+    for name in sys.argv[1:] or JOBS:
+        JOBS[name]()

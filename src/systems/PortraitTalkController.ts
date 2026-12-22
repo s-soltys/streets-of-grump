@@ -13,13 +13,22 @@ export const PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
   'portrait-danny': 'portrait-danny-anim',
   'portrait-brian': 'portrait-brian-anim',
   'portrait-arin': 'portrait-arin-anim',
-  'portrait-boss_cone': 'portrait-boss-conehead-anim',
   'portrait-boss_sven': 'portrait-boss-sven-anim',
   'portrait-boss_baki': 'portrait-boss-baki-anim',
   'portrait-boss_yujiro': 'portrait-boss-yujiro-anim',
   'portrait-jk': 'portrait-boss-jk-anim',
   'portrait-jk-beast': 'portrait-boss-jk-beast-anim',
-  'portrait-corvid_elder': 'portrait-corvid-elder-anim'
+  'portrait-corvid_elder': 'portrait-corvid-elder-anim',
+  'portrait-anita': 'portrait-boss-anita-anim',
+  'portrait-jock': 'portrait-boss-jock-anim',
+  'portrait-duke': 'portrait-boss-duke-anim',
+  'portrait-guild': 'portrait-boss-guild-anim',
+  'portrait-leeroy': 'portrait-boss-leeroy-anim',
+  'portrait-uglysonic': 'portrait-boss-uglysonic-anim',
+  'portrait-sephiganon': 'portrait-boss-sephiganon-anim',
+  'portrait-lucia': 'portrait-boss-lucia-anim',
+  'portrait-jason': 'portrait-boss-jason-anim',
+  'portrait-captain': 'portrait-boss-captain-anim'
 };
 
 const MIN_BEAT_MS = 95;

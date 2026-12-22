@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { fmSynth } from '../audio/fmSynth';
+import { ENEMY_SHOTS, isEnemyShot, type EnemyShotDef } from '../data/enemyShots';
 import { ITEM_DEFS, getWeaponTiming } from '../data/items';
 import { FX_FRAMES, FX_WEAPON_FRAMES, HELD_WEAPON_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
 import type { ProjectileKind, ProjectileOwner, WeaponSfxKey, WeaponType } from '../types/game';
@@ -65,6 +66,11 @@ export class ProjectileEntity {
   private readonly targetGroundY?: number;
   private readonly useSpinSprite: boolean = false;
   private trailAccumMs = 0;
+  /** Set for anything enemies throw. */
+  public readonly shot?: EnemyShotDef;
+  /** Drift across the lanes. */
+  public vy = 0;
+  private readonly launchLifeMs: number;
 
   constructor(
     scene: Phaser.Scene,
@@ -111,7 +117,14 @@ export class ProjectileEntity {
     let tint = 0xffffff;
     let initAngle = 0;
 
-    if (kind === 'thrown_weapon' && thrownOpts?.weaponType) {
+    if (isEnemyShot(kind)) {
+      this.shot = ENEMY_SHOTS[kind];
+      this.slashColor = this.shot.trail;
+      texture = 'enemy-shots';
+      frame = this.shot.frames[0];
+      speed = thrownOpts?.speed ?? this.shot.speed;
+      life = this.shot.lifeMs;
+    } else if (kind === 'thrown_weapon' && thrownOpts?.weaponType) {
       const wDef = ITEM_DEFS[thrownOpts.weaponType];
       const timing = getWeaponTiming(thrownOpts.weaponType);
       this.remainingUses = thrownOpts.remainingUses ?? 1;
@@ -238,6 +251,7 @@ export class ProjectileEntity {
 
     this.vx = facing * speed;
     this.lifeMs = life;
+    this.launchLifeMs = life;
 
     const sw = kind === 'corvid_swoop' ? 30 : kind === 'thrown_weapon' ? 24 : kind === 'grenade_lob' ? 18 : 16;
     const sh = 6;
@@ -274,6 +288,8 @@ export class ProjectileEntity {
     if (!this.active) return;
     this.lifeMs -= dtMs;
     this.worldX += this.vx * dtSec;
+    this.groundY += this.vy * dtSec;
+    if (this.shot) this.flyShot(this.shot, dtSec, dtMs);
 
     // Parabolic ballistic bounce physics for Irn-Bru Fizz-Grenades (vx:250, vz:265, g:760 -> 1 orange fizz bounce -> AoE!)
     if (this.kind === 'grenade_lob' && this.gravityZ > 0) {
@@ -372,6 +388,20 @@ export class ProjectileEntity {
       } else {
         this.destroy();
       }
+    }
+  }
+
+  private flyShot(shot: EnemyShotDef, dtSec: number, dtMs: number): void {
+    const age = this.launchLifeMs - this.lifeMs;
+    if (shot.returns) {
+      const speed = this.facing * shot.speed;
+      const before = this.vx;
+      this.vx = speed * Math.cos((age / this.launchLifeMs) * Math.PI);
+      if (Math.sign(before) !== Math.sign(this.vx)) this.hitIds.clear();
+    }
+    if (shot.spinDeg) this.sprite.angle += this.facing * shot.spinDeg * dtSec;
+    if (shot.frames.length > 1 && Math.floor(age / 90) !== Math.floor((age - dtMs) / 90)) {
+      this.sprite.setFrame(shot.frames[Math.floor(age / 90) % shot.frames.length]);
     }
   }
 

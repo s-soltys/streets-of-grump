@@ -1,3 +1,4 @@
+import { CUTSCENES } from '../data/cutscenes';
 import { WORLDS } from '../data/worlds';
 import type { CutsceneDef, StageDef } from '../types/game';
 
@@ -8,16 +9,15 @@ export function afterCutscene(def: CutsceneDef): Destination {
 }
 
 export function afterClear(stage: StageDef): Destination {
-  const cutscene = (cutsceneId: string): Destination => ({ nextScene: 'CutsceneScene', nextData: { cutsceneId } });
-  if (stage.id === 'w2-3') return cutscene('berlin_hanma_exit');
-  if (stage.id === 'w3-2') return cutscene('spire_ascent_intro');
-  if (stage.worldClearAfter && stage.worldClearAfter < WORLDS.length && stage.nextCutsceneId) {
-    return {
-      nextScene: 'WorldMapScene',
-      nextData: { nextCutsceneId: stage.nextCutsceneId, clearedWorld: stage.worldClearAfter }
-    };
+  const cutsceneId = stage.nextCutsceneId;
+  if (cutsceneId) {
+    // The map opens after a world, unless its epilogue leads there itself.
+    const closesWorld = stage.worldClearAfter && stage.worldClearAfter < WORLDS.length;
+    if (closesWorld && CUTSCENES[cutsceneId].nextScene !== 'WorldMapScene') {
+      return { nextScene: 'WorldMapScene', nextData: { nextCutsceneId: cutsceneId, clearedWorld: stage.worldClearAfter } };
+    }
+    return { nextScene: 'CutsceneScene', nextData: { cutsceneId } };
   }
-  if (stage.nextCutsceneId) return cutscene(stage.nextCutsceneId);
   if (stage.nextStageId) return { nextScene: 'StageRouter', nextData: { stageId: stage.nextStageId } };
   return { nextScene: 'EndingScene', nextData: {} };
 }

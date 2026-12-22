@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Generate cast and stage source art from assets-src/sprites/cast/prompts.json.
+
+    python3 tools/generate_cast.py [--floor 24] [--backend auto|agy|codex|openrouter] [job ...]
+
+Backends, in order of preference for `auto`:
+  agy         Antigravity CLI, only while its weekly Gemini quota is above --floor percent
+  codex       Codex CLI with its built-in image tool
+  openrouter  OPENROUTER_API_KEY from the environment (billed per image)
+
+Finished jobs are skipped unless named. Every run is logged with the quota before and after.
+"""
+import argparse
+import base64
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "assets-src/sprites/cast"
+SHOTS = ROOT / "assets-src/story-pitch/art"
+OPENROUTER_MODEL = "openai/gpt-image-2.6-sunburst"
+log_lock = threading.Lock()
+
+
+def agy_left() -> int:
+    text = subprocess.run(["agy", "usage"], capture_output=True, text=True, timeout=60).stdout
+    match = re.search(r"Gemini Models\s+Weekly Limit Remaining\s+(\d+)%", text)
+    return int(match.group(1)) if match else 0
+
+
+def prompt_for(cfg: dict, job: dict) -> str:
+    text = cfg[job["kind"]].format(**job)
+    if "key" in job:
+        text += "\n" + cfg["key"][job["key"]] + cfg["keyTail"]
+    return text
+
+
+def write_reference(job: dict, folder: Path) -> bool:
+    ref = job.get("ref")
+    if not ref:
+        return False
+    kind, name = ref.split(":", 1)
+    path = {"shot": SHOTS / f"{name}.webp", "cast": OUT / f"{name}.webp", "art": ROOT / f"public/assets/art/{name}.png",
+            "sheet": ROOT / f"public/assets/sprites/{name}.png"}[kind]
+    im = Image.open(path).convert("RGBA")
+    im = Image.alpha_composite(Image.new("RGBA", im.size, (128, 128, 128, 255)), im).convert("RGB")
+    if job.get("crop"):
+        x0, y0, x1, y1 = job["crop"]
+        im = im.crop((int(x0 * im.width), int(y0 * im.height), int(x1 * im.width), int(y1 * im.height)))
+    if kind == "sheet":
+        im = im.resize((im.width * 5, im.height * 5), Image.NEAREST)
+    im.save(folder / "reference.png")
+    return True
+
+
+def brief(prompt: str, has_ref: bool) -> str:
+    ref = "Use reference.png in the current folder as the image reference: keep that design and style. " if has_ref else ""
+    return (
+        f"Use your image generation tool exactly ONCE. {ref}Save the result as result.png in the current folder. "
+        "Do not write code, do not draw it yourself, do not explore other folders, do not make variants, "
+        f"do not retry for quality.\n\nImage prompt:\n{prompt}"
+    )
+
+
+def run_agy(prompt: str, folder: Path, has_ref: bool) -> None:
+    subprocess.run(
+        ["agy", "--model", "gemini-4-carbon-low", "--mode", "accept-edits", "--print-timeout", "8m", "--new-project",
+         "-p", brief(prompt, has_ref)],
+        cwd=folder, capture_output=True, timeout=540, check=False)
+
+
+def run_codex(prompt: str, folder: Path, has_ref: bool) -> None:
+    cmd = ["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-c", "model_reasoning_effort=low"]
+    if has_ref:
+        cmd += ["-i", "reference.png"]
+    subprocess.run([*cmd, "--", brief(prompt, has_ref)], cwd=folder, capture_output=True,
+                   stdin=subprocess.DEVNULL, timeout=600, check=False)
+
+
+def run_openrouter(prompt: str, folder: Path, has_ref: bool) -> None:
+    body = {"model": OPENROUTER_MODEL, "prompt": prompt, "aspect_ratio": "16:9", "quality": "medium"}
+    if has_ref:
+        data = base64.b64encode((folder / "reference.png").read_bytes()).decode()
+        body["input_references"] = [{"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}}]
+    req = urllib.request.Request(
+        "https://openrouter.ai/api/v1/images", data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"})
+    with urllib.request.urlopen(req, timeout=300) as res:
+        data = json.load(res)
+    Image.open(io.BytesIO(base64.b64decode(data["data"][0]["b64_json"]))).save(folder / "result.png")
+
+
+RUNNERS = {"agy": run_agy, "codex": run_codex, "openrouter": run_openrouter}
+
+
+def run_job(name: str, cfg: dict, backend: str, floor: int) -> bool:
+    job = cfg["jobs"][name]
+    ref = job.get("ref") or ""
+    if ref.startswith("cast:") and not (OUT / f"{ref[5:]}.webp").exists():
+        print(f"SKIP {name}: waiting for {ref}", flush=True)
+        return False
+    before = agy_left() if backend in ("auto", "agy") else None
+    use = backend
+    if backend == "auto":
+        use = "agy" if before > floor else "codex"
+    elif backend == "agy" and before <= floor:
+        print(f"STOP {name}: Antigravity quota at {before}%", flush=True)
+        return False
+    start = time.time()
+    with tempfile.TemporaryDirectory(prefix="sog-cast-") as tmp:
+        folder = Path(tmp)
+        try:
+            RUNNERS[use](prompt_for(cfg, job), folder, write_reference(job, folder))
+            result = folder / "result.png"
+            ok = result.exists()
+            if ok:
+                im = Image.open(result).convert("RGBA")  # some models return real transparency
+                back = {"green": (0, 255, 0, 255), "magenta": (255, 0, 255, 255)}.get(job.get("key"), (0, 0, 0, 255))
+                Image.alpha_composite(Image.new("RGBA", im.size, back), im).convert("RGB").save(OUT / f"{name}.webp", quality=92, method=6)
+        except Exception as err:  # noqa: BLE001 - one failed job must not stop the queue
+            ok = False
+            print(f"     {name}: {type(err).__name__}", flush=True)
+    with log_lock:
+        print(f"{'OK  ' if ok else 'FAIL'} {name:<26} {use:<10} {time.time() - start:4.0f}s"
+              + (f"  quota before {before}%" if before is not None else ""), flush=True)
+    return ok
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("jobs", nargs="*")
+    ap.add_argument("--backend", choices=["auto", *RUNNERS], default="auto")
+    ap.add_argument("--floor", type=int, default=24)
+    ap.add_argument("--parallel", type=int, default=2)
+    args = ap.parse_args()
+    cfg = json.loads((OUT / "prompts.json").read_text(encoding="utf-8"))
+    todo = args.jobs or [j for j in cfg["jobs"] if not (OUT / f"{j}.webp").exists()]
+    with ThreadPoolExecutor(max_workers=args.parallel) as pool:
+        done = list(pool.map(lambda j: run_job(j, cfg, args.backend, args.floor), todo))
+    print(f"{sum(done)} of {len(todo)} done")
+    return 0 if all(done) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

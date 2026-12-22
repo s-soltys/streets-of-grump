@@ -16,10 +16,11 @@ import { pickBanterPayload, type BanterTrigger } from '../data/banter';
 import { FIGHTER_MAP } from '../data/characters';
 import { ENEMY_DEFS } from '../data/enemies';
 import { ALL_WEAPON_IDS } from '../data/items';
-import { resolveStageVisuals } from '../data/stageTemplates';
-import { getStageDef } from '../data/worlds';
+import { ENEMY_SHOTS } from '../data/enemyShots';
+import { getStageDef, WORLDS } from '../data/worlds';
+import { ENEMY_BRAINS } from '../systems/EnemyBrains';
 import { BikerEnemy } from '../entities/BikerEnemy';
-import { EnemyEntity } from '../entities/Enemy';
+import { EnemyEntity, type EnemyCallbacks } from '../entities/Enemy';
 import { FighterEntity } from '../entities/Fighter';
 import { PickupEntity } from '../entities/Pickup';
 import { ProjectileEntity } from '../entities/Projectile';
@@ -48,6 +49,7 @@ import type {
   PauseSceneData,
   StageDef,
   StageInitData,
+  StageMood,
   WaveDef,
   WaveEnemySpawn,
   WeaponType
@@ -121,15 +123,14 @@ function resolvePacedStageLayout(stageDef: StageDef): PacedStageLayout {
   };
 }
 
-const WET_PRESETS = new Set<string>([
-  'glasgow_neon_rain',
-  'glasgow_subway_plaza',
-  'glasgow_docks_rift',
-  'berlin_kotti_night',
-  'berlin_ubahn_express',
-  'berlin_fight_dome',
-  'fantasy_retcon_throne'
-]);
+/** Wet floors mirror whoever stands on them. */
+const REFLECTION_TINT: Partial<Record<StageMood, number>> = {
+  rain: 0x7cc8ff,
+  drizzle: 0x9fc4e8,
+  club: 0xf0abfc,
+  subway: 0xa5b4fc,
+  storm: 0xc4b5fd
+};
 
 const VALID_HERO_IDS = new Set<string>(['danny', 'brian', 'arin']);
 const VALID_WEAPON_TYPES = new Set<string>(ALL_WEAPON_IDS);
@@ -266,13 +267,11 @@ export class StageScene extends Phaser.Scene {
     this.combat.spawnFx('smoke', dx, dy);
   };
   private hud!: BrawlerHud;
-  private enemyAiCallbacks!: {
-    onMeleeHit: (enemy: EnemyEntity, dmg: number, reachX: number, knock: boolean) => void;
-    onCastProjectile: (enemy: EnemyEntity, spread?: boolean) => void;
-    onBossSlam: (enemy: EnemyEntity, color: number) => void;
-    onJkMeteor: (x: number, groundY: number) => void;
-    onNextForm: (enemy: EnemyEntity) => void;
-  };
+  private enemyAiCallbacks!: EnemyCallbacks;
+  /** Battle cries already heard on this stage. */
+  private readonly heardCries = new Set<string>();
+  /** Per player: how much longer everything feels like wading through syrup. */
+  private readonly slowedMs: [number, number] = [0, 0];
 
   constructor() {
     super({ key: 'StageScene' });
@@ -283,6 +282,8 @@ export class StageScene extends Phaser.Scene {
     this.pacedLayout = resolvePacedStageLayout(this.stageDef);
     this.easedFacingLeadX = 0;
     this.floorReflections.clear();
+    this.heardCries.clear();
+    this.slowedMs.fill(0);
     sessionStore.state.currentStageId = this.stageDef.id;
     this.startAtBoss = Boolean(data?.startAtBoss);
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -869,7 +870,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private handleConeTossEasterEgg(x: number, y: number, playerIndex: 0 | 1): void {
-    if (this.coneEasterEggAwarded || this.stageDef.worldIndex !== 0) return;
+    if (this.coneEasterEggAwarded || this.stageDef.worldIndex !== 1) return;
     this.coneEasterEggAwarded = true;
     this.combat.awardScoreAndCheck1Up(playerIndex, 500, x, y - 14);
     fmSynth.sfx('combo_rank');
@@ -897,7 +898,7 @@ export class StageScene extends Phaser.Scene {
     if (this.cameraDirector.currentWaveIndex !== this.pacedLayout.waves.length - 1) return;
 
     if (killedEnemy.def.isBoss) {
-      // Ensure no other living boss remains (e.g. Hanma Duo Baki + Yujiro on W2-3!)
+      // Ensure no other living boss remains (e.g. Baki and Yujiro)
       const otherBossAlive = this.enemies.some(
         (e) => e !== killedEnemy && !e.dead && e.state !== 'dying' && e.def.isBoss
       );
@@ -945,7 +946,7 @@ export class StageScene extends Phaser.Scene {
     const expectedSpawns = activeWave.spawns.length;
     const expectedBikers = activeWave.bikers?.length ?? 0;
     if (this.waveEnemiesSpawned < expectedSpawns || this.waveBikersSpawned < expectedBikers) return;
-    const otherLiving = this.enemies.some((e) => e !== killedEnemy && !e.dead && e.state !== 'dying');
+    const otherLiving = this.enemies.some((e) => e !== killedEnemy && !e.dead && e.state !== 'dying' && !e.isBystander());
     const bikersLiving = this.bikers.some((b) => !b.dead && (b.state === 'warn' || b.state === 'charge'));
     if (otherLiving || bikersLiving) return;
 
@@ -1091,14 +1092,14 @@ export class StageScene extends Phaser.Scene {
     this.enemyAiCallbacks = {
       onMeleeHit: (en, dmg, reachX, knock) => {
         const target = this.currentAiTarget;
-        if (!target) return;
+        if (!target) return false;
         const inFront = (target.worldX - en.worldX) * en.facing >= -14;
         const inReach = Math.abs(target.worldX - en.worldX) <= reachX + target.sizeProfile.hurtboxRadiusX;
         const inDepth = Math.abs(target.groundY - en.groundY) <= en.sizeProfile.meleeDepthToleranceY;
         if (inFront && inReach && inDepth) {
           if (target.tryJustEvade()) {
             this.handleJustEvade(target);
-            return;
+            return false;
           }
           if (this.cameraDirector.activeWave?.isScriptedDefeatWave) {
             const effDmg = Math.max(dmg, 18);
@@ -1106,7 +1107,7 @@ export class StageScene extends Phaser.Scene {
               target.hp = 1;
               this.combat.spawnFx('hit_heavy', target.worldX, target.groundY - 40, en.facing === -1);
               this.bossDirector.triggerScriptedDefeat();
-              return;
+              return true;
             }
           }
           if (target.takeDamage(dmg, en.facing, knock)) {
@@ -1114,8 +1115,27 @@ export class StageScene extends Phaser.Scene {
             fmSynth.sfx(knock ? 'hit_heavy' : 'hit_light');
             this.combat.spawnFx(knock ? 'hit_heavy' : 'hit_light', target.worldX, target.groundY - 40, en.facing === -1);
             this.addShake(knock ? 2.8 : 1.4, knock ? 130 : 65);
+            if (en.def.brain) ENEMY_BRAINS[en.def.brain].onHit?.(en, target, this.enemyAiCallbacks.world);
           }
+          return true;
         }
+        return false;
+      },
+      onEnemyShot: (en, kind) => {
+        const shot = en.def.tuning?.shot;
+        const damage = shot?.damage ?? en.def.attackDamage;
+        const count = shot?.count ?? (shot?.bothWays ? 2 : 1);
+        const { speed, z } = ENEMY_SHOTS[kind];
+        for (let i = 0; i < count; i++) {
+          // One flies ahead, two fly both ways, more go out in a ring.
+          const angle = count === 1 ? 0 : (i / count) * Math.PI * 2;
+          const dir = Math.cos(angle) >= -0.001 ? en.facing : en.facing === 1 ? -1 : 1;
+          const proj = new ProjectileEntity(this, 'enemy', kind, 0, en.worldX + dir * 22, en.groundY, z, dir, damage);
+          proj.vx = Math.cos(angle) * en.facing * speed;
+          proj.vy = Math.sin(angle) * speed * 0.55;
+          this.projectiles.push(proj);
+        }
+        fmSynth.sfx(kind === 'fireball' || kind === 'page' ? 'special' : 'whoosh');
       },
       onCastProjectile: (en, spread) => {
         const clampY = (y: number) => Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, y));
@@ -1159,15 +1179,61 @@ export class StageScene extends Phaser.Scene {
           if (Math.abs(f.worldX - en.worldX) <= rx && Math.abs(f.groundY - en.groundY) <= ry && f.z < 22) {
             if (f.tryJustEvade()) {
               this.handleJustEvade(f);
-            } else if (f.takeDamage(20, f.worldX >= en.worldX ? 1 : -1, true)) {
+            } else if (f.takeDamage(en.def.isBoss ? 20 : en.def.attackDamage, f.worldX >= en.worldX ? 1 : -1, true)) {
               this.addSuperMeter(f.playerIndex, 'damageTaken');
             }
           }
         }
       },
       onJkMeteor: (mx, my) => this.bossDirector.spawnJkMeteor(mx, my),
-      onNextForm: (en) => this.bossDirector.onNextForm(en)
+      onNextForm: (en) => this.bossDirector.onNextForm(en),
+      onDrop: (item, x, groundY) => this.dropPickup(item, x, groundY),
+      onCry: (en, text) => {
+        if (this.heardCries.has(en.def.type)) return;
+        this.heardCries.add(en.def.type);
+        this.sayOver(en, text);
+      },
+      world: {
+        enemies: () => this.enemies,
+        fighters: () => this.fighters,
+        comboCount: () => this.comboCount,
+        breakCombo: () => {
+          this.comboCount = 0;
+          this.comboTimerMs = 0;
+          this.comboLastTier = 0;
+          this.highComboBanterMilestone = 0;
+        },
+        takeScore: (f, amount) => {
+          const player = sessionStore.state.players[f.playerIndex];
+          const taken = Math.min(player.score, amount);
+          player.score -= taken;
+          return taken;
+        },
+        slow: (f, ms) => {
+          this.slowedMs[f.playerIndex] = Math.max(this.slowedMs[f.playerIndex], ms);
+        },
+        say: (en, text, color) => this.sayOver(en, text, color),
+        shoot: (kind, x, groundY, dir, damage) => {
+          this.projectiles.push(new ProjectileEntity(this, 'enemy', kind, 0, x, groundY, ENEMY_SHOTS[kind].z, dir, damage));
+        },
+        flash: (ms, color) => this.cameras?.main?.flash(ms, (color >> 16) & 255, (color >> 8) & 255, color & 255),
+        view: () => ({ minX: this.cameraDirector.scrollX, maxX: this.cameraDirector.scrollX + GAME_WIDTH })
+      }
     };
+  }
+
+  private dropPickup(item: ItemType, x: number, groundY: number): void {
+    const cx = Math.max(this.cameraDirector.getMinPlayerX(), Math.min(this.cameraDirector.getMaxPlayerX(), x));
+    const cy = Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, groundY));
+    this.pickups.push(new PickupEntity(this, item, cx, cy, true));
+  }
+
+  /** Short line over an enemy's head, kept inside the picture. */
+  private sayOver(en: EnemyEntity, text: string, color = 0xffffff): void {
+    const half = Math.min(CENTER_X - 6, text.length * 4 + 6);
+    const left = this.cameraDirector.scrollX;
+    const x = Math.max(left + half, Math.min(left + GAME_WIDTH - half, en.worldX));
+    this.popups.show(text, x, Math.max(74, en.groundY - en.z - en.sizeProfile.popupOffsetY), color, 1500);
   }
 
   public create(): void {
@@ -1242,19 +1308,14 @@ export class StageScene extends Phaser.Scene {
     });
 
     this.cameras?.main?.setBounds(0, 0, this.pacedLayout.length, GAME_HEIGHT);
-    const worldNames = ['W1: GLASGOW', 'W2: BERLIN', 'W3: FANTASY'];
     window.dispatchEvent(
       new CustomEvent('sog:stage-change', {
-        detail: `${worldNames[this.stageDef.worldIndex] ?? GAME_VERSION_LABEL} - ${this.stageDef.stageNumber}`
+        detail: `W${this.stageDef.worldIndex + 1}: ${WORLDS[this.stageDef.worldIndex]?.name ?? GAME_VERSION_LABEL} - ${this.stageDef.stageNumber}`
       })
     );
 
     // 5-Layer Multi-Level Parallax & Atmospheric Stage Renderer (+160px initial FG phase so poles never cover hero at x=96!)
-    this.parallax = new StageParallaxRenderer(this, resolveStageVisuals(this.stageDef), this.pacedLayout.length, {
-      skylineKey: this.stageDef.skylineKey,
-      midBgKey: this.stageDef.midBgKey,
-      roadKey: this.stageDef.roadKey
-    });
+    this.parallax = new StageParallaxRenderer(this, this.stageDef.visuals, this.pacedLayout.length);
     this.fgTileRef =
       this.children.list.find(
         (c): c is Phaser.GameObjects.TileSprite =>
@@ -1328,11 +1389,7 @@ export class StageScene extends Phaser.Scene {
           this.checkFinalDefeatDrama(enemy);
         }
       },
-      onDropPickup: (item, x, groundY) => {
-        const cx = Math.max(this.cameraDirector.getMinPlayerX(), Math.min(this.cameraDirector.getMaxPlayerX(), x));
-        const cy = Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, groundY));
-        this.pickups.push(new PickupEntity(this, item, cx, cy, true));
-      },
+      onDropPickup: (item, x, groundY) => this.dropPickup(item, x, groundY),
       onPopup: (text, x, y, color) => this.popups.show(text, x, y, color),
       onBikerKnockOff: (biker) => {
         const dis = new EnemyEntity(this, biker.dismountType, biker.worldX, biker.groundY, settingsStore.get().difficulty);
@@ -1466,6 +1523,7 @@ export class StageScene extends Phaser.Scene {
           this.bossDirector.onWaveStart(wave);
         },
         onWaveCleared: (wave) => {
+          for (const e of this.enemies) if (e.isBystander()) e.vanish();
           if (!wave.isBossWave && this.cameraDirector.currentWaveIndex < this.pacedLayout.waves.length) {
             fmSynth.sfx('go_chime');
             this.emitBanter('wave_clear');
@@ -1514,9 +1572,9 @@ export class StageScene extends Phaser.Scene {
       this.props.push(prop);
     }
     for (const pk of this.pacedLayout.pickups) {
-      // Authentic SoR2 Hard mode balance: W3-3 floor full-heal becomes mid-heal Irn-Bru
+      // Hard mode: the full heal before the last boss is only half of one.
       const resolvedType: ItemType =
-        this.stageDef.id === 'w3-3' && diff === 'hard' && pk.type === 'doner' ? 'irnbru' : pk.type;
+        this.stageDef.id === 'w4-2' && diff === 'hard' && pk.type === 'doner' ? 'irnbru' : pk.type;
       const clampedPkY = Math.max(this.stageDef.walkMinY, Math.min(this.stageDef.walkMaxY, pk.groundY));
       this.pickups.push(new PickupEntity(this, resolvedType, pk.x, clampedPkY, false, pk.remainingUses));
     }
@@ -1606,7 +1664,7 @@ export class StageScene extends Phaser.Scene {
     if (this.stageDef.bossMusic && this.stageDef.bossMusic !== this.stageDef.music) {
       fmSynth.prefetchTrack(this.stageDef.bossMusic);
     }
-    if (this.stageDef.id === 'w2-3') {
+    if (this.stageDef.waves.some((w) => w.dadArrives)) {
       fmSynth.prefetchTrack('yujiro_ogre');
     }
 
@@ -1794,6 +1852,10 @@ export class StageScene extends Phaser.Scene {
     if (this.cameraDirector.activeWave?.isScriptedDefeatWave && sp.type === 'baki') {
       enemy.scriptedInvincibleFloor = 0.42;
       enemy.attackCooldownMs = 280;
+    }
+    // Somebody who is asleep did not just walk in.
+    if (def.brain === 'sleeper' && def.bystander) {
+      enemy.placeInArena(lockMinX + (lockMaxX - lockMinX) * (sp.side === 'left' ? 0.35 : 0.72));
     }
     this.enemies.push(enemy);
     if (enemy.def.isBoss) this.lastHitEnemy = enemy;
@@ -1989,17 +2051,9 @@ export class StageScene extends Phaser.Scene {
     this.updateWetStreetReflections();
   }
 
-  private getReflectionTint(): number {
-    const preset = this.stageDef.visuals?.ambientPreset ?? '';
-    if (preset === 'berlin_fight_dome') return 0xfde68a;
-    if (preset.startsWith('berlin')) return 0xa5b4fc;
-    if (preset === 'fantasy_retcon_throne') return 0xd8b4fe;
-    return 0x7cc8ff;
-  }
-
   private updateWetStreetReflections(): void {
-    const preset = this.stageDef.visuals?.ambientPreset ?? '';
-    if (!WET_PRESETS.has(preset)) {
+    const tint = REFLECTION_TINT[this.stageDef.visuals.mood];
+    if (tint === undefined) {
       if (this.floorReflections.size > 0) {
         for (const r of this.floorReflections.values()) r.destroy();
         this.floorReflections.clear();
@@ -2008,7 +2062,6 @@ export class StageScene extends Phaser.Scene {
     }
 
     // Productized P21: subtle_mirror (fighters + bosses only, zero ripple shimmer)
-    const tint = this.getReflectionTint();
     const baseAlpha = 0.14;
     const seen = new Set<object>();
 
@@ -2519,8 +2572,10 @@ export class StageScene extends Phaser.Scene {
     for (let i = 0; i < this.fighters.length; i++) {
       const f = this.fighters[i];
       const isSuperOwner = superActive && this.superSlowMoOwner === f.playerIndex;
-      const fDtMs = isSuperOwner ? dtMs : worldDtMs;
-      const fDtSec = isSuperOwner ? dtSec : worldDtSec;
+      const pace = this.slowedMs[f.playerIndex] > 0 ? 0.55 : 1;
+      this.slowedMs[f.playerIndex] = Math.max(0, this.slowedMs[f.playerIndex] - dtMs);
+      const fDtMs = (isSuperOwner ? dtMs : worldDtMs) * pace;
+      const fDtSec = (isSuperOwner ? dtSec : worldDtSec) * pace;
       const fInp = f.playerIndex === 0 ? inp1 : (inp2 ?? undefined);
       this.fighterCtrl.handlePlayerControl(f, fDtSec, fDtMs, fInp);
       if (!this.playerDownWaiting[f.playerIndex]) {
@@ -2751,7 +2806,12 @@ export class StageScene extends Phaser.Scene {
               this.addSuperMeter(f.playerIndex, 'damageTaken');
               fmSynth.sfx('hit_light');
               this.combat.spawnFx('hit_light', f.worldX, f.groundY - 40, proj.facing === -1);
-              proj.destroy();
+              if (proj.shot?.stunMs && f.state === 'hurt') {
+                f.stateTimerMs = proj.shot.stunMs;
+                this.popups.show('LIKE AND SUBSCRIBE!', f.worldX, f.groundY - 92, 0xffffff);
+              }
+              if (proj.shot?.returns) proj.hitIds.add(f);
+              else proj.destroy();
               break;
             }
           }
@@ -2765,6 +2825,7 @@ export class StageScene extends Phaser.Scene {
     let livingCount = this.defeatDramaMode !== 'none' ? 1 : 0;
     for (let i = 0; i < this.enemies.length; i++) {
       const en = this.enemies[i];
+      if (en.isBystander()) continue;
       if (en.state !== 'dying' || (isFinalWave && !en.dead)) livingCount += 1;
     }
     for (let i = 0; i < this.bikers.length; i++) {

@@ -69,24 +69,35 @@ export type ProjectileKind =
   | 'bolt_laser'
   | 'bolt_smg'
   | 'bolt_arcane'
-  | 'grenade_lob';
+  | 'grenade_lob'
+  | EnemyShotKind;
+
+/** Things enemies throw. Frames and flight live in src/data/enemyShots.ts. */
+export type EnemyShotKind =
+  | 'hanger'
+  | 'meatball'
+  | 'needle'
+  | 'gator'
+  | 'fireball'
+  | 'page'
+  | 'chicken'
+  | 'flash';
 
 export type EnemyType =
-  | 'corner'
-  | 'subcrawl'
-  | 'artgoth'
-  | 'docker'
-  | 'jock'
-  | 'conehead'
-  | 'spati'
-  | 'raver'
-  | 'sven'
-  | 'baki'
-  | 'yujiro'
-  | 'darknut'
-  | 'blackmage'
-  | 'jk'
-  | 'jk_beast';
+  // Glasgow regulars and the Berlin night shift
+  | 'corner' | 'subcrawl' | 'artgoth' | 'docker' | 'jock' | 'spati' | 'raver'
+  // Berlin
+  | 'pramdad' | 'inspector' | 'ruhezeit' | 'barista' | 'garderobe' | 'scooterkid' | 'manspreader' | 'kalle'
+  | 'sven' | 'baki' | 'yujiro'
+  // Glasgow
+  | 'malky' | 'senga' | 'tam' | 'glencoma' | 'barrylands' | 'duke_horse' | 'duke'
+  // Retcon Realms
+  | 'murloc' | 'grok' | 'gnome' | 'sirafk' | 'whelp' | 'leeroy'
+  | 'motobug' | 'buzzkill' | 'crab' | 'knuckle' | 'uglysonic'
+  | 'chicken' | 'tonberry' | 'cactus' | 'darknut' | 'blackmage' | 'sephiganon'
+  | 'floridaman' | 'streamer' | 'rolex' | 'segwey'
+  // Finale
+  | 'ghostwriter' | 'cliffhanger' | 'jk_draft' | 'jk' | 'jk_beast';
 
 export type BikerKind = 'glasgow' | 'berlin' | 'fantasy';
 
@@ -290,11 +301,50 @@ export interface FighterDef {
   lockedHint?: string;
 }
 
+export type EnemyRole =
+  | 'brawler'
+  | 'heavy'
+  | 'rusher'
+  | 'caster'
+  | 'slammer'
+  | 'midboss'
+  | 'boss_duke'
+  | 'boss_leeroy'
+  | 'boss_sonic'
+  | 'boss_seph'
+  | 'boss_sven'
+  | 'boss_baki'
+  | 'boss_yujiro'
+  | 'boss_jk'
+  | 'boss_beast';
+
+export type EnemyBrainId =
+  | 'ram' | 'fine' | 'quiet_hours' | 'sleeper' | 'thief' | 'cucco' | 'buzzkill' | 'slowmo' | 'phase'
+  | 'leeroy' | 'pinball' | 'longsword';
+
+export interface EnemyTuning {
+  windupMs?: number;
+  chargeWindupMs?: number;
+  chargeSpeed?: number;
+  chargeMs?: number;
+  chargeRange?: readonly [number, number];
+  /** Plain hits knock the hero down. */
+  knockdown?: boolean;
+  /** Ground slams start with a jump at the hero. */
+  leap?: boolean;
+  /** Time before a target that walked behind it is noticed. */
+  turnMs?: number;
+  shot?: { kind: EnemyShotKind; count?: number; damage?: number; bothWays?: boolean };
+  wakeAtHpRatio?: number;
+}
+
 export interface EnemyDef {
   type: EnemyType;
   displayName: string;
   variants: string[];
   textureKey: string;
+  /** Same frame layout as textureKey, swapped in when this boss loses his temper. */
+  rageTextureKey?: string;
   portraitKey?: string;
   hudKey?: string;
   sizeClass?: EntitySizeClass;
@@ -320,18 +370,20 @@ export interface EnemyDef {
   canBlock?: boolean;
   guardFrame?: number;
   tintVariants?: number[];
-  role:
-    | 'brawler'
-    | 'heavy'
-    | 'rusher'
-    | 'caster'
-    | 'midboss'
-    | 'boss_cone'
-    | 'boss_sven'
-    | 'boss_baki'
-    | 'boss_yujiro'
-    | 'boss_jk'
-    | 'boss_beast';
+  /** Floats above the ground and bobs. */
+  hover?: boolean;
+  /** Attack feel. Everything omitted falls back to the shared defaults in Enemy.ts. */
+  tuning?: EnemyTuning;
+  /** Special behaviour from src/systems/EnemyBrains.ts. */
+  brain?: EnemyBrainId;
+  /** Never needed to clear a wave. */
+  bystander?: boolean;
+  /** Beaten, but gets away in a puff of smoke. */
+  escapes?: boolean;
+  /** Shouted once, on the first attack. */
+  cry?: string;
+  dropOnDefeat?: ItemType;
+  role: EnemyRole;
 }
 
 export interface ItemDef {
@@ -385,8 +437,8 @@ export interface WaveDef {
   lockMaxX: number;
   isBossWave?: boolean;
   isScriptedDefeatWave?: boolean;
-  scriptedDefeatNextScene?: 'CorvidRitualScene';
-  bossBanner?: string;
+  /** Baki's father joins at 40%. */
+  dadArrives?: boolean;
   spawns: WaveEnemySpawn[];
   bikers?: BikerSpawn[];
   midReinforcements?: WaveEnemySpawn[];
@@ -399,30 +451,39 @@ export interface StagePickupSpawn {
   remainingUses?: number;
 }
 
-export type StageWeather =
-  | 'rain'
-  | 'subway_plaza'
-  | 'docks_rift'
-  | 'berlin_night'
-  | 'ubahn_express'
-  | 'club_lights'
-  | 'baki_arena'
-  | 'rift_highway'
-  | 'zelda_meadow'
-  | 'airship_clouds'
-  | 'throne_storm';
-
+/** Look of a stage. One entry in STAGE_VISUAL_PRESETS each. */
 export type AmbientPresetId =
-  | 'glasgow_neon_rain'
-  | 'glasgow_subway_plaza'
-  | 'glasgow_docks_rift'
-  | 'berlin_kotti_night'
-  | 'berlin_ubahn_express'
-  | 'berlin_fight_dome'
-  | 'rift_highway'
-  | 'fantasy_emerald_meadow'
-  | 'fantasy_sky_airship'
-  | 'fantasy_retcon_throne';
+  | 'berlin_prenzlberg'
+  | 'berlin_club'
+  | 'berlin_ubahn'
+  | 'berlin_kotti'
+  | 'glasgow_street'
+  | 'glasgow_exchange'
+  | 'glasgow_brexit'
+  | 'glasgow_cliff'
+  | 'realm_orcrimmar'
+  | 'realm_lair'
+  | 'realm_greengrill'
+  | 'realm_trailer'
+  | 'realm_crystal'
+  | 'realm_cathedral'
+  | 'realm_vice'
+  | 'realm_vice_sky'
+  | 'finale_fleet'
+  | 'finale_draft';
+
+/** Weather and light on top of the layers. */
+export type StageMood =
+  | 'rain'
+  | 'drizzle'
+  | 'leaves'
+  | 'club'
+  | 'subway'
+  | 'embers'
+  | 'sparkles'
+  | 'breeze'
+  | 'storm'
+  | 'none';
 
 export interface ParallaxLayerSpec {
   textureKey: string;
@@ -445,6 +506,7 @@ export interface StageVisualTemplate {
   foreground?: ParallaxLayerSpec;
   midDynamicKey?: string;
   ambientPreset: AmbientPresetId;
+  mood: StageMood;
   curbShadowAlpha?: number;
 }
 
@@ -491,8 +553,6 @@ export interface HorizontalRaceConfig {
   bossName: string;
   bossHudKey?: string;
   skyKey: string;
-  farKey: string;
-  farKeyPhase2?: string;
   roadKey: string;
   music: MusicTrack;
   events: RaceSegmentEvent[];
@@ -538,12 +598,9 @@ export interface VerticalRaceConfig {
   playerMaxX?: number;
   playerMinY: number;
   playerMaxY: number;
-  roadKey?: string;
-  wallKey?: string;
-  skyKey?: string;
-  sideWallTextureKey: string;
-  roadTextureKey: string;
-  farBackdropKey?: string;
+  roadKey: string;
+  wallKey: string;
+  skyKey: string;
   music: MusicTrack;
   bossAtDist?: number;
   bossWarnSec?: number;
@@ -636,27 +693,25 @@ export interface StageDef {
   length: number;
   walkMinY: number;
   walkMaxY: number;
-  skylineKey: string;
-  midBgKey: string;
-  roadKey: string;
-  visuals?: StageVisualTemplate;
+  visuals: StageVisualTemplate;
   music: MusicTrack;
   bossMusic?: MusicTrack;
-  weather: StageWeather;
   timeLimit: number;
   waves: WaveDef[];
   props: PropSpawn[];
   pickups: StagePickupSpawn[];
   horizontalRace?: HorizontalRaceConfig;
   verticalRace?: VerticalRaceConfig;
-  verticalRaceConfig?: VerticalRaceStageConfig;
   roamingBoss?: RoamingBossArenaConfig;
   nextCutsceneId?: string;
   preBossCutsceneId?: string;
   nextStageId?: string;
   playable: boolean;
   hasSeagull?: boolean;
-  worldClearAfter?: number; // 1, 2, or 3
+  /** Portraits used by banter during a race. */
+  radioPortraits?: string[];
+  /** 1-based number of the world this stage completes. */
+  worldClearAfter?: number;
 }
 
 export interface WorldDef {
@@ -695,7 +750,10 @@ export type CutsceneNextScene =
 export interface CutsceneDef {
   id: string;
   title: string;
+  /** 480x360 picture, shown through a wide window. */
   panelKey: string;
+  /** Top edge of the window once the pan has settled (0..152). */
+  panelFocusY: number;
   music?: MusicTrack;
   lines: CutsceneLine[];
   nextScene: CutsceneNextScene;

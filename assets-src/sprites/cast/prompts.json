@@ -1,0 +1,904 @@
+{
+ "enemy": "Sprite sheet for a 2D side-scrolling arcade beat-em-up, crisp 32-bit pixel art with hue-tinted dark outlines. One character: {who} Wide 16:9 image, exact grid of 4 columns by 2 rows, 8 full-body poses, one per cell, generous empty space between them, nothing crossing cells, identical design, colours and scale in every cell, same ground line in each row, always facing and moving toward the RIGHT edge of the image in three-quarter side view.\nRow 1: (1) idle fighting stance; (2) walk, front leg forward; (3) walk, legs passing under the body; (4) walk, other leg forward.\nRow 2: (5) wind-up: {windup}; (6) strike to the RIGHT: {strike}; (7) recoiling from a hit, leaning back; (8) knocked out, lying flat on the ground.",
+ "bossPoses": "Sprite sheet for a 2D side-scrolling arcade beat-em-up boss, crisp 32-bit pixel art with hue-tinted dark outlines. One character: {who} Wide 16:9 image, exact grid of 4 columns by 2 rows, 8 full-body poses, one per cell, generous empty space between them, nothing crossing cells, identical design, colours and scale in every cell, same ground line in each row, always facing the RIGHT edge of the image in three-quarter side view.\nRow 1: (1) idle stance; (2) wind-up: {windup}; (3) strike to the RIGHT: {strike}; (4) second attack to the RIGHT: {strike2}.\nRow 2: (5) recoiling from a hit, leaning back; (6) defeated, lying flat on the ground; (7) guarding: {guard}; (8) power pose: {roar}.",
+ "bossWalk": "Walk cycle sprite sheet for a 2D side-scrolling arcade beat-em-up boss, crisp 32-bit pixel art with hue-tinted dark outlines. EXACTLY the character in the reference image: {who} Wide 16:9 image, exact grid of 4 columns by 2 rows, 8 full-body frames of ONE smooth {gait} cycle to the RIGHT in three-quarter side view, generous empty space between them, nothing crossing cells. Head and torso stay at the same height and place in every cell, only the limbs and cloth move, same ground line in each row. Order: (1) contact, right leg forward; (2) weight down on it; (3) left leg passing; (4) left leg swinging forward; (5) contact, left leg forward; (6) weight down on it; (7) right leg passing; (8) right leg swinging forward.",
+ "key": {
+  "green": "Background: perfectly flat solid pure green #00FF00 everywhere, nothing green on the character.",
+  "magenta": "Background: perfectly flat solid pure magenta #FF00FF everywhere, nothing magenta or pink on the character."
+ },
+ "keyTail": " No shadows, no ground, no gradient, no text, no grid lines, no borders, no effects detached from the body, no real brand logos.",
+ "stage": "Background art for one stage of a 2D side-scrolling arcade beat-em-up, crisp detailed 32-bit pixel art, rich colours, cinematic light. {where} Wide 16:9 image made of EXACTLY THREE full-width horizontal bands of equal height stacked on top of each other, hard straight cuts between them, no borders, no gaps, no text labels.\nTop band: the distant view: {far}\nMiddle band: a flat, straight-on row of scenery as seen from across the street, its base running along the bottom edge of the band, edge to edge without gaps: {mid}\nBottom band: only the walkable ground seen at a shallow angle from above, evenly lit, no objects, no people: {road}\nNo characters, no people, no user interface, no real brand logos, no readable text unless named. The left and right ends of every band look alike so that it can repeat.",
+ "portraits": "Talking portrait sheet for a 2D arcade game dialogue box, crisp 32-bit pixel art with hue-tinted dark outlines. Exact grid of 4 columns by 2 rows of equal tiles filling the whole image edge to edge, no gaps, no borders, no text, 16:9 image.\nRow 1: the same head-and-shoulders bust of {a}, facing slightly left, identical position, size and light in all four tiles, only the mouth changes: (1) closed; (2) half open; (3) wide open; (4) shouting with an extreme expression.\nRow 2: the same for {b}, same four mouth steps.\nBackground of every tile: dark indigo #0c0a1c with a soft glow behind the head, identical in every tile.",
+ "jobs": {
+  "duke": {
+   "kind": "bossPoses",
+   "who": "a living 19th century bronze statue of a noble duke: green-brown weathered bronze skin, sideburns, military uniform with cape and medals, curved sabre, and an ordinary orange-and-white plastic traffic cone sitting on the head like a hat.",
+   "windup": "sabre raised behind the shoulder",
+   "strike": "deep sabre lunge",
+   "strike2": "overhead sabre slash downward",
+   "guard": "sabre held upright in front of the face",
+   "roar": "sabre pointed at the sky, cape billowing",
+   "ref": "shot:glasgow-duke",
+   "crop": [
+    0.5,
+    0.2,
+    1,
+    0.85
+   ],
+   "key": "magenta"
+  },
+  "duke-walk": {
+   "kind": "bossWalk",
+   "who": "a living 19th century bronze statue of a noble duke: green-brown weathered bronze skin, sideburns, military uniform with cape and medals, curved sabre, and an ordinary orange-and-white plastic traffic cone sitting on the head like a hat.",
+   "gait": "walk",
+   "ref": "cast:duke",
+   "key": "magenta"
+  },
+  "duke-horse": {
+   "kind": "bossPoses",
+   "who": "a living 19th century bronze statue of a noble duke: green-brown weathered bronze skin, sideburns, military uniform with cape and medals, curved sabre, and an ordinary orange-and-white plastic traffic cone sitting on the head like a hat. The duke RIDES a living bronze horse of the same metal, both together in every pose.",
+   "windup": "horse rearing on its hind legs, sabre high",
+   "strike": "full gallop with the sabre levelled forward",
+   "strike2": "horse stamping down with both front hooves",
+   "guard": "horse standing side-on, sabre upright",
+   "roar": "galloping, legs gathered under the body",
+   "ref": "shot:glasgow-duke",
+   "crop": [
+    0.5,
+    0.2,
+    1,
+    0.85
+   ],
+   "key": "magenta"
+  },
+  "leeroy": {
+   "kind": "bossPoses",
+   "who": "a huge heroic paladin in gleaming golden full plate armour with oversized shoulder pads, wild blond mullet and moustache, screaming, a huge golden sword and a lion shield, a half-eaten fried chicken drumstick tucked in the belt.",
+   "windup": "sword drawn far back over the shoulder",
+   "strike": "wild horizontal sword swing",
+   "strike2": "shield bash charge with the shoulder forward",
+   "guard": "hiding behind the shield",
+   "roar": "head thrown back screaming with both arms wide",
+   "ref": "shot:wow-leeroy",
+   "crop": [
+    0.4,
+    0.3,
+    0.9,
+    0.85
+   ],
+   "key": "green"
+  },
+  "leeroy-walk": {
+   "kind": "bossWalk",
+   "who": "a huge heroic paladin in gleaming golden full plate armour with oversized shoulder pads, wild blond mullet and moustache, screaming, a huge golden sword and a lion shield, a half-eaten fried chicken drumstick tucked in the belt.",
+   "gait": "reckless run",
+   "ref": "cast:leeroy",
+   "key": "green"
+  },
+  "uglysonic": {
+   "kind": "bossPoses",
+   "who": "a parody of a badly designed movie hedgehog mascot: tall skinny humanoid body covered in blue fur, disturbingly human face with tiny separate eyes and full human teeth, blue spikes, bare human-like hands, worn-out red sneakers.",
+   "windup": "crouched low, winding up like a spring",
+   "strike": "flying kick with one leg stretched out",
+   "strike2": "curled into a tight spinning blue ball",
+   "guard": "arms crossed in front of the face",
+   "roar": "unsettling huge smile showing all teeth, arms spread",
+   "ref": "shot:sonic-boss",
+   "crop": [
+    0.5,
+    0.4,
+    1,
+    0.95
+   ],
+   "key": "magenta"
+  },
+  "uglysonic-walk": {
+   "kind": "bossWalk",
+   "who": "a parody of a badly designed movie hedgehog mascot: tall skinny humanoid body covered in blue fur, disturbingly human face with tiny separate eyes and full human teeth, blue spikes, bare human-like hands, worn-out red sneakers.",
+   "gait": "jog",
+   "ref": "cast:uglysonic",
+   "key": "magenta"
+  },
+  "sephiganon": {
+   "kind": "bossPoses",
+   "who": "a tall villain merging a green-skinned desert warlord with tusks and gold jewellery and an elegant swordsman: long silver hair, one black feathered wing, long black leather coat with red desert patterns, an absurdly long thin katana.",
+   "windup": "katana drawn back at hip height",
+   "strike": "long horizontal katana slash",
+   "strike2": "downward plunging stab",
+   "guard": "katana held flat in front of the body",
+   "roar": "one-winged pose with the wing spread and the katana raised",
+   "ref": "shot:ffzelda-boss",
+   "crop": [
+    0.45,
+    0.15,
+    1,
+    0.95
+   ],
+   "key": "magenta"
+  },
+  "sephiganon-walk": {
+   "kind": "bossWalk",
+   "who": "a tall villain merging a green-skinned desert warlord with tusks and gold jewellery and an elegant swordsman: long silver hair, one black feathered wing, long black leather coat with red desert patterns, an absurdly long thin katana.",
+   "gait": "slow menacing walk",
+   "ref": "cast:sephiganon",
+   "key": "magenta"
+  },
+  "pramdad": {
+   "kind": "enemy",
+   "who": "a hipster dad with beard, man bun, green jacket and backpack who pushes an armoured black luxury pram; the pram is always in front of him.",
+   "windup": "pulling the pram back",
+   "strike": "ramming the pram forward like a battering ram",
+   "ref": "shot:lineup-berlin",
+   "crop": [
+    0,
+    0.12,
+    0.27,
+    0.88
+   ],
+   "key": "magenta"
+  },
+  "inspector": {
+   "kind": "enemy",
+   "who": "a plain-clothes Berlin ticket inspector: flat cap, moustache, beige jacket, brown trousers, shoulder bag, ticket badge in hand.",
+   "windup": "reaching into the jacket",
+   "strike": "thrusting the badge forward into someone's face",
+   "ref": "shot:lineup-berlin",
+   "crop": [
+    0.24,
+    0.12,
+    0.52,
+    0.88
+   ],
+   "key": "green"
+  },
+  "ruhezeit": {
+   "kind": "enemy",
+   "who": "a stern elderly lady with grey bun, purple flowered dress, brown cardigan and sandals, holding a straw broom.",
+   "windup": "broom raised over the shoulder",
+   "strike": "sweeping broom swing",
+   "ref": "shot:lineup-berlin",
+   "crop": [
+    0.74,
+    0.12,
+    1,
+    0.88
+   ],
+   "key": "green"
+  },
+  "barista": {
+   "kind": "enemy",
+   "who": "a smug Berlin barista with round glasses, wool beanie, tattooed arms, denim apron, holding a chrome espresso steam wand connected to a small milk can on the back.",
+   "windup": "pulling the steam wand back",
+   "strike": "blasting a short cone of white steam from the wand, attached to the nozzle",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "garderobe": {
+   "kind": "enemy",
+   "who": "a tough club coat-check woman: platinum buzz cut, black sleeveless dress, heavy boots, arms full of black coats, wire coat hangers in one hand.",
+   "windup": "coat hanger drawn back behind the head",
+   "strike": "flinging a coat hanger forward, still at the fingertips",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "scooterkid": {
+   "kind": "enemy",
+   "who": "a teenager in a silver puffer jacket, bucket hat and headphones riding a yellow electric kick scooter; rider and scooter together in every standing pose.",
+   "windup": "leaning back on the scooter",
+   "strike": "riding at full speed, leaning forward with one fist out",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "manspreader": {
+   "kind": "enemy",
+   "who": "a very wide heavy commuter in a tight grey tracksuit with a sports bag and a doner kebab in one hand, extremely wide stance.",
+   "windup": "swinging the sports bag back",
+   "strike": "slamming the sports bag forward",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "kalle": {
+   "kind": "enemy",
+   "who": "a shifty street dealer with an open brown trench coat lined with stolen gadgets, gold tooth, bucket hat and fingerless gloves.",
+   "windup": "opening the coat wide",
+   "strike": "jabbing forward with a rolled-up umbrella",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "malky": {
+   "kind": "enemy",
+   "who": "a tiny furious bald man with ginger eyebrows in an oversized shiny purple tracksuit with white stripes; short, with a big head.",
+   "windup": "head pulled back",
+   "strike": "flying headbutt forward",
+   "ref": "shot:lineup-glasgow",
+   "crop": [
+    0,
+    0.45,
+    0.25,
+    0.85
+   ],
+   "key": "green"
+  },
+  "senga": {
+   "kind": "enemy",
+   "who": "a huge grey-haired granny in a purple cardigan and red tartan skirt, holding a big frozen haddock by the tail like a bat.",
+   "windup": "frozen fish raised over the shoulder",
+   "strike": "wide horizontal swing with the frozen fish",
+   "ref": "shot:lineup-glasgow",
+   "crop": [
+    0.2,
+    0.2,
+    0.52,
+    0.85
+   ],
+   "key": "green"
+  },
+  "tam": {
+   "kind": "enemy",
+   "who": "a red-bearded brawler with tam o'shanter cap, white shirt and red tartan kilt, playing bagpipes.",
+   "windup": "cheeks puffed, squeezing the bagpipes",
+   "strike": "a short burst of fire shooting from the bagpipe drones to the right, attached to the pipes",
+   "ref": "shot:lineup-glasgow",
+   "crop": [
+    0.48,
+    0.25,
+    0.78,
+    0.85
+   ],
+   "key": "green"
+  },
+  "glencoma": {
+   "kind": "enemy",
+   "who": "a sleepy drunk man in a crumpled brown suit with loosened tie, green-free outfit, half-closed eyes, a traffic light bruise on the nose, holding a paper bag.",
+   "windup": "swaying far back",
+   "strike": "clumsy haymaker punch",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "barrylands": {
+   "kind": "enemy",
+   "who": "a massive ballroom bouncer with slicked black hair, burgundy velvet dinner jacket, bow tie and polished shoes.",
+   "windup": "crouching deep before a jump",
+   "strike": "flying belly flop to the right, body horizontal in the air",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "murloc": {
+   "kind": "enemy",
+   "who": "a small gurgling blue fish-man with red fins, bulging yellow eyes and a purple bumbag, holding a crude spear.",
+   "windup": "spear pulled back",
+   "strike": "spear thrust",
+   "ref": "shot:lineup-wow",
+   "crop": [
+    0,
+    0.35,
+    0.28,
+    0.85
+   ],
+   "key": "green"
+  },
+  "grok": {
+   "kind": "enemy",
+   "who": "a huge green orc warrior with a black topknot, tusks and gigantic red spiked shoulder pads far wider than the body, holding a small shopping list.",
+   "windup": "both fists raised overhead",
+   "strike": "both fists slammed down in front",
+   "ref": "shot:lineup-wow",
+   "crop": [
+    0.22,
+    0.2,
+    0.55,
+    0.85
+   ],
+   "key": "magenta"
+  },
+  "gnome": {
+   "kind": "enemy",
+   "who": "a small white-bearded gnome miner with goggles, holding a pickaxe, carrying an enormous patched sack overflowing with gold coins on the back.",
+   "windup": "pickaxe over the shoulder",
+   "strike": "pickaxe swing",
+   "ref": "shot:lineup-wow",
+   "crop": [
+    0.48,
+    0.25,
+    0.8,
+    0.85
+   ],
+   "key": "green"
+  },
+  "sirafk": {
+   "kind": "enemy",
+   "who": "a tall blond paladin in silver and gold full plate with a blue tabard, asleep on his feet with eyes closed and mouth open, dragging a big warhammer.",
+   "windup": "warhammer lifted behind the shoulder, still asleep",
+   "strike": "warhammer smash in front",
+   "ref": "shot:lineup-wow",
+   "crop": [
+    0.78,
+    0.22,
+    1,
+    0.85
+   ],
+   "key": "green"
+  },
+  "whelp": {
+   "kind": "enemy",
+   "who": "a cute aggressive baby black dragon with orange belly, small wings and big head, walking on two legs.",
+   "windup": "cheeks puffed, head pulled back",
+   "strike": "breathing a short flame to the right, attached to the mouth",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "motobug": {
+   "kind": "enemy",
+   "who": "a red ladybird robot fused with a motorcycle, one big front wheel, chrome arms, a cracked blue error-screen for a face.",
+   "windup": "leaning back, front wheel lifted",
+   "strike": "full throttle charge, leaning forward",
+   "ref": "shot:lineup-sonic",
+   "crop": [
+    0,
+    0.3,
+    0.28,
+    0.85
+   ],
+   "key": "green"
+  },
+  "buzzkill": {
+   "kind": "enemy",
+   "who": "a yellow and black robotic wasp standing on two legs, clear wings, party blower in the mouth, sharp stinger.",
+   "windup": "curling up with the stinger pulled back",
+   "strike": "flying forward with the stinger pointing right",
+   "ref": "shot:lineup-sonic",
+   "crop": [
+    0.25,
+    0.25,
+    0.47,
+    0.85
+   ],
+   "key": "green"
+  },
+  "crab": {
+   "kind": "enemy",
+   "who": "a red crab robot in a tall white chef hat, apron and moustache, with two big meatballs for claws.",
+   "windup": "one meatball claw raised",
+   "strike": "slamming a meatball claw forward",
+   "ref": "shot:lineup-sonic",
+   "crop": [
+    0.4,
+    0.35,
+    0.7,
+    0.85
+   ],
+   "key": "green"
+  },
+  "knuckle": {
+   "kind": "enemy",
+   "who": "a muscular bouncer with long red dreadlocks, spiked white gloves, black vest and red and white boots, holding a gigantic sandwich.",
+   "windup": "giant sandwich raised overhead",
+   "strike": "punching downward with a spiked glove",
+   "ref": "shot:lineup-sonic",
+   "crop": [
+    0.7,
+    0.28,
+    1,
+    0.85
+   ],
+   "key": "green"
+  },
+  "chicken": {
+   "kind": "enemy",
+   "who": "a big enraged white chicken with red comb and glowing red eyes, wings spread like fists.",
+   "windup": "crouching with wings back",
+   "strike": "flying peck attack to the right, claws first",
+   "ref": "shot:lineup-ffzelda",
+   "crop": [
+    0,
+    0.25,
+    0.3,
+    0.85
+   ],
+   "key": "green"
+  },
+  "tonberry": {
+   "kind": "enemy",
+   "who": "a small green lizard creature in a dark green hooded robe with a white apron, a lantern in one hand and a chef's knife in the other.",
+   "windup": "knife pulled back slowly",
+   "strike": "one enormous knife stab forward",
+   "ref": "shot:lineup-ffzelda",
+   "crop": [
+    0.28,
+    0.3,
+    0.53,
+    0.85
+   ],
+   "key": "magenta"
+  },
+  "cactus": {
+   "kind": "enemy",
+   "who": "a living green cactus person with two black dot eyes and an oval mouth, stiff running limbs and yellow spines on the head.",
+   "windup": "body curled tight, spines bristling",
+   "strike": "arms and legs thrown out, spines sticking far out to the right",
+   "ref": "shot:lineup-ffzelda",
+   "crop": [
+    0.5,
+    0.25,
+    0.75,
+    0.85
+   ],
+   "key": "magenta"
+  },
+  "floridaman": {
+   "kind": "enemy",
+   "who": "a shirtless sunburnt man with blond mullet, trucker cap, sunglasses, turquoise flamingo shorts, socks and clogs, a live alligator under one arm.",
+   "windup": "swinging the alligator back by its tail",
+   "strike": "swinging the alligator forward by its tail, jaws open",
+   "ref": "shot:lineup-gta",
+   "crop": [
+    0,
+    0.2,
+    0.27,
+    0.9
+   ],
+   "key": "magenta"
+  },
+  "streamer": {
+   "kind": "enemy",
+   "who": "a blonde vlogger in a pink jacket over a white sports top, pink leggings, white boots and heart sunglasses, holding a selfie stick with a glowing ring light.",
+   "windup": "selfie stick pulled back",
+   "strike": "smacking forward with the ring light, bright flash attached to it",
+   "ref": "shot:lineup-gta",
+   "crop": [
+    0.22,
+    0.15,
+    0.5,
+    0.9
+   ],
+   "key": "green"
+  },
+  "rolex": {
+   "kind": "enemy",
+   "who": "a grinning hustler with dreadlocks, purple Hawaiian shirt, white track trousers, gold chain, six gold watches on the arms and purple roller skates.",
+   "windup": "spinning on the skates, arms pulled in",
+   "strike": "sliding punch forward with a watch-covered arm",
+   "ref": "shot:lineup-gta",
+   "crop": [
+    0.47,
+    0.25,
+    0.75,
+    0.9
+   ],
+   "key": "green"
+  },
+  "segwey": {
+   "kind": "enemy",
+   "who": "a pot-bellied police officer with moustache, sunglasses, cap and navy uniform, standing on a glowing hoverboard, a donut in one hand and a truncheon in the other; hoverboard included in every standing pose.",
+   "windup": "truncheon raised",
+   "strike": "truncheon swing while leaning forward on the hoverboard",
+   "ref": "shot:lineup-gta",
+   "crop": [
+    0.72,
+    0.2,
+    1,
+    0.9
+   ],
+   "key": "green"
+  },
+  "ghostwriter": {
+   "kind": "enemy",
+   "who": "a pale translucent-looking exhausted ghost in a crumpled grey cardigan with round glasses and ink-stained fingers, lower body fading into a smoky tail, carrying a stack of manuscript pages.",
+   "windup": "pages raised overhead",
+   "strike": "swinging a rolled manuscript forward",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "cliffhanger": {
+   "kind": "enemy",
+   "who": "a dashing sky pirate captain with a feathered hat, long red coat with gold trim, eye patch, a hook in one hand and a cutlass in the other.",
+   "windup": "cutlass raised high",
+   "strike": "cutlass thrust forward in a deep lunge",
+   "ref": null,
+   "crop": null,
+   "key": "green"
+  },
+  "stage-prenzlberg": {
+   "kind": "stage",
+   "where": "Prenzlauer Berg, Berlin, on a warm early evening.",
+   "far": "lilac and peach dusk sky over Berlin rooftops with the TV tower",
+   "mid": "stucco Wilhelminian apartment houses with balconies, a cafe with chairs, an organic shop, a toy shop, chestnut trees, bicycles, small glowing shop windows",
+   "road": "light grey granite pavement slabs with small cobblestones between them",
+   "ref": "shot:berlin-prenzlberg"
+  },
+  "stage-club": {
+   "kind": "stage",
+   "where": "Outside a legendary techno club in a former Berlin power station, deep night.",
+   "far": "midnight blue industrial skyline with chimneys and the TV tower",
+   "mid": "raw concrete and brick power station wall with tall windows glowing magenta, steel doors, crowd barriers, graffiti, one heavy steel door in red light",
+   "road": "dark wet concrete with puddles reflecting magenta light",
+   "ref": "shot:berlin-sven"
+  },
+  "stage-kotti": {
+   "kind": "stage",
+   "where": "Kottbusser Tor, Berlin, at night after rain.",
+   "far": "deep blue night sky with moon over big 1970s apartment blocks",
+   "mid": "green steel elevated railway viaduct with pillars, a doner shop, a late-night kiosk, a greengrocer with awnings, posters and graffiti below 1970s concrete balconies",
+   "road": "wet dark asphalt with paving stones and neon reflections",
+   "ref": "shot:berlin-kotti-hanmas"
+  },
+  "stage-glasgow": {
+   "kind": "stage",
+   "where": "Glasgow city centre in the rain at night.",
+   "far": "stormy violet night sky over Victorian Glasgow roofs and church spires, distant shipyard cranes",
+   "mid": "blond and red sandstone tenements and Victorian shopfronts, a fish and chip shop, a pub with hanging baskets, a glazed iron railway bridge arch, street lamps",
+   "road": "wet dark stone paving with warm and violet reflections",
+   "ref": "shot:glasgow-street"
+  },
+  "stage-exchange": {
+   "kind": "stage",
+   "where": "Royal Exchange Square in Glasgow in the rain at night.",
+   "far": "violet storm clouds over neoclassical roofs and a dome",
+   "mid": "a grand neoclassical gallery with tall stone columns and steps, strings of light bulbs, an empty stone statue plinth, traffic cones",
+   "road": "wet pale stone flagging with golden reflections",
+   "ref": "shot:glasgow-duke"
+  },
+  "stage-orcrimmar": {
+   "kind": "stage",
+   "where": "A fantasy orc city market at sunset, parody of an online role-playing game.",
+   "far": "orange sunset over red canyon cliffs and spiky watchtowers",
+   "mid": "spiked wooden palisades, red banners, market stalls with striped awnings, an auction tent, a blacksmith, bone gates",
+   "road": "dusty reddish earth with worn flat stones",
+   "ref": "shot:wow-level"
+  },
+  "stage-lair": {
+   "kind": "stage",
+   "where": "A dragon's volcanic lair inside a fortress.",
+   "far": "dark cavern with distant lava falls and a huge dragon skull",
+   "mid": "black rock walls, orange dragon eggs in nests, broken pillars, chained torches, lava glowing between rocks",
+   "road": "cracked dark basalt with thin glowing lava lines",
+   "ref": "shot:wow-leeroy"
+  },
+  "stage-greengrill": {
+   "kind": "stage",
+   "where": "A bright cartoon platform-game hill world with a barbecue theme.",
+   "far": "bright blue sky with fluffy clouds, distant checkered hills with loops and waterfalls",
+   "mid": "brown checkered cliffs with bright grass on top, palm trees, sunflowers, a hot dog stand, giant barbecue grills, a big loop",
+   "road": "vivid green grass strip above orange and brown checkered earth",
+   "ref": "shot:sonic-level"
+  },
+  "stage-crystaltemple": {
+   "kind": "stage",
+   "where": "A temple where a legend-style forest shrine merges into a crystal cave.",
+   "far": "turquoise misty valley with waterfalls and a floating crystal castle",
+   "mid": "left side: mossy stone temple arches with clay pots, right side: giant glowing blue crystals and machinery pipes, treasure chest niches",
+   "road": "mossy stone tiles with small glowing blue crystal veins",
+   "ref": "shot:ffzelda-level"
+  },
+  "stage-vicebeach": {
+   "kind": "stage",
+   "where": "A neon beach boulevard in a Florida-style city at sunset.",
+   "far": "pink and orange sunset over the sea with a distant skyline and boats",
+   "mid": "pastel art deco hotels with neon trims, palm trees, parked convertible, a hot dog cart, beach wall",
+   "road": "pale pink pavement with palm shadows",
+   "ref": "shot:gta-level"
+  },
+  "stage-fleet": {
+   "kind": "stage",
+   "where": "The deck of a giant writer-themed flying warship in a violet thunderstorm.",
+   "far": "violet storm clouds with lightning and distant airships with purple crystals",
+   "mid": "ornate wooden quarterdeck with railings, golden lanterns, sails made of manuscript pages, rigging, giant ink bottles, a stern cabin with windows",
+   "road": "dark polished wooden deck planks",
+   "ref": "shot:airships"
+  },
+  "stage-brexit": {
+   "kind": "stage",
+   "where": "A secret undersea motorway tunnel with glass roof.",
+   "far": "dark teal sea seen through curved tunnel glass, with fish shapes and wrecks",
+   "mid": "curved concrete tunnel wall with green emergency lights, stacks of forms tied with red tape, traffic signs, parked trucks in a queue",
+   "road": "dark asphalt motorway with white lane lines running left to right",
+   "ref": "shot:brexit-tunnel"
+  },
+  "portraits-duke-leeroy": {
+   "kind": "portraits",
+   "a": "a living 19th century bronze statue of a noble duke: green-brown weathered bronze skin, sideburns, military uniform with cape and medals, curved sabre, and an ordinary orange-and-white plastic traffic cone sitting on the head like a hat.",
+   "b": "a paladin in golden plate with wild blond mullet and moustache",
+   "ref": "cast:duke"
+  },
+  "portraits-sonic-seph": {
+   "kind": "portraits",
+   "a": "a parody hedgehog mascot with blue fur, blue spikes, tiny separate human eyes and human teeth",
+   "b": "a green-skinned warlord with small tusks, long silver hair, gold jewellery and a high black leather collar",
+   "ref": "cast:uglysonic"
+  },
+  "portraits-lucia-jason": {
+   "kind": "portraits",
+   "a": "a confident Latina woman with dark ponytail, hoop earrings and white tank top, a parody of a crime game heroine",
+   "b": "a stubbled man with short brown hair and an open blue beach shirt over a grey tee, a parody of a crime game hero",
+   "ref": "shot:gta-level"
+  },
+  "portraits-host-captain": {
+   "kind": "portraits",
+   "a": "a glamorous drag queen host with huge blonde wig, dramatic make-up, pink feather boa and sequin gown",
+   "b": "a sky pirate captain with feathered hat, eye patch and red coat with gold trim",
+   "ref": "shot:prologue-party"
+  },
+  "mid-tipsybear": {
+   "kind": "mid",
+   "where": "A small shabby-glamorous Berlin drag bar during a birthday party.",
+   "mid": "a long bar counter with bottles and pink neon, a small stage with red velvet curtain and disco ball, sofas, balloons, paper garlands, an empty chair with a party hat next to a birthday cake",
+   "sky": "The scenery fills both strips completely, there is no sky.",
+   "ref": "shot:prologue-party",
+   "skykey": null
+  },
+  "mid-prenzlberg": {
+   "kind": "mid",
+   "where": "Prenzlauer Berg, Berlin, on a warm early evening.",
+   "mid": "stucco facades with tall wooden front doors and basement windows, a cafe terrace with chairs, an organic shop window, a toy shop, chestnut tree trunks with crowns, parked bicycles",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure magenta #FF00FF colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-prenzlberg",
+   "skykey": "magenta"
+  },
+  "mid-club": {
+   "kind": "mid",
+   "where": "Outside a legendary techno club in a former Berlin power station, deep night.",
+   "mid": "raw concrete and brick wall with tall factory windows glowing magenta, crowd barriers with a queue rope, graffiti, pipes, one massive steel door in red light",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure magenta #FF00FF colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-club",
+   "skykey": "magenta"
+  },
+  "mid-kotti": {
+   "kind": "mid",
+   "where": "Kottbusser Tor, Berlin, at night after rain.",
+   "mid": "riveted green steel pillars of an elevated railway, a doner shop front with a spit, a late-night kiosk with fridges, a greengrocer with crates and awning, posters and graffiti",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure magenta #FF00FF colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-kotti",
+   "skykey": "magenta"
+  },
+  "mid-glasgow": {
+   "kind": "mid",
+   "where": "Glasgow city centre in the rain at night.",
+   "mid": "blond and red sandstone tenement doors and bay windows, a fish and chip shop front, a pub front with hanging baskets, market stall, an iron railway bridge pillar, street lamp",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure magenta #FF00FF colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-glasgow",
+   "skykey": "magenta"
+  },
+  "mid-exchange": {
+   "kind": "mid",
+   "where": "Royal Exchange Square in Glasgow in the rain at night.",
+   "mid": "huge neoclassical stone columns and wide steps, one big empty statue plinth, strings of light bulbs, iron railings, a few traffic cones",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure magenta #FF00FF colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-exchange",
+   "skykey": "magenta"
+  },
+  "mid-cliff": {
+   "kind": "mid",
+   "where": "A stormy Scottish sea cliff at night at the end of a tunnel.",
+   "mid": "a broken concrete motorway tunnel mouth with a torn metal barrier, dark rocks, wind-bent grass, floating torn book pages, a few standing stones",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure magenta #FF00FF colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "shot:jk-ritual",
+   "skykey": "magenta"
+  },
+  "mid-orcrimmar": {
+   "kind": "mid",
+   "where": "A fantasy orc city farmers market at sunset, parody of an online role-playing game.",
+   "mid": "spiked wooden palisades, red war banners, big market stalls with striped awnings and vegetables, an auction tent, a blacksmith forge, a giant bone gate",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure magenta #FF00FF colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-orcrimmar",
+   "skykey": "magenta"
+  },
+  "mid-lair": {
+   "kind": "mid",
+   "where": "A dragon lair inside a volcano fortress.",
+   "mid": "black rock walls, orange dragon eggs in nests, broken pillars, chained torches, glowing lava cracks",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure green #00FF00 colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-lair",
+   "skykey": "green"
+  },
+  "mid-greengrill": {
+   "kind": "mid",
+   "where": "A bright cartoon platform-game hill world with a barbecue theme.",
+   "mid": "brown and orange checkered cliff walls with bright grass on top, palm trees, giant sunflowers, a hot dog stand, a huge kettle barbecue, one big loop",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure magenta #FF00FF colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-greengrill",
+   "skykey": "magenta"
+  },
+  "mid-crystaltemple": {
+   "kind": "mid",
+   "where": "A temple where a legend-style forest shrine merges into a crystal cave.",
+   "mid": "mossy stone arches with clay pots and vines on one side, giant glowing blue crystals, pipes and treasure chests on the other side",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure magenta #FF00FF colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-crystaltemple",
+   "skykey": "magenta"
+  },
+  "mid-vicebeach": {
+   "kind": "mid",
+   "where": "A neon beach boulevard in a Florida-style city at sunset.",
+   "mid": "pastel art deco hotel entrances with neon trims, palm trunks, a parked pink convertible, a hot dog cart, low beach wall, lifeguard hut",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure green #00FF00 colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-vicebeach",
+   "skykey": "green"
+  },
+  "mid-fleet": {
+   "kind": "mid",
+   "where": "The deck of a giant writer-themed flying warship in a violet thunderstorm.",
+   "mid": "ornate wooden railings and stairs, golden lanterns, masts with sails made of manuscript pages, giant ink bottles with quills, a stern cabin with lit windows",
+   "sky": "Everything that is open sky or distance behind the scenery is one perfectly flat solid pure green #00FF00 colour with crisp edges, no gradient, no glow on it. Leave several gaps where this flat colour is visible, about a third of the area, mostly in the upper part.",
+   "ref": "cast:stage-fleet",
+   "skykey": "green"
+  },
+  "stage-cliff": {
+   "kind": "stage",
+   "where": "A stormy Scottish sea cliff at night.",
+   "far": "violet storm sky over a dark raging sea with distant islands, torn pages circling in the clouds",
+   "mid": "rocks and wind-bent grass",
+   "road": "dark grass and worn flat rock with puddles",
+   "ref": "shot:jk-ritual"
+  },
+  "stage-tipsybear": {
+   "kind": "stage",
+   "where": "A small shabby-glamorous Berlin drag bar during a birthday party.",
+   "far": "dark ceiling with disco ball light spots and paper garlands",
+   "mid": "bar counter",
+   "road": "worn dark wooden dance floor with confetti and pink light spots",
+   "ref": "shot:prologue-party"
+  },
+  "bg-alexanderplatz": {
+   "kind": "free",
+   "where": "Background art for a 2D arcade game, crisp detailed 32-bit pixel art, 4:3 composition centred in a 16:9 image. Alexanderplatz in Berlin at dawn: the World Clock (a big ring of city panels on a column with planet orbits above) stands in the middle distance exactly in the centre, TV tower behind it to the right, tram wires, low modern department stores. The lower half is a wide empty paved square with a large round compass rose mosaic in the exact centre, seen at a shallow angle. Violet and gold sky. No people, no birds, no readable text.",
+   "ref": "shot:berlin-alex-crows"
+  },
+  "world-map": {
+   "kind": "free",
+   "where": "World map screen for a 2D arcade beat-em-up, crisp 32-bit pixel art, 4:3 composition centred in a 16:9 image, dark navy sea with a subtle grid and compass lines. Four islands from left to right, similar size, evenly spaced, vertically centred: (1) Berlin at night with TV tower, Brandenburg Gate and elevated yellow train; (2) rainy Glasgow with sandstone tenements, cranes and a bronze horse statue; (3) a shattered island made of five game worlds glued together: orc towers, checkered loop hills, blue crystals, forest temple, pink palm beach; (4) a cluster of violet airships in a thunderstorm. A dotted golden route line connects them in that order. No text, no labels, no people. Top quarter and bottom quarter of the image are plain dark sea.",
+   "ref": null
+  },
+  "ending-outline": {
+   "kind": "free",
+   "where": "Ending picture for a 2D arcade beat-em-up, crisp detailed 32-bit pixel art, 4:3 composition centred in a 16:9 image. Exactly the three heroes of the reference image, seen from BEHIND, standing in a small Berlin drag bar decorated for a birthday with garlands, balloons and a cake with candles: left the man with big curly brown hair, blue superhero suit and red cape, middle the ninja in black, right the man in burgundy hoodie with dark hair and one blond streak. They look at an open back door full of violet smoke and warm light. In the doorway only the glowing white-gold OUTLINE of a woman with a paper party hat is visible: an empty, mysterious contour filled with stars, no face, no details. No text.",
+   "ref": "art:ending-birthday"
+  },
+  "race-brexit": {
+   "kind": "grid",
+   "cols": 6,
+   "rows": 2,
+   "what": "Row 1 (side view, driving to the right): (1) a red and white customs road barrier with stacked paper forms; (2) a tall gate made of stretched red tape; (3) a ramp with yellow arrows; (4) a big golden star coin seen from the front; (5) the same coin seen from the side; (6) a red double-decker bus facing right. Row 2: (7) a black motorcycle courier with a bowler hat facing left; (8) a flying customs drone with bowler hat and clipboard; (9) the same drone dropping a paper form; (10) a round mine made of crumpled red tape; (11) a huge armoured toll booth on wheels with a cannon facing left; (12) the same toll booth firing.",
+   "ref": null,
+   "key": "green"
+  },
+  "race-convertible": {
+   "kind": "grid",
+   "cols": 4,
+   "rows": 3,
+   "what": "Strict TOP-DOWN view, nose pointing UP: a hot pink convertible car with a white interior and small jet flames, one driver visible from above. Row 1: driver with big curly brown hair and red cape; row 2: driver is a ninja with black hood; row 3: driver with dark hair with one blond streak and burgundy hoodie. Columns: (1) straight; (2) banking to the left; (3) banking to the right; (4) boosting with long blue-white flames at the back.",
+   "ref": null,
+   "key": "green"
+  },
+  "race-vice": {
+   "kind": "grid",
+   "cols": 5,
+   "rows": 2,
+   "what": "Strict TOP-DOWN view. Row 1: (1) a concrete road block with warning stripes; (2) a police spike strip with blue and red lights at both ends; (3) a boost pad with cyan arrows pointing up; (4) a round turquoise power-up with a palm tree; (5) a round pink power-up with a heart. Row 2 (nose pointing DOWN): (6) a police helicopter; (7) the same helicopter with a glowing searchlight cannon; (8) a police boat-shaped hover turret; (9) a giant police airship with flashing blue and red lights; (10) the same airship damaged and burning.",
+   "ref": null,
+   "key": "green"
+  },
+  "race-vice-road": {
+   "kind": "free",
+   "where": "Seamless vertical scrolling background for a 2D arcade shooter, crisp 32-bit pixel art, strict top-down view, no perspective. Centre half of the image: a wide floating neon highway made of light pink glass and white lane lines running straight from the bottom edge to the top edge, four lanes. Left quarter and right quarter: sunset clouds in pink, orange and violet seen from above with the turquoise sea and tiny beach city far below. The top edge continues exactly into the bottom edge. No vehicles, no text.",
+   "ref": null
+  },
+  "fx-shots": {
+   "kind": "grid",
+   "cols": 4,
+   "rows": 3,
+   "what": "Row 1: (1) a wooden coat hanger with a numbered paper tag; (2) a steaming meatball in tomato sauce; (3) one long thin cactus needle pointing right; (4) a small angry cartoon alligator curled up mid-spin with open jaws. Row 2: (5) a round fireball with a short flame tail to the left; (6) a fluttering handwritten manuscript page with a violet ink glow; (7) a flying white chicken in side view heading right, wings up; (8) the same flying white chicken, wings down. Row 3: (9) a green glass bottle spinning; (10) a frothy blue energy bubble with a tiny fish skeleton inside; (11) a bright white star-shaped camera flash with cyan edges; (12) an orange-and-white plastic traffic cone lying tilted.",
+   "key": "magenta"
+  },
+  "portraits-e": {
+   "kind": "portraits",
+   "a": "a weathered old Glasgow market man with a grey moustache, tweed flat cap, tartan scarf and brown work jacket, friendly but ready for a fight",
+   "b": "a proud fantasy guild leader in polished silver paladin armour with a trimmed brown beard and a rolled battle map under the arm, looking deeply worried"
+  },
+  "title-berlin": {
+   "kind": "free",
+   "where": "Title screen background for a 2D arcade beat-em-up, crisp detailed 32-bit pixel art, cinematic night light, 16:9 image, composition fully contained in the centre 4:3 area. One-point perspective down a rainy cobbled side street in Berlin Prenzlauer Berg at night: tall stucco Altbau houses with ornate plaster window frames and small wrought-iron balconies on both sides (NO brick, NO fire escapes), a cosy bar on the left with a warm glowing doorway and a round neon sign of a smiling bear holding a beer mug, coloured party bunting and two balloons at the door, a yellow tram far down the street, the Berlin TV tower with a red blinking light rising in the centre of the horizon under a violet and orange dusk sky, wet cobblestones reflecting violet and amber light, thin smoke curling out of the bar door in violet. The middle of the sky and the middle of the street stay calm and dark because a logo and a menu are placed there. No people, no readable text, no logos, no user interface."
+  },
+  "yujiro": {
+   "kind": "bossPoses",
+   "who": "a huge, terrifyingly muscular martial arts master: swept-back crimson mane, dark glare, mouth shut in a thin grin except when roaring, open black sleeveless kung fu jacket with short white-trimmed sleeves worn in EVERY pose, chest visible between the lapels, loose black kung fu trousers with a white cloth belt, black slippers. No weapon.",
+   "windup": "one arm pulled far back, fist clenched, torso twisted",
+   "strike": "long deep lunging straight punch",
+   "strike2": "both fists hammering down together from above the head",
+   "guard": "one open palm held out calmly in front, other hand behind the back",
+   "roar": "legs wide, both arms flexed out to the sides, head up, roaring",
+   "ref": "sheet:boss-yujiro",
+   "crop": [
+    0,
+    0,
+    0.25,
+    0.25
+   ],
+   "key": "green"
+  },
+  "yujiro-walk": {
+   "kind": "bossWalk",
+   "who": "a huge, terrifyingly muscular martial arts master: swept-back crimson mane, dark glare, mouth shut in a thin grin except when roaring, open black sleeveless kung fu jacket with short white-trimmed sleeves worn in EVERY pose, chest visible between the lapels, loose black kung fu trousers with a white cloth belt, black slippers. No weapon.",
+   "gait": "heavy confident walk",
+   "ref": "cast:yujiro",
+   "crop": [
+    0,
+    0,
+    0.25,
+    0.5
+   ],
+   "key": "green"
+  },
+  "yujiro-bare": {
+   "kind": "bossPoses",
+   "who": "a huge, terrifyingly muscular martial arts master: swept-back crimson mane, dark glare, mouth shut in a thin grin except when roaring, completely bare-chested in EVERY pose, jacket torn off, scarred muscular torso, loose black kung fu trousers with a white cloth belt, black slippers. No weapon.",
+   "windup": "one arm pulled far back, fist clenched, torso twisted",
+   "strike": "long deep lunging straight punch",
+   "strike2": "both fists hammering down together from above the head",
+   "guard": "one open palm held out calmly in front, other hand behind the back",
+   "roar": "legs wide, both arms flexed out to the sides, head up, roaring",
+   "ref": "cast:yujiro",
+   "crop": [
+    0,
+    0,
+    0.25,
+    0.5
+   ],
+   "key": "green"
+  },
+  "yujiro-bare-walk": {
+   "kind": "bossWalk",
+   "who": "a huge, terrifyingly muscular martial arts master: swept-back crimson mane, dark glare, mouth shut in a thin grin except when roaring, completely bare-chested in EVERY pose, jacket torn off, scarred muscular torso, loose black kung fu trousers with a white cloth belt, black slippers. No weapon.",
+   "gait": "heavy confident walk",
+   "ref": "cast:yujiro-bare",
+   "crop": [
+    0,
+    0,
+    0.25,
+    0.5
+   ],
+   "key": "green"
+  },
+  "sven": {
+   "kind": "bossPoses",
+   "who": "a very tall, heavy nightclub bouncer in his fifties: bald head, full grey beard, black sunglasses, tattooed forearms, black leather jacket over a black t-shirt, silver chain, black cargo trousers, black boots. No weapon.",
+   "windup": "one open hand pulled back behind the shoulder",
+   "strike": "powerful open-palm shove, stepping in",
+   "strike2": "both fists hammering down together from above the head",
+   "guard": "both tattooed forearms crossed in front of the face",
+   "roar": "pointing firmly away with a straight arm, as if refusing entry, other hand holding a red velvet rope",
+   "ref": "sheet:boss-sven",
+   "crop": [
+    0,
+    0,
+    0.25,
+    0.25
+   ],
+   "key": "green"
+  },
+  "sven-walk": {
+   "kind": "bossWalk",
+   "who": "a very tall, heavy nightclub bouncer in his fifties: bald head, full grey beard, black sunglasses, tattooed forearms, black leather jacket over a black t-shirt, silver chain, black cargo trousers, black boots. No weapon.",
+   "gait": "slow heavy walk",
+   "ref": "cast:sven",
+   "crop": [
+    0,
+    0,
+    0.25,
+    0.5
+   ],
+   "key": "green"
+  }
+ },
+ "mid": "Scenery layer for a 2D side-scrolling arcade beat-em-up, crisp detailed 32-bit pixel art, rich colours, cinematic light. {where} Wide 16:9 image made of EXACTLY TWO full-width horizontal strips of equal height stacked on top of each other with one hard straight cut in the middle; the lower strip continues the upper strip to the right. Each strip is a flat straight-on view of: {mid}\nSCALE IS CRITICAL: this stands directly behind fighters. A normal door or a standing person would fill 60 percent of the height of its strip. So show only the ground floor and the lower part of the first floor of buildings, large and close, few big objects instead of many small ones. The base of everything runs along the bottom edge of its strip.\n{sky}\nNo characters, no people, no user interface, no real brand logos, no large text. The left and right ends of both strips are plain so that the layer can repeat.",
+ "free": "{where}",
+ "grid": "Sprite sheet of separate objects for a 2D arcade game, crisp 32-bit pixel art with dark outlines. Exact grid of {cols} columns by {rows} rows, one object per cell, centred, generous empty space, nothing crossing cells, same light. {what}"
+}

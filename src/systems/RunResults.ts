@@ -1,6 +1,6 @@
 import { FIGHTER_MAP } from '../data/characters';
 import type { Difficulty, GameSessionState, StageDef } from '../types/game';
-import { GRADE_RANK, progressStore, type ArcadeGrade } from './ProgressStore';
+import { GRADE_RANK, progressStore, type ArcadeGrade, type WorldNumber } from './ProgressStore';
 
 interface Session {
   state: GameSessionState;
@@ -59,7 +59,7 @@ export class RunResults {
     this.session.addScore(0, bonus);
     if (twoPlayer && p2.active) this.session.addScore(1, bonus);
     this.grades.set(stage.id, grade);
-    const world = Math.max(1, Math.min(3, stage.worldIndex + 1)) as 1 | 2 | 3;
+    const world = Math.max(1, Math.min(4, stage.worldIndex + 1)) as WorldNumber;
     const best = progressStore.recordStageClear(stage.id, world, score + bonus, grade);
     this.tally = {
       p1Start, p2Start, p1Target: p1.score, p2Target: p2.score,

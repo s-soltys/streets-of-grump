@@ -185,7 +185,7 @@ export class TitleScene extends Phaser.Scene {
     this.add.rectangle(CENTER_X, 64, 344, 2, 0xe63946).setDepth(10);
     const subBanner = this.add.rectangle(CENTER_X, 82, 286, 24, 0x0c0a18, 0.92).setDepth(10);
     subBanner.setStrokeStyle(1, 0xf5b942);
-    this.add.bitmapText(CENTER_X, 82, FONT_MED, 'RAGE OF THE REALMS', 12).setOrigin(0.5).setTint(0x48e0f0).setDepth(11);
+    this.add.bitmapText(CENTER_X, 82, FONT_MED, 'THE BIRTHDAY HEIST', 12).setOrigin(0.5).setTint(0x48e0f0).setDepth(11);
 
     const versionLine = `${GAME_VERSION_LABEL} - ${WORLDS.length} WORLDS - ${ALL_STAGES.length} STAGES`;
     this.add.rectangle(CENTER_X, 106, 376, 13, 0x070812, 0.62).setDepth(10);

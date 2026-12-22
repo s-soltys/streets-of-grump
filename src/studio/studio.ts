@@ -9,6 +9,7 @@ import {
 import { GAME_HEIGHT, GAME_WIDTH, HUD_HEIGHT } from '../config/display';
 import { IN_STAGE_BANTER, type BanterEntry, type BanterTrigger } from '../data/banter';
 import { FIGHTER_MAP } from '../data/characters';
+import { CUTSCENES } from '../data/cutscenes';
 import { ENEMY_DEFS } from '../data/enemies';
 import { ENTITY_SIZE_PROFILES, resolveEntitySize } from '../data/entitySizes';
 import { ALL_WEAPON_IDS, ITEM_DEFS, type ExtendedWeaponType } from '../data/items';
@@ -58,8 +59,10 @@ import {
   RACE_HAZARDS_SHEET,
   SEAGULL_SHEET
 } from '../data/spriteFrames';
-import { PARALLAX_BANDS, resolveStageVisuals } from '../data/stageTemplates';
-import { CHARACTER_BRIEFS, STORY_NODES, STORY_PHASES, type CharacterBrief } from '../data/storyArc';
+import { PARALLAX_BANDS } from '../data/stageTemplates';
+import { STORY_PHASES } from '../data/storyArc';
+import { ART_CATALOG, ART_GROUPS, PORTRAIT_SHOWCASE_DEFS, type ArtGroupId, type ArtItem } from './artCatalog';
+import { CHARACTER_BRIEFS, STORY_NODES, type CharacterBrief } from './cast';
 import { resolveWeaponRigTransform, type WeaponRigTransform } from '../data/weaponSockets';
 import { WORLDS } from '../data/worlds';
 import {
@@ -81,7 +84,6 @@ import {
   type InspectorCharacterSpec
 } from './characterInspector';
 import { VISUAL_PITCHES } from './pitchCatalog';
-import { initStoryPitchTab } from './storyPitch';
 import { initVisualPitchesTab } from './visualPitches';
 import type {
   EnemyType,
@@ -111,8 +113,7 @@ interface MeasuredTextureEntry {
 }
 
 const STUDIO_ONLY_VRAM_EXCLUDES = new Set<string>([
-  'assets/sprites/_qa_preview.png',
-  'assets/art/cutscene-corvid.png'
+  'assets/sprites/_qa_preview.png'
 ]);
 const measuredTextures = new Map<string, MeasuredTextureEntry>();
 const heroSheetDims = new Map<FighterId, { width: number; height: number }>();
@@ -133,7 +134,7 @@ function recordRuntimeTextureDims(rawPath: string, width: number, height: number
 
   const fileName = relPath.split('/').pop() ?? '';
   if (STUDIO_ONLY_VRAM_EXCLUDES.has(relPath) || fileName.startsWith('_')) return;
-  if (relPath.startsWith('assets/art/bg-') && fileName !== 'bg-corvid-sanctuary.png') return;
+  if (relPath.startsWith('assets/art/bg-') && fileName !== 'bg-alexanderplatz.png') return;
 
   const prev = measuredTextures.get(relPath);
   if (prev && prev.width === width && prev.height === height) return;
@@ -154,7 +155,7 @@ function subscribeVramTelemetry(listener: () => void): void {
 // Shared Studio Activity, Reduced-Motion & Game Launch URL Helpers
 // ---------------------------------------------------------------------------
 
-type StudioTabId = 'tab-characters' | 'tab-screens' | 'tab-audio' | 'tab-story' | 'tab-storypitch' | 'tab-pitches' | 'tab-flags';
+type StudioTabId = 'tab-characters' | 'tab-screens' | 'tab-audio' | 'tab-story' | 'tab-pitches' | 'tab-flags';
 
 let activeTabId: StudioTabId = 'tab-characters';
 const tabChangeListeners = new Set<(tabId: StudioTabId) => void>();
@@ -272,234 +273,6 @@ function syncVisualStylePreview(): void {
     colorBtn.textContent = modernColor ? 'MODERN COLOR: ON' : 'MODERN COLOR: 9-BIT';
   }
 }
-
-// ---------------------------------------------------------------------------
-// Art & Screens Catalog (Organized by V2.1 Category)
-// ---------------------------------------------------------------------------
-
-type ArtGroupId = 'portraits' | 'key' | 'parallax' | 'roads' | 'sheets';
-
-interface ArtItem {
-  title: string;
-  path: string;
-  group: ArtGroupId;
-  note: string;
-  alphaBackdrop?: boolean;
-  badge?: string;
-}
-
-interface ArtGroupMeta {
-  id: ArtGroupId;
-  title: string;
-  subtitle: string;
-}
-
-const ART_GROUPS: readonly ArtGroupMeta[] = [
-  {
-    id: 'portraits',
-    title: 'PORTRAITS, 9 CALM 4-FRAME STRIPS & HUD ICONS',
-    subtitle: '96×96 portraits · 9× 384×96 calm 4-frame strips (outROI_MAD=0.00 on f1 & f2) · Vowel-Envelope Inspector · 36×36 HUD icons'
-  },
-  {
-    id: 'key',
-    title: 'KEY ART & CUTSCENES',
-    subtitle: '480×360 full-screen art & 480×168 cutscene panels (modern-retro 1:1 native resolution)'
-  },
-  {
-    id: 'parallax',
-    title: 'STAGE PARALLAX LAYERS (SKY · FAR · MID · WALL · FG)',
-    subtitle: 'Checkered dark-grid backdrop verifies real alpha cutouts on far-*, mid-*, wall-*, and fg-* layers'
-  },
-  {
-    id: 'roads',
-    title: 'COHESIVE AI ROADS (HORIZONTAL & VERTICAL SEAMLESS)',
-    subtitle: '11 painted modern-retro road tiles including W2-R Rift Highway & W3-R Vertical Spire Ascent sky-bridge'
-  },
-  {
-    id: 'sheets',
-    title: 'COHESIVE WORLD, WEAPON RIG, CORVID & RACE SPRITESHEETS + BMFONTS',
-    subtitle: 'AI-painted props, 18f items, 12f held weapons, 4×6 hand-clasps, 12f fx-weapons, combat FX, Corvid Sanctuary, W2-R/W3-R & BMFonts'
-  }
-];
-
-const ART_CATALOG: ArtItem[] = [
-  // ---- PORTRAITS & ALL 9 CALM 4-FRAME ANIMATED STRIPS (3 HEROES + 5 BOSSES + ELDER CORVID) ----
-  {
-    title: 'Danny Animated Strip (4f)',
-    path: '../assets/art/portrait-danny-anim.png',
-    group: 'portraits',
-    note: '384×96 · 4×1 neutral / half-open / open-talk / battle shout (outROI=0.00)',
-    alphaBackdrop: true,
-    badge: '4-FRAME · V3'
-  },
-  {
-    title: 'Ninja Brian Animated Strip (4f)',
-    path: '../assets/art/portrait-brian-anim.png',
-    group: 'portraits',
-    note: '384×96 · 4×1 neutral / half-lid / calm blink / Death Glare (outROI=0.00)',
-    alphaBackdrop: true,
-    badge: '4-FRAME · V3'
-  },
-  {
-    title: 'Arin Animated Strip (4f)',
-    path: '../assets/art/portrait-arin-anim.png',
-    group: 'portraits',
-    note: '384×96 · 4×1 neutral / half-open / open-talk / Grump rage (outROI=0.00)',
-    alphaBackdrop: true,
-    badge: '4-FRAME · V3'
-  },
-  {
-    title: 'Lord Conehead Animated Strip (4f)',
-    path: '../assets/art/portrait-boss-conehead-anim.png',
-    group: 'portraits',
-    note: '384×96 · 4×1 stern scowl / half-open / open-talk / cone lightning (outROI=0.00)',
-    alphaBackdrop: true,
-    badge: '4-FRAME · V3'
-  },
-  {
-    title: 'Sven Gatekeeper Animated Strip (4f)',
-    path: '../assets/art/portrait-boss-sven-anim.png',
-    group: 'portraits',
-    note: '384×96 · 4×1 stoic frown / half-open / open-talk / club strobe (outROI=0.00)',
-    alphaBackdrop: true,
-    badge: '4-FRAME · V3'
-  },
-  {
-    title: 'Baki Hanma Animated Strip (4f)',
-    path: '../assets/art/portrait-boss-baki-anim.png',
-    group: 'portraits',
-    note: '384×96 · 4×1 stoic stare / half-open / open-talk / Demon-Brain (outROI=0.00)',
-    alphaBackdrop: true,
-    badge: '4-FRAME · V3'
-  },
-  {
-    title: 'Yujiro Hanma Animated Strip (4f)',
-    path: '../assets/art/portrait-boss-yujiro-anim.png',
-    group: 'portraits',
-    note: '384×96 · 4×1 Ogre smirk / half-open / open-talk / crimson roar (outROI=0.00)',
-    alphaBackdrop: true,
-    badge: '4-FRAME · V3'
-  },
-  {
-    title: 'J.K. Rowling Animated Strip (4f)',
-    path: '../assets/art/portrait-boss-jk-anim.png',
-    group: 'portraits',
-    note: '384×96 · 4×1 pursed scowl / half-open / open-talk / arcane roar (outROI=0.00)',
-    alphaBackdrop: true,
-    badge: '4-FRAME · V3'
-  },
-  {
-    title: 'Elder Corvid Animated Strip (4f)',
-    path: '../assets/art/portrait-corvid-elder-anim.png',
-    group: 'portraits',
-    note: '384×96 · 4×1 serene beak / 2px hinge / 5px hinge / starlight prophecy (outROI=0.00)',
-    alphaBackdrop: true,
-    badge: '4-FRAME · V3'
-  },
-  { title: 'Danny Portrait', path: '../assets/art/portrait-danny.png', group: 'portraits', note: '96×96 · Hero', alphaBackdrop: true },
-  { title: 'Ninja Brian Portrait', path: '../assets/art/portrait-brian.png', group: 'portraits', note: '96×96 · Hero', alphaBackdrop: true },
-  { title: 'Arin Portrait', path: '../assets/art/portrait-arin.png', group: 'portraits', note: '96×96 · Hero (burgundy hoodie)', alphaBackdrop: true },
-  { title: 'Baki Hanma Portrait', path: '../assets/art/portrait-boss_baki.png', group: 'portraits', note: '96×96 · Baki manga style', alphaBackdrop: true },
-  { title: 'Yujiro Hanma Portrait', path: '../assets/art/portrait-boss_yujiro.png', group: 'portraits', note: '96×96 · The Ogre', alphaBackdrop: true },
-  { title: 'Elder Corvid Portrait', path: '../assets/art/portrait-corvid_elder.png', group: 'portraits', note: '96×96 · Raven Oracle', alphaBackdrop: true },
-  { title: 'Sven Portrait', path: '../assets/art/portrait-boss_sven.png', group: 'portraits', note: '96×96 · Gatekeeper', alphaBackdrop: true },
-  { title: 'Lord Conehead Portrait', path: '../assets/art/portrait-boss_cone.png', group: 'portraits', note: '96×96 · W1 Boss', alphaBackdrop: true },
-  { title: 'J.K. Rowling Portrait', path: '../assets/art/portrait-jk.png', group: 'portraits', note: '96×96 · Final Boss', alphaBackdrop: true },
-  { title: 'HUD Icon: Danny', path: '../assets/art/hud-danny.png', group: 'portraits', note: '36×36 · HUD badge', alphaBackdrop: true, badge: 'HUD' },
-  { title: 'HUD Icon: Brian', path: '../assets/art/hud-brian.png', group: 'portraits', note: '36×36 · HUD badge', alphaBackdrop: true, badge: 'HUD' },
-  { title: 'HUD Icon: Arin', path: '../assets/art/hud-arin.png', group: 'portraits', note: '36×36 · HUD badge', alphaBackdrop: true, badge: 'HUD' },
-  { title: 'HUD Icon: Baki', path: '../assets/art/hud-boss_baki.png', group: 'portraits', note: '36×36 · Boss HUD', alphaBackdrop: true, badge: 'HUD' },
-  { title: 'HUD Icon: Yujiro', path: '../assets/art/hud-boss_yujiro.png', group: 'portraits', note: '36×36 · Boss HUD', alphaBackdrop: true, badge: 'HUD' },
-  { title: 'HUD Icon: Elder Corvid', path: '../assets/art/hud-corvid_elder.png', group: 'portraits', note: '36×36 · Sanctuary HUD', alphaBackdrop: true, badge: 'HUD' },
-  { title: 'HUD Icon: Sven', path: '../assets/art/hud-boss_sven.png', group: 'portraits', note: '36×36 · Boss HUD', alphaBackdrop: true, badge: 'HUD' },
-  { title: 'HUD Icon: Conehead', path: '../assets/art/hud-boss_cone.png', group: 'portraits', note: '36×36 · Boss HUD', alphaBackdrop: true, badge: 'HUD' },
-  { title: 'HUD Icon: J.K. Rowling', path: '../assets/art/hud-jk.png', group: 'portraits', note: '36×36 · Boss HUD', alphaBackdrop: true, badge: 'HUD' },
-
-  // ---- KEY ART & CUTSCENES ----
-  { title: 'Title Key Art', path: '../assets/art/title-bg.png', group: 'key', note: '480×360 · Glasgow neon rain' },
-  { title: 'Birthday Ending', path: '../assets/art/ending-birthday.png', group: 'key', note: '480×360 · Victory celebration' },
-  { title: 'Corvid Sanctuary', path: '../assets/art/bg-corvid-sanctuary.png', group: 'key', note: '480×360 · Crow-free ritual courtyard (17 live ravens)', badge: 'V2.0' },
-  { title: 'World Map', path: '../assets/art/world-map-bg.png', group: 'key', note: '480×360 · Glasgow -> Berlin -> Fantasy' },
-  { title: 'Cutscene: Intro', path: '../assets/art/cutscene-intro.png', group: 'key', note: '480×168 · Prologue panel' },
-  { title: 'Cutscene: Berlin', path: '../assets/art/cutscene-berlin.png', group: 'key', note: '480×168 · Kreuzberg intro' },
-  { title: 'Cutscene: Corvid', path: '../assets/art/cutscene-corvid.png', group: 'key', note: '480×168 · Sanctuary panel' },
-  { title: 'Cutscene: Baki', path: '../assets/art/cutscene-baki.png', group: 'key', note: '480×168 · Underground Dome panel' },
-  { title: 'Cutscene: Fantasy', path: '../assets/art/cutscene-fantasy.png', group: 'key', note: '480×168 · Final Act panel' },
-
-  // ---- STAGE PARALLAX LAYERS (SKY, FAR, MID, FG — ALL ON CHECKERED BACKDROP) ----
-  // Layer 0 Skies (768x156)
-  { title: 'Sky: Glasgow Night', path: '../assets/art/sky-glasgow-night.png', group: 'parallax', note: '768×156 · W1-1 / W1-2 L0 (0.12x)', alphaBackdrop: true, badge: 'L0 SKY' },
-  { title: 'Sky: Glasgow Rift', path: '../assets/art/sky-glasgow-rift.png', group: 'parallax', note: '768×156 · W1-3 Clyde Rift L0 (0.12x)', alphaBackdrop: true, badge: 'L0 SKY' },
-  { title: 'Sky: Berlin Night', path: '../assets/art/sky-berlin-night.png', group: 'parallax', note: '768×156 · W2-1 Midnight L0 (0.12x)', alphaBackdrop: true, badge: 'L0 SKY' },
-  { title: 'Sky: Berlin Underground', path: '../assets/art/sky-berlin-underground.png', group: 'parallax', note: '768×156 · W2-2 / W2-3 Vault L0', alphaBackdrop: true, badge: 'L0 SKY' },
-  { title: 'Sky: Rift Highway', path: '../assets/art/sky-rift-highway.png', group: 'parallax', note: '768×156 · W2-R Berlin -> Fantasy hyperspace rift L0', alphaBackdrop: true, badge: 'L0 SKY · V2.0' },
-  { title: 'Sky: Fantasy Meadow', path: '../assets/art/sky-fantasy-meadow.png', group: 'parallax', note: '768×156 · W3-1 Sunset L0 (0.12x)', alphaBackdrop: true, badge: 'L0 SKY' },
-  { title: 'Sky: Fantasy Clouds', path: '../assets/art/sky-fantasy-clouds.png', group: 'parallax', note: '768×156 · W3-2 Cloud Sea L0', alphaBackdrop: true, badge: 'L0 SKY' },
-  { title: 'Sky: Fantasy Storm', path: '../assets/art/sky-fantasy-storm.png', group: 'parallax', note: '768×156 · W3-3 Arcane Storm L0', alphaBackdrop: true, badge: 'L0 SKY' },
-
-  // Layer 1 / 1.5 Far Landmarks (768x164 RGBA)
-  { title: 'Far: Glasgow Skyline', path: '../assets/art/far-glasgow-skyline.png', group: 'parallax', note: '768×164 RGBA · Finnieston Crane & spires', alphaBackdrop: true, badge: 'L1 FAR' },
-  { title: 'Far: Berlin Skyline', path: '../assets/art/far-berlin-skyline.png', group: 'parallax', note: '768×164 RGBA · Single Fernsehturm & bridge', alphaBackdrop: true, badge: 'L1 FAR' },
-  { title: 'Far: BVG U8 Express Train', path: '../assets/art/far-berlin-ubahn-train.png', group: 'parallax', note: '768×120 RGBA · Dynamic rushing U8 train', alphaBackdrop: true, badge: 'L1.5 TRAIN' },
-  { title: 'Far: Fight Dome Crowd', path: '../assets/art/far-baki-crowd.png', group: 'parallax', note: '768×164 RGBA · Upper stadium balconies', alphaBackdrop: true, badge: 'L1 FAR' },
-  { title: 'Far: Emerald Castle', path: '../assets/art/far-fantasy-castle.png', group: 'parallax', note: '768×164 RGBA · Distant misty citadel', alphaBackdrop: true, badge: 'L1 FAR' },
-  { title: 'Far: Sky Islands', path: '../assets/art/far-fantasy-islands.png', group: 'parallax', note: '768×164 RGBA · Floating mana islands', alphaBackdrop: true, badge: 'L1 FAR' },
-  { title: 'Far: Fractured Spires', path: '../assets/art/far-fantasy-spires.png', group: 'parallax', note: '768×164 RGBA · Obsidian shards & pages', alphaBackdrop: true, badge: 'L1 FAR' },
-
-  // Layer 2 Midground Architecture (960x166 RGBA w/ transparent sky/arch cutouts)
-  { title: 'Mid: Glasgow Street (W1-1)', path: '../assets/art/mid-glasgow-street.png', group: 'parallax', note: '960×166 RGBA · 0.62x w/ sky cutouts', alphaBackdrop: true, badge: 'L2 MID' },
-  { title: 'Mid: Glasgow Subway (W1-2)', path: '../assets/art/mid-glasgow-subway.png', group: 'parallax', note: '960×166 RGBA · Arched Clockwork plaza', alphaBackdrop: true, badge: 'L2 MID' },
-  { title: 'Mid: Glasgow Docks (W1-3)', path: '../assets/art/mid-glasgow-docks.png', group: 'parallax', note: '960×166 RGBA · Cranes & open harbor sky', alphaBackdrop: true, badge: 'L2 MID' },
-  { title: 'Mid: Berlin Street (W2-1)', path: '../assets/art/mid-berlin-street.png', group: 'parallax', note: '960×166 RGBA · Spati & viaduct cutouts', alphaBackdrop: true, badge: 'L2 MID' },
-  { title: 'Mid: Berlin U8 Tunnel (W2-2)', path: '../assets/art/mid-berlin-ubahn.png', group: 'parallax', note: '960×166 RGBA · Open arched train portals', alphaBackdrop: true, badge: 'L2 MID' },
-  { title: 'Mid: Fight Dome (W2-3)', path: '../assets/art/mid-baki-arena.png', group: 'parallax', note: '960×166 RGBA · Pillars & Hanma banners', alphaBackdrop: true, badge: 'L2 MID' },
-  { title: 'Mid: Emerald Ruins (W3-1)', path: '../assets/art/mid-fantasy-zelda.png', group: 'parallax', note: '960×166 RGBA · Mossy arches & castle view', alphaBackdrop: true, badge: 'L2 MID' },
-  { title: 'Mid: Crystal Airship (W3-2)', path: '../assets/art/mid-fantasy-airship.png', group: 'parallax', note: '960×166 RGBA · Timber masts & rigging', alphaBackdrop: true, badge: 'L2 MID' },
-  { title: 'Mid: Retcon Throne (W3-3)', path: '../assets/art/mid-fantasy-throne.png', group: 'parallax', note: '960×166 RGBA · Lancet storm cutouts', alphaBackdrop: true, badge: 'L2 MID' },
-
-  // Layer 4 Sparse Foreground Framing (960x360 RGBA >=80% transparent)
-  { title: 'FG: Glasgow Streetlamps', path: '../assets/art/fg-glasgow-street.png', group: 'parallax', note: '960×360 RGBA · 1.22x Victorian lamps', alphaBackdrop: true, badge: 'L4 FG' },
-  { title: 'FG: Glasgow Dock Girders', path: '../assets/art/fg-glasgow-docks.png', group: 'parallax', note: '960×360 RGBA · 1.22x crane beams/chains', alphaBackdrop: true, badge: 'L4 FG' },
-  { title: 'FG: Berlin Steel Girders', path: '../assets/art/fg-berlin-urban.png', group: 'parallax', note: '960×360 RGBA · 1.22x U-Bahn/Dome pillars', alphaBackdrop: true, badge: 'L4 FG' },
-  { title: 'FG: Fantasy Ivy Ruins', path: '../assets/art/fg-fantasy-ruins.png', group: 'parallax', note: '960×360 RGBA · 1.22x oak boughs & ferns', alphaBackdrop: true, badge: 'L4 FG' },
-  { title: 'FG: Airship Rigging', path: '../assets/art/fg-fantasy-airship.png', group: 'parallax', note: '960×360 RGBA · 1.22x ropes & gunwale', alphaBackdrop: true, badge: 'L4 FG' },
-  { title: 'FG: Retcon Cathedral Spires', path: '../assets/art/fg-fantasy-throne.png', group: 'parallax', note: '960×360 RGBA · 1.22x gothic columns', alphaBackdrop: true, badge: 'L4 FG' },
-  { title: 'Wall: Spire Ascent Buttresses (W3-R)', path: '../assets/art/wall-spire-ascent.png', group: 'parallax', note: '96×256 RGBA · W3-R vertical side-wall parallax (mirrored right)', alphaBackdrop: true, badge: 'VERT WALL · V2.1' },
-
-  // ---- COHESIVE AI ROADS (HORIZONTAL 1024x150 / 256x158 & VERTICAL 320x256) ----
-  { title: 'Road: Glasgow Cobbles', path: '../assets/art/road-glasgow.png', group: 'roads', note: '1024×150 · Wet granite & sandstone curb (4x anti-rep)' },
-  { title: 'Road: Clockwork Subway', path: '../assets/art/road-subway.png', group: 'roads', note: '1024×150 · Flagstones & orange safety strip (4x anti-rep)' },
-  { title: 'Road: Clyde Docks', path: '../assets/art/road-docks.png', group: 'roads', note: '1024×150 · Wharf concrete, timber & rift glint (4x anti-rep)' },
-  { title: 'Road: Berlin Kreuzberg', path: '../assets/art/road-berlin.png', group: 'roads', note: '1024×150 · Wet asphalt & red bike lane (4x anti-rep)' },
-  { title: 'Road: Berlin U8 Platform', path: '../assets/art/road-ubahn.png', group: 'roads', note: '1024×150 · Terrazzo slabs & ribbed safety edge (4x anti-rep)' },
-  { title: 'Road: Baki Fight Dome Pit', path: '../assets/art/road-baki-arena.png', group: 'roads', note: '1024×150 · Packed sand & cracked concrete ring (4x anti-rep)' },
-  { title: 'Road: Rift Highway Deck', path: '../assets/art/road-rift-highway.png', group: 'roads', note: '256×158 · W2-R 5-lane high-speed neon astral highway', badge: 'V2.0' },
-  { title: 'Road: Emerald Ruins', path: '../assets/art/road-zelda.png', group: 'roads', note: '1024×150 · Mossy flagstones & wildflower edge (4x anti-rep)' },
-  { title: 'Road: Airship Timber Deck', path: '../assets/art/road-airship.png', group: 'roads', note: '1024×150 · Sunlit planks & brass rail trim (4x anti-rep)' },
-  { title: 'Road: Spire Ascent Skyway (W3-R)', path: '../assets/art/road-spire-ascent.png', group: 'roads', note: '320×256 RGB · W3-R vertical Gothic runic sky-bridge (5 lanes)', badge: 'VERT · V2.1' },
-  { title: 'Road: Retcon Spire Marble', path: '../assets/art/road-throne.png', group: 'roads', note: '1024×150 · Obsidian slabs & royal runner (4x anti-rep)' },
-
-  // ---- COHESIVE WORLD, WEAPON RIG, CORVID & RACE SPRITESHEETS & FONTS ----
-  { title: 'Held Weapons (12f · 4-Archetype Grips)', path: '../assets/sprites/held-weapons.png', group: 'sheets', note: '720×60 · 12×1 melee, guns & thrown packs w/ per-weapon grip & muzzle', alphaBackdrop: true, badge: 'V3.0' },
-  { title: 'Pickups & Items Sheet (18f)', path: '../assets/sprites/items.png', group: 'sheets', note: '648×36 · 18×1 food, score & all 12 weapons (incl. 5 v3.0 ranged/thrown)', alphaBackdrop: true, badge: 'V3.0' },
-  { title: 'Foreground Hand-Clasps Sheet (24f)', path: '../assets/sprites/hand-clasps.png', group: 'sheets', note: '64×96 · 4×6 of 16×16 (4 grip styles × 6 hero rows for 3-layer occlusion)', alphaBackdrop: true, badge: 'V3.0' },
-  { title: 'Ranged & Thrown Weapon FX (12f)', path: '../assets/sprites/fx-weapons.png', group: 'sheets', note: '288×96 · 6×2 of 48×48 muzzles, bolts, brass casing, fizz-bomb & splash', alphaBackdrop: true, badge: 'V3.0' },
-  { title: 'Sanctuary Raven Sheet (16f)', path: '../assets/sprites/corvid-sanctuary.png', group: 'sheets', note: '16 frames · 64×48 · 4×4 living Corvid Sanctuary flock', alphaBackdrop: true, badge: 'V2.0' },
-  { title: 'Elder Corvid Full-Body (8f)', path: '../assets/sprites/corvid-elder.png', group: 'sheets', note: '8 frames · 96×80 · 4×2 Raven Oracle sage', alphaBackdrop: true, badge: 'V2.0' },
-  { title: 'Rift Highway Turbo Bikes (12f)', path: '../assets/sprites/race-bikes.png', group: 'sheets', note: '12 frames · 96×96 · 4×3 Danny / Brian / Arin hover-bikes', alphaBackdrop: true, badge: 'V2.0' },
-  { title: 'Rift Highway Hazards & Boss (12f)', path: '../assets/sprites/race-hazards.png', group: 'sheets', note: '12 frames · 96×96 · 6×2 roadblock, barrier, ramp, rings, turret', alphaBackdrop: true, badge: 'V2.0' },
-  { title: 'Spire Ascent Sky-Bikes (12f)', path: '../assets/sprites/vertical-bikes.png', group: 'sheets', note: '12 frames · 64×64 · 4×3 top-down Danny / Brian / Arin skiffs', alphaBackdrop: true, badge: 'V2.1' },
-  { title: 'Spire Ascent Hazards & Golem (10f)', path: '../assets/sprites/vertical-hazards.png', group: 'sheets', note: '10 frames · 96×96 · 5×2 pillar, lightning, wind pad, orbs, gargoyle, Golem', alphaBackdrop: true, badge: 'V2.1' },
-  { title: 'World Props Sheet', path: '../assets/sprites/props.png', group: 'sheets', note: '17 frames · 72×96 · footAnchorY 88', alphaBackdrop: true },
-  { title: 'Combat & Weapon FX Sheet', path: '../assets/sprites/fx.png', group: 'sheets', note: '30 frames · 72×72 · 6×5 incl. slash arcs', alphaBackdrop: true },
-  { title: 'Corvid Flock Sheet (Combat)', path: '../assets/sprites/corvid.png', group: 'sheets', note: '4 frames · 48×36 · Berlin combat ravens', alphaBackdrop: true },
-  { title: 'Corvid Feather & Wing FX', path: '../assets/sprites/corvid-fx.png', group: 'sheets', note: '4 frames · 36×36 · sacred feathers', alphaBackdrop: true },
-  { title: 'Glasgow Seagull Sheet', path: '../assets/sprites/seagull.png', group: 'sheets', note: '3 frames · 48×36 · food thief gull', alphaBackdrop: true },
-  { title: 'GO! Arrow Sheet', path: '../assets/sprites/go-arrow.png', group: 'sheets', note: '2 frames · 96×48 · beveled arcade arrow', alphaBackdrop: true },
-  { title: 'Sprite QA Contact Sheet', path: '../assets/sprites/_qa_preview.png', group: 'sheets', note: 'All extracted sheets side-by-side', alphaBackdrop: true },
-  { title: 'Arcade BMFont (8px)', path: '../assets/font/arcade-font.png', group: 'sheets', note: '8×8 integer bitmap font (8/16/24px)', alphaBackdrop: true },
-  { title: 'Arcade BMFont (12px)', path: '../assets/font/arcade-font-12.png', group: 'sheets', note: '12px native modern-retro BMFont', alphaBackdrop: true }
-];
 
 // ---------------------------------------------------------------------------
 // Accessible Tabs (Modern Web Guidance — focusgroup + keyboard + beforematch)
@@ -1201,10 +974,10 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
   },
   {
     id: 'race-bikes',
-    name: 'RIFT HIGHWAY TURBO BIKES',
+    name: 'BREXIT TURBO BIKES',
     category: 'biker',
     roleLabel: '12-Frame U-Bahn Hover-Bikes',
-    worldTag: 'W2-R Rift Highway · 4×3 Sheet',
+    worldTag: 'W2-R Brexit · 4×3 Sheet',
     textureKey: 'race-bikes',
     frameWidth: RACE_BIKES_SHEET.frameWidth,
     frameHeight: RACE_BIKES_SHEET.frameHeight,
@@ -1243,10 +1016,10 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
   },
   {
     id: 'race-hazards',
-    name: 'RIFT HIGHWAY HAZARDS & BOSS',
+    name: 'BREXIT HAZARDS & DRONE',
     category: 'world',
-    roleLabel: '12-Frame Race Props & Pursuit Turret',
-    worldTag: 'W2-R Rift Highway · 6×2 Sheet',
+    roleLabel: '12-Frame Race Props & Pursuit Drone',
+    worldTag: 'W2-R Brexit · 6×2 Sheet',
     textureKey: 'race-hazards',
     frameWidth: RACE_HAZARDS_SHEET.frameWidth,
     frameHeight: RACE_HAZARDS_SHEET.frameHeight,
@@ -1258,9 +1031,9 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     sizeBadgeLabel: `RACE · ${RACE_HAZARDS_SHEET.frameWidth}×${RACE_HAZARDS_SHEET.frameHeight} · 12F`,
     paletteHex: ['#a855f7', '#22d3ee', '#facc15', '#ef4444', '#64748b'],
     appearanceBrief:
-      'Complete W2-R Rift Highway obstacle & enemy cast: shootable concrete roadblock, jumpable violet plasma rift barrier, neon boost ramp, shimmering Golden Star Rings, Rival Spell-Bikers, Swooping Arcane Rift Drones, Rift Mine Orb, and the Retcon Pursuit Gunship Turret chase boss.',
+      'The Brexit tunnel: concrete barrier, red tape gate, ramp, gold coins, red bus and courier rivals, form-dropping drone, tape mine and the toll booth boss.',
     promptAnchor:
-      'Modern-retro 32-bit arcade racing hazards, neon boost ramps, golden star rings, spell-bikers, drones, and floating arcane gunship turret',
+      'Modern-retro 32-bit arcade racing hazards, side view',
     defaultAnim: 'pursuit_turret',
     animations: {
       all_12: Array.from({ length: RACE_HAZARDS_SHEET.totalFrames }, (_, i) => i),
@@ -1268,29 +1041,29 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
       rift_barrier: [RACE_HAZARD_FRAMES.rift_barrier],
       boost_ramp: [RACE_HAZARD_FRAMES.boost_ramp],
       star_rings: RACE_HAZARD_FRAMES.star_ring,
-      spell_biker: RACE_HAZARD_FRAMES.rival_biker,
+      rivals: RACE_HAZARD_FRAMES.rival_biker,
       rift_drone: RACE_HAZARD_FRAMES.rift_drone,
       rift_mine: [RACE_HAZARD_FRAMES.rift_mine],
       pursuit_turret: RACE_HAZARD_FRAMES.pursuit_turret
     },
     animLabels: {
       all_12: 'all 12f',
-      roadblock: 'roadblock',
-      rift_barrier: 'rift barrier',
+      roadblock: 'barrier',
+      rift_barrier: 'red tape',
       boost_ramp: 'boost ramp',
-      star_rings: 'star rings 2f',
-      spell_biker: 'spell-biker 2f',
-      rift_drone: 'rift drone 2f',
-      rift_mine: 'rift mine',
-      pursuit_turret: 'pursuit turret 2f'
+      star_rings: 'coins 2f',
+      rivals: 'bus / courier',
+      rift_drone: 'drone 2f',
+      rift_mine: 'tape mine',
+      pursuit_turret: 'toll booth 2f'
     }
   },
   {
     id: 'vertical-bikes',
-    name: 'SPIRE ASCENT SKY-BIKES (12F)',
+    name: 'GETAWAY CONVERTIBLE (12F)',
     category: 'biker',
-    roleLabel: '12-Frame Top-Down Arcane Skiffs',
-    worldTag: 'W3-R Spire Ascent · 4×3 Sheet',
+    roleLabel: '12-Frame Top-Down Car',
+    worldTag: 'W3-R Getaway · 4×3 Sheet',
     textureKey: 'vertical-bikes',
     frameWidth: 64,
     frameHeight: 64,
@@ -1304,9 +1077,9 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     shadowHeight: 14,
     paletteHex: ['#3fa9f5', '#e63946', '#f59e0b', '#22d3ee', '#c084fc'],
     appearanceBrief:
-      'Top-down vertical shooter crystal skiffs for Danny (cobalt/gold + red cape), Ninja Brian (obsidian stealth + cyan rim-lift & twin scarves), and Arin (fiery-red/bronze + maroon hoodie & blonde fringe) across straight, bank_L, bank_R, and turbo flames — nose-locked at minY=6px across all 3 rows.',
+      'Pink convertible seen from above, one row per driver: straight, bank left, bank right, turbo.',
     promptAnchor:
-      'Top-down 32-bit arcade shmup sky-skiffs flying north with crisp directional rim-light and nose-locked cross-row swap alignment',
+      'Top-down 32-bit arcade pink convertible driving north',
     defaultAnim: 'danny',
     animations: {
       danny: [0, 1, 2, 3],
@@ -1329,10 +1102,10 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
   },
   {
     id: 'vertical-hazards',
-    name: 'SPIRE ASCENT HAZARDS & GOLEM (10F)',
+    name: 'GETAWAY HAZARDS & AIRSHIP (10F)',
     category: 'world',
     roleLabel: '10-Frame Vertical Shmup Hazards & Boss',
-    worldTag: 'W3-R Spire Ascent · 5×2 Sheet',
+    worldTag: 'W3-R Getaway · 5×2 Sheet',
     textureKey: 'vertical-hazards',
     frameWidth: 96,
     frameHeight: 96,
@@ -1344,29 +1117,29 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     sizeBadgeLabel: 'SHMUP · 96×96 · 10F',
     paletteHex: ['#a855f7', '#22d3ee', '#10b981', '#facc15', '#ef4444'],
     appearanceBrief:
-      'Complete W3-R Retcon Spire Ascent top-down cast: Obsidian Pillar, Lightning Wall Emitter, Wind Boost Pad (^^^), Spread-Shot Orb, Arcane Aegis Shield Orb, 2-frame Swooping Gargoyle, Spire Spell-Turret, and 2-frame Spire Gatekeeper Golem mini-boss (idle & overdrive).',
+      'Police road block, spike strip, boost pad, palm and heart orbs, helicopter, hover turret and the airship at the end of the ramp.',
     promptAnchor:
-      'Top-down Gothic fantasy arcade shmup obstacles, glowing power orbs, swooping gargoyles, and armored obsidian Gatekeeper Golem',
-    defaultAnim: 'gatekeeper_golem',
+      'Top-down 32-bit arcade police chase hazards',
+    defaultAnim: 'airship',
     animations: {
       all_10: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-      pillar: [0],
-      lightning: [1],
-      wind_pad: [2],
+      road_block: [0],
+      spikes: [1],
+      boost: [2],
       orbs: [3, 4],
-      gargoyle: [5, 6],
+      helicopter: [5, 6],
       turret: [7],
-      gatekeeper_golem: [8, 9]
+      airship: [8, 9]
     },
     animLabels: {
       all_10: 'all 10f',
-      pillar: 'obsidian pillar',
-      lightning: 'lightning wall',
-      wind_pad: 'wind pad',
+      road_block: 'road block',
+      spikes: 'spike strip',
+      boost: 'boost pad',
       orbs: 'spread/shield orbs',
-      gargoyle: 'gargoyle 2f',
-      turret: 'spell-turret',
-      gatekeeper_golem: 'gatekeeper golem 2f'
+      helicopter: 'helicopter 2f',
+      turret: 'hover turret',
+      airship: 'airship 2f'
     }
   },
   {
@@ -2572,7 +2345,7 @@ function initCharactersTab(): void {
     );
   };
 
-  // 1:1 Scale Comparison Renderer (Danny vs Baki vs Conehead vs Yujiro vs Colossus)
+  // 1:1 Scale Comparison Renderer (Danny, Baki, the Duke, Yujiro, Colossus)
   const renderScaleComparison = (nowMs: number) => {
     const cw = scaleCanvas.width;
     const ch = scaleCanvas.height;
@@ -2606,7 +2379,7 @@ function initCharactersTab(): void {
     const lineup: Array<{ id: string; cx: number; label: string; color: string }> = [
       { id: 'danny', cx: 124, label: 'DANNY 88px', color: '#48c9d6' },
       { id: 'baki', cx: 244, label: 'BAKI 102px', color: '#fbbf24' },
-      { id: 'conehead', cx: 374, label: 'CONEHEAD 128px', color: '#fb923c' },
+      { id: 'duke', cx: 374, label: `DUKE ${ENEMY_DEFS.duke.sizeOverride?.targetHeightPx}px`, color: '#fb923c' },
       { id: 'yujiro', cx: 502, label: 'YUJIRO 136px', color: '#f87171' }
     ];
 
@@ -2986,7 +2759,7 @@ function initParallaxPreviewer(): void {
   const stageById = populateStageSelect(stageSel);
 
   let currentStage: StageDef = stageById.get(getSelectedSandboxStageId()) ?? WORLDS[0]?.stages[0]!;
-  let currentVisuals = resolveStageVisuals(currentStage);
+  let currentVisuals = currentStage.visuals;
   let scrollX = 0;
   let speedMult = 1;
   let playing = !isReducedMotion();
@@ -3065,7 +2838,7 @@ function initParallaxPreviewer(): void {
         recordRuntimeTextureDims(srcPath, img!.naturalWidth, img!.naturalHeight);
         markDirty();
       });
-      img.src = srcPath;
+      if (textureKey) img.src = srcPath; // new stages have no separate far layer
       artCache.set(textureKey, img);
     }
     return img;
@@ -3167,7 +2940,7 @@ function initParallaxPreviewer(): void {
 
   const maxScrollSpan = () => {
     if (currentStage.mode === 'vertical_race') {
-      const cfg = currentStage.verticalRace ?? currentStage.verticalRaceConfig;
+      const cfg = currentStage.verticalRace;
       return Math.max(256, cfg?.trackLength ?? currentStage.length);
     }
     if (currentStage.mode === 'roaming_boss' && currentStage.roamingBoss) {
@@ -3196,7 +2969,7 @@ function initParallaxPreviewer(): void {
   syncHeroUi();
 
   const syncStageMetadata = () => {
-    currentVisuals = resolveStageVisuals(currentStage);
+    currentVisuals = currentStage.visuals;
     const isVertical = currentStage.mode === 'vertical_race';
     const isRoaming = currentStage.mode === 'roaming_boss';
     const maxSpan = maxScrollSpan();
@@ -3226,14 +2999,13 @@ function initParallaxPreviewer(): void {
       midDynPill.classList.toggle('is-unavailable', !hasMidDyn);
       midDynPill.title = hasMidDyn
         ? `Dynamic L1.5 layer: ${currentVisuals.midDynamicKey}`
-        : 'This stage has no L1.5 dynamic layer (select W2-2 U8 Express Tunnel to preview the yellow U8 Train)';
+        : 'This stage has no L1.5 dynamic layer (select W1-3 to preview the yellow U8 train)';
     }
 
     if (isVertical) {
-      const cfg = currentStage.verticalRace ?? currentStage.verticalRaceConfig;
-      const roadKey = cfg?.roadTextureKey ?? cfg?.roadKey ?? currentStage.roadKey;
-      const wallKey = cfg?.sideWallTextureKey ?? cfg?.wallKey ?? currentStage.midBgKey;
-      const skyKey = cfg?.farBackdropKey ?? cfg?.skyKey ?? currentStage.skylineKey;
+      const cfg = currentStage.verticalRace;
+      if (!cfg) return;
+      const { roadKey, wallKey, skyKey } = cfg;
       getArtImage(skyKey);
       getArtImage(roadKey);
       getArtImage(wallKey);
@@ -3274,7 +3046,7 @@ function initParallaxPreviewer(): void {
       const dynPart = currentVisuals.midDynamicKey ? ` · L1.5: ${currentVisuals.midDynamicKey}` : '';
       telemetryEl.textContent =
         `${currentStage.stageNumber}${modePart} (${currentStage.length}px${lanesPart}) · L0: ${currentVisuals.sky.textureKey} (${currentVisuals.sky.scrollFactorX}x)` +
-        ` · L1: ${currentVisuals.farLandmark.textureKey} (${currentVisuals.farLandmark.scrollFactorX}x)${dynPart}` +
+        ` · L1: ${currentVisuals.farLandmark.textureKey || 'none'}${dynPart}` +
         ` · L2: ${currentVisuals.midground.textureKey} (${currentVisuals.midground.scrollFactorX}x)` +
         ` · L3: ${currentVisuals.road.textureKey} (1.0x) · ${fgPart} · walkY: ${currentStage.walkMinY}..${currentStage.walkMaxY}`;
     }
@@ -3354,10 +3126,9 @@ function initParallaxPreviewer(): void {
   });
 
   const renderVerticalRacePreview = () => {
-    const cfg = currentStage.verticalRace ?? currentStage.verticalRaceConfig;
-    const roadKey = cfg?.roadTextureKey ?? cfg?.roadKey ?? currentStage.roadKey;
-    const wallKey = cfg?.sideWallTextureKey ?? cfg?.wallKey ?? currentStage.midBgKey;
-    const skyKey = cfg?.farBackdropKey ?? cfg?.skyKey ?? currentStage.skylineKey;
+    const cfg = currentStage.verticalRace;
+    if (!cfg) return;
+    const { roadKey, wallKey, skyKey } = cfg;
     const roadMinX = cfg?.roadMinX ?? 80;
     const roadMaxX = cfg?.roadMaxX ?? 400;
     const roadW = roadMaxX - roadMinX;
@@ -3372,12 +3143,12 @@ function initParallaxPreviewer(): void {
       ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
     }
 
-    // L3 Orthographic vertical Gothic stone skyway (320x256 centered at roadMinX..roadMaxX)
+    // L3 Orthographic vertical road (320x256 centered at roadMinX..roadMaxX)
     if (chkRoad.checked) {
       drawVerticalTiledStrip(roadKey, roadMinX, roadW, scrollX);
     }
 
-    // L2 Mirrored side spire buttress walls (96x256 RGBA scrolling at 0.55x)
+    // L2 Mirrored roadside strips (96x256 RGBA scrolling at 0.55x)
     if (chkMid.checked) {
       drawVerticalTiledStrip(wallKey, 0, 96, scrollX * 0.55, false);
       drawVerticalTiledStrip(wallKey, GAME_WIDTH - 96, 96, scrollX * 0.55, true);
@@ -3616,14 +3387,7 @@ function initParallaxPreviewer(): void {
     // Layer 1: Far Landmark
     if (chkFar.checked) {
       const farSpec = currentVisuals.farLandmark;
-      const bobY =
-        playing && currentVisuals.ambientPreset === 'berlin_fight_dome' && Math.sin(elapsedSec * 5.2) > 0.35
-          ? -1
-          : 0;
-      drawTiledLayer(
-        bobY !== 0 ? { ...farSpec, y: farSpec.y + bobY } : farSpec,
-        scrollX * farSpec.scrollFactorX + farDriftAccum
-      );
+      drawTiledLayer(farSpec, scrollX * farSpec.scrollFactorX + farDriftAccum);
     }
 
     // Layer 1.5: Dynamic set-piece (BVG U8 Express Train)
@@ -3928,109 +3692,7 @@ function initArtTab(): void {
   type PortraitMoodFrame = PortraitFrame;
   type PortraitGlobalMood = 'talk' | PortraitMoodFrame;
 
-  interface PortraitShowcaseDef {
-    id: string;
-    portraitKey: string;
-    name: string;
-    role: 'hero' | 'boss' | 'npc';
-    roleBadge: string;
-    animPath: string;
-    fallbackPath: string;
-    moodLabels: readonly [string, string, string, string];
-  }
-
-  const PORTRAIT_SHOWCASE_DEFS: readonly PortraitShowcaseDef[] = [
-    {
-      id: 'danny',
-      portraitKey: 'portrait-danny',
-      name: 'DANNY SEXBANG',
-      role: 'hero',
-      roleBadge: 'HERO',
-      animPath: '../assets/art/portrait-danny-anim.png',
-      fallbackPath: '../assets/art/portrait-danny.png',
-      moodLabels: ['NEUTRAL', 'HALF-OPEN TALK', 'OPEN TALK', 'BATTLE SHOUT (f3)']
-    },
-    {
-      id: 'brian',
-      portraitKey: 'portrait-brian',
-      name: 'NINJA BRIAN',
-      role: 'hero',
-      roleBadge: 'HERO',
-      animPath: '../assets/art/portrait-brian-anim.png',
-      fallbackPath: '../assets/art/portrait-brian.png',
-      moodLabels: ['NEUTRAL', 'HALF-LID BLINK', 'CALM BLINK', 'DEATH GLARE (f3)']
-    },
-    {
-      id: 'arin',
-      portraitKey: 'portrait-arin',
-      name: 'ARIN HANSON',
-      role: 'hero',
-      roleBadge: 'HERO',
-      animPath: '../assets/art/portrait-arin-anim.png',
-      fallbackPath: '../assets/art/portrait-arin.png',
-      moodLabels: ['NEUTRAL', 'HALF-OPEN TALK', 'OPEN TALK', 'GRUMP RAGE (f3)']
-    },
-    {
-      id: 'boss-conehead',
-      portraitKey: 'portrait-boss_cone',
-      name: 'LORD CONEHEAD',
-      role: 'boss',
-      roleBadge: 'W1 BOSS',
-      animPath: '../assets/art/portrait-boss-conehead-anim.png',
-      fallbackPath: '../assets/art/portrait-boss_cone.png',
-      moodLabels: ['STERN SCOWL', 'HALF-OPEN TALK', 'OPEN TALK', 'CONE LIGHTNING (f3)']
-    },
-    {
-      id: 'boss-sven',
-      portraitKey: 'portrait-boss_sven',
-      name: 'SVEN GATEKEEPER',
-      role: 'boss',
-      roleBadge: 'W2-1 BOSS',
-      animPath: '../assets/art/portrait-boss-sven-anim.png',
-      fallbackPath: '../assets/art/portrait-boss_sven.png',
-      moodLabels: ['STOIC FROWN', 'HALF-OPEN TALK', 'OPEN TALK', 'CLUB STROBE (f3)']
-    },
-    {
-      id: 'boss-baki',
-      portraitKey: 'portrait-boss_baki',
-      name: 'BAKI HANMA',
-      role: 'boss',
-      roleBadge: 'W2 BOSS',
-      animPath: '../assets/art/portrait-boss-baki-anim.png',
-      fallbackPath: '../assets/art/portrait-boss_baki.png',
-      moodLabels: ['STOIC STARE', 'HALF-OPEN TALK', 'OPEN TALK', 'DEMON-BRAIN (f3)']
-    },
-    {
-      id: 'boss-yujiro',
-      portraitKey: 'portrait-boss_yujiro',
-      name: 'YUJIRO HANMA',
-      role: 'boss',
-      roleBadge: 'W2-3 BOSS',
-      animPath: '../assets/art/portrait-boss-yujiro-anim.png',
-      fallbackPath: '../assets/art/portrait-boss_yujiro.png',
-      moodLabels: ['OGRE SMIRK', 'HALF-OPEN TALK', 'OPEN TALK', 'CRIMSON ROAR (f3)']
-    },
-    {
-      id: 'boss-jk',
-      portraitKey: 'portrait-jk',
-      name: 'J.K. ROWLING',
-      role: 'boss',
-      roleBadge: 'FINAL BOSS',
-      animPath: '../assets/art/portrait-boss-jk-anim.png',
-      fallbackPath: '../assets/art/portrait-jk.png',
-      moodLabels: ['PURSED SCOWL', 'HALF-OPEN TALK', 'OPEN TALK', 'ARCANE ROAR (f3)']
-    },
-    {
-      id: 'corvid-elder',
-      portraitKey: 'portrait-corvid_elder',
-      name: 'ELDER CORVID',
-      role: 'npc',
-      roleBadge: 'SANCTUARY',
-      animPath: '../assets/art/portrait-corvid-elder-anim.png',
-      fallbackPath: '../assets/art/portrait-corvid_elder.png',
-      moodLabels: ['SERENE BEAK', '2px BEAK HINGE', '5px BEAK HINGE', 'STARLIGHT PROPHECY (f3)']
-    }
-  ];
+  type PortraitShowcaseDef = (typeof PORTRAIT_SHOWCASE_DEFS)[number];
 
   interface PortraitPreviewCard {
     def: PortraitShowcaseDef;
@@ -4289,36 +3951,28 @@ function initArtTab(): void {
         priority?: boolean;
       }
 
-      const PORTRAIT_KEY_TO_SHOWCASE_ID: Readonly<Record<string, string>> = {
-        'portrait-danny': 'danny',
-        'portrait-brian': 'brian',
-        'portrait-arin': 'arin',
-        'portrait-boss_cone': 'boss-conehead',
-        'portrait-boss_sven': 'boss-sven',
-        'portrait-boss_baki': 'boss-baki',
-        'portrait-boss_yujiro': 'boss-yujiro',
-        'portrait-jk': 'boss-jk',
-        'portrait-corvid_elder': 'corvid-elder'
-      };
-
-      const PORTRAIT_SAMPLES: readonly BanterInspectorSample[] = [
-        { label: 'Danny Sexbang', trigger: 'portrait', speaker: 'DANNY', portraitKey: 'portrait-danny', portraitId: 'danny', accentHex: '#3fa9f5', text: 'STRAIGHT UP THE SPIRE! BLAST THOSE GARGOYLES!' },
-        { label: 'Ninja Brian (Silent Blink)', trigger: 'portrait', speaker: 'BRIAN', portraitKey: 'portrait-brian', portraitId: 'brian', accentHex: '#e63946', text: '... (DODGES EVERY LASER WITHOUT BLINKING.)' },
-        { label: 'Arin Hanson', trigger: 'portrait', speaker: 'ARIN', portraitKey: 'portrait-arin', portraitId: 'arin', accentHex: '#f59e0b', text: 'WHO IS THE VIDEO GAME BOY?! I AM!' },
-        { label: 'Lord Conehead', trigger: 'portrait', speaker: 'LORD CONEHEAD', portraitKey: 'portrait-boss_cone', portraitId: 'boss-conehead', accentHex: '#f97316', text: 'NAE ROCKSTAR PASSES THIS PIER! DUKE STREET!' },
-        { label: 'Sven Gatekeeper', trigger: 'portrait', speaker: 'SVEN', portraitKey: 'portrait-boss_sven', portraitId: 'boss-sven', accentHex: '#38bdf8', text: 'HEUTE LEIDER NICHT. NO CAPES ON THE FLOOR.' },
-        { label: 'Baki Hanma', trigger: 'portrait', speaker: 'BAKI HANMA', portraitKey: 'portrait-boss_baki', portraitId: 'boss-baki', accentHex: '#ef4444', text: 'SHOW ME IF YOU CAN EVEN TOUCH MY SHADOW!' },
-        { label: 'Yujiro Hanma', trigger: 'portrait', speaker: 'YUJIRO HANMA', portraitKey: 'portrait-boss_yujiro', portraitId: 'boss-yujiro', accentHex: '#dc2626', text: 'KUKUKU... MY DEMON BACK WAS STILL ASLEEP!' },
-        { label: 'J.K. Rowling', trigger: 'portrait', speaker: 'J.K. ROWLING', portraitKey: 'portrait-jk', portraitId: 'boss-jk', accentHex: '#c084fc', text: 'NOW MEET MY FINAL DRAFT! RETCON METEORS!' },
-        { label: 'Elder Corvid', trigger: 'portrait', speaker: 'ELDER CORVID', portraitKey: 'portrait-corvid_elder', portraitId: 'corvid-elder', accentHex: '#a855f7', text: 'WE NEVER FORGET A LOYAL FRIEND OR GIFT!' }
-      ];
+      // One line per speaker, taken from the cutscenes
+      const PORTRAIT_SAMPLES: readonly BanterInspectorSample[] = PORTRAIT_SHOWCASE_DEFS.flatMap((def) => {
+        const line = Object.values(CUTSCENES).flatMap((c) => c.lines).find((l) => l.portraitKey === def.portraitKey);
+        return line
+          ? [{
+              label: def.name,
+              trigger: 'portrait',
+              speaker: line.speaker,
+              portraitKey: def.portraitKey,
+              portraitId: def.id,
+              accentHex: `#${line.accentColor.toString(16).padStart(6, '0')}`,
+              text: line.text.slice(0, 46)
+            }]
+          : [];
+      });
 
       const banterToSample = (b: BanterEntry): BanterInspectorSample => ({
         label: `${b.trigger} · ${b.id}`,
         trigger: b.trigger,
         speaker: b.speaker,
         portraitKey: b.portraitKey,
-        portraitId: PORTRAIT_KEY_TO_SHOWCASE_ID[b.portraitKey] ?? 'danny',
+        portraitId: b.portraitKey.replace('portrait-', ''),
         accentHex: `#${b.accentColor.toString(16).padStart(6, '0')}`,
         text: b.text,
         priority: b.priority
@@ -5691,7 +5345,6 @@ initParallaxPreviewer();
 initArtTab();
 initAudioTab();
 initStoryTab();
-initStoryPitchTab({ subscribeTabChange, subscribeVisibility, subscribeReducedMotion });
 initVisualPitchesTab({
   subscribeTabChange,
   subscribeVisibility,

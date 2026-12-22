@@ -7,7 +7,7 @@ export class StagePopups {
   constructor(private readonly scene: Phaser.Scene) {}
 
   /** Spatial popup stagger prevents simultaneous labels from stacking on identical pixels (#163 Sec 3A #1). */
-  public show(text: string, x: number, y: number, color: number): void {
+  public show(text: string, x: number, y: number, color: number, durationMs = 660): void {
     const now = this.scene.time.now;
     let py = Math.round(y);
     const px = Math.round(x);
@@ -42,8 +42,8 @@ export class StagePopups {
       targets: container,
       y: Math.round(py - 28),
       alpha: 0,
-      duration: 660,
-      ease: 'Quad.easeOut',
+      duration: durationMs,
+      ease: durationMs > 660 ? 'Quad.easeIn' : 'Quad.easeOut',
       onComplete: () => container.destroy()
     });
   }

@@ -16,7 +16,7 @@ import { transitionToScene } from './SceneTransition';
  * Modular Boss Choreography, Duo Coordination, Entrances & Dynamic Intensity Director (v3.0).
  *
  * Extracted from StageScene.ts so brawler boss events (Hanma Duo coordination & Yujiro
- * sky-drop, W2-2 Baki scripted defeat -> CorvidRitualScene, Rowling's mutation & Retcon
+ * sky-drop, the scripted defeat against Baki -> CorvidRitualScene, Rowling's mutation & Retcon
  * Meteors, walk-on boss entrances, and dynamic music intensity)
  * remain isolated and reusable by future `RoamingBossScene` templates.
  */
@@ -151,8 +151,13 @@ export class BossEventDirector {
     if (bossSpawn) this.startEntrance(bossSpawn.type);
   }
 
+  /** The fight Baki's father walks into. */
+  private isFamilyMeeting(): boolean {
+    return Boolean(this.cb.getCameraDirector().activeWave?.dadArrives);
+  }
+
   public onArmorBreak(enemy: EnemyEntity): void {
-    if (this.cb.getStageDef().id === 'w2-3' && (enemy.def.type === 'baki' || enemy.def.type === 'yujiro')) {
+    if (this.isFamilyMeeting() && (enemy.def.type === 'baki' || enemy.def.type === 'yujiro')) {
       this.hanmaPrimary = enemy.def.type === 'baki' ? 'yujiro' : 'baki';
       this.hanmaSwapTimerMs = 4500;
     }
@@ -163,7 +168,7 @@ export class BossEventDirector {
       this.cb.getCameraDirector().triggerBossReinforcements();
     }
     if (
-      this.cb.getStageDef().id === 'w2-3' &&
+      this.isFamilyMeeting() &&
       enemy.def.type === 'baki' &&
       !this.yujiroEntered &&
       enemy.hp <= enemy.maxHp * 0.4
@@ -225,7 +230,7 @@ export class BossEventDirector {
   }
 
   /**
-   * Advances W2-2 scripted defeat transition & timeout.
+   * Advances the scripted defeat transition & timeout.
    * Returns `true` when StageScene should short-circuit its regular update frame.
    */
   public updateScriptedDefeat(dtSec: number, dtMs: number): boolean {
@@ -280,16 +285,21 @@ export class BossEventDirector {
     next.onGroundImpact = enemy.onGroundImpact;
     next.onWallBounce = enemy.onWallBounce;
     next.onDefeatBurst = enemy.onDefeatBurst;
-    next.onMutationBeat = (e, beat) => this.onMutationBeat(e, beat);
-    next.startMutation();
+    const mutates = nextForm === 'jk_beast';
+    if (mutates) {
+      next.onMutationBeat = (e, beat) => this.onMutationBeat(e, beat);
+      next.startMutation();
+    } else {
+      next.playRoar(900);
+    }
     this.cb.getEnemies().push(next);
     this.cb.setLastHitEnemy(next);
     enemy.dead = true;
     enemy.destroy();
 
-    fmSynth.playTrack('colossus_arena');
+    if (mutates) fmSynth.playTrack('colossus_arena');
     fmSynth.sfx('boss_transform');
-    this.cb.onBossBanter('jk_mutate');
+    this.cb.onBossBanter(mutates ? 'jk_mutate' : nextForm);
     this.cb.addShake(2.4, 260);
     // Clear the floor around her without costing any health.
     for (const f of this.cb.getFighters()) {
@@ -357,7 +367,7 @@ export class BossEventDirector {
   }
 
   public updateHanmaDuoCoordination(dtMs: number): void {
-    if (this.cb.getStageDef().id !== 'w2-3') return;
+    if (!this.isFamilyMeeting()) return;
     const enemies = this.cb.getEnemies();
     let baki: EnemyEntity | undefined;
     let yujiro: EnemyEntity | undefined;
@@ -388,7 +398,7 @@ export class BossEventDirector {
     } else if (yujiro) {
       yujiro.duoRole = 'solo';
       if (!yujiro.ogreUnleashed && this.yujiroEntered) {
-        yujiro.ogreUnleashed = true;
+        yujiro.unleash();
         fmSynth.sfx('boss_transform');
         yujiro.playRoar(480);
         this.cb.spawnPopup('OGRE UNLEASHED!', yujiro.worldX, yujiro.groundY - yujiro.sizeProfile.popupOffsetY, 0xef4444);

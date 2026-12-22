@@ -476,9 +476,6 @@ export class CombatSystem {
           if (true) {
             this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
           }
-          if (enemy.def.type === 'conehead') {
-            this.cb.onConeTossHit?.(enemy.worldX, popY - 14, fighter.playerIndex);
-          }
           this.showDamageNumber(dmg, fxX, fxY - 14, true);
           this.cb.onHitstop(92);
           this.cb.onShake(3.8, 175);

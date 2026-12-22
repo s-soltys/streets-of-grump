@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test, { after, before } from 'node:test';
 import { chromium } from 'playwright';
 import { readFile } from 'node:fs/promises';
-import { pathToFileURL } from 'node:url';
 import { openGame } from './fixture.mjs';
 
 let browser;
@@ -10,7 +9,7 @@ before(async () => { browser = await chromium.launch({ args: ['--enable-unsafe-s
 after(async () => { await browser?.close(); });
 
 test('cabinet activation stays in the DOM, MOVES freezes gameplay and respects pause', async t => {
-  const { page, press, scene, advance } = await openGame(browser, t);
+  const { page, press, scene, advance, toStage } = await openGame(browser, t);
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-scanlines');
   await press('Enter', 35);
@@ -18,8 +17,7 @@ test('cabinet activation stays in the DOM, MOVES freezes gameplay and respects p
   assert.equal(await page.locator('#btn-scanlines').getAttribute('aria-pressed'), 'false');
   await press('Enter', 40);
   await press('Enter', 80);
-  await press('Enter', 45);
-  assert.equal(await scene(), 'StageScene');
+  await toStage();
   await page.keyboard.down('ArrowRight');
   await advance(200);
   await page.locator('#btn-controls').click();
@@ -45,7 +43,7 @@ test('cabinet activation stays in the DOM, MOVES freezes gameplay and respects p
 });
 
 test('shared keys support distinct picks, undo, P2 pause, accessible rejoin and framing', async t => {
-  const { page, press, selectCoop, scene, advance } = await openGame(browser, t);
+  const { page, press, selectCoop, scene, advance, toStage } = await openGame(browser, t);
   await selectCoop();
   await press('f');
   await press('g');
@@ -56,8 +54,7 @@ test('shared keys support distinct picks, undo, P2 pause, accessible rejoin and 
   assert.deepEqual(await page.evaluate(() => [current().p1Locked, current().p2Locked]), [true, false]);
   await press('ArrowRight');
   await press('j', 80);
-  await press('Enter', 45);
-  assert.equal(await scene(), 'StageScene');
+  await toStage();
   assert.deepEqual(await page.evaluate(() => {
     const hud = game.scene.keys.HudScene;
     return [current().fighters.map(f => f.fighterId), hud.p1SwapLbl.text, hud.p2SwapLbl.text, hud.p2AssistLbl.text];
@@ -113,6 +110,10 @@ test('holding Start through a skip or Attack through resume cannot pause or spen
   await selectCoop();
   await page.evaluate(async () => { connect(3); connect(1); tap(1, 2); tap(3, 2, 80); await settleLoader(); });
   assert.equal(await scene(), 'CutsceneScene');
+  // Go to the last panel before the stage, then hold Start through the skip.
+  while (await scene() === 'CutsceneScene' && await page.evaluate(() => !current().def.nextData.stageId)) {
+    await page.evaluate(async () => { tap(3, 9); await stepAsync(45); });
+  }
   await page.evaluate(async () => { button(3, 9, true); await stepAsync(45); });
   assert.equal(await scene(), 'StageScene');
   await page.evaluate(() => {
@@ -130,12 +131,12 @@ test('holding Start through a skip or Attack through resume cannot pause or spen
 });
 
 test('two sparse pads can join in reverse order, navigate and recover without stealing a slot', async t => {
-  const { page, selectCoop, scene, advance, press } = await openGame(browser, t);
+  const { page, selectCoop, scene, advance, press, toStage } = await openGame(browser, t);
   await selectCoop();
   await page.evaluate(() => { connect(0); connect(3); tap(3, 2); });
   assert.deepEqual(await page.evaluate(() => [current().p1Locked, current().p2Locked]), [true, false]);
-  await page.evaluate(async () => { tap(0, 2); await stepAsync(80); tap(0, 9); await stepAsync(45); });
-  assert.equal(await scene(), 'StageScene');
+  await page.evaluate(async () => { tap(0, 2); await stepAsync(80); });
+  await toStage();
   await page.evaluate(() => { tap(0, 9, 16); tap(0, 13); tap(0, 2); });
   assert.equal(await page.evaluate(() => current().mode), 'controls');
   await page.evaluate(() => { tap(3, 0); tap(3, 0, 30); });
@@ -166,11 +167,13 @@ test('two sparse pads can join in reverse order, navigate and recover without st
 });
 
 test('mixed keyboard and pad keep independent controls', async t => {
-  const { page, selectCoop, press } = await openGame(browser, t);
+  const { page, selectCoop, press, toStage } = await openGame(browser, t);
   await selectCoop();
   await page.evaluate(() => connect(2));
   await press('f');
-  await page.evaluate(async () => { tap(2, 2); await stepAsync(80); tap(2, 9); await stepAsync(50); });
+  await page.evaluate(async () => { tap(2, 2); await stepAsync(80); });
+  await toStage();
+  await page.evaluate(() => step(30));
   assert.deepEqual(await page.evaluate(() => {
     const s = current(), hud = game.scene.keys.HudScene;
     const before = s.fighters.map(f => f.worldX);
@@ -179,20 +182,6 @@ test('mixed keyboard and pad keep independent controls', async t => {
     button(2, 15, false);
     return [hud.p1SwapLbl.text, hud.p2SwapLbl.text, ...s.fighters.map((f, i) => f.worldX > before[i])];
   }), ['Q', 'LB', false, true]);
-});
-
-test('standalone opens offline with no Studio or MP3 requests', async t => {
-  const page = await browser.newPage();
-  t.after(() => page.close());
-  const requests = [];
-  page.on('request', r => { if (/^https?:|\.mp3/.test(r.url())) requests.push(r.url()); });
-  await page.context().setOffline(true);
-  await page.goto(pathToFileURL('dist-standalone/streets-of-grump.html').href);
-  await page.waitForFunction(() => document.querySelector('canvas')?.width === 480 && !window.__SOG_INLINE_ASSETS__);
-  await page.locator('#btn-scanlines').click();
-  assert.equal(await page.locator('#btn-scanlines').getAttribute('aria-pressed'), 'false');
-  assert.equal(await page.locator('#btn-studio').count(), 0);
-  assert.deepEqual(requests, []);
 });
 
 test('feedback records the game state and a marked screenshot, and exports one JSON file', async t => {
@@ -226,7 +215,7 @@ test('feedback records the game state and a marked screenshot, and exports one J
 });
 
 test('boss handoff preserves earlier points and counts a clear once', async t => {
-  const { page, press, advance, scene } = await openGame(browser, t, '?stage=w1-3');
+  const { page, press, advance, scene } = await openGame(browser, t, '?stage=w3-2');
   await page.evaluate(() => {
     const s = current();
     s.combat.awardScoreAndCheck1Up(0, 2000, 110, 225);
@@ -245,11 +234,11 @@ test('boss handoff preserves earlier points and counts a clear once', async t =>
   assert.equal(await scene(), 'StageClearScene');
   assert.equal(await page.evaluate(() => current().stageScore), 2500);
   await press('Enter');
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-progress-v1')).stageBests['w1-3'].clears), 1);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('streets-of-grump-progress-v2')).stageBests['w3-2'].clears), 1);
 });
 
 test('boss walks on, talks, then fights, and Rowling mutates into a second fight', async t => {
-  const { page, advance, press } = await openGame(browser, t, '?stage=w3-3&boss=1');
+  const { page, advance, press } = await openGame(browser, t, '?stage=w4-2&boss=1');
   const boss = () => page.evaluate(() => {
     const s = current();
     const e = s.enemies.find(e => e.def.type.startsWith('jk'));
@@ -388,12 +377,12 @@ async function playCampaign(t, usePads) {
       targets: scene.enemies?.map(f => [f.def.type, f.state, f.hp, f.worldX, f.groundY])
     }];
   }, usePads);
-  assert.deepEqual(trace, ['w1-1', 'w1-2', 'w1-3', 'w2-1', 'w2-2', 'w2-3', 'w2-r',
-    'w3-1', 'w3-2', 'w3-r', 'w3-3', 'ending']);
+  assert.deepEqual(trace, ['w1-1', 'w1-2', 'w1-3', 'w1-4', 'w2-1', 'w2-2', 'w2-r', 'w2-3',
+    'w3-1', 'w3-2', 'w3-3', 'w3-4', 'w3-5', 'w3-6', 'w3-7', 'w3-r', 'w4-1', 'w4-2', 'ending']);
 }
 
-test('Normal reaches the ending through all 11 stages on shared keys', t => playCampaign(t, false));
-test('Normal reaches the ending through all 11 stages on simulated gamepads', t => playCampaign(t, true));
+test('Normal reaches the ending through all 18 stages on shared keys', t => playCampaign(t, false));
+test('Normal reaches the ending through all 18 stages on simulated gamepads', t => playCampaign(t, true));
 
 test('session visual flag overrides stay temporary and help reflects productized controls', async t => {
   const { page } = await openGame(browser, t, '?vfMode=preview&vf=bossArenaMood:eclipse_tint');
@@ -414,13 +403,13 @@ test('session visual flag overrides stay temporary and help reflects productized
   assert.ok((await page.locator('[data-assist]:visible').count()) > 0);
 });
 
-test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhead arc', async t => {
+test('Danny grabs a Spaeti Regular, delivers clinch knee, and back-throws with overhead arc', async t => {
   const { page, scene, advance } = await openGame(browser, t, '?stage=w1-1');
   assert.equal(await scene(), 'StageScene');
-  // Walk slightly right until W1-1 Wave 0 spawns a grabbable Corner Punk
+  // Walk slightly right until W1-1 spawns the Spaeti Regular, who has the full 36-frame grapple sheet
   await page.keyboard.down('d');
-  for (let i = 0; i < 8; i++) {
-    const hasEnemy = await page.evaluate(() => Boolean(current()?.enemies?.some(e => e.def.canBeGrappled && !e.dead)));
+  for (let i = 0; i < 12; i++) {
+    const hasEnemy = await page.evaluate(() => Boolean(current()?.enemies?.some(e => e.def.type === 'spati' && !e.dead)));
     if (hasEnemy) break;
     await advance(25);
   }
@@ -429,11 +418,12 @@ test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhe
   const prep = await page.evaluate(() => {
     const sc = current();
     const f = sc.fighters[0];
-    const target = sc.enemies.find(e => e.def.canBeGrappled && !e.dead);
+    const target = sc.enemies.find(e => e.def.type === 'spati' && !e.dead);
     if (!target) return { error: `no grabbable enemy (x=${f.worldX}, enemies=${sc.enemies.length}, wave=${sc.cameraDirector?.currentWaveIndex})` };
     sc.hitstopMs = 0;
     f.facing = 1;
     f.setState('idle', 0);
+    f.groundY = 324; // clear of the prop he may have smashed on the way
     target.state = 'idle';
     target.worldX = f.worldX + 34;
     target.groundY = f.groundY;
@@ -466,7 +456,7 @@ test('Danny grabs Corner Punk, delivers clinch knee, and back-throws with overhe
   assert.equal(grabSnap.tFacing, -grabSnap.fFacing);
   assert.ok(grabSnap.fDepth > grabSnap.tDepth, `expected hero depth (${grabSnap.fDepth}) > victim depth (${grabSnap.tDepth})`);
   assert.equal(grabSnap.dx, 38);
-  assert.ok(grabSnap.tFrame >= 24, `expected Corner Punk grapple frame >= 24, got ${grabSnap.tFrame}`);
+  assert.ok(grabSnap.tFrame >= 24, `expected Spaeti Regular grapple frame >= 24, got ${grabSnap.tFrame}`);
 
   // 2. Tap Attack (j) for clinch knee
   await advance(4);
@@ -686,12 +676,12 @@ test('Danny 3-pip Quick Special cancels jab1 and Super Special triggers Encore s
   }
 });
 
-test('forward-throwing Corner Punk uses airborne flight frames 30..33 with zero rigid rotation', async t => {
+test('forward-throwing a Spaeti Regular uses airborne flight frames 30..33 with zero rigid rotation', async t => {
   const { page, scene, advance } = await openGame(browser, t, '?stage=w1-1&hero=danny');
   assert.equal(await scene(), 'StageScene');
   await page.keyboard.down('d');
-  for (let i = 0; i < 8; i++) {
-    const hasEnemy = await page.evaluate(() => Boolean(current()?.enemies?.some(e => e.def.canBeGrappled && !e.dead)));
+  for (let i = 0; i < 12; i++) {
+    const hasEnemy = await page.evaluate(() => Boolean(current()?.enemies?.some(e => e.def.type === 'spati' && !e.dead)));
     if (hasEnemy) break;
     await advance(25);
   }
@@ -700,10 +690,11 @@ test('forward-throwing Corner Punk uses airborne flight frames 30..33 with zero 
   await page.evaluate(() => {
     const sc = current();
     const f = sc.fighters[0];
-    const target = sc.enemies.find(e => e.def.canBeGrappled && !e.dead);
+    const target = sc.enemies.find(e => e.def.type === 'spati' && !e.dead);
     sc.hitstopMs = 0;
     f.facing = 1;
     f.setState('idle', 0);
+    f.groundY = 324; // clear of the prop he may have smashed on the way
     target.state = 'idle';
     target.worldX = f.worldX + 34;
     target.groundY = f.groundY;
@@ -754,21 +745,21 @@ test('cabinet fits handheld and desktop viewports without clipping', async t => 
   }
 });
 
-test('opposite W1-2 casters return to reach when the pair is at maximum separation', async t => {
+test('opposite W4-1 casters return to reach when the pair is at maximum separation', async t => {
   const { page, selectCoop, press } = await openGame(browser, t);
   await selectCoop();
-  await page.evaluate(() => { current().startStageId = 'w1-2'; });
+  await page.evaluate(() => { current().startStageId = 'w4-1'; });
   await press('f');
   await press('j', 75);
   const positions = await page.evaluate(() => {
     const s = current();
     const camera = s.cameraDirector;
-    camera.jumpToBossWave(2);
+    camera.jumpToBossWave(0);
     camera.pendingSpawns.length = 0;
     camera.scrollX = Math.round((camera.lockMinX + camera.lockMaxX - 480) / 2);
     s.fighters[0].worldX = camera.scrollX + 24;
     s.fighters[1].worldX = camera.scrollX + 456;
-    for (const spawn of camera.activeWave.spawns.filter(sp => sp.type === 'artgoth')) {
+    for (const spawn of camera.activeWave.spawns.filter(sp => sp.type === 'ghostwriter')) {
       s.spawnEnemy(spawn, camera.lockMinX, camera.lockMaxX);
       const enemy = s.enemies.at(-1);
       const left = spawn.side === 'left';
@@ -829,7 +820,7 @@ test('on-demand asset streaming loads stage textures on demand and unloads stale
   const { page, scene } = await openGame(browser, t);
   assert.equal(await scene(), 'TitleScene');
   assert.deepEqual(await page.evaluate(() => [
-    game.textures.exists('boss-conehead'),
+    game.textures.exists('boss-duke'),
     game.textures.exists('enemy-corner'),
     game.textures.exists('enemy-spati')
   ]), [false, false, false]);
@@ -837,10 +828,10 @@ test('on-demand asset streaming loads stage textures on demand and unloads stale
   const w1 = await openGame(browser, t, '?stage=w1-1');
   assert.equal(await w1.scene(), 'StageScene');
   assert.deepEqual(await w1.page.evaluate(() => [
-    game.textures.exists('enemy-corner'),
-    game.textures.get('enemy-corner').frameTotal - 1,
+    game.textures.exists('enemy-spati'),
+    game.textures.get('enemy-spati').frameTotal - 1,
     game.textures.get('hero-danny').frameTotal - 1,
-    game.textures.exists('enemy-spati')
+    game.textures.exists('enemy-corner')
   ]), [true, 36, 100, false]);
 
   await w1.press('Escape', 20);
@@ -848,14 +839,14 @@ test('on-demand asset streaming loads stage textures on demand and unloads stale
   for (let i = 0; i < 4; i++) await w1.press('ArrowDown');
   await w1.press('Enter', 30);
   assert.equal(await w1.scene(), 'TitleScene');
-  assert.equal(await w1.page.evaluate(() => game.textures.exists('enemy-corner')), false);
+  assert.equal(await w1.page.evaluate(() => game.textures.exists('enemy-spati')), false);
 
   await w1.page.goto('https://cabinet.test/?stage=w2-1');
-  await w1.page.waitForFunction(() => window.game?.scene.isActive('StageScene') && game.textures.exists('enemy-spati'));
+  await w1.page.waitForFunction(() => window.game?.scene.isActive('StageScene') && game.textures.exists('enemy-corner'));
   assert.deepEqual(await w1.page.evaluate(() => [
-    game.textures.exists('enemy-spati'),
     game.textures.exists('enemy-corner'),
-    game.textures.exists('boss-conehead')
+    game.textures.exists('enemy-spati'),
+    game.textures.exists('boss-duke')
   ]), [true, false, false]);
 });
 
@@ -888,32 +879,6 @@ test('arcade step carries the hitbox and productized contact pose holds through 
   });
   assert.equal(after.state, 'idle');
   assert.equal(after.timeScale, 1);
-});
-
-test('Studio story pitch previews every scene and keeps decisions after a reload', async t => {
-  const { page } = await openGame(browser, t);
-  await page.goto('https://cabinet.test/studio/index.html');
-  await page.locator('#tab-storypitch').click();
-  const stops = page.locator('.sp-stop');
-  const count = await stops.count();
-  assert.ok(count >= 20);
-  const frames = new Set();
-  await page.locator('#sp-play').click();
-  assert.equal(await page.locator('#sp-art').isVisible(), true);
-  await page.locator('#sp-mode').click();
-  for (let i = 0; i < count; i++) {
-    await stops.nth(i).click();
-    assert.ok((await page.locator('#sp-info h3').textContent()).length > 0);
-    frames.add(await page.locator('#sp-canvas').evaluate((c) => c.toDataURL().slice(-400)));
-  }
-  assert.equal(frames.size, count);
-  await stops.nth(0).click();
-  await page.locator('#sp-info [data-verdict="accept"]').click();
-  await page.reload();
-  await page.locator('#tab-storypitch').click();
-  assert.equal(await stops.nth(0).getAttribute('data-verdict'), 'accept');
-  await page.locator('[data-view="bosses"]').click();
-  assert.equal(await page.locator('#sp-style-list [data-style]').count(), 4);
 });
 
 test('Studio archives Batch 10 with 3 accepted and 9 rejected and exposes zero visual pitch flags', async t => {
@@ -1001,8 +966,8 @@ test('Title and stage actors stay grounded, 2P HUD clears badges, and Corvid awa
     assert.ok(h.y >= 324 && h.y <= 352, `${h.key} y=${h.y}`);
   }
 
-  // 2. Calibrated stage floor bounds & sprite foot-anchor alignment on w1-1, w2-2, w3-2
-  for (const stageId of ['w1-1', 'w2-2', 'w3-2']) {
+  // 2. Calibrated stage floor bounds & sprite foot-anchor alignment across the worlds
+  for (const stageId of ['w1-1', 'w1-3', 'w2-2', 'w3-2', 'w4-1']) {
     const s = await openGame(browser, t, `?stage=${stageId}`);
     await s.page.keyboard.down('d');
     await s.advance(20);
@@ -1061,8 +1026,7 @@ test('Title and stage actors stay grounded, 2P HUD clears badges, and Corvid awa
   await coop.press('f');
   await coop.press('ArrowRight');
   await coop.press('j', 80);
-  await coop.press('Enter', 45);
-  assert.equal(await coop.scene(), 'StageScene');
+  await coop.toStage();
   await coop.page.keyboard.down('d');
   await coop.advance(180);
   await coop.page.keyboard.up('d');

@@ -218,14 +218,13 @@ export function airShift(hero: string, frame: number, z: number): number {
 }
 
 export function compactStrike(remaining: number, duration: number, threshold: number,
-  boss: boolean, second: boolean): Pose {
-  const guard = boss ? 14 : 2;
+  boss: boolean, second: boolean, ready = boss ? 14 : 2): Pose {
   const dur = Math.max(1, duration);
   const t = clamp(1 - remaining / dur);
   const contact = 1 - threshold / dur;
   const release = contact + 0.18;
-  const frame = remaining >= threshold ? guard
-    : t < release ? (second ? 5 : 4) : t < 0.92 ? guard : 0;
+  const frame = remaining >= threshold ? ready
+    : t < release ? (second ? 5 : 4) : t < 0.92 ? ready : 0;
   const x = drive(t, contact, release, 4) - Math.round(3 * Math.sin(clamp(t / contact) * Math.PI));
   return { frame, x };
 }

@@ -21,12 +21,12 @@ import {
  *
  * Dual-mode architecture controlled live via `fmSynth.setMixMode('modern' | 'classic')`:
  * - 'modern' (default):
- *     1. Studio Streaming Layer (web / desktop / Raspberry Pi Zero 2 W, skipped in standalone HTML):
+ *     1. Studio Streaming Layer (web / desktop / Raspberry Pi Zero 2 W):
  *        Lazy-fetches 96kbps VBR studio-mastered MP3s (`./assets/audio/<id>.mp3`), decodes via
  *        `decodeAudioData()`, and loops sample-exactly via `AudioBufferSourceNode` (`loopStart` /
  *        `loopEnd` from `trackManifest.ts`) with a 2-track LRU cache (< 9 MB RAM on Pi Zero 2 W),
  *        smooth 180ms equal-power crossfades, and automatic fallback to Warm Web Audio v3.
- *     2. Warm Web Audio v3 Fallback (offline / standalone HTML / slow-network interim):
+ *     2. Warm Web Audio v3 Fallback (offline / slow-network interim):
  *        Band-limited `PeriodicWave` analog wavetables, warm anti-fatigue master EQ
  *        (-4.0 dB @ 3.2 kHz, -2.8 dB @ 9.5 kHz velvet shelf, 14.5 kHz LPF), oversampled warm
  *        shared instrument buses with zero stacked upper-mid spikes, and warm low/body combat lift.
@@ -257,10 +257,8 @@ class FmSynthEngine {
     return this.isLowCpu() ? this.MAX_MUSIC_OSCS_LOW_CPU : this.MAX_MUSIC_OSCS_NORMAL;
   }
 
-  private isStandaloneEnv(): boolean {
+  private isOfflineEnv(): boolean {
     if (typeof window === 'undefined') return true;
-    const w = window as unknown as { __SOG_INLINE_ASSETS__?: unknown };
-    if (w.__SOG_INLINE_ASSETS__) return true;
     try {
       if (window.location && window.location.protocol === 'file:') return true;
     } catch {
@@ -271,7 +269,7 @@ class FmSynthEngine {
 
   private canUseStudioMp3(track: string): boolean {
     if (this.mixMode !== 'modern') return false;
-    if (this.isStandaloneEnv()) return false;
+    if (this.isOfflineEnv()) return false;
     if (typeof fetch !== 'function') return false;
     return Boolean(STUDIO_TRACK_MANIFEST[track as MusicTrackExt]);
   }
@@ -1450,7 +1448,7 @@ class FmSynthEngine {
 
   private fetchRawTrackBytes(track: string): Promise<ArrayBuffer | null> {
     const meta = STUDIO_TRACK_MANIFEST[track as MusicTrackExt];
-    if (!meta || this.isStandaloneEnv() || typeof fetch !== 'function') {
+    if (!meta || this.isOfflineEnv() || typeof fetch !== 'function') {
       return Promise.resolve(null);
     }
     const cachedRaw = this.rawByteCache.get(track);
@@ -1515,7 +1513,7 @@ class FmSynthEngine {
    */
   public prefetchTrack(track: MusicTrackExt | string): void {
     if (!STUDIO_TRACK_MANIFEST[track as MusicTrackExt]) return;
-    if (this.isStandaloneEnv() || typeof fetch !== 'function') return;
+    if (this.isOfflineEnv() || typeof fetch !== 'function') return;
     if (this.touchDecodedLru(track)) return;
     if (this.ctx) {
       void this.loadStudioBuffer(track);
@@ -1789,7 +1787,7 @@ class FmSynthEngine {
     void this.loadStudioBuffer(track).then((buf) => {
       this.clearFallbackTimer();
       if (this.playToken !== token || this.currentTrack !== track || !this.playing) return;
-      if (this.mixMode !== 'modern' || this.isStandaloneEnv()) return;
+      if (this.mixMode !== 'modern' || this.isOfflineEnv()) return;
 
       if (buf) {
         const stepSec = 60 / data.bpm / 4;

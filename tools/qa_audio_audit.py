@@ -47,8 +47,7 @@ TRUE_PEAK_DB_MAX = -0.8
 SEAM_DELTA_DB_MAX = -42.0
 # Total budget for all MP3 cues. AI-produced cues (source lyria/file) are longer
 # (up to 48s loops) and encoded at 96 kbps / 44.1 kHz, so the ceiling is higher
-# than the old 6.5 MiB synth-only budget. MP3s are lazy-fetched per cue and never
-# embedded in the standalone build.
+# than the old 6.5 MiB synth-only budget. MP3s are lazy-fetched per cue.
 MAX_TOTAL_MIB = 13.0
 MAX_TRACK_KIB = 768.0
 

@@ -12,7 +12,7 @@ manifest entry. Three sources are supported per cue:
 The runtime (`src/audio/fmSynth.ts`) does not care about the source: it streams
 `public/assets/audio/<id>.mp3` and loops `loopStartSec -> loopEndSec` from
 `src/audio/trackManifest.ts`. The in-code synth (`tracks.ts`) stays as the offline /
-standalone fallback.
+offline fallback.
 
 ## Files
 
