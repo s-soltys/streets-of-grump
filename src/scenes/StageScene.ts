@@ -2757,17 +2757,19 @@ export class StageScene extends Phaser.Scene {
           this.resolveSpecialProjectile(proj);
         }
       } else {
-        const shotTop = Math.min(46, (proj.shot?.z ?? 46) + 14);
+        const tramples = Boolean(proj.shot?.tramples);
+        const shotTop = tramples ? 30 : Math.min(46, (proj.shot?.z ?? 46) + 14);
+        const reachX = tramples ? 40 : 24;
         for (let j = 0; j < this.fighters.length; j++) {
           const f = this.fighters[j];
           if (this.playerDownWaiting[f.playerIndex] || proj.hitIds.has(f)) continue;
-          if (Math.abs(f.worldX - proj.worldX) <= 24 && Math.abs(f.groundY - proj.groundY) <= 18 && f.z < shotTop) {
+          if (Math.abs(f.worldX - proj.worldX) <= reachX && Math.abs(f.groundY - proj.groundY) <= 18 && f.z < shotTop) {
             if (f.tryJustEvade()) {
               proj.hitIds.add(f);
               this.handleJustEvade(f);
             } else if (f.state === 'dodge' && f.invulnMs > 0) {
               proj.hitIds.add(f);
-            } else if (f.takeDamage(proj.damage, proj.facing, false)) {
+            } else if (f.takeDamage(proj.damage, proj.facing, tramples)) {
               this.addSuperMeter(f.playerIndex, 'damageTaken');
               fmSynth.sfx('hit_light');
               this.combat.spawnFx('hit_light', f.worldX, f.groundY - 40, proj.facing === -1);
@@ -2775,9 +2777,11 @@ export class StageScene extends Phaser.Scene {
                 f.stateTimerMs = proj.shot.stunMs;
                 this.popups.show('LIKE AND SUBSCRIBE!', f.worldX, f.groundY - 92, 0xffffff);
               }
-              if (proj.shot?.returns) proj.hitIds.add(f);
-              else proj.destroy();
-              break;
+              if (proj.shot?.returns || tramples) proj.hitIds.add(f);
+              else {
+                proj.destroy();
+                break;
+              }
             }
           }
         }

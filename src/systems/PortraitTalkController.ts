@@ -26,10 +26,12 @@ export const PORTRAIT_ANIM_MAP: Readonly<Record<string, string>> = {
   'portrait-guild': 'portrait-boss-guild-anim',
   'portrait-leeroy': 'portrait-boss-leeroy-anim',
   'portrait-uglysonic': 'portrait-boss-uglysonic-anim',
-  'portrait-sephiganon': 'portrait-boss-sephiganon-anim',
+  'portrait-owl': 'portrait-boss-owl-anim',
+  'portrait-necromancer': 'portrait-boss-necromancer-anim',
   'portrait-lucia': 'portrait-boss-lucia-anim',
   'portrait-jason': 'portrait-boss-jason-anim',
-  'portrait-captain': 'portrait-boss-captain-anim'
+  'portrait-neverbone': 'portrait-boss-neverbone-anim',
+  'portrait-samuraibarry': 'portrait-boss-samuraibarry-anim'
 };
 
 const MIN_BEAT_MS = 95;

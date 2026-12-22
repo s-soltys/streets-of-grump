@@ -97,11 +97,13 @@ PORTRAIT_ROIS: Dict[str, Tuple[float, float, float, float, float, Tuple[int, int
     "portrait-boss-duke-anim.png": (39.8, 69.4, 9.2, 7.1, 2.4, (30, 61, 50, 78)),
     "portrait-boss-leeroy-anim.png": (36.3, 56.2, 11.7, 9.4, 2.4, (24, 46, 49, 67)),
     "portrait-boss-uglysonic-anim.png": (28, 63, 21, 21, 2.4, (6, 42, 52, 88)),
-    "portrait-boss-sephiganon-anim.png": (31.3, 68.1, 21, 17, 2.4, (9, 50, 53, 86)),
+    "portrait-boss-necromancer-anim.png": (47.0, 69.5, 15.5, 14.5, 2.4, (31, 55, 64, 85)),
+    "portrait-boss-owl-anim.png": (34.0, 73.0, 17.5, 17.0, 2.4, (16, 57, 53, 91)),
+    "portrait-boss-neverbone-anim.png": (35.0, 56.0, 16.0, 14.5, 2.4, (19, 41, 52, 72)),
+    "portrait-boss-samuraibarry-anim.png": (41.0, 71.5, 16.0, 15.0, 2.4, (25, 56, 58, 88)),
     "portrait-boss-lucia-anim.png": (35.1, 62.0, 10.5, 9.4, 2.4, (24, 52, 47, 72)),
     "portrait-boss-jason-anim.png": (37.5, 62.0, 10.5, 9.4, 2.4, (26, 52, 49, 72)),
     "portrait-boss-anita-anim.png": (37.3, 67.2, 10.7, 8.5, 2.4, (26, 58, 49, 77)),
-    "portrait-boss-captain-anim.png": (38.4, 69.3, 14, 11, 2.4, (23, 57, 53, 81)),
     "portrait-corvid-elder-anim.png": (73.5, 39.0, 20.0, 13.0, 2.4, (53, 25, 94, 53)),
 }
 REQUIRED_PORTRAITS: List[str] = list(PORTRAIT_ROIS.keys())
@@ -118,6 +120,7 @@ WORLD_SPRITE_SPECS: List[Tuple[str, Tuple[int, int], bool, Optional[Tuple[int, i
     ("seagull.png", (144, 36), True, None),
     ("jimothy-armed.png", (1200, 240), True, None),
     ("bin-lid.png", (144, 24), True, (4, 1)),
+    ("bone-steed.png", (512, 192), True, (4, 2)),
     ("corvid.png", (192, 36), True, None),
     ("go-arrow.png", (192, 48), True, None),
     ("corvid-sanctuary.png", (256, 192), True, None),
@@ -133,7 +136,7 @@ WORLD_SPRITE_SPECS: List[Tuple[str, Tuple[int, int], bool, Optional[Tuple[int, i
 _CAST_JOBS = json.loads((REPO_ROOT / "assets-src/sprites/cast/prompts.json").read_text(encoding="utf-8"))["jobs"]
 THREE_POSE_WALKS: Set[str] = {f"enemy-{n}.png" for n, j in _CAST_JOBS.items() if j["kind"] == "enemy"}
 # Sheets whose idle pose is much wider than the walk (cape, wing, raised claws).
-WIDE_IDLE = {"boss-duke.png", "boss-sephiganon.png", "enemy-buzzkill.png", "enemy-crab.png", "enemy-ghostwriter.png", "enemy-glencoma.png", "enemy-knuckle.png"}
+WIDE_IDLE = {"boss-duke.png", "boss-necromancer.png", "enemy-buzzkill.png", "enemy-crab.png", "enemy-ghostwriter.png", "enemy-glencoma.png", "enemy-knuckle.png"}
 
 # The big body of a four-legged hero hardly moves, so its opposite-step check looks at the legs only.
 QUADRUPED_HEROES = {"hero-jimothy.png"}
@@ -1110,7 +1113,7 @@ def check_characters(
         "boss-duke-horse.png": (208, "skull_top", 1.5, True),
         "boss-leeroy.png": (160, "skull_top", 1.5, True),
         "boss-uglysonic.png": (144, "skull_top", 1.5, True),
-        "boss-sephiganon.png": (208, "skull_top", 1.5, True),
+        "boss-necromancer.png": (160, "skull_top", 1.5, True),
     }
     for path in boss_paths:
         with Image.open(path) as raw:

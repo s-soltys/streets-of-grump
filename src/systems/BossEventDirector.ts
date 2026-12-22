@@ -124,6 +124,7 @@ export class BossEventDirector {
     const present = findBoss();
     this.entrance = new BossEntrance(this.scene, def, {
       getBoss: findBoss,
+      getPartner: () => this.cb.getEnemies().find((e) => e.def.type === def.partner && !e.isUntouchable()),
       getMarkX: () => {
         if (ENEMY_DEFS[type].rooted) return camDir.lockMaxX - 88;
         if (present) return present.worldX;

@@ -45,6 +45,44 @@ export interface EnemyBrain {
 const RED = 0xff5252;
 const GOLD = 0xffcf44;
 const CYAN = 0x48e0f0;
+const GREEN = 0x4ade80;
+const PINK = 0xf472b6;
+
+// brainStep of the Necromancer
+const STEED_CALLED = 1;
+const IN_LOVE = 2;
+const LOVE_MS = 1700;
+
+// brainStep of the Samurai Abstinence Patrol
+const TRUCE = 1;
+const TRUCE_BROKEN = 2;
+const SUPPORT_GAP_PX = 96;
+const NO_FUN = ['NO DRINKING!', 'NO DANCING!', 'BED BY NINE!'];
+
+const LESSON_MS = 1450;
+const LESSON_LINES = 3;
+const LESSONS: readonly (readonly string[])[] = [
+  ['PRESS ATTACK TO ATTACK.', 'PRESS JUMP TO JUMP.', 'DO NOT PRESS BOTH YET.'],
+  ['THIS IS THE FLOOR.', 'YOU ARE STANDING ON IT.', 'VERY GOOD.'],
+  ['TO SKIP THIS TEXT...', '...READ ALL OF IT FIRST.', 'THEN WAIT.']
+];
+
+/** Next line of the current lesson. */
+function teach(en: EnemyEntity, w: EnemyWorld): void {
+  en.brainMs = LESSON_MS;
+  w.say(en, LESSONS[en.brainCount % LESSONS.length][en.brainStep - 1], GOLD);
+  fmSynth.sfx('banter_pop');
+}
+
+function breakTruce(en: EnemyEntity, partner: EnemyEntity | undefined, w: EnemyWorld, line: string): void {
+  for (const samurai of [en, partner]) {
+    if (!samurai) continue;
+    samurai.brainStep = TRUCE_BROKEN;
+    samurai.brainMs = 0;
+    samurai.attackCooldownMs = 0;
+  }
+  w.say(en, line, RED);
+}
 
 /** Turns around at the arena walls. Returns true on the frame it bounces. */
 function bounceAtWalls(en: EnemyEntity, arena: readonly [number, number]): boolean {
@@ -247,33 +285,169 @@ export const ENEMY_BRAINS: Readonly<Record<EnemyBrainId, EnemyBrain>> = {
     }
   },
 
-  /** Seven feet of sword, all of it stuck in the floor when he misses. */
-  longsword: {
-    think(en, _target, w) {
-      if (en.brainCount === 0 && en.hp <= en.maxHp * 0.35) {
-        en.brainCount = 1;
-        en.brainMs = 2400;
-        en.playRoar(2500);
-        w.say(en, 'ULTIMATE ATTACK', RED);
-        w.flash(500, 0xffe4a8);
-        fmSynth.sfx('boss_transform');
-        return true;
-      }
-      return false;
+  /** A scythe that gets stuck in the floor, a horse that does not, and one honest attempt at love. */
+  necromancer: {
+    think(en, target, w) {
+      if (en.brainStep !== 0 || en.brainMs < (en.getBossPhase() >= 2 ? 6200 : 7400)) return false;
+      const view = w.view();
+      // It comes from the far side, so there is always time to jump or step out of its lane.
+      en.brainCount = target.worldX > (view.minX + view.maxX) / 2 ? 1 : -1;
+      en.brainLane = target.groundY;
+      en.brainStep = STEED_CALLED;
+      en.brainMs = 0;
+      en.playRoar(900);
+      w.say(en, 'BONES! HERE, BOY!', GREEN);
+      w.popup('NEEEIGH!', en.brainCount === 1 ? view.minX + 44 : view.maxX - 44, en.brainLane - 40, GOLD);
+      fmSynth.sfx('boss_warning');
+      return true;
     },
     tick(en, w, dtMs) {
-      if (en.brainCount !== 1) return;
-      en.brainMs -= dtMs;
-      if (en.brainMs > 0) return;
-      en.brainCount = 2;
-      w.flash(420, 0xffffff);
-      fmSynth.sfx('explosion');
-      for (const f of w.fighters()) f.takeDamage(12, f.worldX >= en.worldX ? 1 : -1, false);
-      w.say(en, '12 DAMAGE!', GOLD);
+      if (en.state === 'dying') return;
+      // Everybody should meet the horse early on.
+      if (en.brainMs === 0 && en.brainStep === 0 && en.hp === en.maxHp) en.brainMs = 5200;
+      en.brainMs += dtMs;
+      if (!en.awake && en.hp <= en.maxHp * 0.35) {
+        en.awake = true;
+        en.brainStep = IN_LOVE;
+        en.brainMs = 0;
+        en.makeDizzy(LOVE_MS);
+        w.banter('necro_love');
+        w.say(en, '...LOVE?', PINK);
+        return;
+      }
+      if (en.brainStep === STEED_CALLED && en.brainMs >= 850) {
+        en.brainStep = 0;
+        en.brainMs = 0;
+        const view = w.view();
+        const dir = en.brainCount === 1 ? 1 : -1;
+        const herd = en.getBossPhase() >= 2 ? 2 : 1;
+        for (let i = 0; i < herd; i++) {
+          const x = (dir === 1 ? view.minX : view.maxX) - dir * (70 + i * 190);
+          const lane = en.brainLane + i * (en.brainLane > 284 ? -34 : 34);
+          w.shoot('steed', x, lane, dir, 14);
+        }
+        fmSynth.sfx('colossus_stomp');
+      } else if (en.brainStep === IN_LOVE && en.brainMs >= LOVE_MS) {
+        en.brainStep = 0;
+        en.brainMs = 5400;
+        en.playRoar(600);
+        w.say(en, '...NO.', RED);
+        fmSynth.sfx('boss_transform');
+      }
     },
     onMiss(en, w) {
       en.makeDizzy(1300);
       w.say(en, 'STUCK!', CYAN);
+    }
+  },
+
+  /** Two samurai against drinks, dancing and staying up late. One attacks while the other lectures. */
+  abstinence: {
+    think(en, target, w, _dtMs, arena) {
+      if (en.brainStep === TRUCE) {
+        en.rest(false);
+        return true;
+      }
+      if (en.duoRole !== 'support' || Math.abs(en.worldX - target.worldX) < 58) return false;
+      // Whoever does not lead waits on the other side, so the hero is always between the two.
+      const leader = w.enemies().find((e) => e !== en && e.duoRole === 'primary');
+      const side = leader && leader.worldX > target.worldX ? -1 : 1;
+      const goal = target.worldX + side * SUPPORT_GAP_PX;
+      const reachable = goal > arena[0] + 24 && goal < arena[1] - 24;
+      // Next to a wall there is no other side, so he stays further back in another lane.
+      const x = reachable ? goal : target.worldX - side * (SUPPORT_GAP_PX + 60);
+      const lane = target.groundY + (target.groundY > 284 ? -30 : 30);
+      en.walkTo(x, lane, 0.9);
+      if (en.state === 'idle') en.facing = target.worldX >= en.worldX ? 1 : -1;
+      return true;
+    },
+    tick(en, w, dtMs) {
+      if (en.state === 'dying') return;
+      const partner = w.enemies().find((e) => e !== en && e.def.brain === 'abstinence' && !e.dead && e.state !== 'dying');
+      if (!partner) {
+        if (!en.awake) return;
+        en.awake = false;
+        en.duoRole = 'solo';
+        en.brainStep = TRUCE_BROKEN;
+        en.attackCooldownMs = 0;
+        en.playRoar(700);
+        w.say(en, 'NOW I AM UP PAST NINE!', RED);
+        return;
+      }
+      en.awake = true;
+      if (en.def.type !== 'neverbone') return; // one of them keeps the clock
+
+      en.brainMs += dtMs;
+      if (en.brainStep === TRUCE) {
+        if (en.brainMs >= 2600) breakTruce(en, partner, w, 'WE LIED. LYING IS ALLOWED.');
+        return;
+      }
+      if (en.brainStep === 0 && en.hp + partner.hp <= (en.maxHp + partner.maxHp) / 2) {
+        en.brainStep = partner.brainStep = TRUCE;
+        en.brainMs = 0;
+        w.say(en, 'TRUCE? HERBAL TEA?', CYAN);
+        return;
+      }
+      if (en.duoRole === 'solo' || en.brainMs >= 4500) {
+        en.brainMs = 0;
+        const leads = en.duoRole !== 'primary';
+        en.duoRole = leads ? 'primary' : 'support';
+        partner.duoRole = leads ? 'support' : 'primary';
+        en.flankSign = -1;
+        partner.flankSign = 1;
+      }
+    },
+    onHit(en, _victim, w) {
+      if (w.comboCount() >= 2) w.breakCombo();
+      w.say(en, NO_FUN[en.brainCount++ % NO_FUN.length], RED);
+    },
+    onHurt(en, w) {
+      if (en.brainStep === TRUCE) {
+        const partner = w.enemies().find((e) => e !== en && e.brainStep === TRUCE);
+        breakTruce(en, partner, w, 'NO TOUCHING!');
+        return;
+      }
+      en.brainLane += 1;
+      if (en.brainLane % 6 === 1) w.say(en, 'NO TOUCHING!', PINK);
+    }
+  },
+
+  /** Three lines of explanation that nobody can interrupt, then questions. That is when it hurts. */
+  tutorial: {
+    think(en, _target, w) {
+      if (en.brainStep === 0) {
+        if (en.brainMs > 0) return false;
+        en.brainStep = 1;
+        en.brainLane = 0;
+        en.scriptedInvincibleFloor = (en.hp - 0.5) / en.maxHp;
+        teach(en, w);
+      }
+      en.rest(false);
+      return true;
+    },
+    tick(en, w, dtMs) {
+      if (en.state === 'dying') return;
+      en.brainMs -= dtMs;
+      if (en.brainStep === 0 || en.brainMs > 0) return;
+      en.brainStep += 1;
+      if (en.brainStep <= LESSON_LINES) {
+        teach(en, w);
+      } else if (en.brainStep === LESSON_LINES + 1) {
+        en.scriptedInvincibleFloor = 0;
+        en.brainCount += 1;
+        en.brainMs = 2600;
+        en.makeDizzy(2600);
+        w.say(en, 'ANY QUESTIONS?', CYAN);
+      } else {
+        en.brainStep = 0;
+        en.brainMs = 7500;
+      }
+    },
+    onHurt(en, w) {
+      if (en.brainStep < 1 || en.brainStep > LESSON_LINES || en.brainLane >= 2) return;
+      en.brainLane += 1;
+      en.brainMs = LESSON_MS;
+      w.say(en, en.brainLane === 1 ? 'NO HITTING IN CLASS!' : 'AS I WAS SAYING...', RED);
     }
   }
 };

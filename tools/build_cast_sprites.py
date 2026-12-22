@@ -28,13 +28,14 @@ HEIGHT = {
     "malky": 72, "murloc": 72, "gnome": 80, "whelp": 58, "chicken": 66, "tonberry": 68, "crab": 74,
     "motobug": 80, "buzzkill": 84, "cactus": 82, "scooterkid": 92, "kalle": 88, "glencoma": 92,
     "grok": 108, "sirafk": 104, "senga": 98, "barrylands": 104, "manspreader": 96, "knuckle": 102,
-    "segwey": 104, "floridaman": 102, "pramdad": 92, "tam": 96, "cliffhanger": 108,
+    "segwey": 104, "floridaman": 102, "pramdad": 92, "tam": 96, "owl": 116,
+    "neverbone": 108, "samuraibarry": 104,
 }
 HEAVY = {
     "sirafk", "senga", "barrylands", "manspreader", "knuckle", "segwey", "floridaman", "pramdad",
-    "tam", "grok", "cliffhanger",
+    "tam", "grok", "owl", "neverbone", "samuraibarry",
 }
-BOSSES = {"yujiro": 134, "yujiro-bare": 134, "sven": 120, "duke": 118, "leeroy": 116, "uglysonic": 104, "sephiganon": 126}
+BOSSES = {"yujiro": 134, "yujiro-bare": 134, "sven": 120, "duke": 118, "leeroy": 116, "uglysonic": 104, "necromancer": 122}
 
 
 # name: (source, row, talking crop, head-up display crop) as x, y, size in 1/96 of a tile width
@@ -42,11 +43,13 @@ FACES = {
     "duke": ("portraits-duke-leeroy", 0, (2, 0, 94), (18, 4, 66)),
     "leeroy": ("portraits-duke-leeroy", 1, (9, 8, 82), (18, 8, 56)),
     "uglysonic": ("portraits-uglysonic", 0, (10, 4, 86), (38, 22, 56)),
-    "sephiganon": ("portraits-sonic-seph", 1, (10, 8, 86), (14, 20, 62)),
+    "necromancer": ("portraits-necro-owl", 0, (2, 1, 92), (14, 2, 74)),
+    "owl": ("portraits-owl", 0, (1, -2, 92), (3, -3, 84)),
+    "neverbone": ("portraits-samurai", 0, (0, 4, 94), (8, 4, 76)),
+    "samuraibarry": ("portraits-samurai", 1, (1, -4, 94), (6, -5, 82)),
     "lucia": ("portraits-lucia-jason", 0, (9, 4, 82), (16, 12, 58)),
     "jason": ("portraits-lucia-jason", 1, (9, 8, 82), (18, 10, 58)),
     "anita": ("portraits-host-captain", 0, (6, 0, 90), (14, 14, 64)),
-    "captain": ("portraits-host-captain", 1, (6, 2, 90), (18, 18, 62)),
     "jock": ("portraits-e", 0, (6, 2, 90), (16, 12, 62)),
     "guild": ("portraits-e", 1, (8, 0, 90), (18, 6, 60)),
 }
@@ -238,6 +241,39 @@ def duke_horse(_: str = "") -> str:
     return f"duke-horse: {cell}"
 
 
+def steed(_: str = "") -> str:
+    """The Necromancer's horse: eight gallop frames of 128x96, kept where the source grid has them."""
+    rgba = key_out(Image.open(SRC / "necro-steed.webp"), "magenta")
+    r, g, b = (rgba[..., i] for i in range(3))
+    spill = np.maximum(np.minimum(r, b) - g, 0)  # the key colour shines through between the ribs
+    r -= spill
+    b -= spill
+    h, w = rgba.shape[0] // 2, rgba.shape[1] // 4
+    cells = [rgba[y * h:(y + 1) * h, x * w:(x + 1) * w] for y in range(2) for x in range(4)]
+    boxes = [[f(np.nonzero(c[..., 3] > 100)[a]) for f in (np.min, np.max) for a in (0, 1)] for c in cells]
+    frames = []
+    scale = 84 / max(b[2] - b[0] for b in boxes)
+    for cell, (top, left, bottom, right) in zip(cells, boxes):
+        art = shrink(cell[top:bottom + 1, left:right + 1], scale)
+        out = np.zeros((128, 128, 4))
+        x = min(max(1, round(64 + (left - w / 2) * scale)), 127 - art.shape[1])
+        # Both rows of the source share one ground line each; the lowest hoof of the row marks it.
+        row = boxes[:4] if len(frames) < 4 else boxes[4:]
+        foot = 94 - round((max(b[2] for b in row) - bottom) * scale)
+        out[foot + 1 - art.shape[0]:foot + 1, x:x + art.shape[1]] = art
+        frames.append(clean(grade(out))[:96])
+    path = SPRITES / "bone-steed.png"
+    square = [np.vstack([f, np.zeros((32, 128, 4))]) for f in frames]
+    write(square, path)
+    im = Image.open(path)
+    tight = Image.new("P", (512, 192), 0)
+    tight.putpalette(im.getpalette())
+    for row in range(2):
+        tight.paste(im.crop((0, row * 128, 512, row * 128 + 96)), (0, row * 96))
+    tight.save(path, transparency=0, optimize=True)
+    return "bone-steed: 128x96"
+
+
 def epilogue(_: str = "") -> str:
     """The giant head, the parts of its stretching chin and the still faces for box and health bar."""
     cell, foot, height = 208, 198, 176
@@ -299,10 +335,18 @@ def portrait(name: str) -> str:
 
     def crop(col: int, box: tuple, size: int) -> Image.Image:
         x, y, z = box
-        left, top = col * tw + x * unit, row * th + y * unit
-        area = (left, top, left + z * unit, top + z * unit)
-        tile = src.crop(tuple(round(v) for v in area)).resize((size, size), Image.LANCZOS)
-        return ImageOps.mirror(tile) if name == "uglysonic" else tile  # bosses look left, at the heroes
+        if y < 0:
+            tile_img = src.crop((round(col * tw), round(row * th), round((col + 1) * tw), round((row + 1) * th)))
+            pad = round(-y * unit)
+            padded = Image.new("RGB", (tile_img.width, tile_img.height + pad), tile_img.getpixel((4, 4)))
+            padded.paste(tile_img, (0, pad))
+            left, span = round(x * unit), round(z * unit)
+            tile = padded.crop((left, 0, left + span, span)).resize((size, size), Image.LANCZOS)
+        else:
+            left, top = col * tw + x * unit, row * th + y * unit
+            area = (left, top, left + z * unit, top + z * unit)
+            tile = src.crop(tuple(round(v) for v in area)).resize((size, size), Image.LANCZOS)
+        return ImageOps.mirror(tile) if name in ("uglysonic", "owl", "neverbone", "samuraibarry") else tile  # bosses look left, at the heroes
 
     out = f"portrait-boss-{name}-anim.png"
     roi = qa.build_portrait_roi_mask(out)
@@ -321,13 +365,13 @@ def portrait(name: str) -> str:
 
 def run(job: tuple) -> str:
     kind, name = job
-    return {"enemy": enemy, "boss": boss, "horse": duke_horse, "head": epilogue, "portrait": portrait}[kind](name)
+    return {"enemy": enemy, "boss": boss, "horse": duke_horse, "steed": steed, "head": epilogue, "portrait": portrait}[kind](name)
 
 
 if __name__ == "__main__":
     want = sys.argv[1:]
     jobs = [("enemy", n) for n, j in JOBS.items() if j["kind"] == "enemy"]
-    jobs += [("boss", n) for n in BOSSES] + [("horse", "duke-horse"), ("head", "jk-head")]
+    jobs += [("boss", n) for n in BOSSES] + [("horse", "duke-horse"), ("steed", "necro-steed"), ("head", "jk-head")]
     jobs += [("portrait", n) for n in FACES]
     if want:
         jobs = [j for j in jobs if j[1] in want or j[0] in want]

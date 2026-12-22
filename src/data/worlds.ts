@@ -329,7 +329,7 @@ const W2_3 = brawler({
   ],
   pickups: [{ type: 'irnbru', x: 1100, groundY: 312 }],
   waves: [
-    wave(0, 'w2-3-a', [foe('artgoth', 'right', 262, 200), foe('ghostwriter', 'right', 306, 800), foe('docker', 'left', 288, 1500)]),
+    wave(0, 'w2-3-a', [foe('artgoth', 'right', 262, 200), foe('tam', 'right', 306, 800), foe('docker', 'left', 288, 1500)]),
     wave(1, 'w2-3-boss', [foe('jk_draft', 'right', 284, 450)], { isBossWave: true })
   ],
   nextCutsceneId: 'jk_ritual'
@@ -481,7 +481,8 @@ const W3_5 = brawler({
     { type: 'clay_pot', x: 1150, groundY: 244 },
     { type: 'crystal_pedestal', x: 1700, groundY: 244, drop: 'hero_sword' },
     { type: 'clay_pot', x: 2040, groundY: 244, drop: 'haggis' },
-    { type: 'crystal_pedestal', x: 2640, groundY: 244, drop: 'buster_blade' }
+    { type: 'crystal_pedestal', x: 2640, groundY: 244, drop: 'buster_blade' },
+    { type: 'clay_pot', x: 2960, groundY: 244, drop: 'irnbru' }
   ],
   pickups: [{ type: 'hero_sword', x: 1100, groundY: 314 }],
   waves: [
@@ -495,7 +496,8 @@ const W3_5 = brawler({
       foe('darknut', 'left', 312, 900),
       foe('blackmage', 'right', 288, 1600),
       foe('tonberry', 'left', 286, 2200)
-    ])
+    ]),
+    wave(3, 'w3-5-tutorial', [foe('owl', 'right', 284, 450)], { isBossWave: true })
   ],
   nextStageId: 'w3-6'
 });
@@ -504,7 +506,7 @@ const W3_6 = brawler({
   id: 'w3-6',
   worldIndex: 2,
   stageNumber: 'W3-6',
-  title: 'ONE-WINGED PIG KING',
+  title: 'THE MYSTIC CRYSTAL',
   subtitle: 'BURNING CRYSTAL CATHEDRAL',
   visuals: buildStageTemplate('realm_cathedral'),
   music: 'fantasy_airship',
@@ -518,9 +520,9 @@ const W3_6 = brawler({
   pickups: [{ type: 'haggis', x: 1100, groundY: 312 }],
   waves: [
     wave(0, 'w3-6-a', [foe('darknut', 'right', 264, 200), foe('blackmage', 'right', 310, 700), foe('blackmage', 'left', 268, 1500), foe('cactus', 'left', 308, 2200)]),
-    wave(1, 'w3-6-boss', [foe('sephiganon', 'right', 284, 450)], { isBossWave: true })
+    wave(1, 'w3-6-boss', [foe('necromancer', 'right', 284, 450)], { isBossWave: true })
   ],
-  nextStageId: 'w3-7'
+  nextCutsceneId: 'necro_rises'
 });
 
 const W3_7 = brawler({
@@ -659,10 +661,7 @@ const W4_1 = brawler({
       foe('ghostwriter', 'right', 286, 1500),
       foe('segwey', 'left', 262, 2300)
     ]),
-    wave(3, 'w4-1-captain', [foe('cliffhanger', 'right', 284, 450)], {
-      isBossWave: true,
-      midReinforcements: [foe('ghostwriter', 'left', 262, 300), foe('ghostwriter', 'right', 314, 1000)]
-    })
+    wave(3, 'w4-1-patrol', [foe('neverbone', 'right', 276, 450), foe('samuraibarry', 'right', 304, 450)], { isBossWave: true })
   ],
   nextStageId: 'w4-2'
 });

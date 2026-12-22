@@ -193,6 +193,7 @@ function buildStreamableAssets(): Record<string, AssetSpec> {
   add(imgSpec('portrait-jk-head', 'assets/art/portrait-jk-head.png'));
   add(imgSpec('hud-jk-head', 'assets/art/hud-jk-head.png'));
   add(sheetSpec('chin-parts', 'assets/sprites/chin-parts.png', 208, 208));
+  add(sheetSpec('bone-steed', 'assets/sprites/bone-steed.png', 128, 96));
   for (const def of Object.values(ENEMY_DEFS)) {
     const size = resolveEntitySize(def);
     for (const key of [def.textureKey, def.rageTextureKey]) {
@@ -274,6 +275,7 @@ function addEnemyBundle(keys: Set<string>, enemyType: EnemyType): void {
   if (def.portraitKey) addPortraitBundle(keys, def.portraitKey);
   if (def.hudKey) pushStreamableKey(keys, def.hudKey);
   if (def.brain === 'epilogue') pushStreamableKey(keys, 'chin-parts');
+  if (def.brain === 'necromancer') pushStreamableKey(keys, 'bone-steed');
   if (def.nextForm === 'jk_beast') pushStreamableKey(keys, 'mutation-jk');
   if (def.nextForm) addEnemyBundle(keys, def.nextForm);
 }

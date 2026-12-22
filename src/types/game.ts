@@ -82,7 +82,8 @@ export type EnemyShotKind =
   | 'fireball'
   | 'page'
   | 'chicken'
-  | 'flash';
+  | 'flash'
+  | 'steed';
 
 export type EnemyType =
   // Glasgow regulars and the Berlin night shift
@@ -95,10 +96,10 @@ export type EnemyType =
   // Retcon Realms
   | 'murloc' | 'grok' | 'gnome' | 'sirafk' | 'whelp' | 'leeroy'
   | 'motobug' | 'buzzkill' | 'crab' | 'knuckle' | 'uglysonic'
-  | 'chicken' | 'tonberry' | 'cactus' | 'darknut' | 'blackmage' | 'sephiganon'
+  | 'chicken' | 'tonberry' | 'cactus' | 'darknut' | 'blackmage' | 'owl' | 'necromancer'
   | 'floridaman' | 'streamer' | 'rolex' | 'segwey'
   // Finale
-  | 'ghostwriter' | 'cliffhanger' | 'jk_draft' | 'jk' | 'jk_beast' | 'jk_head';
+  | 'ghostwriter' | 'neverbone' | 'samuraibarry' | 'jk_draft' | 'jk' | 'jk_beast' | 'jk_head';
 
 export type BikerKind = 'glasgow' | 'berlin' | 'fantasy';
 
@@ -314,7 +315,7 @@ export type EnemyRole =
   | 'boss_duke'
   | 'boss_leeroy'
   | 'boss_sonic'
-  | 'boss_seph'
+  | 'boss_necro'
   | 'boss_sven'
   | 'boss_baki'
   | 'boss_yujiro'
@@ -323,7 +324,7 @@ export type EnemyRole =
 
 export type EnemyBrainId =
   | 'ram' | 'fine' | 'quiet_hours' | 'sleeper' | 'thief' | 'cucco' | 'buzzkill' | 'slowmo' | 'phase'
-  | 'leeroy' | 'pinball' | 'longsword' | 'epilogue';
+  | 'leeroy' | 'pinball' | 'necromancer' | 'abstinence' | 'tutorial' | 'epilogue';
 
 export interface EnemyTuning {
   windupMs?: number;
@@ -737,6 +738,8 @@ export interface CutsceneLine {
   text: string;
   accentColor: number;
   style?: 'normal' | 'baki_narrator' | 'corvid_mystic';
+  /** The picture shakes and it sounds like a punch when this line starts. */
+  impact?: boolean;
 }
 
 export type CutsceneNextScene =

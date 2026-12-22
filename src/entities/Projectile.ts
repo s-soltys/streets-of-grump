@@ -120,7 +120,7 @@ export class ProjectileEntity {
     if (isEnemyShot(kind)) {
       this.shot = ENEMY_SHOTS[kind];
       this.slashColor = this.shot.trail;
-      texture = 'enemy-shots';
+      texture = this.shot.sheet ?? 'enemy-shots';
       frame = this.shot.frames[0];
       speed = thrownOpts?.speed ?? this.shot.speed;
       life = this.shot.lifeMs;
@@ -258,7 +258,7 @@ export class ProjectileEntity {
     this.lifeMs = life;
     this.launchLifeMs = life;
 
-    const sw = kind === 'corvid_swoop' ? 30 : kind === 'thrown_weapon' ? 24 : kind === 'grenade_lob' ? 18 : 16;
+    const sw = this.shot?.tramples ? 84 : kind === 'corvid_swoop' ? 30 : kind === 'thrown_weapon' ? 24 : kind === 'grenade_lob' ? 18 : 16;
     const sh = 6;
     if (scene.textures.exists('shadow-soft')) {
       this.shadow = scene.add.image(Math.round(x), Math.round(groundY + 2), 'shadow-soft');
@@ -277,6 +277,7 @@ export class ProjectileEntity {
     this.sprite = scene.add.sprite(Math.round(x), Math.round(groundY - z), texture, frame);
     this.sprite.setFlipX(facing === -1);
     this.sprite.setScale(scaleX, scaleY);
+    if (this.shot?.tramples) this.sprite.setOrigin(0.5, 1);
     if (initAngle !== 0) this.sprite.setAngle(initAngle);
     if (tint !== 0xffffff) {
       this.sprite.setTint(tint);

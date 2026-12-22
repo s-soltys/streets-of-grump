@@ -183,6 +183,10 @@ export class CutsceneScene extends Phaser.Scene {
     this.lineDone = false;
     this.portraitTalk.startLine(line.portraitKey, line.text, 0);
     this.nextHint.setVisible(false);
+    if (line.impact) {
+      fmSynth.sfx('hit_heavy');
+      this.cameras?.main?.shake(220, 0.012);
+    }
 
     const dlgBox = this.children.getByName('dlg-box') as Phaser.GameObjects.Rectangle | null;
     if (dlgBox) {

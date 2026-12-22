@@ -24,7 +24,7 @@ const duke = voice('THE DUKE', 'portrait-duke', 'right', 0x5fb39c);
 const guild = voice('GUILD LEADER', 'portrait-guild', 'right', 0x94a3b8);
 const leeroy = voice('LEEROY JENKINS', 'portrait-leeroy', 'right', 0xfacc15);
 const sonic = voice('UGLY SONIC', 'portrait-uglysonic', 'right', 0x60a5fa);
-const seph = voice('SEPHIGANON', 'portrait-sephiganon', 'right', 0x4ade80);
+const necro = voice('THE NECROMANCER', 'portrait-necromancer', 'right', 0x4ade80);
 const lucia = voice('LUCIA', 'portrait-lucia', 'right', 0xfb7185);
 const jason = voice('JASON', 'portrait-jason', 'right', 0x2dd4bf);
 
@@ -260,15 +260,40 @@ const SCENES = {
     ...toStage('w3-5')
   },
   ffzelda_boss: {
-    title: 'ONE-WINGED PIG KING',
+    title: 'THE MYSTIC CRYSTAL',
     art: 'ffzelda-boss',
     panelFocusY: 84,
     lines: [
-      seph('I SHALL NEVER BE A MEMORY. ALSO I WOULD LIKE THAT TRIANGLE.'),
-      danny('YOUR HAIR IS INCREDIBLE. WHAT DO YOU USE?'),
-      seph('...DESPAIR. AND CONDITIONER.')
+      danny('A GIRL IN A CRYSTAL! WE FOUND HER! PARTY IS BACK ON!'),
+      necro('NO. THAT IS A DIFFERENT KIDNAPPING. YOURS IS ONE WORLD FURTHER.'),
+      danny('...AWKWARD. BUT NOW WE HAVE SEEN IT, WE HAVE TO DO SOMETHING.')
     ],
     ...toStage('w3-6', true)
+  },
+  // Plays after every fight against him, whoever won it.
+  necro_rises: {
+    title: 'A NECROMANCER ALWAYS GETS UP',
+    art: 'necro-rises',
+    panelFocusY: 120,
+    lines: [
+      necro('HA! YOU CANNOT BEAT ME! GETTING UP AGAIN IS MY ENTIRE JOB!'),
+      danny('THEN I SHALL DEFEAT YOU WITH THE POWER OF LOVE!'),
+      brian('... (HAS A BETTER IDEA. TAKES DANNY BY THE ANKLES.)'),
+      danny('BRIAN? WHY IS EVERYTHING UPSIDE DOWN? BRIAN?!')
+    ],
+    ...toCutscene('necro_finish')
+  },
+  necro_finish: {
+    title: 'THE POWER OF DANNY',
+    art: 'necro-finish',
+    panelFocusY: 120,
+    lines: [
+      { ...danny('OW! BRIAN! THAT IS! MY! FACE!'), impact: true },
+      { ...necro('STOP HITTING ME WITH YOUR FRIEND!'), impact: true },
+      { ...brian('... (ONE MORE. FOR THE CHOIR.)'), impact: true },
+      arin('THE PRINCESS IS FREE! SHE SAYS THANK YOU, AND PLEASE PUT HIM DOWN.')
+    ],
+    ...toStage('w3-7')
   },
   gta_getaway: {
     title: 'THE GETAWAY',

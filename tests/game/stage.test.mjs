@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test, { after, before } from 'node:test';
 import { chromium } from 'playwright';
 import { openGame } from './fixture.mjs';
@@ -676,4 +677,117 @@ test('Title and stage actors stay grounded, 2P HUD clears badges, and Corvid awa
   assert.equal(coopHud.x, 240);
   assert.equal(coopHud.y, 69);
   assert.ok(coopHud.w <= 150, `expected 2P enemy pill width <= 150, got ${coopHud.w}`);
+});
+
+/** Stands in the boss fight with the entrance talked through. */
+async function bossFight(t, stage) {
+  const { page } = await openGame(browser, t, `?stage=${stage}&boss=1&corvid=1`);
+  await page.evaluate(() => {
+    window.scn = game.scene.getScene('StageScene');
+    window.boss = type => scn.enemies.find(e => e.def.type === type && !e.dead);
+    for (let i = 0; i < 1500; i++) {
+      step(1);
+      if (scn.enemies.some(e => e.def.isBoss) && !scn.bossDirector.isEntranceActive()) break;
+    }
+    // Nobody gets hurt in here unless a test wants it.
+    window.calm = (frames, each) => {
+      for (let i = 0; i < frames; i++) {
+        for (const f of scn.fighters) { f.hp = f.def.maxHp ?? 100; f.invulnMs = 500; }
+        step(1);
+        each?.();
+      }
+    };
+  });
+  return page;
+}
+
+test('the Necromancer calls his horse, and the fight leads to the cutscene where Brian finishes him with Danny', async t => {
+  const page = await bossFight(t, 'w3-6');
+  const ride = await page.evaluate(() => {
+    const seen = { steed: false, frames: new Set(), hits: 0 };
+    calm(600, () => {
+      const horse = scn.projectiles.find(p => p.kind === 'steed' && p.active);
+      if (!horse) return;
+      seen.steed = horse.sprite.texture.key === 'bone-steed';
+      seen.frames.add(horse.sprite.frame.name);
+    });
+    return { steed: seen.steed, frames: seen.frames.size };
+  });
+  assert.equal(ride.steed, true);
+  assert.ok(ride.frames >= 6, `only ${ride.frames} gallop frames`);
+
+  const trail = await page.evaluate(async () => {
+    const necro = boss('necromancer');
+    necro.awake = true;
+    necro.brainStep = 0;
+    necro.state = 'idle';
+    necro.hp = 1;
+    necro.takeDamage(5, 1, false, true);
+    scn.checkFinalDefeatDrama(necro);
+    const visited = [];
+    for (let i = 0; i < 3000 && visited.at(-1) !== 'w3-7'; i++) {
+      await stepAsync(1);
+      const s = current();
+      const id = s?.scene.key === 'CutsceneScene' ? s.def.id : s?.stageDef?.id;
+      if (id && id !== visited.at(-1)) visited.push(id);
+      const enter = s?.inputMgr?.keys?.ENTER;
+      if (enter) enter.isDown = i % 28 < 4;
+    }
+    return visited;
+  });
+  assert.deepEqual(trail, ['w3-6', 'necro_rises', 'necro_finish', 'w3-7']);
+});
+
+test('The Tutorial cannot be hurt before it has finished explaining', async t => {
+  const page = await bossFight(t, 'w3-5');
+  const lesson = await page.evaluate(() => {
+    const owl = boss('owl');
+    calm(20);
+    const before = owl.hp;
+    owl.takeDamage(30, 1, false, true);
+    const during = owl.hp;
+    let guard = 0;
+    while (owl.brainStep !== 4 && guard++ < 900) calm(1);
+    owl.takeDamage(30, 1, false, true);
+    return { before, during, after: owl.hp, state: owl.state };
+  });
+  assert.equal(lesson.during, lesson.before);
+  assert.equal(lesson.state, 'hurt');
+  assert.ok(lesson.after <= lesson.before - 29, `${lesson.after} of ${lesson.before}`);
+});
+
+test('the Samurai Abstinence Patrol fights as a pair, offers a truce and only loses together', async t => {
+  const page = await bossFight(t, 'w4-1');
+  const fight = await page.evaluate(() => {
+    const [arin, barry] = [boss('neverbone'), boss('samuraibarry')];
+    calm(30);
+    const roles = [arin.duoRole, barry.duoRole].sort();
+    arin.hp = arin.maxHp * 0.4;
+    barry.hp = barry.maxHp * 0.4;
+    calm(3);
+    const truce = [arin.brainStep, barry.brainStep];
+    calm(200);
+    const broken = [arin.brainStep, barry.brainStep];
+    arin.state = 'idle';
+    arin.hp = 1;
+    arin.takeDamage(9, 1, false, true);
+    scn.checkFinalDefeatDrama(arin);
+    calm(30);
+    const alone = [scn.defeatDramaMode, barry.duoRole];
+    barry.state = 'idle';
+    barry.hp = 1;
+    barry.takeDamage(9, 1, false, true);
+    scn.checkFinalDefeatDrama(barry);
+    return { roles, truce, broken, alone, end: scn.defeatDramaMode };
+  });
+  assert.deepEqual(fight.roles, ['primary', 'support']);
+  assert.deepEqual(fight.truce, [1, 1]);
+  assert.deepEqual(fight.broken, [2, 2]);
+  assert.deepEqual(fight.alone, ['none', 'solo']);
+  assert.equal(fight.end, 'boss_final');
+});
+
+test('ghosts stay out of every world before the fleet', async () => {
+  const source = await readFile('src/data/worlds.ts', 'utf8');
+  assert.ok(!source.slice(0, source.indexOf("id: 'w4-1'")).includes('ghostwriter'));
 });

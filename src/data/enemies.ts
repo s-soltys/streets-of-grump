@@ -52,6 +52,23 @@ function grunt(type: EnemyType, displayName: string, spec: GruntSpec, extra: Par
   };
 }
 
+function patrolman(type: EnemyType, displayName: string, spec: GruntSpec): EnemyDef {
+  return grunt(type, displayName, spec, {
+    sizeClass: 'heavy',
+    portraitKey: `portrait-${type}`,
+    hudKey: `hud-${type}`,
+    bars: 2,
+    isBoss: true,
+    isMidBoss: true,
+    canBeGrappled: false,
+    canBlock: true,
+    guardFrame: 0,
+    brain: 'abstinence',
+    sizeOverride: { superArmorHits: 2 },
+    tuning: { chargeSpeed: 260, chargeMs: 540 }
+  });
+}
+
 /** A boss on one of the 4x5 sheets (idle, wind-up, strikes, guard, roar, dizzy). */
 function boss(
   type: EnemyType,
@@ -594,12 +611,25 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     hover: true,
     role: 'caster'
   },
-  sephiganon: boss(
-    'sephiganon',
-    'SEPHIGANON',
-    { sheet: 'boss-sephiganon', portrait: 'sephiganon', cell: 208, h: 126, halfWidth: 40 },
-    { role: 'boss_seph', hp: 430, bars: 4, speed: 78, reach: 122, dmg: 20, cooldown: 1200, score: 11000 },
-    { brain: 'longsword', canBlock: true, guardFrame: 14, tuning: { windupMs: 420, chargeWindupMs: 420, chargeSpeed: 260, chargeMs: 560 } }
+  /** Will not fight before everybody has heard the explanation. */
+  owl: grunt('owl', 'THE TUTORIAL', { role: 'midboss', h: 116, hp: 210, speed: 70, reach: 66, dmg: 15, cooldown: 1150, score: 5000 }, {
+    sizeClass: 'heavy',
+    portraitKey: 'portrait-owl',
+    hudKey: 'hud-owl',
+    bars: 2,
+    isBoss: true,
+    isMidBoss: true,
+    canBeGrappled: false,
+    brain: 'tutorial',
+    sizeOverride: { superArmorHits: 2, hurtboxRadiusX: 36 },
+    tuning: { windupMs: 380, chargeSpeed: 240, chargeMs: 620 }
+  }),
+  necromancer: boss(
+    'necromancer',
+    'THE NECROMANCER',
+    { sheet: 'boss-necromancer', portrait: 'necromancer', cell: 160, h: 122, halfWidth: 34 },
+    { role: 'boss_necro', hp: 430, bars: 4, speed: 78, reach: 112, dmg: 20, cooldown: 1200, score: 11000 },
+    { brain: 'necromancer', canBlock: true, guardFrame: 14, tuning: { windupMs: 420, chargeWindupMs: 420, chargeSpeed: 260, chargeMs: 560 } }
   ),
   floridaman: grunt('floridaman', 'FLORIDA MAN', { role: 'caster', h: 102, hp: 84, speed: 72, reach: 52, dmg: 14, cooldown: 1750, score: 720 }, {
     sizeClass: 'heavy',
@@ -628,19 +658,9 @@ export const ENEMY_DEFS: Record<EnemyType, EnemyDef> = {
     tuning: { shot: { kind: 'page' } },
     cry: 'NO CREDIT! AS USUAL!'
   }),
-  cliffhanger: grunt('cliffhanger', 'CPT. CLIFFHANGER', { role: 'midboss', h: 108, hp: 250, speed: 86, reach: 70, dmg: 17, cooldown: 1100, score: 4000 }, {
-    sizeClass: 'heavy',
-    portraitKey: 'portrait-captain',
-    hudKey: 'hud-captain',
-    bars: 2,
-    isBoss: true,
-    isMidBoss: true,
-    canBeGrappled: false,
-    canBlock: true,
-    guardFrame: 0,
-    sizeOverride: { superArmorHits: 2 },
-    tuning: { chargeSpeed: 260, chargeMs: 560 }
-  }),
+  /** The Samurai Abstinence Patrol: everything Ninja Sex Party is not. They only come as a pair. */
+  neverbone: patrolman('neverbone', 'ARIN NEVERBONE', { role: 'midboss', h: 108, hp: 210, speed: 80, reach: 68, dmg: 17, cooldown: 1200, score: 4000 }),
+  samuraibarry: patrolman('samuraibarry', 'SAMURAI BARRY', { role: 'midboss', h: 98, hp: 170, speed: 96, reach: 86, dmg: 13, cooldown: 1250, score: 4000 }),
   /** The cliff in Glasgow: one short round, then she leaves. */
   jk_draft: { ...ROWLING, type: 'jk_draft', maxHp: 190, bars: 2, scoreValue: 4000, nextForm: undefined, escapes: true },
   jk: ROWLING,

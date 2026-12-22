@@ -24,6 +24,7 @@ const CHAR_MS = 26;
 const NAME_MS = 2400;
 const NAME_LEAST_MS = 1200;
 const SKIP_GUARD_MS = 160;
+const PARTNER_GAP_PX = 58;
 
 const BOX_Y = GAME_HEIGHT - 34;
 const BOX_W = 440;
@@ -32,6 +33,8 @@ const BOX_H = 52;
 export interface BossEntranceCallbacks {
   /** Undefined until the wave has spawned the boss. */
   getBoss: () => EnemyEntity | undefined;
+  /** Whoever walks on beside the boss. */
+  getPartner?: () => EnemyEntity | undefined;
   getMarkX: () => number;
   getBounds: () => readonly [number, number, number, number];
   /** Every frame while a rooted boss is still coming up. */
@@ -76,6 +79,7 @@ export class BossEntrance {
       const rushed = skipped || this.stepMs >= WALK_LIMIT_MS;
       const arrived = boss.walkToMark(this.cb.getMarkX(), rushed ? 60 : dtSec, this.cb.getBounds());
       boss.setSilhouette(!arrived);
+      this.bringPartner(this.cb.getMarkX(), rushed ? 60 : dtSec);
       if (boss.def.rooted && !arrived) this.cb.onRise?.();
       if (arrived) this.sayLine('lineA', this.def.lines[0], boss);
       return true;
@@ -83,6 +87,7 @@ export class BossEntrance {
 
     const boss = this.cb.getBoss();
     boss?.walkToMark(boss.worldX, dtSec, this.cb.getBounds());
+    if (boss) this.bringPartner(boss.worldX, skipped ? 60 : dtSec);
 
     if (this.step === 'lineA' || this.step === 'lineB') {
       const line = this.def.lines[this.step === 'lineA' ? 0 : 1];
@@ -95,6 +100,7 @@ export class BossEntrance {
         this.setStep('name');
         fmSynth.sfx('boss_warning');
         boss?.playRoar(NAME_MS);
+        this.cb.getPartner?.()?.playRoar(NAME_MS);
         this.cb.onName(this.def);
       }
       return true;
@@ -107,6 +113,12 @@ export class BossEntrance {
       return false;
     }
     return true;
+  }
+
+  private bringPartner(bossMarkX: number, dtSec: number): void {
+    const partner = this.cb.getPartner?.();
+    if (!partner) return;
+    partner.setSilhouette(!partner.walkToMark(bossMarkX - PARTNER_GAP_PX, dtSec, this.cb.getBounds()));
   }
 
   private setStep(step: Step): void {

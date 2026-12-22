@@ -62,14 +62,14 @@ const BOSS_STRIDE_PX: Partial<Record<EnemyType, number>> = {
   duke: 80,
   leeroy: 78,
   uglysonic: 74,
-  sephiganon: 80,
+  necromancer: 80,
   jk_draft: 72,
   jk: 72,
   jk_beast: 118
 };
 
 const CHARGING_ROLES: ReadonlySet<EnemyRole> = new Set<EnemyRole>([
-  'rusher', 'midboss', 'boss_duke', 'boss_leeroy', 'boss_sonic', 'boss_seph', 'boss_sven', 'boss_baki', 'boss_yujiro', 'boss_beast'
+  'rusher', 'midboss', 'boss_duke', 'boss_leeroy', 'boss_sonic', 'boss_necro', 'boss_sven', 'boss_baki', 'boss_yujiro', 'boss_beast'
 ]);
 
 const AFTERIMAGE_TINT: Partial<Record<EnemyRole, number>> = {
@@ -175,6 +175,8 @@ export class EnemyEntity {
   private world?: EnemyWorld;
   public brainMs = 0;
   public brainCount = 0;
+  public brainStep = 0;
+  public brainLane = 0;
   public wanderX: number;
   public awake = false;
   /** Attacks go straight through. */
@@ -1010,7 +1012,7 @@ export class EnemyEntity {
     if (this.def.role === 'boss_sonic') {
       return !inMelee || roll < 0.4 ? 'charge' : 'attack1';
     }
-    if (this.def.role === 'boss_seph') {
+    if (this.def.role === 'boss_necro') {
       if (!inMelee) return 'charge';
       if (roll < 0.22) return 'guard';
       return phase >= 2 && roll < 0.42 ? 'slam' : 'attack1';
@@ -2090,7 +2092,7 @@ export class EnemyEntity {
   private getBossAuraColor(): number {
     if (this.def.role === 'boss_yujiro') return 0xef4444;
     if (this.def.role === 'boss_sven' || this.def.role === 'boss_sonic') return 0x38bdf8;
-    if (this.def.role === 'boss_seph') return 0x84cc16;
+    if (this.def.role === 'boss_necro') return 0x4ade80;
     if (this.def.role === 'boss_leeroy') return 0xffcf44;
     if (this.isRowling()) return 0xc084fc;
     return 0xf97316;

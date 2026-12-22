@@ -95,30 +95,6 @@
    "ref": "cast:uglysonic",
    "key": "magenta"
   },
-  "sephiganon": {
-   "kind": "bossPoses",
-   "who": "a tall villain merging a green-skinned desert warlord with tusks and gold jewellery and an elegant swordsman: long silver hair, one black feathered wing, long black leather coat with red desert patterns, an absurdly long thin katana.",
-   "windup": "katana drawn back at hip height",
-   "strike": "long horizontal katana slash",
-   "strike2": "downward plunging stab",
-   "guard": "katana held flat in front of the body",
-   "roar": "one-winged pose with the wing spread and the katana raised",
-   "ref": "shot:ffzelda-boss",
-   "crop": [
-    0.45,
-    0.15,
-    1,
-    0.95
-   ],
-   "key": "magenta"
-  },
-  "sephiganon-walk": {
-   "kind": "bossWalk",
-   "who": "a tall villain merging a green-skinned desert warlord with tusks and gold jewellery and an elegant swordsman: long silver hair, one black feathered wing, long black leather coat with red desert patterns, an absurdly long thin katana.",
-   "gait": "slow menacing walk",
-   "ref": "cast:sephiganon",
-   "key": "magenta"
-  },
   "pramdad": {
    "kind": "enemy",
    "who": "a hipster dad with beard, man bun, green jacket and backpack who pushes an armoured black luxury pram; the pram is always in front of him.",
@@ -452,15 +428,6 @@
    "crop": null,
    "key": "green"
   },
-  "cliffhanger": {
-   "kind": "enemy",
-   "who": "a dashing sky pirate captain with a feathered hat, long red coat with gold trim, eye patch, a hook in one hand and a cutlass in the other.",
-   "windup": "cutlass raised high",
-   "strike": "cutlass thrust forward in a deep lunge",
-   "ref": null,
-   "crop": null,
-   "key": "green"
-  },
   "stage-prenzlberg": {
    "kind": "stage",
    "where": "Prenzlauer Berg, Berlin, on a warm early evening.",
@@ -562,12 +529,6 @@
    "a": "a living 19th century bronze statue of a noble duke: green-brown weathered bronze skin, sideburns, military uniform with cape and medals, curved sabre, and an ordinary orange-and-white plastic traffic cone sitting on the head like a hat.",
    "b": "a paladin in golden plate with wild blond mullet and moustache",
    "ref": "cast:duke"
-  },
-  "portraits-sonic-seph": {
-   "kind": "portraits",
-   "a": "a parody hedgehog mascot with blue fur, blue spikes, tiny separate human eyes and human teeth",
-   "b": "a green-skinned warlord with small tusks, long silver hair, gold jewellery and a high black leather collar",
-   "ref": "cast:uglysonic"
   },
   "portraits-lucia-jason": {
    "kind": "portraits",
@@ -1166,6 +1127,106 @@
    "change": "Change ONLY the body of the man: he is now ENORMOUSLY muscular, a heavyweight strongman and bodybuilder. Neck as wide as his head, high trapezius, boulder shoulders almost twice as wide as before, a huge deep chest that stretches the black t-shirt tight, massive bare arms with thick biceps, triceps and forearms, big fists, broad back, tight waist (NOT fat, no belly), thick thighs that fill the blue jeans. The sleeves of his burgundy hoodie are torn off at the shoulders, so both arms are bare skin down to the fists; the hoodie is open over the black t-shirt and its hood lies on his back. Head and face stay the SAME size and the same man: messy dark-brown hair with one bright blond streak at the front, dark goatee, grumpy brow. Same blue jeans, same red and white sneakers. Same natural colours, shading and thin dark contours as the reference: a grounded early 1990s arcade fighter, NOT cartoon, NOT manga. The SECOND reference image shows this same man already redrawn, ONE figure only: copy his mass, arms, thighs, clothes and colours exactly into all 8 cells, but take every pose only from the first image. These are steps of ONE slow walk to the right. Copy the place of both legs and both arms in every cell exactly from the first image; in cells 1 and 2 the legs are close together, one foot passing the other, NOT a wide stance.",
    "look": "cast:arin-a",
    "lookCrop": [
+    0,
+    0,
+    0.25,
+    0.5
+   ]
+  },
+  "necromancer": {
+   "kind": "bossPoses",
+   "who": "the Necromancer: a man in his early thirties of average athletic build with the face of the man on the LEFT of the reference: strong square jaw, broad nose, dark stubble, short messy tousled dark brown hair standing up at the front; black war paint smeared as a wide band across both eyes, with thin streaks running up the forehead and down the cheeks. A long plum purple cloak with a wide flat collar, tied with a knot at the throat, over a black short-sleeved shirt; bare forearms; a heavy silver chain with a big ornate silver medallion on the chest and a short necklace of small bones; black trousers and black boots. No crown, no hat, no long hair, no beard, no armour. His back hand always holds a finger-long pointed white crystal; his front hand holds a very long scythe with a handle of bones and a plain steel blade. The LEFT picture of the reference shows his face, war paint, cloak and jewellery. The fighters on the RIGHT of the reference only show the art style of the game: realistic adult anatomy about seven heads tall, small head, soft shaded volumes, natural slightly dark colours, thin dark contours; NOT cartoon, NOT comic, no thick black outlines; do not draw any of those people.",
+   "windup": "scythe drawn far back behind the shoulder, cape swinging",
+   "strike": "wide horizontal scythe swing, the blade far out to the right",
+   "strike2": "scythe blade driven down into the ground in front of him",
+   "guard": "cloak pulled in front of his body like a shield, only his painted eyes visible above it",
+   "roar": "arms spread wide, cloak spread like wings, white crystal held up high in one hand, scythe in the other, laughing",
+   "ref": "file:assets-src/reference/necromancer.png",
+   "key": "green",
+   "ref2": "cast:style-heroes"
+  },
+  "necromancer-walk": {
+   "kind": "bossWalk",
+   "who": "the Necromancer: a man in his early thirties of average athletic build: strong square jaw, broad nose, dark stubble, short messy tousled dark brown hair standing up at the front; black war paint smeared as a wide band across both eyes, with thin streaks running up the forehead and down the cheeks. A long plum purple cloak with a wide flat collar, tied with a knot at the throat, over a black short-sleeved shirt; bare forearms; a heavy silver chain with a big ornate silver medallion on the chest and a short necklace of small bones; black trousers and black boots. No crown, no hat, no long hair, no beard, no armour. His back hand always holds a finger-long pointed white crystal; his front hand holds a very long scythe with a handle of bones and a plain steel blade.",
+   "gait": "slow stately walk",
+   "ref": "cast:necromancer",
+   "key": "green"
+  },
+  "necro-steed": {
+   "kind": "grid",
+   "cols": 4,
+   "rows": 2,
+   "what": "The object in every cell is the SAME skeleton horse of a necromancer, in strict side view facing RIGHT: bare yellowed bones, empty eye sockets with a green glow, a mane, tail and hooves of green fire attached to the bones, a torn dark saddle cloth, NO rider. The 8 cells are 8 frames of ONE smooth gallop cycle to the right, identical size and height, whole horse visible in every cell.",
+   "ref": null,
+   "crop": null,
+   "key": "magenta"
+  },
+  "owl": {
+   "kind": "enemy",
+   "who": "a gigantic pompous old great horned owl, as tall as a grown man and very round: brown and cream barred plumage, long ear tufts, big amber eyes, small round brass reading glasses on the beak, a black academic mortarboard cap with a golden tassel, thick feathered legs with big talons; it holds a long rolled parchment scroll in its right wing like a pointer. A real owl with real feathers, very self-important.",
+   "windup": "scroll raised high above the head with the wing",
+   "strike": "smacking down with the rolled scroll in front of it",
+   "ref": "cast:style-heroes",
+   "crop": null,
+   "key": "green",
+   "style": "creature"
+  },
+  "neverbone": {
+   "kind": "enemy",
+   "who": "Arin Neverbone, the strict double of Arin: a huge broad bodybuilder frame; shoulder-length dark brown hair with one dirty-blonde streak at the tips, bright red headband with a long ribbon knot at the back, thin moustache and small pointed chin beard, frown. He wears a loose bubblegum-pink martial arts jacket with a pale lavender collar and lavender belt, closed over the chest, wide baggy pink trousers gathered at the ankle, striped lavender ankle wraps and purple cloth shoes; a sheathed sword in a dark red scabbard hangs at his hip in every picture and is never drawn. He fights with his bare hands: front hand open, palm forward in a stop gesture, rear hand a fist at the hip; in ALL FOUR pictures of row 1 his hands are held exactly the same way. The LEFT picture of the reference shows his face, hair and costume. The fighters on the RIGHT of the reference only show the art style of the game: realistic adult anatomy about seven heads tall, small head, soft shaded volumes, natural slightly dark colours, thin dark contours; NOT cartoon, NOT comic, no thick black outlines; do not draw any of those people.",
+   "windup": "open hand drawn far back beside the head, body coiled",
+   "strike": "long lunge with an open-palm strike stretched far out in front",
+   "ref": "file:assets-src/reference/neverbone.png",
+   "ref2": "cast:style-heroes",
+   "key": "green"
+  },
+  "samuraibarry": {
+   "kind": "enemy",
+   "who": "Samurai Barry, a slim, very proper samurai: stern face, pale blue eyes, short full brown beard, short brown fringe under a black samurai helmet with black neck guards on both sides and two angular golden horns joined by a small golden padlock in the middle of the forehead. Crimson red armoured jacket with a flared skirt with golden edges, black shirt and black elbow parts, red forearm guards, black gloves, black belt with a round white buckle crossed out in red, wide baggy black trousers, tall black boots with a golden band at the top. He holds a long straight katana with both hands; in ALL FOUR pictures of row 1 the sword points diagonally up in front of him in exactly the same way. The LEFT picture of the reference shows his face, helmet, armour and sword. The fighters on the RIGHT of the reference only show the art style of the game: realistic adult anatomy about seven heads tall, small head, soft shaded volumes, natural slightly dark colours, thin dark contours; NOT cartoon, NOT comic, no thick black outlines; do not draw any of those people.",
+   "windup": "katana raised high with both hands",
+   "strike": "deep lunge, long straight sword cut in front of him",
+   "ref": "file:assets-src/reference/samuraibarry.png",
+   "key": "green",
+   "ref2": "cast:style-heroes"
+  },
+  "portraits-necro-owl": {
+   "kind": "portraits",
+   "a": "the Necromancer with exactly the face of the man on the LEFT of the reference: strong square jaw, broad nose, dark stubble, short messy tousled dark brown hair, black war paint smeared as a wide band across both eyes with thin streaks up the forehead and down the cheeks, plum purple cloak with wide flat collar tied at the throat, black shirt, heavy silver chain; no crown, no long hair, cold smile",
+   "b": "a gigantic pompous great horned owl with small round brass reading glasses, long ear tufts, amber eyes and a black academic mortarboard cap with golden tassel; only the beak moves",
+   "ref": "file:assets-src/reference/necromancer.png",
+   "ref2": "cast:necromancer",
+   "crop2": [
+    0,
+    0,
+    0.25,
+    0.5
+   ]
+  },
+  "portraits-owl": {
+   "kind": "portraits",
+   "a": "EXACTLY the gigantic pompous old great horned owl of the reference image, seen close up with the whole mortarboard cap visible inside the tile: brown and cream barred feathers on chest and shoulders, long ear tufts, big amber eyes, small round brass reading glasses on the beak, a black academic mortarboard cap with golden tassel; NO cloak, NO clothes, NO chain, bare owl feathers only; realistic painted early 1990s arcade portrait with soft shaded volumes and thin dark contours, not cartoon; only the beak moves",
+   "b": "the same gigantic pompous old great horned owl of the reference image, whole mortarboard cap visible inside the tile: brown and cream barred feathers on chest and shoulders, long ear tufts, big amber eyes, small round brass reading glasses on the beak, a black academic mortarboard cap with golden tassel; NO cloak, NO clothes, NO chain, bare owl feathers only; realistic painted early 1990s arcade portrait with soft shaded volumes and thin dark contours, not cartoon; only the beak moves",
+   "ref": "cast:owl",
+   "crop": [
+    0,
+    0,
+    0.25,
+    0.5
+   ]
+  },
+  "portraits-samurai": {
+   "kind": "portraits",
+   "a": "the pink fighter on the LEFT of the reference: shoulder-length dark brown hair with one dirty-blonde streak at the tips, bright red headband with ribbon, thin moustache and small pointed chin beard, pink jacket with pale lavender collar, broad muscular neck and shoulders like a heavyweight fighter, stern and disapproving; realistic adult face, painted early 1990s arcade portrait with soft shaded volumes and thin dark contours, NOT flat cartoon, no thick black outlines",
+   "b": "the armoured samurai on the RIGHT of the reference, whole helmet horns visible inside the tile: black samurai helmet with neck guards, two angular golden horns joined by a small golden padlock, short full brown beard, pale blue eyes, crimson red armoured jacket over a black shirt, stern and disapproving; realistic adult face, painted early 1990s arcade portrait with soft shaded volumes and thin dark contours, NOT flat cartoon, no thick black outlines",
+   "ref": "cast:neverbone",
+   "crop": [
+    0,
+    0,
+    0.25,
+    0.5
+   ],
+   "ref2": "cast:samuraibarry",
+   "crop2": [
     0,
     0,
     0.25,
