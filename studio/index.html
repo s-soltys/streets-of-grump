@@ -158,10 +158,10 @@
         white-space: nowrap;
       }
     </style>
-    <script type="module" crossorigin src="../assets/studio-DVYrSPy5.js"></script>
+    <script type="module" crossorigin src="../assets/studio-DmScw_Wy.js"></script>
     <link rel="modulepreload" crossorigin href="../assets/trackManifest-S5ShSnPR.js">
-    <link rel="modulepreload" crossorigin href="../assets/VisualFlags-Ddze80US.js">
-    <link rel="stylesheet" crossorigin href="../assets/studio-BtZcRiZF.css">
+    <link rel="modulepreload" crossorigin href="../assets/VisualFlags-QKMa7wQs.js">
+    <link rel="stylesheet" crossorigin href="../assets/studio-DgIeArXx.css">
   </head>
   <body>
     <!-- Hidden SVG filter definitions for live 9-bit Sega Genesis VDP quantization preview -->
@@ -194,8 +194,8 @@
         </a>
         <a
           class="studio-btn"
-          data-game-link="?stage=w2-3&amp;boss=1&amp;corvid=1"
-          href="../?stage=w2-3&amp;boss=1&amp;corvid=1"
+          data-game-link="?stage=w1-4&amp;boss=1&amp;corvid=1"
+          href="../?stage=w1-4&amp;boss=1&amp;corvid=1"
         >
           TEST BAKI+YUJIRO
         </a>
@@ -204,7 +204,7 @@
           data-game-link="?stage=w2-r&amp;corvid=1"
           href="../?stage=w2-r&amp;corvid=1"
         >
-          TEST RIFT HIGHWAY
+          TEST W2-R
         </a>
         <a
           class="studio-btn"
@@ -274,15 +274,6 @@
             aria-selected="false"
           >
             STORY ARC &amp; PHASES
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-storypitch"
-            aria-controls="panel-storypitch"
-            aria-selected="false"
-          >
-            STORY PITCH <span id="tab-storypitch-badge" class="tab-pill" hidden>0</span>
           </button>
           <button
             type="button"
@@ -397,8 +388,7 @@
                       1:1 PIXEL SCALE COMPARISON — VARIABLE SIZE CLASSES (480×360 CANVAS)
                     </h2>
                     <p class="studio-subtitle">
-                      True 1:1 pixel ratio comparing Danny (STANDARD 88px), Baki (HEAVY 102px), Conehead (LARGE BOSS
-                      128px), towering Yujiro (LARGE BOSS 136px), and the Colossus (172px) template.
+                      True 1:1 pixel ratio comparing Danny (STANDARD 88px), Baki (HEAVY 102px), the Duke (LARGE BOSS), towering Yujiro (LARGE BOSS 136px), and the Colossus (172px) template.
                     </p>
                   </div>
                   <div class="controls-row">
@@ -419,7 +409,7 @@
                     id="scale-comparison-canvas"
                     width="640"
                     height="220"
-                    aria-label="Side-by-side 1:1 pixel height comparison of Danny, Baki, Conehead, Yujiro, and Colossus"
+                    aria-label="Side-by-side 1:1 pixel height comparison of Danny, Baki, the Duke, Yujiro, and Colossus"
                   ></canvas>
                 </div>
               </section>
@@ -444,7 +434,7 @@
                       LIVE 5-LAYER PARALLAX STAGE COMPOSITE PREVIEWER (480×360 NATIVE)
                     </h2>
                     <p class="studio-subtitle">
-                      Driven directly by WORLDS + resolveStageVisuals() · 11 stages (9 Brawler + W2-R Horizontal Race + W3-R Vertical Spire Ascent) · Auto-switches to vertical scrollY &amp; 2D arena minimap
+                      Every stage in WORLDS, brawlers and both races. Vertical stages scroll on Y.
                     </p>
                   </div>
                   <div class="controls-row">
@@ -677,7 +667,7 @@
               <h2 class="section-heading">ACTIVE GAMEPLAY PHASES</h2>
               <div id="phases-grid" class="phases-grid"></div>
 
-              <h2 class="section-heading">STORY ARC TIMELINE (WORLDS 1–3 + FUTURE)</h2>
+              <h2 class="section-heading">STORY ARC TIMELINE (WORLDS 1–4)</h2>
               <div id="story-timeline" class="story-timeline"></div>
 
               <section class="notebook-card">
@@ -704,16 +694,6 @@
                 <p id="notebook-status" class="notebook-status" aria-live="polite"></p>
               </section>
             </div>
-          </section>
-
-          <!-- TAB 4.2: STORY PITCH (SCENE-BY-SCENE PREVIEWS, BOSS ENTRANCES & ART FIX LIST) -->
-          <section
-            role="tabpanel"
-            id="panel-storypitch"
-            aria-labelledby="tab-storypitch"
-            hidden="until-found"
-          >
-            <div class="panel-inner" id="storypitch-root"></div>
           </section>
 
           <!-- TAB 4.5: VISUAL PITCHES (MULTI-BATCH PLAYTEST & GITHUB ISSUE EXPORT) -->
