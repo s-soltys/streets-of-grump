@@ -365,6 +365,95 @@ export const DECISIONS: readonly Decision[] = [
     files: 'banter.ts'
   },
 
+  {
+    id: 'grumps-banter',
+    group: 'words',
+    title: 'Give Dan and Arin time to make each other laugh',
+    now: 'Only one of the 24 cutscenes gives them three turns in a row. At Green Grill, Arin sits down, Dan asks about the road and Brian sends a fax.',
+    why: 'The picture already has a fax machine. Arin wants proof that the game is unfair, and Brian can supply 847 pages of it.',
+    options: [
+      { id: 'riff', label: 'Let them riff', text: 'Arin asks Dan to leave the walkthrough alone. Dan agrees. Arin adds "Just look up if other people are mad." Brian gets page 1 of 847. Give the prams and the U8 the same back and forth.', recommended: true },
+      { id: 'fax', label: 'Just the fax', text: 'Try the exchange in Green Grill and leave Berlin alone.' },
+      { id: 'keep', label: 'Keep the one-liners', text: 'Each fighter gets a separate joke.' }
+    ],
+    size: 'S',
+    files: 'cutscenes.ts, banter.ts',
+    tryIt: '?cutscene=sonic_level'
+  },
+  {
+    id: 'combat-chatter',
+    group: 'words',
+    title: 'How often should the team celebrate a combo or a clear?',
+    now: 'In one automated co-op run with Arin and Jimothy, four lines filled 62 of 91 banter boxes. EVERY DAY IS CHEST DAY! came up 18 times.',
+    why: 'A trial of the quieter setting brought those 62 boxes down to 13. The hits, score and combo sounds still celebrate every fight.',
+    options: [
+      { id: 'sparse', label: 'One per stage', text: 'Allow one generic combo or wave cheer per stage. Retire each line for the rest of that world. Keep reactions to specific events.', recommended: true },
+      { id: 'variety', label: 'More variety', text: 'Keep the frequency, rotate a larger set of lines and let a teammate react.' },
+      { id: 'events', label: 'Events only', text: 'Drop generic cheers. Save the box for stage jokes, assists, pickups and bosses.' }
+    ],
+    size: 'M',
+    files: 'banter.ts, BanterOverlay.ts, StageScene.ts, HudScene.ts',
+    tryIt: '?stage=w1-1&hero=arin'
+  },
+  {
+    id: 'dinosaur-credit',
+    group: 'words',
+    title: 'Arin drew the dinosaur that is trying to kill him',
+    now: 'Lucia tells the crew to shoot. Arin recognises his drawing, but Jason can take his place if the sharks arrive early.',
+    why: 'Arin just gave Danny grief for releasing the Kraken. Now Danny gets a turn. Both lines fit the two existing race cues.',
+    options: [
+      { id: 'pair', label: 'Let Danny ask', text: '"Arin, why\'d you draw him with lasers?" "I didn\'t know I\'d be down here!" Give them both slots and let the sharks arrive quietly.', recommended: true },
+      { id: 'credit', label: 'Keep the year', text: 'Keep Lucia and the 2011 animation credit. Let Jason speak only if there is time afterwards.' }
+    ],
+    size: 'S',
+    files: 'banter.ts, VerticalRaceScene.ts',
+    tryIt: '?stage=w3-r&boss=1'
+  },
+  {
+    id: 'brian-best-friend',
+    group: 'words',
+    title: 'Why does Brian pick Danny up by the ankles?',
+    now: 'Brian has a better idea than the power of love. The picture already shows Danny upside down before he asks why.',
+    why: 'Brian can tell Danny he loves him with one nod. Danny can still be delighted about it while getting hit in the face.',
+    options: [
+      { id: 'love', label: 'The power of love works', text: 'Danny says "I said hit him with the thing you love most." Brian nods. When the Necromancer yells "Stop hitting me with your friend!", Danny yells "Best friend!" on the last hit.', recommended: true },
+      { id: 'keep', label: 'One more for the choir', text: 'Keep Brian solving the problem with brute force and getting the last hit to himself.' }
+    ],
+    size: 'S',
+    files: 'cutscenes.ts',
+    tryIt: '?cutscene=necro_rises'
+  },
+  {
+    id: 'comedy-tone',
+    group: 'words',
+    title: 'How blue should the birthday jokes get?',
+    now: 'The fighting is outrageous, but the dialogue is very polite. When Arin meets Arin Neverbone he asks why they have the same face.',
+    why: 'A little innuendo gives the band its swagger. A rare swear lands harder when Danny has just been very sweet.',
+    options: [
+      { id: 'selective', label: 'A couple of big swings', text: 'Neverbone says "I\'m you without the impure thoughts." Arin says "I\'m having one about us right now." Save the strongest language for the cathedral.', recommended: true },
+      { id: 'innuendo', label: 'Innuendo only', text: 'Keep the flirting. Let Danny yell "OW! MY TEETH!" without swearing.' },
+      { id: 'clean', label: 'Keep it clean', text: 'Stay with slapstick, the nine o\'clock bedtime and increasingly personal arguments with the controls.' }
+    ],
+    size: 'S',
+    files: 'bossEntrances.ts, cutscenes.ts',
+    tryIt: '?stage=w4-1&boss=1'
+  },
+  {
+    id: 'second-solo',
+    group: 'words',
+    title: 'Who gets the second solo in Happy Birthday?',
+    now: 'The birthday girl goes for drinks and comes back with a joke about the queue. The eyes behind her belong to the sequel.',
+    why: 'An absurdly long birthday song gives the band a reason to be here. The last joke belongs to the guest of honour.',
+    options: [
+      { id: 'solo', label: 'Save her solo', text: 'She left during the guitar solo. Danny asks "Which one?" Rowling cuts the second solo, the one the birthday girl plays. Back in the doorway she introduces the eyes as her drummer.', recommended: true },
+      { id: 'queue', label: 'Keep the queue', text: 'Keep the Berlin bar callback and let her introduce the eyes as her plus one.' },
+      { id: 'keep', label: 'Keep the sequel tease', text: 'Leave her three lines and the song as they are.' }
+    ],
+    size: 'M',
+    files: 'cutscenes.ts, EndingScene.ts, bossEntrances.ts',
+    tryIt: '?cutscene=grand_ending'
+  },
+
   // ---------------------------------------------------------------- site
   {
     id: 'parody-note',
