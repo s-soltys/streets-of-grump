@@ -1,7 +1,6 @@
 import type { SceneReport } from '../feedback/gameState';
 import Phaser from 'phaser';
-import { fmSynth, type CombatIntensityLevel } from '../audio/fmSynth';
-import type { SfxName } from '../audio/sfx';
+import { fmSynth } from '../audio/fmSynth';
 import { TRACKS } from '../audio/tracks';
 import {
   CENTER_X,
@@ -19,20 +18,18 @@ import { HERO_FRAMES, ITEM_FRAMES,
   KRAKEN_FRAMES
 } from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
+import { BaseRaceScene } from './BaseRaceScene';
 import { playerGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import {
-  RaceContinueController,
   RaceDamageBatcher,
   RaceHudSnapshotBuilder,
   applyRacePlayerDamage,
-  awardRaceScore,
   clamp,
   compactInPlace,
   getRaceComboRank,
   isNotDead,
   isNotDone,
-  isSparkAlive,
   parseValidHero,
   pickLivingPlayer,
   tickBenchGrayHealthRegen,
@@ -47,13 +44,12 @@ import {
   type RaceProjectileShape
 } from '../systems/RaceWeaponPatterns';
 import { sessionStore } from '../systems/SessionStore';
-import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { applyRetroCameraFilters, blinkAlpha, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
 import type {
   FighterId,
   HorizontalRaceConfig,
-  HudBanterPayload,
   HudInitData,
   PauseSceneData,
   PlayerInputState,
@@ -98,7 +94,6 @@ const ARM_SLAM_MS = 1150;
 const ARM_GONE_MS = 1950;
 /** The stamp lands this far left of the hole. */
 const ARM_REACH = 60;
-const HIT_ZOOM_COOLDOWN_MS = 350;
 
 const WARNING_X = 450;
 const WARNING_DURATION_MS = 900;
@@ -317,21 +312,13 @@ interface SpeedLine {
   baseLen: number;
 }
 
-interface SparkParticle {
-  rect: Phaser.GameObjects.Rectangle;
-  vx: number;
-  vy: number;
-  lifeMs: number;
-  maxLifeMs: number;
-}
-
 interface ScheduledEncounter {
   atSec: number;
   fired: boolean;
   run: () => void;
 }
 
-export class HorizontalRaceScene extends Phaser.Scene {
+export class HorizontalRaceScene extends BaseRaceScene {
   private stageDef!: StageDef;
   private raceConfig!: HorizontalRaceConfig;
   private laneYs: readonly number[] = DEFAULT_LANE_YS;
@@ -351,7 +338,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private skyTile!: Phaser.GameObjects.TileSprite;
   private roadTile!: Phaser.GameObjects.TileSprite;
   private speedLines: SpeedLine[] = [];
-  private sparks: SparkParticle[] = [];
 
   // Entities
   private bikes: PlayerBike[] = [];
@@ -361,10 +347,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private pickups: RacePickup[] = [];
   private enemies: RaceEnemy[] = [];
   private projectiles: RaceProjectile[] = [];
-  private boss: KrakenBoss | null = null;
+  protected boss: KrakenBoss | null = null;
   private arms: KrakenArm[] = [];
   private schedule: ScheduledEncounter[] = [];
-  private readonly hitSetPool: Set<number>[] = [];
   private readonly targetCursor = { next: 0 };
 
   // Run state
@@ -374,35 +359,23 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private raceTimeSec = 0;
   private scrollSpeedPx = 265;
   private displayedSpeedKmh = 172;
-  private bossPhaseActive = false;
   private ringsCollected = 0;
   private startAtBoss = false;
   private sandboxHero: FighterId | null = null;
 
   // Juice, HUD & Audio state
   private readonly hudBuilder = new RaceHudSnapshotBuilder();
-  private readonly continueCtrl = new RaceContinueController();
   private readonly damageBatcher = new RaceDamageBatcher(8, 220, 10);
   private readonly onFlushDamageNumber = (sum: number, x: number, y: number, color: number): void => {
     this.spawnPopup(String(sum), x, y, color, 420);
   };
   private hitstopMs = 0;
-  private shakeTimerMs = 0;
-  private shakeDurationMs = 0;
-  private shakeIntensity = 0;
-  private hitZoomTween: Phaser.Tweens.Tween | null = null;
-  private lastHitZoomAtMs = -1000;
   private clearSlowMoMs = 0;
-  private bossDefeatShudderMs = 0;
-  private bossBaseDefeatX = 0;
-  private bossBaseDefeatY = 0;
-  private combatIntensity: CombatIntensityLevel = 0;
   private bossBanner: string | null = null;
   private bossTagline: string | undefined;
   private bossHudKey: string | undefined;
   private bossBannerMs = 0;
   private lastHudEnemyTimerMs = 0;
-  private comboCount = 0;
   private comboTimerMs = 0;
   private comboLastTier = 0;
   private comboLastPlayer: 0 | 1 = 0;
@@ -411,9 +384,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
   // Lifecycle & Pause
   private pauseGuardMs = 0;
-  private stageClearDelayMs = -1;
-  private activeTimers: Phaser.Time.TimerEvent[] = [];
-  private activeTweens: Phaser.Tweens.Tween[] = [];
 
   constructor() {
     super({ key: 'HorizontalRaceScene' });
@@ -452,7 +422,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.displayedSpeedKmh = Math.round((this.scrollSpeedPx / 285) * 185);
     this.bossPhaseActive = false;
     this.ringsCollected = 0;
-    sessionStore.results.beginAttempt();
+    sessionStore.beginStage();
     this.hitstopMs = 0;
     this.shakeTimerMs = 0;
     this.shakeDurationMs = 0;
@@ -574,54 +544,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.emitHudSnapshot();
   }
 
-  private acquireHitSet(): Set<number> {
-    const s = this.hitSetPool.pop();
-    if (s) {
-      s.clear();
-      return s;
-    }
-    return new Set<number>();
-  }
-
-  private releaseHitSet(s: Set<number> | null): void {
-    if (s && this.hitSetPool.length < 48) {
-      s.clear();
-      this.hitSetPool.push(s);
-    }
-  }
-
-  private trackTimer(delayMs: number, callback: () => void): Phaser.Time.TimerEvent {
-    const ev = this.time.delayedCall(delayMs, () => {
-      const idx = this.activeTimers.indexOf(ev);
-      if (idx >= 0) this.activeTimers.splice(idx, 1);
-      if (this.scene.isActive() && !isSceneTransitioning(this)) {
-        callback();
-      }
-    });
-    this.activeTimers.push(ev);
-    return ev;
-  }
-
-  private trackTween(config: Phaser.Types.Tweens.TweenBuilderConfig): Phaser.Tweens.Tween {
-    const origComplete = config.onComplete;
-    const tw = this.tweens.add({
-      ...config,
-      onComplete: (tween, targets, ...rest: unknown[]) => {
-        const idx = this.activeTweens.indexOf(tw);
-        if (idx >= 0) this.activeTweens.splice(idx, 1);
-        if (typeof origComplete === 'function') {
-          (origComplete as (t: Phaser.Tweens.Tween, tg: unknown[], ...r: unknown[]) => void)(
-            tween,
-            targets,
-            ...rest
-          );
-        }
-      }
-    });
-    this.activeTweens.push(tw);
-    return tw;
-  }
-
   private cleanupSceneResources(): void {
     for (let i = 0; i < this.activeTimers.length; i++) {
       this.activeTimers[i].remove(false);
@@ -675,15 +597,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
     }
   }
 
-  private safeSfx(name: SfxName): void {
-    fmSynth.sfx(name);
-  }
-
-  private emitBanter(payload: HudBanterPayload | null): void {
-    if (!payload || !true) return;
-    this.events.emit('hud:banter', payload);
-  }
-
   // ==================== PARALLAX & HIGHWAY VISUALS ====================
 
   private buildParallaxAndHighway(): void {
@@ -712,8 +625,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     }
     this.speedLines.length = 0;
 
-    const piPerf = false;
-    const count = piPerf ? 6 : 16;
+    const count = 16;
     const palette = [0x48e0f0, 0xc084fc, 0xffcf44, 0xf472b6];
 
     // Keep speedlines strictly in sky band (y=60..190) + outer guardrails (y=196..199 / y=354..358)
@@ -2232,26 +2144,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         }
       }
 
-      // Boss shatter-shudder (+-4px rapid shake + white flash bursts) until t=850ms final blast
-      if (this.boss && this.boss.defeated && this.bossDefeatShudderMs > 0) {
-        this.bossDefeatShudderMs = Math.max(0, this.bossDefeatShudderMs - dtMs);
-        const sx = Math.round((Math.random() * 2 - 1) * 4);
-        const sy = Math.round((Math.random() * 2 - 1) * 4);
-        this.boss.visual.setPosition(
-          Math.round(this.bossBaseDefeatX + sx),
-          Math.round(this.bossBaseDefeatY + sy)
-        );
-        if (this.boss.sprite) {
-          const flashOn = Math.floor(this.bossDefeatShudderMs / 65) % 2 === 0;
-          if (flashOn) {
-            this.boss.sprite.setTint(0xffffff);
-            this.boss.sprite.setTintMode(Phaser.TintModes.FILL);
-          } else {
-            this.boss.sprite.clearTint();
-            this.boss.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
-          }
-        }
-      }
+      this.updateBossDefeat(dtMs);
 
       const clearScrollSpeed = this.scrollSpeedPx * 1.15;
       this.updateParallaxAndSpeedlines(simDtSec, clearScrollSpeed);
@@ -2590,7 +2483,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
     // Invulnerability blink (never invisible during Turbo Shield)
     if (bike.invulnMs > 0 && !turboOn) {
-      bike.root.setAlpha(Math.floor(bike.invulnMs / 60) % 2 === 0 ? 0.35 : 1);
+      bike.root.setAlpha(blinkAlpha(bike.invulnMs, 0.35));
     } else {
       bike.root.setAlpha(1);
     }
@@ -2628,8 +2521,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private firePlayerWeapon(bike: PlayerBike): void {
-    const piPerf = false;
-    if (piPerf && this.projectiles.length >= 24) return;
 
     const pattern = getRaceWeaponPattern(bike.fighterId);
     bike.fireCooldownMs = pattern.cooldownMs;
@@ -3126,9 +3017,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
       en.sprite.setTint(0xffffff);
       en.sprite.setTintMode(Phaser.TintModes.FILL);
     }
-    if (true) {
-      this.damageBatcher.add(en.id, dmg, en.x, en.y - en.z - 28, 0xffffff, this.onFlushDamageNumber);
-    }
+    this.damageBatcher.add(en.id, dmg, en.x, en.y - en.z - 28, 0xffffff, this.onFlushDamageNumber);
     this.registerComboHit(playerIndex);
 
     if (!(this.boss && !this.boss.defeated && !this.boss.escaped)) {
@@ -3243,9 +3132,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         b.sprite.setTintMode(Phaser.TintModes.FILL);
         this.safeSfx('hit_light');
         this.spawnSparks(pr.x, pr.y - pr.z - 12, 0xffcf44, 3);
-        if (true) {
-          this.damageBatcher.add(-999, pr.damage, pr.x, pr.y - 36, 0xffe066, this.onFlushDamageNumber);
-        }
+        this.damageBatcher.add(-999, pr.damage, pr.x, pr.y - 36, 0xffe066, this.onFlushDamageNumber);
         this.registerComboHit(pr.playerIndex);
         if (b.hp <= 0) {
           this.damageBatcher.flushTarget(-999, this.onFlushDamageNumber);
@@ -3383,13 +3270,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
 
   // ==================== SCORING, FX, CAMERA & HUD ====================
 
-  private awardScore(playerIndex: 0 | 1, amount: number, popupX: number, popupY: number): void {
-    if (awardRaceScore(playerIndex, amount)) {
-      this.safeSfx('oneup_fanfare');
-      this.spawnPopup('1UP!', popupX, popupY - 14, 0x3be07e);
-    }
-  }
-
   private registerComboHit(playerIndex: 0 | 1): void {
     this.comboCount += 1;
     sessionStore.results.noteCombo(this.comboCount);
@@ -3407,25 +3287,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
       const heroId = this.bikes[playerIndex]?.fighterId ?? 'danny';
       this.emitBanter(pickBanterPayload('high_combo', undefined, heroId));
     }
-  }
-
-  private setMusicIntensity(level: CombatIntensityLevel): void {
-    if (this.combatIntensity !== level) {
-      this.combatIntensity = level;
-      fmSynth.setCombatIntensity(level);
-    }
-  }
-
-  private syncDynamicAudioIntensity(): void {
-    if (this.stageClearDelayMs > 0 || this.continueCtrl.active) {
-      this.setMusicIntensity(0);
-      return;
-    }
-    const bossAlive = Boolean(this.boss && this.boss.active && !this.boss.defeated && !this.boss.escaped);
-    const bossP2 = Boolean(this.boss?.phase2Triggered);
-    const desired: CombatIntensityLevel =
-      bossP2 || this.comboCount >= 18 ? 2 : bossAlive || this.bossPhaseActive || this.comboCount >= 10 ? 1 : 0;
-    this.setMusicIntensity(desired);
   }
 
   private spawnFx(
@@ -3458,9 +3319,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private spawnSparks(x: number, y: number, color: number, count: number): void {
-    const piPerf = false;
-    const cap = piPerf ? 12 : 36;
-    const toSpawn = piPerf ? Math.min(count, 3) : count;
+    const cap = 36;
+    const toSpawn = count;
 
     for (let i = 0; i < toSpawn; i++) {
       if (this.sparks.length >= cap) {
@@ -3482,22 +3342,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     }
   }
 
-  private updateSparks(dtSec: number, dtMs: number): void {
-    for (let i = 0; i < this.sparks.length; i++) {
-      const sp = this.sparks[i];
-      sp.lifeMs -= dtMs;
-      if (sp.lifeMs <= 0) {
-        sp.rect.destroy();
-        continue;
-      }
-      sp.rect.x += sp.vx * dtSec;
-      sp.rect.y += sp.vy * dtSec;
-      sp.rect.setAlpha(clamp(sp.lifeMs / sp.maxLifeMs, 0, 1));
-    }
-    compactInPlace(this.sparks, isSparkAlive);
-  }
-
-  private spawnPopup(text: string, x: number, y: number, color = 0xffcf44, durationMs = 680): void {
+  protected spawnPopup(text: string, x: number, y: number, color = 0xffcf44, durationMs = 680): void {
     const cx = clamp(Math.round(x), 54, GAME_WIDTH - 54);
     const cy = clamp(Math.round(y), 68, GAME_HEIGHT - 24);
     const label = this.add
@@ -3512,50 +3357,6 @@ export class HorizontalRaceScene extends Phaser.Scene {
       duration: durationMs,
       ease: 'Quad.easeOut',
       onComplete: () => label.destroy()
-    });
-  }
-
-  private addShake(intensity: number, durationMs: number): void {
-    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
-    this.shakeTimerMs = Math.max(this.shakeTimerMs, durationMs);
-    this.shakeDurationMs = Math.max(this.shakeDurationMs, this.shakeTimerMs);
-  }
-
-  private updateCameraShake(dtMs: number): void {
-    const cam = this.cameras?.main;
-    if (!cam) return;
-    if (this.shakeTimerMs > 0) {
-      this.shakeTimerMs = Math.max(0, this.shakeTimerMs - dtMs);
-      const decay = this.shakeDurationMs > 0 ? this.shakeTimerMs / this.shakeDurationMs : 0;
-      const eff = this.shakeIntensity * (0.25 + 0.75 * decay);
-      const ox = Math.round((Math.random() * 2 - 1) * eff);
-      const oy = Math.round((Math.random() * 2 - 1) * Math.min(2.4, eff * 0.7));
-      cam.setScroll(ox, oy);
-      if (this.shakeTimerMs <= 0) {
-        this.shakeIntensity = 0;
-        this.shakeDurationMs = 0;
-        cam.setScroll(0, 0);
-      }
-    }
-  }
-
-  private triggerHitZoom(scale: number, durationMs: number): void {
-    if (!true || false) return;
-    const cam = this.cameras?.main;
-    if (!cam) return;
-    const now = this.time.now;
-    if (this.hitZoomTween || now - this.lastHitZoomAtMs < HIT_ZOOM_COOLDOWN_MS) return;
-    this.lastHitZoomAtMs = now;
-    this.hitZoomTween = this.tweens.add({
-      targets: cam,
-      zoom: scale,
-      duration: Math.max(45, Math.round(durationMs * 0.45)),
-      yoyo: true,
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        this.cameras?.main?.setZoom(1);
-        this.hitZoomTween = null;
-      }
     });
   }
 

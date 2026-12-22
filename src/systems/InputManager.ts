@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { PlayerInputState } from '../types/game';
 import { COOP_MENU_KEYS, KEY_NAMES, PAD, SHARED_KEYS, SOLO_KEYS } from './Controls';
-import { connectedPads, playerDevices } from './PlayerDevices';
+import { connectedPads, playerDevices, stickDirection } from './PlayerDevices';
 
 interface PrevButtons {
   left: boolean;
@@ -74,6 +74,9 @@ const DOUBLE_TAP_MS = 260;
 const DODGE_DOUBLE_TAP_MS = 195;
 const BLITZ_WINDOW_MS = 220;
 const CHORD_WINDOW_MS = 60;
+const PLAY_SCENES = new Set(['StageScene', 'HorizontalRaceScene', 'VerticalRaceScene']);
+/** Swap, P2 hit and P2 pause. In the menus the browser keeps them: Tab reaches the buttons above the screen. */
+const PLAY_KEYS = 'TAB,FORWARD_SLASH,BACKSPACE';
 
 function makeEmptyInputState(): PlayerInputState {
   return {
@@ -144,6 +147,8 @@ export class InputManager {
   private swapAttackChordFromSwap: [boolean, boolean] = [false, false];
   private justRbPressed: [boolean, boolean] = [false, false];
 
+  private pauseAsked = false;
+
   private readonly gpScratch: GamepadScratch = {
     left: false,
     right: false,
@@ -187,9 +192,30 @@ export class InputManager {
     };
     scene.game.events.on('sog:reset-input', reset);
     scene.events.on(Phaser.Scenes.Events.RESUME, reset);
+    if (PLAY_SCENES.has(scene.sys.settings.key)) this.holdPlayKeys(scene);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       scene.events.off(Phaser.Scenes.Events.RESUME, reset);
       scene.game.events.off('sog:reset-input', reset);
+    });
+  }
+
+  private holdPlayKeys(scene: Phaser.Scene): void {
+    const { events, input, game } = scene;
+    const hold = () => input.keyboard?.addCapture(PLAY_KEYS);
+    const release = () => input.keyboard?.removeCapture(PLAY_KEYS);
+    // Leaving full screen takes Escape away from the game, so it arrives here instead.
+    const pause = () => {
+      if (scene.scene.isActive()) this.pauseAsked = true;
+    };
+    hold();
+    events.on(Phaser.Scenes.Events.RESUME, hold);
+    events.on(Phaser.Scenes.Events.PAUSE, release);
+    game.events.on('sog:request-pause', pause);
+    events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      release();
+      events.off(Phaser.Scenes.Events.RESUME, hold);
+      events.off(Phaser.Scenes.Events.PAUSE, release);
+      game.events.off('sog:request-pause', pause);
     });
   }
 
@@ -251,7 +277,6 @@ export class InputManager {
     out.left = out.right = out.up = out.down = false;
     out.attack = out.jump = out.special = out.swap = out.throwBtn = false;
     out.dodge = out.assist = out.rb = out.start = false;
-    const assistEnabled = true;
 
     for (const pad of connectedPads()) {
       if (!pad?.connected) continue;
@@ -262,18 +287,19 @@ export class InputManager {
 
       const held = playerDevices.heldButtons(pad);
       const btn = (i: number) => Boolean(pad.buttons[i]?.pressed && !held?.has(i));
-      out.left ||= btn(14) || pad.axes[0] < -0.45;
-      out.right ||= btn(15) || pad.axes[0] > 0.45;
-      out.up ||= btn(12) || pad.axes[1] < -0.45;
-      out.down ||= btn(13) || pad.axes[1] > 0.45;
+      const stick = stickDirection(pad);
+      out.left ||= btn(14) || stick.x < 0;
+      out.right ||= btn(15) || stick.x > 0;
+      out.up ||= btn(12) || stick.y < 0;
+      out.down ||= btn(13) || stick.y > 0;
       out.attack ||= btn(PAD.attack[0]) || btn(1);
       out.jump ||= btn(PAD.jump[0]);
       out.special ||= btn(PAD.special[0]);
       out.swap ||= btn(PAD.swap[0]);
       out.throwBtn ||= btn(PAD.throw[0]);
       out.rb = out.throwBtn;
-      out.dodge ||= btn(PAD.dodge[0]) || (!assistEnabled && btn(PAD.assist[0]));
-      out.assist ||= assistEnabled && btn(PAD.assist[0]);
+      out.dodge ||= btn(PAD.dodge[0]);
+      out.assist ||= btn(PAD.assist[0]);
       out.start ||= btn(PAD.pause[0]);
     }
     return out;
@@ -673,6 +699,10 @@ export class InputManager {
   }
 
   public isEscJustDown(): boolean {
+    if (this.pauseAsked) {
+      this.pauseAsked = false;
+      return true;
+    }
     const k = this.keys.ESC;
     return Boolean(k && Phaser.Input.Keyboard.JustDown(k));
   }

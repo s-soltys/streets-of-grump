@@ -17,14 +17,24 @@ import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/Ga
 import { InputManager } from '../systems/InputManager';
 import { progressStore, type ArcadeGrade } from '../systems/ProgressStore';
 import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { readRun } from '../systems/RunSave';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
+import { resumeSavedRun } from '../systems/StageRouter';
 
 type SubMode = 'main' | 'stage' | 'scores' | 'options' | 'controls';
 
 const MAIN_MENU_START_Y = 141;
-const MAIN_MENU_STEP_Y = 20;
-const OPTIONS_COUNT = 9;
+const OPTIONS_COUNT = 10;
+const MOVES_OPTION = 7;
+const MAIN_ITEMS = [
+  { id: 'solo', label: '1P GAME' },
+  { id: 'coop', label: '2P CO-OP' },
+  { id: 'stage', label: 'STAGE SELECT' },
+  { id: 'scores', label: 'HIGH SCORES' },
+  { id: 'moves', label: 'MOVES' },
+  { id: 'options', label: 'OPTIONS' }
+];
 
 interface RainDropNode {
   rect: Phaser.GameObjects.Rectangle;
@@ -56,7 +66,10 @@ export class TitleScene extends Phaser.Scene {
   private stageWorldIdx = 0;
   private resetScoresArmed = false;
   private defaultsFlashUntil = 0;
-  private mainItems = ['1P GAME', '2P CO-OP', 'STAGE SELECT', 'HIGH SCORES', 'MOVES', 'OPTIONS'];
+  private mainItems = MAIN_ITEMS;
+  /** Seven rows with CONTINUE have to fit into the box for six. */
+  private menuStepY = 20;
+  private stageTwoPlayer = false;
   /** Where the MOVES card was opened, so BACK goes there. */
   private movesFrom: 'main' | 'options' = 'main';
   private mainTexts: Phaser.GameObjects.BitmapText[] = [];
@@ -84,8 +97,27 @@ export class TitleScene extends Phaser.Scene {
     return `HI-SCORE ${String(progressStore.getTopScore()).padStart(6, '0')}`;
   }
 
+  /** CONTINUE comes first, but only if there is a run to go back to. */
+  private buildMainItems(): void {
+    const run = readRun();
+    this.mainItems = MAIN_ITEMS;
+    if (run) {
+      const at = ALL_STAGES.findIndex((s) => s.id === run.state.currentStageId);
+      const { stageNumber } = ALL_STAGES[Math.min(ALL_STAGES.length - 1, at + (run.cleared ? 1 : 0))];
+      const players = run.state.twoPlayer ? ' 2P' : '';
+      this.mainItems = [{ id: 'continue', label: `CONTINUE${players} ${stageNumber}` }, ...MAIN_ITEMS];
+    }
+    this.menuStepY = run ? 17 : 20;
+  }
+
+  private mainRow(id: string): number {
+    return Math.max(0, this.mainItems.findIndex((item) => item.id === id));
+  }
+
   public create(): void {
     playerDevices.begin(false);
+    this.buildMainItems();
+    this.stageTwoPlayer = false;
     this.inputMgr = new InputManager(this);
     this.subMode = 'main';
     this.cursor = 0;
@@ -195,9 +227,9 @@ export class TitleScene extends Phaser.Scene {
     this.cursorSprite = this.add.bitmapText(146, MAIN_MENU_START_Y, FONT_MED, '>', 12).setOrigin(0.5).setTint(0xffcf44).setDepth(12);
 
     for (let i = 0; i < this.mainItems.length; i++) {
-      const y = MAIN_MENU_START_Y + i * MAIN_MENU_STEP_Y;
-      const t = this.add.bitmapText(CENTER_X, y, FONT_MED, this.mainItems[i], 12).setOrigin(0.5).setDepth(12);
-      const hitZone = this.add.rectangle(CENTER_X, y, 204, 20, 0x000000, 0).setDepth(13).setInteractive({ useHandCursor: true });
+      const y = MAIN_MENU_START_Y + i * this.menuStepY;
+      const t = this.add.bitmapText(CENTER_X, y, FONT_MED, this.mainItems[i].label, 12).setOrigin(0.5).setDepth(12);
+      const hitZone = this.add.rectangle(CENTER_X, y, 204, this.menuStepY, 0x000000, 0).setDepth(13).setInteractive({ useHandCursor: true });
       hitZone.on(Phaser.Input.Events.POINTER_OVER, () => {
         if (this.subMode === 'main' && !isSceneTransitioning(this) && this.cursor !== i) {
           this.cursor = i;
@@ -256,10 +288,8 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private syncRainVisibility(): void {
-    const showAtmo = true;
-    const piPerf = false;
     for (const drop of this.rainDrops) {
-      drop.rect.setVisible(showAtmo && (!piPerf || drop.isPrimary));
+      drop.rect.setVisible(true);
     }
   }
 
@@ -282,25 +312,28 @@ export class TitleScene extends Phaser.Scene {
     if (isSceneTransitioning(this)) return;
     fmSynth.unlock();
     fmSynth.sfx('menu_select');
-    if (this.cursor === 0) {
+    const { id } = this.mainItems[this.cursor];
+    if (id === 'continue') {
       this.flexHeroesOnLaunch();
-      transitionToScene(this, 'CharacterSelectScene', { twoPlayer: false, startStageId: 'w1-1' }, 200);
-    } else if (this.cursor === 1) {
+      // Two players first show which controls are whose.
+      if (readRun()?.state.twoPlayer) transitionToScene(this, 'CharacterSelectScene', { twoPlayer: true, resume: true }, 200);
+      else resumeSavedRun(this);
+    } else if (id === 'solo' || id === 'coop') {
       this.flexHeroesOnLaunch();
-      transitionToScene(this, 'CharacterSelectScene', { twoPlayer: true, startStageId: 'w1-1' }, 200);
-    } else if (this.cursor === 2) {
+      transitionToScene(this, 'CharacterSelectScene', { twoPlayer: id === 'coop', startStageId: 'w1-1' }, 200);
+    } else if (id === 'stage') {
       this.subMode = 'stage';
       this.cursor = 0;
       this.stageWorldIdx = 0;
       this.rebuildSubPanel();
-    } else if (this.cursor === 3) {
+    } else if (id === 'scores') {
       this.subMode = 'scores';
       this.cursor = 1; // Default highlight on BACK TO TITLE so players don't accidentally arm RESET
       this.resetScoresArmed = false;
       this.rebuildSubPanel();
-    } else if (this.cursor === 4) {
+    } else if (id === 'moves') {
       this.openMoves('main');
-    } else if (this.cursor === 5) {
+    } else if (id === 'options') {
       this.subMode = 'options';
       this.cursor = 0;
       this.rebuildSubPanel();
@@ -316,14 +349,14 @@ export class TitleScene extends Phaser.Scene {
 
   private closeMoves(): void {
     this.subMode = this.movesFrom;
-    this.cursor = this.movesFrom === 'main' ? 4 : 6;
+    this.cursor = this.movesFrom === 'main' ? this.mainRow('moves') : MOVES_OPTION;
     this.rebuildSubPanel();
   }
 
   private refreshMainMenu(): void {
     this.setMainMenuVisible(this.subMode === 'main');
     this.mainTexts.forEach((txt, i) => txt.setTint(i === this.cursor ? 0xffcf44 : 0xdce2f5));
-    const cy = MAIN_MENU_START_Y + this.cursor * MAIN_MENU_STEP_Y;
+    const cy = MAIN_MENU_START_Y + this.cursor * this.menuStepY;
     this.cursorSprite.setPosition(146, cy);
     this.menuActiveBar?.setPosition(CENTER_X, cy);
   }
@@ -354,13 +387,10 @@ export class TitleScene extends Phaser.Scene {
 
     if (this.subMode === 'stage') {
       const world = WORLDS[this.stageWorldIdx];
-      const compact = world.stages.length > 3;
-      const boxH = compact ? 186 : 172;
-      const boxY = 224;
-      const box = this.add.rectangle(CENTER_X, boxY, 436, boxH, 0x0b0d18, 0.97).setStrokeStyle(2, 0xf5b942);
+      const box = this.add.rectangle(CENTER_X, 224, 436, 196, 0x0b0d18, 0.97).setStrokeStyle(2, 0xf5b942);
       this.panelContainer.add(box);
 
-      const headerY = compact ? 150 : 156;
+      const headerY = 144;
       const header = this.add
         .bitmapText(CENTER_X, headerY, FONT_MED, `< W${world.index + 1}: ${world.name} >`, 12)
         .setOrigin(0.5)
@@ -381,8 +411,9 @@ export class TitleScene extends Phaser.Scene {
       });
       this.panelContainer.add([header, prevBtn, nextBtn]);
 
-      const rowStartY = compact ? 182 : 192;
-      const rowStepY = compact ? 24 : 28;
+      // World 3 has eight stages.
+      const rowStartY = 171;
+      const rowStepY = Math.min(26, Math.floor(128 / world.stages.length));
       world.stages.forEach((st, i) => {
         const sel = i === this.cursor;
         const rowY = rowStartY + i * rowStepY;
@@ -390,15 +421,14 @@ export class TitleScene extends Phaser.Scene {
         const displayBadge = st.modeBadge === 'SHMUP' ? 'SKY' : st.modeBadge;
         const modeTag = displayBadge ? ` [${displayBadge}]` : '';
         const gradeTag = best ? ` [${best.bestGrade}]` : '';
-        const maxTitleLen = modeTag ? 19 : 21;
-        const cleanTitle = st.title.slice(0, maxTitleLen).trimEnd();
+        const cleanTitle = st.title.slice(0, 28 - modeTag.length).trimEnd();
         const baseLabel = `${st.stageNumber} ${cleanTitle}${modeTag}${gradeTag}`;
         const t = this.add
           .bitmapText(CENTER_X, rowY, FONT_MED, `${sel ? '>' : ' '} ${baseLabel}`, 12)
           .setOrigin(0.5)
           .setTint(sel ? 0xffcf44 : 0xdbe2f4);
         this.subRows.push({ index: i, text: t, baseLabel, normalColor: 0xdbe2f4, selectedColor: 0xffcf44 });
-        const zone = this.add.rectangle(CENTER_X, rowY, 408, compact ? 21 : 24, 0x000000, 0).setInteractive({ useHandCursor: true });
+        const zone = this.add.rectangle(CENTER_X, rowY, 408, rowStepY, 0x000000, 0).setInteractive({ useHandCursor: true });
         zone.on(Phaser.Input.Events.POINTER_OVER, () => {
           if (this.cursor !== i) {
             this.cursor = i;
@@ -407,13 +437,19 @@ export class TitleScene extends Phaser.Scene {
           }
         });
         zone.on(Phaser.Input.Events.POINTER_DOWN, () => {
-          if (isSceneTransitioning(this)) return;
-          fmSynth.sfx('menu_select');
-          transitionToScene(this, 'CharacterSelectScene', { twoPlayer: false, startStageId: st.id }, 190);
+          this.cursor = i;
+          this.launchSelectedStage();
         });
         this.panelContainer.add([t, zone]);
       });
 
+      const players = this.add
+        .bitmapText(CENTER_X, 308, FONT_SMALL, `${this.stageTwoPlayer ? '2 PLAYERS' : '1 PLAYER'}  ${formatPromptGlyph('special')}: CHANGE`, 8)
+        .setOrigin(0.5)
+        .setTint(this.stageTwoPlayer ? 0x3be07e : 0x48e0f0);
+      const playersZone = this.add.rectangle(CENTER_X, 308, 260, 16, 0x000000, 0).setInteractive({ useHandCursor: true });
+      playersZone.on(Phaser.Input.Events.POINTER_DOWN, () => this.toggleStagePlayers());
+      this.panelContainer.add([players, playersZone]);
       return;
     }
 
@@ -592,6 +628,14 @@ export class TitleScene extends Phaser.Scene {
           valueSelectedColor: 0xffcf44
         },
         {
+          label: 'SHAKE + FLASH',
+          value: s.calmFx ? 'LOW' : 'FULL',
+          normalColor: 0xdbe2f4,
+          selectedColor: 0xffcf44,
+          valueNormalColor: s.calmFx ? 0x7c86a8 : 0x3be07e,
+          valueSelectedColor: 0xffcf44
+        },
+        {
           label: 'MOVES >',
           value: gamepadToast.isConnected() ? 'GAMEPAD' : 'KEYS',
           normalColor: 0x48e0f0,
@@ -651,7 +695,7 @@ export class TitleScene extends Phaser.Scene {
         });
         zone.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
           this.cursor = i;
-          const dir: 1 | -1 = (i === 1 || i === 2) && pointer.x < 350 ? -1 : 1;
+          const dir: 1 | -1 = (i === 1 || i === 2) && pointer.x < 404 ? -1 : 1;
           this.activateOptionItem(dir);
         });
         this.panelContainer.add(valTxt ? [lbl, valTxt, zone] : [lbl, zone]);
@@ -718,6 +762,20 @@ export class TitleScene extends Phaser.Scene {
     this.panelContainer.add([backTxt, backZone]);
   }
 
+  private toggleStagePlayers(): void {
+    this.stageTwoPlayer = !this.stageTwoPlayer;
+    fmSynth.sfx('menu_move');
+    this.rebuildSubPanel();
+  }
+
+  private launchSelectedStage(): void {
+    if (isSceneTransitioning(this)) return;
+    fmSynth.unlock();
+    fmSynth.sfx('menu_select');
+    const startStageId = WORLDS[this.stageWorldIdx].stages[this.cursor].id;
+    transitionToScene(this, 'CharacterSelectScene', { twoPlayer: this.stageTwoPlayer, startStageId }, 190);
+  }
+
   private activateScoreAction(): void {
     if (this.cursor === 0) {
       if (!this.resetScoresArmed) {
@@ -733,7 +791,7 @@ export class TitleScene extends Phaser.Scene {
       fmSynth.sfx('menu_select');
       this.resetScoresArmed = false;
       this.subMode = 'main';
-      this.cursor = 3;
+      this.cursor = this.mainRow('scores');
       this.rebuildSubPanel();
     }
   }
@@ -756,14 +814,16 @@ export class TitleScene extends Phaser.Scene {
     } else if (this.cursor === 5) {
       settingsStore.update({ friendlyFire: !s.friendlyFire });
     } else if (this.cursor === 6) {
+      settingsStore.update({ calmFx: !s.calmFx });
+    } else if (this.cursor === MOVES_OPTION) {
       this.openMoves('options');
-    } else if (this.cursor === 7) {
+    } else if (this.cursor === 8) {
       this.defaultsFlashUntil = this.time.now + 1200;
       settingsStore.resetDefaults();
       this.rebuildSubPanel();
     } else {
       this.subMode = 'main';
-      this.cursor = 5;
+      this.cursor = this.mainRow('options');
       this.rebuildSubPanel();
     }
   }
@@ -775,18 +835,13 @@ export class TitleScene extends Phaser.Scene {
       this.neonHorizonGlow.setAlpha(0.08 + 0.08 * (0.5 + 0.5 * Math.sin(this.titleElapsedSec * 1.9)));
     }
     this.menuActiveBar?.setVisible(this.subMode === 'main');
-    const showAtmo = true;
-    const piPerf = false;
-    if (showAtmo) {
-      for (const drop of this.rainDrops) {
-        if (piPerf && !drop.isPrimary) continue;
-        const r = drop.rect;
-        r.y += 310 * dt;
-        r.x -= 42 * dt;
-        if (r.y > GAME_HEIGHT + 12) {
-          r.y = -14;
-          r.x = Math.random() * (GAME_WIDTH + 30);
-        }
+    for (const drop of this.rainDrops) {
+      const r = drop.rect;
+      r.y += 310 * dt;
+      r.x -= 42 * dt;
+      if (r.y > GAME_HEIGHT + 12) {
+        r.y = -14;
+        r.x = Math.random() * (GAME_WIDTH + 30);
       }
     }
 
@@ -837,16 +892,12 @@ export class TitleScene extends Phaser.Scene {
       }
       if (inp.justJump || escJustDown) {
         this.subMode = 'main';
-        this.cursor = 2;
+        this.cursor = this.mainRow('stage');
         this.rebuildSubPanel();
       } else if (inp.justAttack || inp.justStart) {
-        fmSynth.sfx('menu_select');
-        transitionToScene(
-          this,
-          'CharacterSelectScene',
-          { twoPlayer: false, startStageId: world.stages[this.cursor].id },
-          190
-        );
+        this.launchSelectedStage();
+      } else if (inp.justSpecial) {
+        this.toggleStagePlayers();
       }
     } else if (this.subMode === 'scores') {
       if (up || down) {
@@ -863,7 +914,7 @@ export class TitleScene extends Phaser.Scene {
         fmSynth.sfx('menu_move');
         this.resetScoresArmed = false;
         this.subMode = 'main';
-        this.cursor = 3;
+        this.cursor = this.mainRow('scores');
         this.rebuildSubPanel();
       } else if (inp.justAttack || inp.justStart) {
         this.activateScoreAction();
@@ -877,15 +928,15 @@ export class TitleScene extends Phaser.Scene {
         this.cursor = (this.cursor + 1) % OPTIONS_COUNT;
         fmSynth.sfx('menu_move');
         this.refreshSubHighlight();
-      } else if (left && this.cursor < 8) {
+      } else if (left && this.cursor < OPTIONS_COUNT - 1) {
         this.activateOptionItem(-1);
-      } else if (right && this.cursor < 8) {
+      } else if (right && this.cursor < OPTIONS_COUNT - 1) {
         this.activateOptionItem(1);
       }
       if (inp.justJump || escJustDown) {
         fmSynth.sfx('menu_move');
         this.subMode = 'main';
-        this.cursor = 5;
+        this.cursor = this.mainRow('options');
         this.rebuildSubPanel();
       } else if (inp.justAttack || inp.justStart) {
         this.activateOptionItem(1);

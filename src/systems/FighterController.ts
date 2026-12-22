@@ -14,6 +14,7 @@ import { SUPER_ROLL } from './CombatMotion';
 import { sessionStore } from './SessionStore';
 import type { SuperMeterSystem } from './SuperMeterSystem';
 import type { TeamAssistSystem } from './TeamAssistSystem';
+import { shakeCamera } from './CameraEffects';
 
 /**
  * Modular Brawler Player State Machine & Moveset Controller (v3.0).
@@ -801,7 +802,7 @@ export class FighterController {
       );
 
       // Brian Shadow Iaido crimson dash echoes
-      if (fighter.fighterId === 'brian' && !false) {
+      if (fighter.fighterId === 'brian') {
         for (let g = 1; g <= 2; g++) {
           this.ctx.scene.time.delayedCall(g * 55, () => {
             if (!fighter.sprite.active) return;
@@ -928,7 +929,7 @@ export class FighterController {
         this.ctx.onSuperBeam?.(fighter);
         this.ctx.combat.spawnFx('star_burst', fighter.worldX, fighter.groundY - 36, false, 0xffcf44, fighter.groundY + 8, 1.55);
         this.ctx.combat.spawnFx('shock_ring', fighter.worldX, fighter.groundY - 8, false, 0x48e0f0, fighter.groundY + 7, 1.65);
-        this.ctx.scene.cameras.main.shake(260, 0.0085);
+        shakeCamera(this.ctx.scene, 260, 0.0085);
       }
       if ((fighter.superPhaseFlags & 2) === 0 && p >= 0.42) {
         fighter.superPhaseFlags |= 2;
@@ -1054,7 +1055,6 @@ export class FighterController {
     this.ctx.inputMgr.consumeSprint(fighter.playerIndex);
 
     // Capture outgoing hero pose for 2-ghost dash-back trail (#169 Sec 3 #2)
-    const piPerf = false;
     const oldTex = fighter.def.textureKey;
     const oldFrame = fighter.sprite.frame?.name ?? HERO_FRAMES.idle[0];
     const oldAccent = fighter.def.accentColor;
@@ -1065,24 +1065,22 @@ export class FighterController {
     const oldSy = fighter.sprite.scaleY;
     const oldFacing = fighter.facing;
 
-    if (!piPerf) {
-      for (let g = 0; g < 2; g++) {
-        const ghost = this.ctx.scene.add.sprite(oldX, oldY, oldTex, oldFrame);
-        ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
-        ghost.setFlipX(oldFlip);
-        ghost.setScale(oldSx, oldSy);
-        ghost.setTint(oldAccent);
-        ghost.setAlpha(0.58 - g * 0.14);
-        ghost.setDepth(fighter.groundY - 0.5);
-        this.ctx.scene.tweens.add({
-          targets: ghost,
-          x: Math.round(oldX - oldFacing * (22 + g * 18)),
-          alpha: 0,
-          duration: 185 + g * 40,
-          ease: 'Quad.easeOut',
-          onComplete: () => ghost.destroy()
-        });
-      }
+    for (let g = 0; g < 2; g++) {
+      const ghost = this.ctx.scene.add.sprite(oldX, oldY, oldTex, oldFrame);
+      ghost.setOrigin(0.5, HERO_SHEET.footAnchorY / HERO_SHEET.frameHeight);
+      ghost.setFlipX(oldFlip);
+      ghost.setScale(oldSx, oldSy);
+      ghost.setTint(oldAccent);
+      ghost.setAlpha(0.58 - g * 0.14);
+      ghost.setDepth(fighter.groundY - 0.5);
+      this.ctx.scene.tweens.add({
+        targets: ghost,
+        x: Math.round(oldX - oldFacing * (22 + g * 18)),
+        alpha: 0,
+        duration: 185 + g * 40,
+        ease: 'Quad.easeOut',
+        onComplete: () => ghost.destroy()
+      });
     }
 
     fighter.swapTo(next);
@@ -1091,35 +1089,33 @@ export class FighterController {
     // Hero-accent vertical Tag Flash Beam (32x110, 180ms ease-out) + incoming squash-pop (1.08 -> 1.0)!
     const beamX = Math.round(fighter.worldX);
     const beamY = Math.round(fighter.groundY - 52);
-    if (!piPerf) {
-      const outerBeam = this.ctx.scene.add
-        .rectangle(beamX, beamY, 32, 110, fighter.def.accentColor, 0.72)
-        .setDepth(fighter.groundY + 8);
-      const innerBeam = this.ctx.scene.add
-        .rectangle(beamX, beamY, 12, 110, 0xffffff, 0.88)
-        .setDepth(fighter.groundY + 8.5);
-      this.ctx.scene.tweens.add({
-        targets: [outerBeam, innerBeam],
-        scaleX: 0.08,
-        alpha: 0,
-        duration: 180,
-        ease: 'Quad.easeOut',
-        onComplete: () => {
-          outerBeam.destroy();
-          innerBeam.destroy();
-        }
-      });
+    const outerBeam = this.ctx.scene.add
+      .rectangle(beamX, beamY, 32, 110, fighter.def.accentColor, 0.72)
+      .setDepth(fighter.groundY + 8);
+    const innerBeam = this.ctx.scene.add
+      .rectangle(beamX, beamY, 12, 110, 0xffffff, 0.88)
+      .setDepth(fighter.groundY + 8.5);
+    this.ctx.scene.tweens.add({
+      targets: [outerBeam, innerBeam],
+      scaleX: 0.08,
+      alpha: 0,
+      duration: 180,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        outerBeam.destroy();
+        innerBeam.destroy();
+      }
+    });
 
-      const ds = fighter.sizeProfile.displayScale;
-      fighter.sprite.setScale(ds * 1.08, ds * 0.94);
-      this.ctx.scene.tweens.add({
-        targets: fighter.sprite,
-        scaleX: ds,
-        scaleY: ds,
-        duration: 160,
-        ease: 'Quad.easeOut'
-      });
-    }
+    const ds = fighter.sizeProfile.displayScale;
+    fighter.sprite.setScale(ds * 1.08, ds * 0.94);
+    this.ctx.scene.tweens.add({
+      targets: fighter.sprite,
+      scaleX: ds,
+      scaleY: ds,
+      duration: 160,
+      ease: 'Quad.easeOut'
+    });
 
     this.ctx.combat.spawnFx(
       'swap_warp',
@@ -1613,7 +1609,7 @@ export class FighterController {
         const hitY = Math.round(target.groundY - 34);
         this.ctx.combat.spawnFx('hit_light', hitX, hitY, fighter.facing === -1);
         this.spawnCrispKneeGlint(hitX, hitY);
-        this.ctx.scene.cameras.main.shake(70, 0.0033);
+        shakeCamera(this.ctx.scene, 70, 0.0033);
         this.ctx.combat.showDamageNumber(kneeDmg, target.worldX, target.groundY - 54, false);
         this.ctx.superMeter.add(fighter.playerIndex, 'lightHit');
         this.ctx.registerComboHit(fighter.playerIndex);
@@ -2025,7 +2021,7 @@ export class FighterController {
     fmSynth.sfx('punch_heavy');
     target.launchThrown(throwDir, fighter.playerIndex, throwDmg, { mode, startZ, speedX, vz });
     this.ctx.combat.spawnFx('hit_heavy', fighter.worldX + throwDir * 22, fighter.groundY - 40, throwDir === -1);
-    this.ctx.scene.cameras.main.shake(110, 0.0062);
+    shakeCamera(this.ctx.scene, 110, 0.0062);
     this.ctx.combat.showDamageNumber(throwDmg, target.worldX, target.groundY - 56, true);
     this.ctx.superMeter.add(fighter.playerIndex, 'heavyHit');
     this.ctx.registerComboHit(fighter.playerIndex);

@@ -15,6 +15,7 @@ const bundle = await build({
       export * from './src/systems/SessionStore';
       export * from './src/systems/SuperMeterSystem';
       export * from './src/systems/ProgressStore';
+      export * from './src/systems/RunSave';
       export * from './src/systems/VisualFlags';
       export * from './src/data/worlds';
       export * from './src/data/cutscenes';
@@ -31,7 +32,7 @@ const {
   DEFAULT_SETTINGS, parseSettings, sessionStore, SuperMeterSystem, progressStore,
   DEFAULT_VISUAL_FLAGS, VISUAL_FLAG_KEYS, parseVisualFlags, parseVisualFlagQuery,
   serializeVisualFlagQuery, visualFlags,
-  CORE_ASSETS, STREAMABLE_ASSETS, CORE_ASSET_KEYS, getRequiredAssetsForScene
+  parseRun, stickDirection, CORE_ASSETS, STREAMABLE_ASSETS, CORE_ASSET_KEYS, getRequiredAssetsForScene
 } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
 delete globalThis.localStorage;
 
@@ -200,13 +201,77 @@ test('one stage bonus and cabinet entry per run, highlights exclude previous rec
   results.beginAttempt();
   results.noteCombo(4);
   assert.equal(results.maxCombo, 15);
+  // Points do not buy a rank: one C and a stage that was not finished.
   const final = results.finish('normal', 1);
-  assert.equal(final.grade, 'S');
+  assert.equal(final.grade, 'C');
   assert.equal(results.finish('normal', 1), final);
   assert.equal(progressStore.getLeaderboard().filter(entry => entry.score === 63000).length, 1);
   sessionStore.startNewCampaign(false, 'danny', 'arin');
   assert.equal(sessionStore.results.maxCombo, 0);
   assert.equal(sessionStore.results.bestStageGrade, null);
+});
+
+test('the last rank is the average of the stage grades', () => {
+  const rank = (grades, completed) => {
+    sessionStore.startNewCampaign(false, 'danny', 'brian');
+    grades.forEach((grade, i) => {
+      sessionStore.results.beginAttempt();
+      sessionStore.results.clear(ALL_STAGES[i], 100, 0, grade);
+    });
+    return sessionStore.results.finish('normal', 4, completed).grade;
+  };
+  assert.equal(rank(Array(18).fill('S'), true), 'S');
+  assert.equal(rank([...Array(9).fill('S'), ...Array(9).fill('A')], true), 'S');
+  assert.equal(rank(Array(18).fill('A'), true), 'A');
+  assert.equal(rank([...Array(9).fill('A'), ...Array(9).fill('C')], true), 'B');
+  assert.equal(rank(Array(18).fill('C'), true), 'C');
+  assert.equal(rank(['S'], false), 'B', 'The stage that ended the run counts too');
+});
+
+test('a run survives storage, and nothing that is not a run does', () => {
+  sessionStore.startNewCampaign(true, 'arin', 'jimothy');
+  sessionStore.addScore(1, 4200);
+  sessionStore.results.beginAttempt();
+  sessionStore.results.clear(ALL_STAGES[0], 4200, 0, 'A');
+  const run = {
+    runId: 'abc', campaign: true, cleared: true, state: structuredClone(sessionStore.state),
+    grades: sessionStore.results.stageGrades, maxCombo: 7
+  };
+  assert.deepEqual(parseRun(JSON.parse(JSON.stringify(run))), run);
+  const broken = change => { const copy = structuredClone(run); change(copy); return parseRun(copy); };
+  assert.equal(parseRun(null), null);
+  assert.equal(broken(r => { r.state.currentStageId = 'w9-9'; }), null);
+  assert.equal(broken(r => { r.state.players[0].team.pop(); }), null);
+  assert.equal(broken(r => { r.state.players[1].activeFighter = 'baki'; }), null);
+  assert.equal(broken(r => { r.state.players[0].team[1].id = r.state.players[0].team[0].id; }), null);
+  const odd = broken(r => { Object.assign(r.state.players[0], { lives: 999, score: -5 }); r.state.players[0].team[0].hp = 1e9; r.grades.push(['w1-2', 'Z']); });
+  assert.equal(odd.state.players[0].lives, 9);
+  assert.equal(odd.state.players[0].score, 0);
+  assert.equal(odd.state.players[0].team[0].hp, odd.state.players[0].team[0].maxHp);
+  assert.deepEqual(odd.grades, [['w1-1', 'A']]);
+});
+
+test('a continued run keeps one line on the high score table', () => {
+  progressStore.resetProgress();
+  const entry = { initials: 'ARN', heroId: 'arin', difficulty: 'normal', worldReached: 2, grade: 'B', runId: 'run-1' };
+  assert.equal(progressStore.recordRunScore({ ...entry, score: 46000 }).rank, 1);
+  assert.equal(progressStore.recordRunScore({ ...entry, score: 70000 }).rank, 1);
+  assert.equal(progressStore.recordRunScore({ ...entry, score: 50000 }).rank, 1);
+  const mine = progressStore.getLeaderboard().filter(e => !e.isDefault);
+  assert.deepEqual(mine.map(e => e.score), [70000]);
+  assert.equal(progressStore.recordRunScore({ ...entry, score: 60000, runId: 'run-2' }).rank, 2);
+});
+
+test('the stick has a round dead zone, eight equal directions and no flicker at the edge', () => {
+  const at = (x, y, index = 5) => { const d = stickDirection({ index, axes: [x, y] }); return [d.x, d.y]; };
+  assert.deepEqual(at(0.2, 0.2), [0, 0]);
+  assert.deepEqual(at(0.4, 0.4), [1, 1], 'A half-tilted diagonal walks');
+  assert.deepEqual(at(0.29, 0), [1, 0], 'It lets go later than it starts');
+  assert.deepEqual(at(0.1, 0), [0, 0]);
+  assert.deepEqual(at(0.29, 0), [0, 0]);
+  assert.deepEqual(at(-1, 0.3), [-1, 0]);
+  assert.deepEqual(at(0.3, -1), [0, -1]);
+  assert.deepEqual(at(-0.7, 0.7), [-1, 1]);
 });
 
 test('visual flags are empty after Batch 10 resolution and reject archived or unknown values', () => {

@@ -234,21 +234,19 @@ export class WorldMapScene extends Phaser.Scene {
       const by = inv * inv * this.fromPos.y + 2 * inv * u * this.ctrlPos.y + u * u * this.toPos.y;
       this.traveler.setPosition(Math.round(bx), Math.round(by));
 
-      if (!false) {
-        this.trailAccum += dtMs;
-        if (this.trailAccum >= 75) {
-          this.trailAccum = 0;
-          const spark = this.add.rectangle(Math.round(bx), Math.round(by), 3, 3, 0xffcf44, 0.85).setDepth(15);
-          this.tweens.add({
-            targets: spark,
-            alpha: 0,
-            scale: 0.3,
-            duration: 420,
-            onComplete: () => {
-              if (spark.active) spark.destroy();
-            }
-          });
-        }
+      this.trailAccum += dtMs;
+      if (this.trailAccum >= 75) {
+        this.trailAccum = 0;
+        const spark = this.add.rectangle(Math.round(bx), Math.round(by), 3, 3, 0xffcf44, 0.85).setDepth(15);
+        this.tweens.add({
+          targets: spark,
+          alpha: 0,
+          scale: 0.3,
+          duration: 420,
+          onComplete: () => {
+            if (spark.active) spark.destroy();
+          }
+        });
       }
 
       if (this.travelT >= 1) {

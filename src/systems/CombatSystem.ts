@@ -148,12 +148,11 @@ export class CombatSystem {
   /** Directional impact sparks & material shatter shards (gated by hitSparksAndTrails & capped for Pi perf). */
   public spawnImpactSparks(x: number, y: number, dir: 1 | -1, color: number, count = 5, burst = false): void {
     if (emitParticle(this.scene, 'sparkTrails', x, y, STAGE_DEPTHS.POPUP - 2, dir, burst ? 1.1 : 0.9)) return;
-    const piPerf = false;
-    const maxConcurrent = piPerf ? 6 : 16;
+    const maxConcurrent = 16;
     const available = Math.max(0, maxConcurrent - this.activeSparks);
     if (available <= 0) return;
 
-    const n = Math.min(available, piPerf ? Math.min(2, count) : count);
+    const n = Math.min(available, count);
     for (let i = 0; i < n; i++) {
       const ang = burst
         ? (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.4
@@ -233,14 +232,11 @@ export class CombatSystem {
   }
 
   private maybeHitZoom(scale: number, durationMs: number): void {
-    if (true) {
-      this.cb.onHitZoom?.(scale, durationMs);
-    }
+    this.cb.onHitZoom?.(scale, durationMs);
   }
 
   /** Crisp shadow_pop damage numbers with parabolic drift (productized P01). */
   public showDamageNumber(dmg: number, x: number, y: number, crit = false): void {
-    if (!true) return;
     const jitterX = Math.round((Math.random() * 2 - 1) * 7);
     const label = crit ? `${dmg}!` : `${dmg}`;
     const px = Math.round(x + jitterX);
@@ -443,9 +439,7 @@ export class CombatSystem {
           this.spawnFx('hit_light', fxX, fxY, hitDir === -1, 0xf59e0b, enemy.groundY + 8, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xf59e0b, 4);
           fmSynth.sfx('armor_absorb');
-          if (true) {
-            this.cb.onPopup('ARMOR!', enemy.worldX, popY, 0xf59e0b);
-          }
+          this.cb.onPopup('ARMOR!', enemy.worldX, popY, 0xf59e0b);
           this.showDamageNumber(dmg, fxX, fxY - 12);
           this.cb.onHitstop(42);
           this.cb.onEnemyHit(enemy, false, fighter.playerIndex);
@@ -456,9 +450,7 @@ export class CombatSystem {
           this.spawnFx('hit_light', fxX, fxY, hitDir === -1, 0xfacc15, enemy.groundY + 9, sp.hitFlashScale);
           this.spawnImpactSparks(fxX, fxY, hitDir, 0xf59e0b, 6, true);
           fmSynth.sfx('armor_absorb');
-          if (true) {
-            this.cb.onPopup('POISE!', enemy.worldX, popY, 0xfacc15);
-          }
+          this.cb.onPopup('POISE!', enemy.worldX, popY, 0xfacc15);
           this.showDamageNumber(dmg, fxX, fxY - 12);
           this.cb.onComboHit(fighter.playerIndex, !isSpecialAttack);
           this.cb.onHitstop(48);
@@ -473,9 +465,7 @@ export class CombatSystem {
           this.spawnImpactBurst(fxX, fxY, hitDir, 0xfacc15, true);
           this.spawnGuardClash(fxX, fxY, hitDir, true, enemy.groundY + 11);
           fmSynth.sfx('armor_break');
-          if (true) {
-            this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
-          }
+          this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
           this.showDamageNumber(dmg, fxX, fxY - 14, true);
           this.cb.onHitstop(92);
           this.cb.onShake(3.8, 175);
@@ -563,9 +553,7 @@ export class CombatSystem {
           if (fighter.state === 'back_attack' && fighter.backAttackScoreCooldownMs <= 0) {
             fighter.backAttackScoreCooldownMs = 450;
             this.awardScoreAndCheck1Up(fighter.playerIndex, 100, enemy.worldX, popY - 12);
-            if (true) {
-              this.cb.onPopup('BACK HIT! +100', enemy.worldX, popY, 0xffcf44);
-            }
+            this.cb.onPopup('BACK HIT! +100', enemy.worldX, popY, 0xffcf44);
           }
           if (!isSpecialAttack) {
             this.cb.onPlayerHitEvent?.(fighter.playerIndex, 'heavyHit');
@@ -769,12 +757,10 @@ export class CombatSystem {
         if (res.armorBroken) {
           this.spawnGuardClash(en.worldX, fxY, dir, true, en.groundY + 10);
           fmSynth.sfx('armor_break');
-          if (true) {
-            this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
-          }
+          this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
           this.maybeHitZoom(1.028, 115);
           this.cb.onArmorBreak?.(en, proj.playerIndex);
-        } else if (res.poiseCounter && true) {
+        } else if (res.poiseCounter) {
           this.cb.onPopup('POISE!', en.worldX, popY, 0xfacc15);
         }
         this.cb.onSuperMeterDelta?.(proj.playerIndex, 3);
@@ -918,21 +904,15 @@ export class CombatSystem {
         if (res.armorBroken) {
           this.spawnGuardClash(proj.worldX, fxY, proj.facing, true, en.groundY + 9);
           fmSynth.sfx('armor_break');
-          if (true) {
-            this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
-          }
+          this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
           this.maybeHitZoom(1.028, 115);
           this.cb.onArmorBreak?.(en, proj.playerIndex);
         } else if (res.armored) {
           fmSynth.sfx('armor_absorb');
-          if (true) {
-            this.cb.onPopup('ARMOR!', en.worldX, popY, 0xf59e0b);
-          }
+          this.cb.onPopup('ARMOR!', en.worldX, popY, 0xf59e0b);
         } else if (res.poiseCounter) {
           fmSynth.sfx('armor_absorb');
-          if (true) {
-            this.cb.onPopup('POISE!', en.worldX, popY, 0xfacc15);
-          }
+          this.cb.onPopup('POISE!', en.worldX, popY, 0xfacc15);
         } else {
           fmSynth.sfx(proj.sfxHit ?? (isKunai ? 'weapon_hit_blade' : 'hit_light'));
         }
@@ -1080,17 +1060,13 @@ export class CombatSystem {
         if (res.armorBroken) {
           this.spawnGuardClash(enemy.worldX, fxY, proj.facing, true, enemy.groundY + 9);
           fmSynth.sfx('armor_break');
-          if (true) {
-            this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
-          }
+          this.cb.onPopup('ARMOR BREAK!', enemy.worldX, popY, 0xfacc15);
           this.maybeHitZoom(1.028, 115);
           this.cb.onArmorBreak?.(enemy, proj.playerIndex);
           this.cb.onPlayerHitEvent?.(proj.playerIndex, 'specialEvent');
         } else if (res.armored) {
           fmSynth.sfx('armor_absorb');
-          if (true) {
-            this.cb.onPopup('ARMOR!', enemy.worldX, popY, 0xf59e0b);
-          }
+          this.cb.onPopup('ARMOR!', enemy.worldX, popY, 0xf59e0b);
         } else {
           fmSynth.sfx(wDef.weaponProfile?.sfxHit ?? 'weapon_hit_metal');
           this.cb.onPlayerHitEvent?.(proj.playerIndex, 'heavyHit');
@@ -1188,9 +1164,7 @@ export class CombatSystem {
           if (res.armorBroken) {
             this.spawnGuardClash(other.worldX, fxY, dir, true, other.groundY + 9);
             fmSynth.sfx('armor_break');
-            if (true) {
-              this.cb.onPopup('ARMOR BREAK!', other.worldX, other.groundY - sp.popupOffsetY, 0xfacc15);
-            }
+            this.cb.onPopup('ARMOR BREAK!', other.worldX, other.groundY - sp.popupOffsetY, 0xfacc15);
             this.cb.onArmorBreak?.(other, thrown.throwOwner);
             this.cb.onPlayerHitEvent?.(thrown.throwOwner, 'specialEvent');
           } else if (res.armored) {

@@ -11,6 +11,7 @@ import type { CameraDirector } from './CameraDirector';
 import type { CombatSystem } from './CombatSystem';
 import { settingsStore } from './SettingsStore';
 import { transitionToScene } from './SceneTransition';
+import { flashCamera } from './CameraEffects';
 
 /**
  * Modular Boss Choreography, Duo Coordination, Entrances & Dynamic Intensity Director (v3.0).
@@ -224,7 +225,7 @@ export class BossEventDirector {
     this.bossHudKey = ENEMY_DEFS.baki.hudKey;
     this.bossBannerMs = 2400;
     fmSynth.sfx('boss_transform');
-    this.scene.cameras?.main?.flash(320, 239, 68, 68);
+    flashCamera(this.scene, 320, 239, 68, 68);
     this.cb.addShake(4.5, 380);
     const fighters = this.cb.getFighters();
     for (let i = 0; i < fighters.length; i++) {
@@ -420,7 +421,7 @@ export class BossEventDirector {
         fmSynth.sfx('boss_transform');
         yujiro.playRoar(480);
         this.cb.spawnPopup('OGRE UNLEASHED!', yujiro.worldX, yujiro.groundY - yujiro.sizeProfile.popupOffsetY, 0xef4444);
-        this.scene.cameras?.main?.flash(200, 220, 30, 30);
+        flashCamera(this.scene, 200, 220, 30, 30);
       }
     } else if (baki) {
       baki.duoRole = 'solo';

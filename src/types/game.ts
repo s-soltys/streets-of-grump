@@ -774,6 +774,8 @@ export interface GameSettings {
   musicVol: number;
   sfxVol: number;
   difficulty: Difficulty;
+  /** No camera shake, zoom punch or full-screen flash, and nobody blinks. */
+  calmFx: boolean;
 }
 
 export interface HudWeaponSnapshot {

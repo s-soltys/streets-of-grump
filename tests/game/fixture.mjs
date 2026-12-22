@@ -57,9 +57,13 @@ export async function openGame(browser, t, query = '') {
   await page.evaluate(() => {
     game.loop.sleep();
     let time = game.loop.time;
+    // Phaser's tweens read the wall clock. Without this a fade would last as long as the computer needs for the frames.
+    let clock = Date.now();
+    Date.now = () => clock;
     window.step = (frames = 1) => {
       for (let i = 0; i < frames; i++) {
         const changing = game.scene._queue.length > 0;
+        clock += 1000 / 60;
         game.headlessStep(time += 1000 / 60, 1000 / 60);
         // Drawing every frame would be slow, but the frames around a scene change must survive a real render:
         // art unloaded too early throws here, and in the browser that freezes the game for good.

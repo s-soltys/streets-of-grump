@@ -35,7 +35,7 @@ body {
 .cabinet-shell {
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   align-items: center;
   justify-items: center;
   gap: 0.65rem;
@@ -43,7 +43,7 @@ body {
 }
 
 .cabinet-bar {
-  width: min(100%, calc((100dvh - 6.8rem) * 4 / 3), 960px);
+  width: min(100%, calc(var(--screen-w, 960px) + 8px));
   min-width: min(100%, 340px);
   display: flex;
   flex-wrap: wrap;
@@ -146,9 +146,6 @@ body {
 
 .screen-viewport {
   position: relative;
-  /* Fit the available space between the two wrapping cabinet bars. */
-  width: min(100cqw, calc(100cqh * 4 / 3), 960px);
-  aspect-ratio: 4 / 3;
   background: #050508;
   border: 4px solid var(--bg-bezel);
   box-shadow:
@@ -160,8 +157,9 @@ body {
 }
 
 #game-container {
-  width: 100%;
-  height: 100%;
+  /* CabinetControls sets --screen-w. Until then: whatever fits. */
+  width: var(--screen-w, min(100cqw - 16px, (100cqh - 16px) * 4 / 3));
+  aspect-ratio: 4 / 3;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -325,7 +323,8 @@ dialog::backdrop {
 
 @media (max-height: 480px) {
   .cabinet-shell {
-    grid-template-rows: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 0;
     padding: 0;
   }
 
@@ -353,5 +352,27 @@ html.sog-embedded .cabinet-shell {
 html.sog-embedded .screen-viewport {
   border-width: 0;
   box-shadow: none;
-  width: min(100cqw, calc(100cqh * 4 / 3));
+}
+
+#screen-viewport:fullscreen {
+  display: grid;
+  place-items: center;
+  border: 0;
+  box-shadow: none;
+}
+
+/* The glow belongs to the picture, not to the black bars beside it. */
+#screen-viewport:fullscreen .crt-overlay {
+  inset: auto;
+  width: var(--screen-w);
+  aspect-ratio: 4 / 3;
+}
+
+#touch-notice {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent-amber);
 }

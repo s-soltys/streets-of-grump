@@ -1,9 +1,11 @@
 import { FIGHTER_MAP } from '../data/characters';
 import type { Difficulty, GameSessionState, StageDef } from '../types/game';
 import { GRADE_RANK, progressStore, type ArcadeGrade, type WorldNumber } from './ProgressStore';
+import { clearRun } from './RunSave';
 
 interface Session {
   state: GameSessionState;
+  runId: string;
   addScore(slot: 0 | 1, amount: number): boolean;
 }
 
@@ -24,7 +26,18 @@ export class RunResults {
   private final: { rank: number | null; isTopScore: boolean; grade: ArcadeGrade } | null = null;
   public maxCombo = 0;
 
-  constructor(private readonly session: Session) {}
+  constructor(
+    private readonly session: Session,
+    saved?: { grades: Iterable<[string, ArcadeGrade]>; maxCombo: number }
+  ) {
+    if (!saved) return;
+    this.grades = new Map(saved.grades);
+    this.maxCombo = saved.maxCombo;
+  }
+
+  public get stageGrades(): Array<[string, ArcadeGrade]> {
+    return [...this.grades];
+  }
 
   public beginAttempt(): void {
     const [p1, p2] = this.session.state.players;
@@ -68,18 +81,26 @@ export class RunResults {
     return this.tally;
   }
 
-  // Preserve the existing high-score rules until the team grade is introduced.
-  public finish(difficulty: Difficulty, worldReached: number) {
+  /** The average of the stage grades. The stage that ended a run counts as nothing. */
+  private runGrade(completed: boolean): ArcadeGrade {
+    let sum = 0;
+    for (const grade of this.grades.values()) sum += GRADE_RANK[grade];
+    const average = sum / Math.max(1, this.grades.size + (completed ? 0 : 1));
+    return average >= 3.5 ? 'S' : average >= 2.5 ? 'A' : average >= 1.5 ? 'B' : 'C';
+  }
+
+  public finish(difficulty: Difficulty, worldReached: number, completed = false) {
     if (this.final) return this.final;
     const { players: [p1, p2], twoPlayer } = this.session.state;
     const lead = twoPlayer && p2.active && p2.score > p1.score ? p2 : p1;
     const score = lead.score;
-    const grade: ArcadeGrade = score >= 50000 ? 'S' : score >= 32000 ? 'A' : score >= 18000 ? 'B' : 'C';
+    const grade = this.runGrade(completed);
     const record = score > 0 ? progressStore.recordRunScore({
       initials: (FIGHTER_MAP[lead.activeFighter]?.shortName ?? 'PLR').slice(0, 3),
-      score, heroId: lead.activeFighter, difficulty, worldReached, grade
+      score, heroId: lead.activeFighter, difficulty, worldReached, grade, runId: this.session.runId
     }) : { rank: null, isTopScore: false };
     this.final = { ...record, grade };
+    if (completed) clearRun(this.session.runId);
     return this.final;
   }
 }

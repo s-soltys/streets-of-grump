@@ -8,7 +8,6 @@ export interface RetroFilterOptions {
 
 interface FilterHandles {
   quantize?: Phaser.Filters.Quantize;
-  contrast?: Phaser.Filters.ColorMatrix;
   bloom?: Phaser.Filters.ParallelFilters;
   wipe?: Phaser.Filters.Wipe;
 }
@@ -58,7 +57,6 @@ export function applyRetroCameraFilters(
   const s = settingsStore.get();
   const isOverlay = Boolean(opts?.overlay);
   const wantQuantize = !isOverlay && s.vdpQuantize;
-  const wantClassicContrast = false;
   const wantBloom = !isOverlay && s.crt;
 
   // 1. Classic 9-bit Sega Genesis VDP Quantization (primary scenes only; alpha steps=256 avoids binary alpha dithering)
@@ -75,19 +73,7 @@ export function applyRetroCameraFilters(
     handles.quantize = undefined;
   }
 
-  // 2. Classic Dark-Ink Contrast Pass (only when softTintedOutlines is toggled OFF on primary scenes)
-  if (wantClassicContrast) {
-    if (!handles.contrast && typeof ext.addColorMatrix === 'function') {
-      handles.contrast = ext.addColorMatrix();
-      handles.contrast.colorMatrix.contrast(0.22, false);
-    }
-    if (handles.contrast) handles.contrast.active = true;
-  } else if (handles.contrast) {
-    ext.remove(handles.contrast, true);
-    handles.contrast = undefined;
-  }
-
-  // 3. Modern-Retro Bright-Pass WebGL Bloom (flat crisp pixels, no barrel warp or scanlines)
+  // 2. Modern-Retro Bright-Pass WebGL Bloom (flat crisp pixels, no barrel warp or scanlines)
   if (wantBloom) {
     if (!handles.bloom && typeof Phaser.Actions?.AddEffectBloom === 'function') {
       const res = Phaser.Actions.AddEffectBloom(camera, {
@@ -152,4 +138,19 @@ export function playStageWipeIn(scene: Phaser.Scene, camera: Phaser.Cameras.Scen
     }
   }
   camera.fadeIn(durationMs, 8, 8, 16);
+}
+
+/** Every full-screen effect goes through these three, so SHAKE + FLASH: LOW really means low. */
+export function shakeCamera(scene: Phaser.Scene, durationMs: number, intensity: number): void {
+  if (!settingsStore.get().calmFx) scene.cameras?.main?.shake(durationMs, intensity);
+}
+
+export function flashCamera(scene: Phaser.Scene, durationMs: number, r = 255, g = 255, b = 255): void {
+  if (!settingsStore.get().calmFx) scene.cameras?.main?.flash(durationMs, r, g, b);
+}
+
+/** Alpha of somebody who cannot be hit right now. */
+export function blinkAlpha(ms: number, low: number): number {
+  if (settingsStore.get().calmFx) return (1 + low) / 2;
+  return Math.floor(ms / 90) % 2 === 0 ? low : 1;
 }

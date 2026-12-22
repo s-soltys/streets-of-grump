@@ -547,7 +547,6 @@ export class EnemyEntity {
 
   private showSlamWarning(color: number): void {
     this.clearSlamWarning();
-    if (!true) return;
     const { rx, ry } = this.getSlamRadius();
     this.slamWarningRing = this.scene.add
       .ellipse(Math.round(this.worldX), Math.round(this.groundY), rx * 2, ry * 2, color, 0.14)
@@ -574,7 +573,7 @@ export class EnemyEntity {
   }
 
   private updateArmorAura(): void {
-    const active = this.isSuperArmorActive() && true && !this.dead && this.state !== 'dying';
+    const active = this.isSuperArmorActive() && !this.dead && this.state !== 'dying';
     if (!active) {
       if (this.armorAuraRing) this.armorAuraRing.setVisible(false);
       return;
@@ -1575,9 +1574,7 @@ export class EnemyEntity {
         }
       }
 
-      if (true) {
-        this.updateTelegraphGlint(telegraphColor);
-      }
+      this.updateTelegraphGlint(telegraphColor);
 
       if (this.slamWarningRing) {
         this.slamWarningRing.setPosition(Math.round(this.worldX), Math.round(this.groundY));

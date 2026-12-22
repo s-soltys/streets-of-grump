@@ -51,7 +51,8 @@ const config: Phaser.Types.Core.GameConfig = {
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.NO_CENTER,
-    autoRound: true,
+    // CabinetControls gives the container whole device pixels per game pixel. Rounding here would undo that.
+    autoRound: false,
     width: GAME_WIDTH,
     height: GAME_HEIGHT
   },

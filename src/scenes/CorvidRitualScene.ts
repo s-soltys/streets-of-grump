@@ -18,7 +18,7 @@ import {
   resolvePortraitAnimKey
 } from '../systems/PortraitTalkController';
 import { sessionStore } from '../systems/SessionStore';
-import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { applyRetroCameraFilters, flashCamera, playStageWipeIn, shakeCamera } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
 import type { FighterId } from '../types/game';
@@ -686,7 +686,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.titleBannerBg = null;
     this.completeCard = null;
 
-    this.cameras?.main?.flash(220, 118, 72, 210);
+    flashCamera(this, 220, 118, 72, 210);
     fmSynth.playTrack('corvid_sanctuary');
 
     // Ordered display layers inside phaseContainer:
@@ -701,49 +701,44 @@ export class CorvidRitualScene extends Phaser.Scene {
       this.add.image(CENTER_X, CENTER_Y, 'bg-alexanderplatz').setDisplaySize(GAME_WIDTH, GAME_HEIGHT)
     );
 
-    const piPerf = false;
-    if (true) {
-      const starCount = piPerf ? 6 : 14;
-      for (let i = 0; i < starCount; i++) {
-        const star = this.add.rectangle(
-          22 + Math.random() * (GAME_WIDTH - 44),
-          18 + Math.random() * 78,
-          2,
-          2,
-          0xfef08a,
-          0.68
-        );
-        this.bgLayer.add(star);
-        this.trackTween({
-          targets: star,
-          alpha: 0.14,
-          duration: 900 + (i % 5) * 320,
-          yoyo: true,
-          repeat: -1
-        });
-      }
+    const starCount = 14;
+    for (let i = 0; i < starCount; i++) {
+      const star = this.add.rectangle(
+        22 + Math.random() * (GAME_WIDTH - 44),
+        18 + Math.random() * 78,
+        2,
+        2,
+        0xfef08a,
+        0.68
+      );
+      this.bgLayer.add(star);
+      this.trackTween({
+        targets: star,
+        alpha: 0.14,
+        duration: 900 + (i % 5) * 320,
+        yoyo: true,
+        repeat: -1
+      });
+    }
 
-      for (const [lx, ly, size] of LANTERN_COORDS) {
-        const halo = this.add.ellipse(lx, ly, size, size, 0xffcf5c, 0.16);
-        this.bgLayer.add(halo);
-        this.lanternHalos.push(halo);
-      }
+    for (const [lx, ly, size] of LANTERN_COORDS) {
+      const halo = this.add.ellipse(lx, ly, size, size, 0xffcf5c, 0.16);
+      this.bgLayer.add(halo);
+      this.lanternHalos.push(halo);
+    }
 
-      const mistCount = piPerf ? 2 : 3;
-      for (let m = 0; m < mistCount; m++) {
-        const band = this.add.rectangle(100 + m * 140, 214 + m * 16, 180, 14, 0xc084fc, 0.075);
-        this.bgLayer.add(band);
-        this.mistBands.push(band);
-      }
+    const mistCount = 3;
+    for (let m = 0; m < mistCount; m++) {
+      const band = this.add.rectangle(100 + m * 140, 214 + m * 16, 180, 14, 0xc084fc, 0.075);
+      this.bgLayer.add(band);
+      this.mistBands.push(band);
     }
 
     // Pre-baked carved cobblestone floor rune overlays aligned to the compass mosaic
     this.buildPrebakedRuneOverlay();
 
     // 2. Spawn the Living Animated Flock (17 ravens standard / 8 prioritized ravens in Pi mode)
-    const activeSlots = piPerf
-      ? PERCH_SLOTS.filter((s) => s.piPriority > 0).sort((a, b) => a.piPriority - b.piPriority)
-      : [...PERCH_SLOTS];
+    const activeSlots = [...PERCH_SLOTS];
     this.spawnLivingFlock(activeSlots);
 
     // 3. Spawn Full-Body Elder Corvid gliding gracefully from the moonlit sky onto the world clock!
@@ -829,8 +824,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     const takeoffRank = new Map<number, number>();
     takeoffOrder.forEach((entry, rank) => takeoffRank.set(entry.idx, rank));
 
-    const piPerf = false;
-    const staggerMs = piPerf ? 92 : 52;
+    const staggerMs = 52;
 
     slots.forEach((slot, i) => {
       const shadowW = slot.surface === 'ground' ? 24 : 18;
@@ -1492,7 +1486,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.trackTimer(1120, () => {
       if (this.phase !== 'ritual') return;
       fmSynth.sfx('corvid_awaken');
-      this.cameras?.main?.flash(300, 196, 152, 255);
+      flashCamera(this, 300, 196, 152, 255);
 
       this.sanctuaryHeroes.forEach((hero, i) => {
         if (!hero.active) return;
@@ -1556,8 +1550,8 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.trackTimer(2120, () => {
       if (this.phase !== 'ritual') return;
       fmSynth.sfx('land_thud');
-      this.cameras?.main?.shake(220, 0.006);
-      this.cameras?.main?.flash(180, 255, 240, 200);
+      shakeCamera(this, 220, 0.006);
+      flashCamera(this, 180, 255, 240, 200);
       this.sanctuaryHeroes.forEach((hero, i) => {
         this.heroAuras[i]?.setVisible(false);
         if (hero?.active) {
@@ -1574,7 +1568,7 @@ export class CorvidRitualScene extends Phaser.Scene {
 
     // 7. Rising iridescent violet & gold feather shower throughout the climax
     if (this.textures.exists('corvid-fx')) {
-      const featherCount = false ? 10 : 20;
+      const featherCount = 20;
       for (let i = 0; i < featherCount; i++) {
         this.trackTimer(260 + i * 95, () => {
           if (this.phase !== 'ritual' || !this.actorLayer?.active) return;
@@ -1619,7 +1613,7 @@ export class CorvidRitualScene extends Phaser.Scene {
     this.trackTween({ targets: r.shadow, alpha: 0, duration: 220 });
 
     // Small perch feather burst on launch (non-Pi mode for crisp performance)
-    if (!false && this.textures.exists('corvid-fx')) {
+    if (this.textures.exists('corvid-fx')) {
       const f = this.trackEphemeralFx(
         this.add
           .sprite(startX, startY + 6, 'corvid-fx', 0)

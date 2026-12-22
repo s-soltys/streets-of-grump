@@ -4,6 +4,12 @@ import { DEFAULT_SETTINGS, parseSettings } from './GameSettings';
 
 const STORAGE_KEY = 'streets-of-grump-settings-v1';
 
+/** Nobody has to find the option first if the system already asks for less motion. */
+function systemDefaults(): GameSettings {
+  const calmFx = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  return { ...DEFAULT_SETTINGS, calmFx };
+}
+
 type Listener = (settings: GameSettings) => void;
 
 function applyAudioSettings(settings: GameSettings): void {
@@ -14,7 +20,7 @@ function applyAudioSettings(settings: GameSettings): void {
 }
 
 class SettingsStoreClass {
-  private settings: GameSettings = { ...DEFAULT_SETTINGS };
+  private settings: GameSettings = systemDefaults();
   private listeners = new Set<Listener>();
 
   constructor() {
@@ -26,9 +32,9 @@ class SettingsStoreClass {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      this.settings = parseSettings(JSON.parse(raw));
+      this.settings = parseSettings({ ...this.settings, ...JSON.parse(raw) });
     } catch {
-      this.settings = { ...DEFAULT_SETTINGS };
+      this.settings = systemDefaults();
     }
   }
 
@@ -63,7 +69,7 @@ class SettingsStoreClass {
   }
 
   public resetDefaults(): void {
-    this.update({ ...DEFAULT_SETTINGS });
+    this.update(systemDefaults());
   }
 
   public subscribe(listener: Listener): () => void {

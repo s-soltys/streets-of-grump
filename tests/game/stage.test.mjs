@@ -434,6 +434,8 @@ test('low-memory mode streams stage textures on demand and unloads stale ones', 
   await w1.press('Escape', 20);
   assert.equal(await w1.scene(), 'PauseScene');
   for (let i = 0; i < 4; i++) await w1.press('ArrowDown');
+  await w1.press('Enter');
+  assert.equal(await w1.scene(), 'PauseScene', 'QUIT asks once');
   await w1.press('Enter', 30);
   assert.equal(await w1.scene(), 'TitleScene');
   assert.equal(await w1.page.evaluate(() => game.textures.exists('enemy-spati')), false);

@@ -3,6 +3,7 @@ import { fmSynth } from '../audio/fmSynth';
 import { FONT_SMALL, GAME_WIDTH, STAGE_DEPTHS } from '../config/display';
 import { BIKER_FRAMES, BIKER_SHEET } from '../data/spriteFrames';
 import type { BikerKind, EnemyType } from '../types/game';
+import { blinkAlpha } from '../systems/CameraEffects';
 
 export class BikerEnemy {
   public readonly scene: Phaser.Scene;
@@ -55,7 +56,7 @@ export class BikerEnemy {
     this.sprite.setVisible(false);
 
     // Subtle additive headlight beam on Glasgow e-bike & Berlin Vespa for crisp dark-street pop
-    if ((kind === 'glasgow' || kind === 'berlin') && !false) {
+    if ((kind === 'glasgow' || kind === 'berlin')) {
       const beamLen = 78;
       const tipX = this.dir * beamLen;
       const coneColor = kind === 'glasgow' ? 0xdbeafe : 0xfef08a;
@@ -137,7 +138,7 @@ export class BikerEnemy {
       }
     }
 
-    const smokeInterval = false ? 210 : 95;
+    const smokeInterval = 95;
     this.puffAccum += dtMs;
     if (this.puffAccum >= smokeInterval) {
       this.puffAccum = 0;
@@ -146,7 +147,7 @@ export class BikerEnemy {
 
     if (this.state === 'empty_skid') {
       this.timerMs -= dtMs;
-      this.sprite.setAlpha(Math.floor(this.timerMs / 50) % 2 === 0 ? 0.55 : 1);
+      this.sprite.setAlpha(blinkAlpha(this.timerMs, 0.55));
       if (this.headlightCone) this.headlightCone.setAlpha(0.1);
     }
 

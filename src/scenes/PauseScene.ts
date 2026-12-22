@@ -14,6 +14,7 @@ import { formatPromptGlyph, gamepadToast, onControlsChange } from '../systems/Ga
 import { InputManager } from '../systems/InputManager';
 import { startSceneWithAssets } from '../systems/AssetRegistry';
 import { applyRetroCameraFilters } from '../systems/CameraEffects';
+import { sessionStore } from '../systems/SessionStore';
 import { settingsStore } from '../systems/SettingsStore';
 import { launchStage } from '../systems/StageRouter';
 import type { PauseSceneData, StageSceneKey } from '../types/game';
@@ -23,7 +24,9 @@ export type { PauseSceneData };
 type PauseSubMode = 'main' | 'controls' | 'options';
 
 const MAIN_ITEMS = ['RESUME', 'CONTROLS', 'OPTIONS', 'RESTART STAGE', 'QUIT TO TITLE'] as const;
-const OPTIONS_COUNT = 10;
+/** Both throw away what was played since the stage began, so they ask once. */
+const RESTART_ROW = 3;
+const QUIT_ROW = 4;
 
 interface PauseRowItem {
   index: number;
@@ -49,6 +52,8 @@ export class PauseScene extends Phaser.Scene {
   private hasHudScene = true;
   private mode: PauseSubMode = 'main';
   private cursor = 0;
+  private armedRow = -1;
+  private optionCount = 1;
 
   private panelContainer!: Phaser.GameObjects.Container;
   private panelRows: PauseRowItem[] = [];
@@ -70,6 +75,7 @@ export class PauseScene extends Phaser.Scene {
     this.hasHudScene = data?.hasHudScene !== false;
     this.mode = 'main';
     this.cursor = 0;
+    this.armedRow = -1;
     this.upHeld = false;
     this.downHeld = false;
     this.leftHeld = false;
@@ -135,6 +141,7 @@ export class PauseScene extends Phaser.Scene {
     fmSynth.sfx('menu_select');
     if (this.hasHudScene) this.scene.stop('HudScene');
     this.scene.stop(this.parentSceneKey);
+    sessionStore.rewindStage();
     launchStage(this, this.stageId, { stageId: this.stageId }, { transitionMs: 0 });
   }
 
@@ -172,21 +179,20 @@ export class PauseScene extends Phaser.Scene {
         );
       }
 
-      MAIN_ITEMS.forEach((baseLabel, i) => {
+      MAIN_ITEMS.forEach((item, i) => {
+        const armed = i === this.armedRow;
+        const baseLabel = !armed ? item : i === RESTART_ROW ? 'RESTART? PRESS AGAIN' : 'QUIT? PRESS AGAIN';
+        const selectedColor = armed ? 0xff4c4c : 0xffcf44;
         const y = 148 + i * 24;
         const sel = i === this.cursor;
         const txt = this.add
           .bitmapText(CENTER_X, y, FONT_MED, `${sel ? '>' : ' '} ${baseLabel}`, 12)
           .setOrigin(0.5)
-          .setTint(sel ? 0xffcf44 : 0xdbe2f4);
-        this.panelRows.push({ index: i, text: txt, baseLabel, normalColor: 0xdbe2f4, selectedColor: 0xffcf44 });
+          .setTint(sel ? selectedColor : 0xdbe2f4);
+        this.panelRows.push({ index: i, text: txt, baseLabel, normalColor: 0xdbe2f4, selectedColor });
         const zone = this.add.rectangle(CENTER_X, y, 240, 20, 0x000000, 0).setInteractive({ useHandCursor: true });
         zone.on(Phaser.Input.Events.POINTER_OVER, () => {
-          if (this.cursor !== i) {
-            this.cursor = i;
-            fmSynth.sfx('menu_move');
-            this.refreshPanelHighlight();
-          }
+          if (this.cursor !== i) this.moveMainCursor(i);
         });
         zone.on(Phaser.Input.Events.POINTER_DOWN, () => {
           this.cursor = i;
@@ -335,6 +341,14 @@ export class PauseScene extends Phaser.Scene {
         valueSelectedColor: 0xffcf44
       },
       {
+        label: 'SHAKE + FLASH',
+        value: s.calmFx ? 'LOW' : 'FULL',
+        normalColor: 0xdbe2f4,
+        selectedColor: 0xffcf44,
+        valueNormalColor: s.calmFx ? 0x7c86a8 : 0x3be07e,
+        valueSelectedColor: 0xffcf44
+      },
+      {
         label: 'BACK',
         value: '',
         normalColor: 0xbac4df,
@@ -348,6 +362,7 @@ export class PauseScene extends Phaser.Scene {
     const head = this.add.bitmapText(CENTER_X, 56, FONT_MED, 'ARCADE OPTIONS', 12).setOrigin(0.5).setTint(0x48e0f0);
     this.panelContainer.add([box, head]);
 
+    this.optionCount = rows.length;
     rows.forEach((row, i) => {
       const y = 84 + i * 21;
       const sel = i === this.cursor;
@@ -382,7 +397,7 @@ export class PauseScene extends Phaser.Scene {
       });
       zone.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
         this.cursor = i;
-        const dir: 1 | -1 = (i === 2 || i === 3) && pointer.x < 350 ? -1 : 1;
+        const dir: 1 | -1 = (i === 1 || i === 2) && pointer.x < 392 ? -1 : 1;
         this.activateOption(dir);
       });
       this.panelContainer.add(valTxt ? [lbl, valTxt, zone] : [lbl, zone]);
@@ -402,7 +417,24 @@ export class PauseScene extends Phaser.Scene {
     );
   }
 
+  private moveMainCursor(row: number): void {
+    this.cursor = row;
+    fmSynth.sfx('menu_move');
+    if (this.armedRow < 0) {
+      this.refreshPanelHighlight();
+      return;
+    }
+    this.armedRow = -1;
+    this.rebuildPanel();
+  }
+
   private activateMain(): void {
+    if ((this.cursor === RESTART_ROW || this.cursor === QUIT_ROW) && this.armedRow !== this.cursor) {
+      this.armedRow = this.cursor;
+      fmSynth.sfx('menu_move');
+      this.rebuildPanel();
+      return;
+    }
     if (this.cursor === 0) {
       this.resumeStage();
     } else if (this.cursor === 1) {
@@ -417,7 +449,7 @@ export class PauseScene extends Phaser.Scene {
       this.cursor = 0;
       this.syncPauseAudioMuffle();
       this.rebuildPanel();
-    } else if (this.cursor === 3) {
+    } else if (this.cursor === RESTART_ROW) {
       this.restartStage();
     } else {
       this.quitToTitle();
@@ -443,6 +475,8 @@ export class PauseScene extends Phaser.Scene {
       settingsStore.update({ friendlyFire: !s.friendlyFire });
     } else if (this.cursor === 6) {
       settingsStore.setDifficulty(s.difficulty === 'normal' ? 'hard' : 'normal');
+    } else if (this.cursor === 7) {
+      settingsStore.update({ calmFx: !s.calmFx });
     } else {
       this.mode = 'main';
       this.cursor = 2;
@@ -483,13 +517,9 @@ export class PauseScene extends Phaser.Scene {
 
     if (this.mode === 'main') {
       if (up) {
-        this.cursor = (this.cursor + MAIN_ITEMS.length - 1) % MAIN_ITEMS.length;
-        fmSynth.sfx('menu_move');
-        this.refreshPanelHighlight();
+        this.moveMainCursor((this.cursor + MAIN_ITEMS.length - 1) % MAIN_ITEMS.length);
       } else if (down) {
-        this.cursor = (this.cursor + 1) % MAIN_ITEMS.length;
-        fmSynth.sfx('menu_move');
-        this.refreshPanelHighlight();
+        this.moveMainCursor((this.cursor + 1) % MAIN_ITEMS.length);
       }
       if (escJustDown || inp.justJump) {
         this.resumeStage();
@@ -512,16 +542,16 @@ export class PauseScene extends Phaser.Scene {
 
     // options mode
     if (up) {
-      this.cursor = (this.cursor + OPTIONS_COUNT - 1) % OPTIONS_COUNT;
+      this.cursor = (this.cursor + this.optionCount - 1) % this.optionCount;
       fmSynth.sfx('menu_move');
       this.refreshPanelHighlight();
     } else if (down) {
-      this.cursor = (this.cursor + 1) % OPTIONS_COUNT;
+      this.cursor = (this.cursor + 1) % this.optionCount;
       fmSynth.sfx('menu_move');
       this.refreshPanelHighlight();
-    } else if (left && this.cursor < OPTIONS_COUNT - 1) {
+    } else if (left && this.cursor < this.optionCount - 1) {
       this.activateOption(-1);
-    } else if (right && this.cursor < OPTIONS_COUNT - 1) {
+    } else if (right && this.cursor < this.optionCount - 1) {
       this.activateOption(1);
     }
     if (escJustDown || inp.justJump) {

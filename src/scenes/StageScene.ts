@@ -35,7 +35,7 @@ import { FighterController } from '../systems/FighterController';
 import { playerGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import { sessionStore } from '../systems/SessionStore';
-import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { applyRetroCameraFilters, flashCamera, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
 import { StageParallaxRenderer } from '../systems/StageParallaxRenderer';
@@ -759,6 +759,7 @@ export class StageScene extends Phaser.Scene {
   }
 
   private addShake(intensity: number, durationMs: number): void {
+    if (settingsStore.get().calmFx) return;
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
     this.shakeTimerMs = Math.max(this.shakeTimerMs, durationMs);
     this.shakeDurationMs = Math.max(this.shakeDurationMs, this.shakeTimerMs);
@@ -937,7 +938,7 @@ export class StageScene extends Phaser.Scene {
       this.bossDirector.combatIntensityLevel = 0;
       fmSynth.setCombatIntensity(0);
       this.applyHitstop(110);
-      this.cameras?.main?.flash(220, 255, 255, 255);
+      flashCamera(this, 220, 255, 255, 255);
       this.triggerHitZoom(1.04, 240);
       this.spawnKoDramaFrame(killedEnemy.worldX, killedEnemy.groundY - 46, true);
       if (this.fighters[0]) this.spawnFinisherSpotlight(this.fighters[0]);
@@ -948,7 +949,7 @@ export class StageScene extends Phaser.Scene {
         .setDepth(Math.max(10, killedEnemy.groundY - 4));
       this.stageTempObjs.push(flashBg);
       this.time.delayedCall(70, () => {
-        if (flashBg.active) flashBg.setFillStyle(0xffffff, 0.92);
+        if (flashBg.active && !settingsStore.get().calmFx) flashBg.setFillStyle(0xffffff, 0.92);
       });
       this.time.delayedCall(140, () => {
         if (flashBg.active) flashBg.destroy();
@@ -1059,7 +1060,6 @@ export class StageScene extends Phaser.Scene {
   }
 
   private emitBanter(trigger: BanterTrigger, key?: string, preferHeroId?: FighterId): void {
-    if (!true) return;
     if (this.defeatDramaMode !== 'none' || this.continueMode || this.bossDirector?.scriptedDefeatTriggered) return;
     const leadHero = preferHeroId ?? this.fighters[0]?.fighterId;
     const payload = pickBanterPayload(trigger, key, leadHero);
@@ -1242,7 +1242,7 @@ export class StageScene extends Phaser.Scene {
         shoot: (kind, x, groundY, dir, damage) => {
           this.projectiles.push(new ProjectileEntity(this, 'enemy', kind, 0, x, groundY, ENEMY_SHOTS[kind].z, dir, damage));
         },
-        flash: (ms, color) => this.cameras?.main?.flash(ms, (color >> 16) & 255, (color >> 8) & 255, color & 255),
+        flash: (ms, color) => flashCamera(this, ms, (color >> 16) & 255, (color >> 8) & 255, color & 255),
         view: () => ({ minX: this.cameraDirector.scrollX, maxX: this.cameraDirector.scrollX + GAME_WIDTH })
       }
     };
@@ -1437,9 +1437,7 @@ export class StageScene extends Phaser.Scene {
             this.combat.showDamageNumber(boomDmg, en.worldX, en.groundY + en.sizeProfile.hitFxOffsetY - 12, true);
             if (res.armorBroken) {
               fmSynth.sfx('armor_break');
-              if (true) {
-                this.popups.show('ARMOR BREAK!', en.worldX, en.groundY - en.sizeProfile.popupOffsetY, 0xfacc15);
-              }
+              this.popups.show('ARMOR BREAK!', en.worldX, en.groundY - en.sizeProfile.popupOffsetY, 0xfacc15);
               this.addSuperMeter(playerIndex, 'specialEvent');
             } else {
               this.addSuperMeter(playerIndex, 'heavyHit');
@@ -1608,7 +1606,7 @@ export class StageScene extends Phaser.Scene {
     if (carry) {
       this.timeLeft = Math.max(30, carry.timeLeft);
     } else {
-      sessionStore.results.beginAttempt();
+      sessionStore.beginStage();
     }
 
     const startX = this.startAtBoss ? this.pacedLayout.waves[this.bossWaveIndex].lockMinX + 80 : 96;
@@ -1768,9 +1766,8 @@ export class StageScene extends Phaser.Scene {
 
   /** Smooth 350ms-cooldown hit-zoom; never hard-snaps cam.zoom mid-yoyo (#163 Sec 3A #2). */
   private triggerHitZoom(scale: number, durationMs: number): void {
-    if (!true || false) return;
     const cam = this.cameras?.main;
-    if (!cam) return;
+    if (!cam || settingsStore.get().calmFx) return;
     const now = this.time.now;
     if (this.hitZoomTween !== null || now - this.lastHitZoomAtMs < 350) return;
     this.lastHitZoomAtMs = now;
@@ -2094,9 +2091,7 @@ export class StageScene extends Phaser.Scene {
         this.combat.spawnImpactSparks(en.worldX, fxY, proj.facing, 0xffe066, 5);
         if (res.armorBroken) {
           fmSynth.sfx('armor_break');
-          if (true) {
-            this.popups.show('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
-          }
+          this.popups.show('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
           this.bossDirector.onArmorBreak(en);
           this.triggerHitZoom(1.028, 115);
           if (grantMeter) {
@@ -2104,14 +2099,10 @@ export class StageScene extends Phaser.Scene {
           }
         } else if (res.armored) {
           fmSynth.sfx('armor_absorb');
-          if (true) {
-            this.popups.show('ARMOR!', en.worldX, popY, 0xf59e0b);
-          }
+          this.popups.show('ARMOR!', en.worldX, popY, 0xf59e0b);
         } else if (res.poiseCounter) {
           fmSynth.sfx('armor_absorb');
-          if (true) {
-            this.popups.show('POISE!', en.worldX, popY, 0xfacc15);
-          }
+          this.popups.show('POISE!', en.worldX, popY, 0xfacc15);
         } else {
           fmSynth.sfx('hit_heavy');
           if (grantMeter) {

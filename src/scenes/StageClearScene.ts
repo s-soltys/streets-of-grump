@@ -8,7 +8,7 @@ import { gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
 import type { ArcadeGrade } from '../systems/ProgressStore';
 import { sessionStore } from '../systems/SessionStore';
-import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { applyRetroCameraFilters, playStageWipeIn, shakeCamera } from '../systems/CameraEffects';
 import { isSceneTransitioning } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
 import { advanceAfterStageClear } from '../systems/StageRouter';
@@ -168,6 +168,7 @@ export class StageClearScene extends Phaser.Scene {
 
     const totalAdd = this.clearBonus + this.timeBonus + this.hpBonus;
     const tally = sessionStore.results.clear(stage, this.stageScore, totalAdd, this.gradeLetter);
+    sessionStore.saveCleared();
     this.p1ShownScore = tally.p1Start;
     this.p2ShownScore = tally.p2Start;
     this.p1TargetScore = tally.p1Target;
@@ -281,7 +282,7 @@ export class StageClearScene extends Phaser.Scene {
       duration: 220,
       ease: 'Back.easeOut'
     });
-    this.cameras?.main?.shake(110, 0.004);
+    shakeCamera(this, 110, 0.004);
     for (let i = 0; i < 10; i++) {
       const ang = (i / 10) * Math.PI * 2;
       const col = i % 3 === 0 ? 0xffcf44 : i % 3 === 1 ? 0xffffff : 0x48e0f0;

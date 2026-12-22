@@ -3,6 +3,7 @@ import { afterClear, afterCutscene } from './CampaignRoutes';
 import { getStageDef } from '../data/worlds';
 import type {
   CutsceneDef,
+  FighterId,
   StageDef,
   StageInitData,
   StageMode,
@@ -115,4 +116,16 @@ export function advanceAfterStageClear(fromScene: Phaser.Scene, clearedStageId: 
     return;
   }
   transitionToScene(fromScene, nextScene, nextData, nextScene === 'EndingScene' ? 220 : 200);
+}
+
+/** CONTINUE from the title: the stage that was being played, or the story after the one just cleared. */
+export function resumeSavedRun(fromScene: Phaser.Scene, leads?: readonly [FighterId, FighterId]): void {
+  const run = sessionStore.loadSavedRun();
+  if (!run) return;
+  leads?.forEach((id, i) => {
+    const player = sessionStore.state.players[i];
+    if (!player.team.find((m) => m.id === id)?.ko) player.activeFighter = id;
+  });
+  if (run.cleared) advanceAfterStageClear(fromScene, run.state.currentStageId);
+  else launchStage(fromScene, run.state.currentStageId);
 }

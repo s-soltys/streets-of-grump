@@ -91,7 +91,7 @@ export class BootScene extends Phaser.Scene {
     const stageParam = params.get('stage');
     const sceneParam = params.get('scene');
     const cutsceneParam = params.get('cutscene');
-    const bossParam = Number(params.get('boss')) || false;
+    const bossParam = Number(params.get('boss'));
     const corvidParam = params.get('corvid') === '1';
     const rawHero = params.get('hero');
     const heroLead: FighterId =

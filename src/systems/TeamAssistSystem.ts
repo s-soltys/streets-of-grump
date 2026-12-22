@@ -70,7 +70,6 @@ export class TeamAssistSystem {
   }
 
   public trySummon(fighter: FighterEntity, enemies: EnemyEntity[]): boolean {
-    if (!true) return false;
     if (fighter.assistCooldownMs > 0) return false;
     if (fighter.state === 'ko' || fighter.state === 'knockdown' || fighter.state === 'victory') return false;
     if (this.active.some((a) => a.playerIndex === fighter.playerIndex && !a.done)) return false;
@@ -310,16 +309,12 @@ export class TeamAssistSystem {
 
         if (res.armorBroken) {
           fmSynth.sfx('armor_break');
-          if (true) {
-            this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
-          }
+          this.cb.onPopup('ARMOR BREAK!', en.worldX, popY, 0xfacc15);
           this.cb.onArmorBreak(en, assist.playerIndex);
           this.cb.onPlayerHitEvent(assist.playerIndex, 'specialEvent');
         } else if (res.armored || res.poiseCounter) {
           fmSynth.sfx('armor_absorb');
-          if (true) {
-            this.cb.onPopup(res.poiseCounter ? 'POISE!' : 'ARMOR!', en.worldX, popY, res.poiseCounter ? 0xfacc15 : 0xf59e0b);
-          }
+          this.cb.onPopup(res.poiseCounter ? 'POISE!' : 'ARMOR!', en.worldX, popY, res.poiseCounter ? 0xfacc15 : 0xf59e0b);
         } else {
           this.cb.onPlayerHitEvent(assist.playerIndex, 'heavyHit');
         }

@@ -16,7 +16,7 @@ import {
   PortraitTalkController,
   resolvePortraitAnimKey
 } from '../systems/PortraitTalkController';
-import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { applyRetroCameraFilters, playStageWipeIn, shakeCamera } from '../systems/CameraEffects';
 import { isSceneTransitioning } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
 import { advanceAfterCutscene } from '../systems/StageRouter';
@@ -185,7 +185,7 @@ export class CutsceneScene extends Phaser.Scene {
     this.nextHint.setVisible(false);
     if (line.impact) {
       fmSynth.sfx('hit_heavy');
-      this.cameras?.main?.shake(220, 0.012);
+      shakeCamera(this, 220, 0.012);
     }
 
     const dlgBox = this.children.getByName('dlg-box') as Phaser.GameObjects.Rectangle | null;
@@ -193,7 +193,7 @@ export class CutsceneScene extends Phaser.Scene {
       if (line.style === 'baki_narrator') {
         dlgBox.setFillStyle(0x21080c, 0.96);
         dlgBox.setStrokeStyle(2, 0xef4444);
-        this.cameras?.main?.shake(150, 0.0045);
+        shakeCamera(this, 150, 0.0045);
       } else if (line.style === 'corvid_mystic') {
         dlgBox.setFillStyle(0x160d2a, 0.96);
         dlgBox.setStrokeStyle(2, 0xa855f7);

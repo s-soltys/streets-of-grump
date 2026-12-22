@@ -25,6 +25,8 @@ export interface HighScoreEntry {
   worldReached: number;
   grade: ArcadeGrade;
   isDefault?: boolean;
+  /** One line per run, however often it is continued. */
+  runId?: string;
 }
 
 export interface CampaignProgressState {
@@ -193,6 +195,8 @@ function sanitizeLeaderboardEntry(raw: unknown): HighScoreEntry | null {
   if (raw.isDefault === true) {
     entry.isDefault = true;
   }
+  const runId = sanitizePrintableAscii(raw.runId, 24);
+  if (runId) entry.runId = runId;
   return entry;
 }
 
@@ -266,7 +270,7 @@ function sanitizeState(raw: unknown): CampaignProgressState {
   };
 }
 
-function getStorageSafe(): Storage | null {
+export function getStorageSafe(): Storage | null {
   try {
     const g = globalThis as typeof globalThis & {
       window?: { localStorage?: Storage };
@@ -377,8 +381,15 @@ export class ProgressStoreClass {
       worldReached: sanitizeWorldNumber(entry.worldReached),
       grade: isValidGrade(entry.grade) ? entry.grade : 'C'
     };
+    const runId = sanitizePrintableAscii(entry.runId, 24);
+    if (runId) candidate.runId = runId;
 
-    const merged = [...this.state.leaderboard, candidate];
+    // A run that went on after a game over replaces its own line, unless that one was better.
+    const earlier = runId ? this.state.leaderboard.findIndex((e) => e.runId === runId) : -1;
+    if (earlier >= 0 && this.state.leaderboard[earlier].score > candidate.score) {
+      return { rank: earlier + 1, isTopScore: earlier === 0 };
+    }
+    const merged = [...this.state.leaderboard.filter((_, i) => i !== earlier), candidate];
     merged.sort(compareLeaderboardEntries);
     const topFive = merged.slice(0, MAX_LEADERBOARD_ENTRIES);
     const idx = topFive.indexOf(candidate);

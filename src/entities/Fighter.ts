@@ -30,6 +30,7 @@ import type {
   WeaponType
 } from '../types/game';
 import type { EnemyEntity } from './Enemy';
+import { blinkAlpha } from '../systems/CameraEffects';
 
 export type { FighterState };
 
@@ -771,7 +772,6 @@ export class FighterEntity {
     // Ejecting spinning brass casings for Berlin SMG (capped & disabled in Pi Perf Mode)
     if (
       rp?.casingColor &&
-      !false &&
       this.activeCasings.length < 8 &&
       this.scene.textures.exists('fx-weapons')
     ) {
@@ -1002,7 +1002,6 @@ export class FighterEntity {
     mode: 'forehand' | 'backhand' | 'cleave' | 'blitz' | 'jump',
     slashColor: number
   ): void {
-    const modernTrails = true && !false;
     const gfx = this.scene.add.graphics();
     gfx.setDepth(this.groundY + 7);
 
@@ -1033,25 +1032,6 @@ export class FighterEntity {
     const cx = Math.round(originX + this.facing * (mode === 'blitz' ? 22 : 14));
     const cy = Math.round(originY - (mode === 'cleave' ? 8 : 2));
 
-    if (!modernTrails) {
-      gfx.lineStyle(style === 'greatsword_cleave' ? 4 : 3, slashColor, 0.9);
-      if (mode === 'blitz') {
-        gfx.lineBetween(cx - this.facing * 26, cy, cx + this.facing * rx, cy);
-      } else {
-        const startA = this.facing === 1 ? -1.15 : Math.PI + 1.15;
-        const endA = this.facing === 1 ? 0.95 : Math.PI - 0.95;
-        gfx.beginPath();
-        gfx.arc(cx, cy, rx * 0.85, startA, endA, this.facing === -1);
-        gfx.strokePath();
-      }
-      this.scene.tweens.add({
-        targets: gfx,
-        alpha: 0,
-        duration: 100,
-        onComplete: () => gfx.destroy()
-      });
-      return;
-    }
 
     const steps = 10;
     const drawCrescent = (startDeg: number, endDeg: number, radiusX: number, radiusY: number, baseWidth: number) => {
@@ -1149,7 +1129,6 @@ export class FighterEntity {
 
   private spawnWeaponEcho(wx: number, wy: number, worldAngleDeg: number, slashColor: number): void {
     if (!this.weaponSprite || !this.equippedWeapon) return;
-    if (!true || false) return;
     const echo = this.scene.add.sprite(wx, wy, 'held-weapons', this.weaponSprite.frame.name);
     echo.setOrigin(this.weaponSprite.originX, this.weaponSprite.originY);
     echo.setFlipX(this.weaponSprite.flipX);
@@ -1803,9 +1782,9 @@ export class FighterEntity {
     if (this.state === 'dodge' && this.invulnMs > 0) {
       this.sprite.setAlpha(1);
     } else if (this.invulnMs > 0 && this.state !== 'special_def' && this.state !== 'super_special' && this.state !== 'hurt') {
-      this.sprite.setAlpha(Math.floor(this.invulnMs / 55) % 2 === 0 ? 0.55 : 1);
+      this.sprite.setAlpha(blinkAlpha(this.invulnMs, 0.55));
     } else if (this.respawnBlinkMs > 0) {
-      this.sprite.setAlpha(Math.floor(this.respawnBlinkMs / 50) % 2 === 0 ? 0.45 : 1);
+      this.sprite.setAlpha(blinkAlpha(this.respawnBlinkMs, 0.45));
     } else {
       this.sprite.setAlpha(1);
     }

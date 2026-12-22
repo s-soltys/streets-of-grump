@@ -179,7 +179,7 @@ export class EndingScene extends Phaser.Scene {
     const p1Score = p1.score;
     const isCoop = sessionStore.state.twoPlayer && p2.active;
     const p2Score = isCoop ? p2.score : 0;
-    const runResult = sessionStore.results.finish(settingsStore.get().difficulty, 4);
+    const runResult = sessionStore.results.finish(settingsStore.get().difficulty, 4, true);
     const rank = runResult.grade;
 
     if (runResult.rank !== null) {
@@ -440,10 +440,9 @@ export class EndingScene extends Phaser.Scene {
   }
 
   private spawnFirework(x: number, y: number, interactive: boolean): void {
-    const piPerf = false;
-    const maxParticles = piPerf ? 48 : 130;
-    const burstCount = piPerf ? 8 : 16;
-    const confettiCount = piPerf ? 3 : 7;
+    const maxParticles = 130;
+    const burstCount = 16;
+    const confettiCount = 7;
 
     if (interactive) {
       const chime = this.fireworkCount % 3 === 0 ? 'combo_rank' : this.fireworkCount % 3 === 1 ? 'super_burst' : 'pickup_score';
@@ -549,10 +548,8 @@ export class EndingScene extends Phaser.Scene {
   }
 
   private syncSparklerVisibility(): void {
-    const show = true;
-    const piPerf = false;
     for (const sp of this.sparklers) {
-      sp.obj.setVisible(show && (!piPerf || sp.isPrimary));
+      sp.obj.setVisible(true);
     }
   }
 
@@ -572,17 +569,13 @@ export class EndingScene extends Phaser.Scene {
       return;
     }
 
-    if (true) {
-      const piPerf = false;
-      for (const sp of this.sparklers) {
-        if (piPerf && !sp.isPrimary) continue;
-        sp.obj.x += (sp.vx + Math.sin(this.elapsedSec * 2.2 + sp.phase) * 10) * dtSec;
-        sp.obj.y += sp.vy * dtSec;
-        sp.obj.setAlpha(0.3 + 0.65 * Math.abs(Math.sin(this.elapsedSec * sp.twinkleFreq + sp.phase)));
-        if (sp.obj.y > 282) {
-          sp.obj.y = 62;
-          sp.obj.x = 24 + Math.random() * (GAME_WIDTH - 48);
-        }
+    for (const sp of this.sparklers) {
+      sp.obj.x += (sp.vx + Math.sin(this.elapsedSec * 2.2 + sp.phase) * 10) * dtSec;
+      sp.obj.y += sp.vy * dtSec;
+      sp.obj.setAlpha(0.3 + 0.65 * Math.abs(Math.sin(this.elapsedSec * sp.twinkleFreq + sp.phase)));
+      if (sp.obj.y > 282) {
+        sp.obj.y = 62;
+        sp.obj.x = 24 + Math.random() * (GAME_WIDTH - 48);
       }
     }
 

@@ -1,4 +1,5 @@
 import { RunResults } from './RunResults';
+import { readRun, writeRun, type RunSnapshot } from './RunSave';
 import { FIGHTER_MAP, PLAYABLE_IDS } from '../data/characters';
 import { getTeamModifiers, type ComputedTeamModifiers, type StoryPhaseId } from '../data/storyArc';
 import type {
@@ -41,6 +42,12 @@ function createPlayerState(playerIndex: 0 | 1, active: boolean, lead: FighterId)
 }
 
 class SessionStoreClass {
+  /** Names this run on the high score table and in the save. */
+  public runId = '';
+  /** Off for Studio and test links: they must not replace a real run. */
+  private saving = false;
+  private campaign = true;
+  private stageStart: RunSnapshot | null = null;
   public state: GameSessionState = this.makeInitialState(false, 'danny', 'brian', 'w1-1');
   public results = new RunResults(this);
   private preBossCarryover: PreBossCarryover | null = null;
@@ -71,12 +78,68 @@ class SessionStoreClass {
     };
   }
 
-  public startNewCampaign(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1'): void {
+  public startNewCampaign(twoPlayer: boolean, p1Lead: FighterId, p2Lead: FighterId, stageId = 'w1-1', saving = false): void {
     this.state = this.makeInitialState(twoPlayer, p1Lead, p2Lead, stageId);
     this.results = new RunResults(this);
+    this.runId = Date.now().toString(36);
+    this.saving = saving;
+    this.campaign = stageId === 'w1-1';
+    this.stageStart = null;
+    this.forgetStage();
+  }
+
+  private forgetStage(): void {
     this.preBossCarryover = null;
     this.cachedMods = null;
     this.cachedModsKey = '';
+  }
+
+  private snapshot(cleared: boolean): RunSnapshot {
+    return {
+      runId: this.runId,
+      campaign: this.campaign,
+      cleared,
+      state: structuredClone(this.state),
+      grades: this.results.stageGrades,
+      maxCombo: this.results.maxCombo
+    };
+  }
+
+  private apply(run: RunSnapshot): void {
+    this.state = structuredClone(run.state);
+    this.results = new RunResults(this, run);
+    this.runId = run.runId;
+    this.campaign = run.campaign;
+    this.forgetStage();
+  }
+
+  /** Every stage calls this once per attempt, before anybody is healed or hurt. */
+  public beginStage(): void {
+    this.results.beginAttempt();
+    this.stageStart = this.snapshot(false);
+    if (this.saving) writeRun(this.stageStart);
+  }
+
+  public saveCleared(): void {
+    if (this.saving) writeRun(this.snapshot(true));
+  }
+
+  /** RESTART STAGE: score, lives and health as they were. Boss talks that were seen stay seen. */
+  public rewindStage(): void {
+    if (this.stageStart?.state.currentStageId !== this.state.currentStageId) return;
+    const { bossIntrosSeen } = this.state;
+    this.apply(this.stageStart);
+    this.state.bossIntrosSeen = bossIntrosSeen;
+  }
+
+  /** CONTINUE. Returns the run it brought back, or null if there is none. */
+  public loadSavedRun(): RunSnapshot | null {
+    const run = readRun();
+    if (!run) return null;
+    this.apply(run);
+    this.saving = true;
+    this.stageStart = null;
+    return run;
   }
 
   public savePreBossCarryover(c: PreBossCarryover): void {

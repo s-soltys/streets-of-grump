@@ -7,7 +7,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   muted: false,
   musicVol: 0.36,
   sfxVol: 0.65,
-  difficulty: 'normal'
+  difficulty: 'normal',
+  calmFx: false
 };
 
 export function parseSettings(raw: unknown): GameSettings {
@@ -21,6 +22,7 @@ export function parseSettings(raw: unknown): GameSettings {
     muted: typeof values.muted === 'boolean' ? values.muted : DEFAULT_SETTINGS.muted,
     musicVol: volume(values.musicVol, DEFAULT_SETTINGS.musicVol),
     sfxVol: volume(values.sfxVol, DEFAULT_SETTINGS.sfxVol),
-    difficulty: values.difficulty === 'hard' ? 'hard' : 'normal'
+    difficulty: values.difficulty === 'hard' ? 'hard' : 'normal',
+    calmFx: typeof values.calmFx === 'boolean' ? values.calmFx : DEFAULT_SETTINGS.calmFx
   };
 }

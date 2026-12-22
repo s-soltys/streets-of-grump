@@ -15,16 +15,19 @@ import { HERO_FRAMES, HERO_SHEET } from '../data/spriteFrames';
 import { gamepadToast } from '../systems/GamepadToast';
 import { playerDevices } from '../systems/PlayerDevices';
 import { InputManager } from '../systems/InputManager';
+import { readRun } from '../systems/RunSave';
 import { sessionStore } from '../systems/SessionStore';
-import { applyRetroCameraFilters, playStageWipeIn } from '../systems/CameraEffects';
+import { applyRetroCameraFilters, flashCamera, playStageWipeIn } from '../systems/CameraEffects';
 import { isSceneTransitioning, transitionToScene } from '../systems/SceneTransition';
 import { settingsStore } from '../systems/SettingsStore';
-import { launchStage } from '../systems/StageRouter';
+import { launchStage, resumeSavedRun } from '../systems/StageRouter';
 import type { FighterId } from '../types/game';
 
 interface SelectInitData {
   twoPlayer?: boolean;
   startStageId?: string;
+  /** Go on with the saved run instead of a new one. */
+  resume?: boolean;
 }
 
 const GRID_STEP_X = 112;
@@ -36,6 +39,7 @@ export class CharacterSelectScene extends Phaser.Scene {
   private inputMgr!: InputManager;
   private twoPlayer = false;
   private startStageId = 'w1-1';
+  private resume = false;
   private p1Idx = 0;
   private p2Idx = 1;
   private p1Locked = false;
@@ -65,8 +69,11 @@ export class CharacterSelectScene extends Phaser.Scene {
   public init(data: SelectInitData): void {
     this.twoPlayer = Boolean(data?.twoPlayer);
     this.startStageId = data?.startStageId ?? 'w1-1';
-    this.p1Idx = 0;
-    this.p2Idx = 1;
+    const saved = data?.resume ? readRun() : null;
+    this.resume = saved !== null;
+    const [lead1, lead2] = saved?.state.players.map((p) => PLAYABLE_IDS.indexOf(p.activeFighter)) ?? [0, 1];
+    this.p1Idx = lead1;
+    this.p2Idx = lead2;
     this.p1Locked = false;
     this.p2Locked = !this.twoPlayer;
     this.confirmTimerMs = -1;
@@ -240,12 +247,11 @@ export class CharacterSelectScene extends Phaser.Scene {
     // 520ms heroic victory lock-in celebration so players see the victory pose & shout portrait
     this.confirmTimerMs = 520;
     this.refreshView(false, false);
-    this.cameras?.main?.flash(180, 255, 224, 130);
+    flashCamera(this, 180, 255, 224, 130);
     fmSynth.sfx('combo_cheer');
   }
 
   private refreshPortraitFrames(): void {
-    const useAnim = true;
     const blinkCycle = this.time.now % 5600;
 
     this.slotPortraits.forEach((entry, i) => {
@@ -254,7 +260,7 @@ export class CharacterSelectScene extends Phaser.Scene {
       const isP2 = this.twoPlayer && i === this.p2Idx;
       const locked = (isP1 && this.p1Locked) || (isP2 && this.p2Locked);
 
-      if (useAnim && this.textures.exists(animKey)) {
+      if (this.textures.exists(animKey)) {
         const tex = this.textures.get(animKey);
         // Phaser spritesheet frameTotal includes __BASE
         const frameCount = Math.max(1, tex.frameTotal - 1);
@@ -373,7 +379,11 @@ export class CharacterSelectScene extends Phaser.Scene {
         this.launchDispatched = true;
         const p1Lead = PLAYABLE_IDS[this.p1Idx];
         const p2Lead = PLAYABLE_IDS[this.p2Idx];
-        sessionStore.startNewCampaign(this.twoPlayer, p1Lead, p2Lead, this.startStageId);
+        if (this.resume) {
+          resumeSavedRun(this, [p1Lead, p2Lead]);
+          return;
+        }
+        sessionStore.startNewCampaign(this.twoPlayer, p1Lead, p2Lead, this.startStageId, true);
         if (this.startStageId === 'w1-1') {
           transitionToScene(this, 'CutsceneScene', { cutsceneId: FIRST_CUTSCENE }, 200);
         } else {

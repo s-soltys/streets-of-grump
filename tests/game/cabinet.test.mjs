@@ -68,7 +68,7 @@ test('players see only FULL and MOVES, ?dev=true adds the studio and feedback, a
   await press('Enter');
   assert.match(await texts(), /BACK TO OPTIONS/);
   await press('Escape');
-  assert.deepEqual(await page.evaluate(() => [current().subMode, current().cursor]), ['options', 6]);
+  assert.deepEqual(await page.evaluate(() => [current().subMode, current().cursor]), ['options', 7]);
   assert.equal(await scene(), 'TitleScene');
 
   const dev = await openGame(browser, t, '?dev=true');

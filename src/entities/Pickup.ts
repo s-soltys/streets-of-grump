@@ -108,7 +108,7 @@ export class PickupEntity {
 
   /** Displays or hides contextual device-aware PICK / SWAP micro-prompt when combatReadabilityHints is enabled. */
   public setHint(mode: 'PICK' | 'SWAP' | null, slot: 0 | 1 = 0): void {
-    const allowed = mode !== null && true && this.canBePickedUp();
+    const allowed = mode !== null && this.canBePickedUp();
     const target = allowed ? mode : null;
     const label = target ? this.formatHintLabel(target, slot) : '';
     if (target === this.currentHint && label === this.currentHintLabel) return;
@@ -220,8 +220,7 @@ export class PickupEntity {
 
     // Subtle rising 2x2 gold/emerald sparkle twinkles on heal/score/1UP items (#169 Sec 3 #5)
     if (
-      (this.def.kind === 'score' || this.def.kind === 'heal' || this.def.kind === 'oneup') &&
-      !false
+      (this.def.kind === 'score' || this.def.kind === 'heal' || this.def.kind === 'oneup')
     ) {
       this.sparkleTimerMs += dtMs;
       if (this.sparkleTimerMs >= 320) {

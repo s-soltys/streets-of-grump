@@ -649,7 +649,7 @@ export class HudScene extends Phaser.Scene {
     comboCount: number
   ): void {
     const animKey = `portrait-${fighterId}-anim`;
-    if (true && this.textures.exists(animKey)) {
+    if (this.textures.exists(animKey)) {
       const has4f = this.textures.get(animKey).frameTotal - 1 >= 4;
       const shoutFrame = has4f ? 3 : 2;
       let frame = 0;
@@ -830,7 +830,6 @@ export class HudScene extends Phaser.Scene {
   }
 
   private spawnStyleRankSparkles(color: number): void {
-    if (false) return;
     const cx = GAME_WIDTH - 124;
     const cy = 133;
     const offsets: Array<[number, number]> = [
