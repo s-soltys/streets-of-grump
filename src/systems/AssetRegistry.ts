@@ -706,6 +706,28 @@ export function unloadStaleStreamedAssets(scene: Phaser.Scene, keepKeys: Set<str
   }
 }
 
+/**
+ * Everything is loaded once at boot and kept, so no scene change ever waits. Only machines that report 1 GB of
+ * memory or less (or `?stream=1`) load art per scene and drop it again.
+ */
+export function streamsArt(): boolean {
+  const memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+  return memoryGb <= 1 || new URLSearchParams(window.location.search).get('stream') === '1';
+}
+
+export function queueAssets(load: Phaser.Loader.LoaderPlugin, specs: readonly AssetSpec[]): void {
+  for (const spec of specs) {
+    if (spec.kind === 'spritesheet') {
+      load.spritesheet(spec.key, spec.path, {
+        frameWidth: spec.frameWidth ?? 120,
+        frameHeight: spec.frameHeight ?? 120
+      });
+    } else {
+      load.image(spec.key, spec.path);
+    }
+  }
+}
+
 export interface SceneLoaderPayload {
   targetKey: string;
   targetData?: object;
@@ -729,8 +751,10 @@ export function startSceneWithAssets(
 
   if (missing.length === 0) {
     // start() only queues the change: the old scene draws one more frame with its own art.
-    const target = fromScene.scene.get(targetKey);
-    target.events.once('create', () => unloadStaleStreamedAssets(target, keepKeys));
+    if (streamsArt()) {
+      const target = fromScene.scene.get(targetKey);
+      target.events.once('create', () => unloadStaleStreamedAssets(target, keepKeys));
+    }
     fromScene.scene.start(targetKey, data);
     return;
   }

@@ -385,8 +385,36 @@ test('opposite W4-1 casters return to reach when the pair is at maximum separati
   assert.ok(positions[0] > 0 && positions[0] < 60 && positions[1] > 420 && positions[1] < 480, positions.join(', '));
 });
 
-test('on-demand asset streaming loads stage textures on demand and unloads stale ones', async t => {
+test('everything is loaded at boot, so no later scene shows a loading screen', async t => {
   const { page, scene } = await openGame(browser, t);
+  assert.equal(await scene(), 'TitleScene');
+  const result = await page.evaluate(() => {
+    const visited = [];
+    const loader = game.scene.getScene('SceneLoaderScene');
+    let loaderStarts = 0;
+    loader.sys.events.on('start', () => loaderStarts++);
+    const art = ['boss-duke', 'enemy-corner', 'enemy-spati', 'race-hazards', 'vertical-hazards', 'boss-necromancer', 'ending-outline'];
+    const missing = art.filter(key => !game.textures.exists(key));
+    const press = () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13 }));
+      step(2);
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13 }));
+      step(40);
+    };
+    for (let i = 0; i < 40 && current().scene.key !== 'StageScene'; i++) {
+      visited.push(current().scene.key);
+      press();
+    }
+    visited.push(current().scene.key);
+    return { missing, loaderStarts, visited: [...new Set(visited)] };
+  });
+  assert.deepEqual(result.missing, []);
+  assert.equal(result.loaderStarts, 0);
+  assert.ok(result.visited.includes('CutsceneScene') && result.visited.includes('StageScene'), result.visited.join(' > '));
+});
+
+test('low-memory mode streams stage textures on demand and unloads stale ones', async t => {
+  const { page, scene } = await openGame(browser, t, '?stream=1');
   assert.equal(await scene(), 'TitleScene');
   assert.deepEqual(await page.evaluate(() => [
     game.textures.exists('boss-duke'),
@@ -394,7 +422,7 @@ test('on-demand asset streaming loads stage textures on demand and unloads stale
     game.textures.exists('enemy-spati')
   ]), [false, false, false]);
 
-  const w1 = await openGame(browser, t, '?stage=w1-1');
+  const w1 = await openGame(browser, t, '?stage=w1-1&stream=1');
   assert.equal(await w1.scene(), 'StageScene');
   assert.deepEqual(await w1.page.evaluate(() => [
     game.textures.exists('enemy-spati'),
@@ -410,7 +438,7 @@ test('on-demand asset streaming loads stage textures on demand and unloads stale
   assert.equal(await w1.scene(), 'TitleScene');
   assert.equal(await w1.page.evaluate(() => game.textures.exists('enemy-spati')), false);
 
-  await w1.page.goto('https://cabinet.test/?stage=w2-1');
+  await w1.page.goto('https://cabinet.test/?stage=w2-1&stream=1');
   await w1.page.waitForFunction(() => window.game?.scene.isActive('StageScene') && game.textures.exists('enemy-corner'));
   assert.deepEqual(await w1.page.evaluate(() => [
     game.textures.exists('enemy-corner'),

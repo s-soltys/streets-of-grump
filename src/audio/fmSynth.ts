@@ -206,6 +206,8 @@ class FmSynthEngine {
   private decodedCache = new Map<string, AudioBuffer>();
   private decodeInFlight = new Map<string, Promise<AudioBuffer | null>>();
   private rawByteCache = new Map<string, ArrayBuffer>();
+  /** Set once every track is being downloaded up front: the raw MP3 bytes are then never thrown away. */
+  private keepAllRaw = false;
   private rawFetchInFlight = new Map<string, Promise<ArrayBuffer | null>>();
   private activeStudioSource: AudioBufferSourceNode | null = null;
   private activeStudioGain: GainNode | null = null;
@@ -1439,7 +1441,7 @@ class FmSynthEngine {
   private putRawLru(track: string, raw: ArrayBuffer): void {
     this.rawByteCache.delete(track);
     this.rawByteCache.set(track, raw);
-    while (this.rawByteCache.size > MAX_RAW_PREFETCH_TRACKS) {
+    while (!this.keepAllRaw && this.rawByteCache.size > MAX_RAW_PREFETCH_TRACKS) {
       const oldest = this.rawByteCache.keys().next().value;
       if (!oldest || oldest === track) break;
       this.rawByteCache.delete(oldest);
@@ -1479,6 +1481,15 @@ class FmSynthEngine {
     return req;
   }
 
+  /** Downloads every song in the background, one after the other, so a scene change never waits for music. */
+  public preloadAllTracks(): void {
+    if (this.keepAllRaw) return;
+    this.keepAllRaw = true;
+    void (async () => {
+      for (const track of Object.keys(STUDIO_TRACK_MANIFEST)) await this.fetchRawTrackBytes(track);
+    })();
+  }
+
   private loadStudioBuffer(track: string): Promise<AudioBuffer | null> {
     if (!this.ctx) return Promise.resolve(null);
     const cached = this.touchDecodedLru(track);
@@ -1494,7 +1505,7 @@ class FmSynthEngine {
         // Slice copy so decodeAudioData never detaches a shared cached ArrayBuffer
         const copy = raw.slice(0);
         const decoded = await ctx.decodeAudioData(copy);
-        this.rawByteCache.delete(track);
+        if (!this.keepAllRaw) this.rawByteCache.delete(track);
         this.putDecodedLru(track, decoded);
         return decoded;
       })

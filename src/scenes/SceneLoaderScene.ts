@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { CENTER_X, CENTER_Y, FONT_SMALL } from '../config/display';
 import {
+  queueAssets,
   registerAnimationsForKeys,
+  streamsArt,
   unloadStaleStreamedAssets,
   type SceneLoaderPayload
 } from '../systems/AssetRegistry';
@@ -21,8 +23,7 @@ export class SceneLoaderScene extends Phaser.Scene {
 
   public preload(): void {
     const { required, missing } = this.payload;
-    const keepKeys = new Set(required.map((spec) => spec.key));
-    unloadStaleStreamedAssets(this, keepKeys);
+    if (streamsArt()) unloadStaleStreamedAssets(this, new Set(required.map((spec) => spec.key)));
 
     const barW = 200;
     const barH = 14;
@@ -41,16 +42,7 @@ export class SceneLoaderScene extends Phaser.Scene {
       }
     });
 
-    for (const spec of missing) {
-      if (spec.kind === 'spritesheet') {
-        this.load.spritesheet(spec.key, spec.path, {
-          frameWidth: spec.frameWidth ?? 120,
-          frameHeight: spec.frameHeight ?? 120
-        });
-      } else {
-        this.load.image(spec.key, spec.path);
-      }
-    }
+    queueAssets(this.load, missing);
   }
 
   public create(): void {

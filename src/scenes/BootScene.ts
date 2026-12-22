@@ -1,9 +1,14 @@
 import Phaser from 'phaser';
 import { CENTER_X, CENTER_Y, FONT_MED, FONT_SMALL } from '../config/display';
+import { fmSynth } from '../audio/fmSynth';
 import {
   CORE_ASSETS,
+  STREAMABLE_ASSETS,
+  queueAssets,
   registerAnimationsForKeys,
-  startSceneWithAssets
+  startSceneWithAssets,
+  streamsArt,
+  type AssetSpec
 } from '../systems/AssetRegistry';
 import { PLAYABLE_IDS } from '../data/characters';
 import { applyRetroCameraFilters } from '../systems/CameraEffects';
@@ -13,6 +18,7 @@ import type { FighterId } from '../types/game';
 
 export class BootScene extends Phaser.Scene {
   private failedAssets = new Set<string>();
+  private bootAssets: readonly AssetSpec[] = [];
 
   constructor() {
     super({ key: 'BootScene' });
@@ -20,6 +26,7 @@ export class BootScene extends Phaser.Scene {
 
   public preload(): void {
     this.failedAssets.clear();
+    this.bootAssets = streamsArt() ? CORE_ASSETS : [...CORE_ASSETS, ...Object.values(STREAMABLE_ASSETS)];
 
     const barW = 240;
     const barH = 18;
@@ -32,21 +39,15 @@ export class BootScene extends Phaser.Scene {
     this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
       if ((file.key.startsWith('portrait-') && file.key.endsWith('-anim')) || file.key.startsWith('fg-')) {
         console.warn(`[BootScene] Optional art unavailable: ${file.key}`);
+      } else if (file.key in STREAMABLE_ASSETS) {
+        // Not fatal here: the scene that needs it asks for it again.
+        console.warn(`[BootScene] Will retry later: ${file.key}`);
       } else {
         this.failedAssets.add(file.key);
       }
     });
 
-    for (const spec of CORE_ASSETS) {
-      if (spec.kind === 'spritesheet') {
-        this.load.spritesheet(spec.key, spec.path, {
-          frameWidth: spec.frameWidth ?? 120,
-          frameHeight: spec.frameHeight ?? 120
-        });
-      } else {
-        this.load.image(spec.key, spec.path);
-      }
-    }
+    queueAssets(this.load, this.bootAssets);
 
     // Dual integer BMFonts: native 8px ('arcade') + native 12px ('arcade12')
     this.load.bitmapFont(
@@ -80,8 +81,9 @@ export class BootScene extends Phaser.Scene {
     this.createSoftShadowTexture();
     registerAnimationsForKeys(
       this,
-      CORE_ASSETS.map((spec) => spec.key)
+      this.bootAssets.map((spec) => spec.key).filter((key) => this.textures.exists(key))
     );
+    if (!streamsArt()) fmSynth.preloadAllTracks();
     if (this.cameras?.main) applyRetroCameraFilters(this);
 
     // Optional deep-link routing for Dev Studio quick testing

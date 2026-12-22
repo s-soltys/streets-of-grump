@@ -158,6 +158,7 @@ Every one of the 21 studio MP3s MUST pass all 6 hard acoustic measurements (zero
    - **Hard Gate (`integrity`):** Every `IN_STAGE_BANTER` line ASCII `32..126` & `<= 46` chars; every `CUTSCENES` line ASCII `32..126` & `<= 4` BMFont-12 wrapped rows (`<= 104` chars hard cap; author new lines `<= 96` chars).
 
 ### Pi Zero 2 W Hardware Ceilings (Wave 6 v3.0 Actuals)
+- **Loading:** `BootScene` loads all art once and keeps it, and every MP3 is downloaded in the background, so no scene change waits. Only machines that report `<= 1 GB` of memory (or `?stream=1`) load art per scene through `SceneLoaderScene`; the ceilings below are for that mode.
 - **Active Uncompressed RGBA8 VRAM (`budget` Gate):**
   - Wave 6 v3.0 actual: **`59.35 MB`** across **`115`** active runtime PNGs (**`4.65 MB` below `64 MB WARN`**, **`12.65 MB` below `72 MB HARD FAIL`**!).
   - **`<= 64 MB`:** Safe upfront preload in `BootScene`.
