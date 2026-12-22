@@ -528,7 +528,7 @@ export type RaceHazardKind =
 export type RaceEnemyKind =
   | 'rival_biker'
   | 'rift_drone'
-  | 'pursuit_turret';
+  | 'kraken';
 
 export interface RaceSegmentEvent {
   /** Trigger distance in px (or seconds when using time-based timeline). */

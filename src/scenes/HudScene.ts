@@ -797,6 +797,7 @@ export class HudScene extends Phaser.Scene {
 
       const textShiftX = hasPort ? 16 : 0;
       const hasSub = Boolean(snap.bossTagline);
+      this.bossBannerWarn.setVisible(/^WARNING/i.test(snap.bossBanner));
       const cleanedTitle = snap.bossBanner.replace(/^WARNING!?\s*/i, '').trim() || snap.bossBanner;
       this.bossBannerWarn.setX(textShiftX);
       this.bossBannerTitle.setPosition(textShiftX, hasSub ? -1 : 4).setText(cleanedTitle.slice(0, 26));

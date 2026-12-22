@@ -85,9 +85,9 @@ function layerKeys(visuals: StageVisualTemplate): string[] {
 
 function raceKeys(stage: StageDef): string[] {
   const h = stage.horizontalRace;
-  if (h) return [h.skyKey, h.roadKey, 'race-bikes', 'race-hazards'];
+  if (h) return [h.skyKey, h.roadKey, 'race-bikes', 'race-hazards', 'race-kraken', 'race-kraken-arms', h.bossHudKey ?? 'hud-jk'];
   const v = stage.verticalRace;
-  if (v) return [v.skyKey, v.roadKey, v.wallKey, 'vertical-bikes', 'vertical-hazards', 'race-hazards'];
+  if (v) return [v.skyKey, v.roadKey, v.wallKey, 'vertical-bikes', 'vertical-hazards', 'race-hazards', 'race-laserdino', 'race-lasershark', v.bossHudKey ?? 'hud-jk'];
   return [];
 }
 
@@ -238,6 +238,13 @@ function buildStreamableAssets(): Record<string, AssetSpec> {
   add(sheetSpec('mutation-jk', 'assets/sprites/mutation-jk.png', 208, 208));
   add(sheetSpec('vertical-bikes', 'assets/sprites/vertical-bikes.png', 64, 64));
   add(sheetSpec('vertical-hazards', 'assets/sprites/vertical-hazards.png', 96, 96));
+  add(sheetSpec('race-kraken', 'assets/sprites/race-kraken.png', 192, 144));
+  add(sheetSpec('race-kraken-arms', 'assets/sprites/race-kraken-arms.png', 112, 112));
+  add(sheetSpec('race-laserdino', 'assets/sprites/race-laserdino.png', 160, 160));
+  add(sheetSpec('race-lasershark', 'assets/sprites/race-lasershark.png', 64, 88));
+  // Race bosses never talk, so they only have a face for the health bar.
+  add(imgSpec('hud-kraken', 'assets/art/hud-kraken.png'));
+  add(imgSpec('hud-laserdino', 'assets/art/hud-laserdino.png'));
 
   return map;
 }

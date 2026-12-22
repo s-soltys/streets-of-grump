@@ -104,9 +104,11 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   { id: 'boss_necro_love', trigger: 'boss_phase', key: 'necro_love', ...DANNY, text: 'SERIOUSLY. TRY LOVE. JUST ONCE.', mood: 1, priority: true },
   { id: 'boss_epilogue_chin', trigger: 'boss_phase', key: 'epilogue_chin', ...ARIN, text: 'YOU CANNOT DODGE IT! IT IS UNAVOIDABLE!', mood: 2, priority: true },
   { id: 'boss_duke', trigger: 'boss_phase', key: 'duke', ...DANNY, text: 'HE IS OFF THE HORSE! STILL DO NOT MENTION IT!', mood: 2, priority: true },
-  { id: 'boss_turret', trigger: 'boss_phase', key: 'turret', ...ARIN, text: 'WE HAVE NOTHING TO DECLARE EXCEPT VIOLENCE!', mood: 2, priority: true },
-  { id: 'boss_golem', trigger: 'boss_phase', key: 'golem', speaker: 'LUCIA', portraitKey: 'portrait-lucia', accentColor: 0xfb7185, text: 'THAT IS A SHIP. IN THE SKY. SHOOT IT.', mood: 1, priority: true },
-  { id: 'vr_golem_p2', trigger: 'boss_phase', key: 'golem_p2', speaker: 'JASON', portraitKey: 'portrait-jason', accentColor: 0x2dd4bf, text: 'IT IS SINKING! CAN YOU SINK IN THE SKY?', mood: 1, priority: true },
+  { id: 'boss_kraken_arin', trigger: 'boss_phase', key: 'kraken', ...ARIN, text: 'WHO RELEASED THE KRAKEN?!', mood: 2, priority: true },
+  { id: 'boss_kraken_danny', trigger: 'boss_phase', key: 'kraken_guilt', ...DANNY, text: 'I DID. ONCE. HE ATE MY KINGDOM.', mood: 1, priority: true },
+  { id: 'boss_golem', trigger: 'boss_phase', key: 'golem', speaker: 'LUCIA', portraitKey: 'portrait-lucia', accentColor: 0xfb7185, text: 'THERE IS A DINOSAUR ON THAT SHIP. SHOOT IT.', mood: 1, priority: true },
+  { id: 'boss_dino_arin', trigger: 'boss_phase', key: 'dino_artist', ...ARIN, text: 'I KNOW HIM! I DREW HIM IN 2011!', mood: 2, priority: true },
+  { id: 'vr_golem_p2', trigger: 'boss_phase', key: 'golem_p2', speaker: 'JASON', portraitKey: 'portrait-jason', accentColor: 0x2dd4bf, text: 'FLYING SHARKS. FINE. WE HAVE THOSE HERE.', mood: 1, priority: true },
 
   // ---- high_combo (5) ----
   { id: 'combo_danny_1', trigger: 'high_combo', ...DANNY, text: 'TEN-HIT SYMPHONY! PURE SPANDEX MAGIC!', mood: 2 },

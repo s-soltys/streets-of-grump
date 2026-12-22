@@ -11,13 +11,15 @@
   vertical-bikes.png      4x3 of 64   pink convertible (run build_jimothy.py afterwards, it adds row 4)
   vertical-hazards.png    5x2 of 96   Vice sky highway
   road-vice-sky.png, wall-vice-sky.png   vertically looping
+  race-kraken.png 3x2 of 192x144, race-kraken-arms.png 4x2 of 112x112, hud-kraken.png      boss of the Brexit
+  race-laserdino.png 3x2 of 160x160, race-lasershark.png 4x1 of 64x88, hud-laserdino.png   boss of the sky highway
 """
 import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
-from build_cast_sprites import SRC, clean, source_rgba
+from build_cast_sprites import SRC, bevel, clean, source_rgba
 from build_rowling_sprites import ART, ROOT, components, grade, shrink
 from build_stage_layers import loop, resize, save
 
@@ -160,6 +162,65 @@ def brexit() -> None:
     save(px, "../sprites/race-hazards.png")
 
 
+def cells(name: str, cols: int, rows: int, scale: float) -> list:
+    """Every grid cell of a source sheet, scaled as a whole so that all poses stay registered."""
+    rgba = source_rgba(name)
+    h, w = rgba.shape[0] // rows, rgba.shape[1] // cols
+    out = []
+    for i in range(rows * cols):
+        y, x = i // cols * h, i % cols * w
+        cell = np.zeros((h, w, 4), np.float32)
+        cell[:] = rgba[y:y + h, x:x + w]
+        ys, xs = np.nonzero(cell[..., 3] > 100)
+        small = shrink(cell[ys.min():ys.max() + 1, xs.min():xs.max() + 1], scale)
+        out.append((small, round(xs.min() * scale), round(ys.min() * scale)))
+    return out
+
+
+def stack(frames: list, cols: int, w: int, h: int, out: str) -> None:
+    """Frames as (art, x, y) inside a w x h cell."""
+    sheet = np.zeros((-(-len(frames) // cols) * h, cols * w, 4), np.float32)
+    for i, (art, x, y) in enumerate(frames):
+        cell = np.zeros((h, w, 4), np.float32)
+        x0, y0 = max(0, x), max(0, y)
+        part = art[y0 - y:h - y, x0 - x:w - x]
+        cell[y0:y0 + part.shape[0], x0:x0 + part.shape[1]] = part
+        sheet[i // cols * h:(i // cols + 1) * h, i % cols * w:(i % cols + 1) * w] = cell
+    save(clean(grade(sheet)), f"../sprites/{out}")
+
+
+def face(sheet: str, box: tuple, out: str, back: tuple = (12, 10, 28)) -> None:
+    """The 36 px face for the health bar, cut from the source art."""
+    rgba = source_rgba(sheet)
+    x, y, size = box
+    im = Image.fromarray(np.clip(rgba[y:y + size, x:x + size], 0, 255).astype(np.uint8), "RGBA")
+    tile = Image.new("RGBA", im.size, (*back, 255))
+    tile.alpha_composite(im)
+    bevel(tile.convert("RGB").resize((36, 36), Image.LANCZOS)).save(ART / out, optimize=True)
+
+
+def kraken() -> None:
+    # The neck stands in a hole in the road: cut it short and line all poses up on it.
+    frames = []
+    for art, _, _ in cells("kraken", 3, 2, 0.36):
+        art = art[:round(art.shape[0] * 0.8)]
+        neck = np.nonzero(art[-1, :, 3])[0].mean()
+        frames.append((art, round(150 - neck), 144 - art.shape[0]))
+    stack(frames, 3, 192, 144, "race-kraken.png")
+    arms = []
+    for i, (art, x, y) in enumerate(cells("kraken-arms", 4, 2, 0.26)):
+        base = np.nonzero(art[-8:, :, 3])[1].mean() if i < 6 else art.shape[1] / 2
+        arms.append((art, round(56 - base), 110 - art.shape[0]))
+    stack(arms, 4, 112, 112, "race-kraken-arms.png")
+    face("kraken", (40, 40, 330), "hud-kraken.png")
+
+
+def laserdino() -> None:
+    stack(cells("laserdino", 3, 2, 0.3125), 3, 160, 160, "race-laserdino.png")
+    stack([(art, 32 - art.shape[1] // 2, 87 - art.shape[0]) for art, _, _ in cells("lasershark", 4, 1, 0.122)], 4, 64, 88, "race-lasershark.png")
+    face("laserdino", (166, 128, 180), "hud-laserdino.png")
+
+
 def vice_road() -> None:
     im = np.asarray(source("race-vice-road")).astype(np.float32)
     h, w = im.shape[:2]
@@ -189,6 +250,8 @@ JOBS = {
     "convertible": lambda: grid("race-convertible", 4, 3, 64, 60, "vertical-bikes.png", [range(12)]),
     "vice": lambda: grid("race-vice", 5, 2, 96, 90, "vertical-hazards.png", [(5, 6), (8, 9)]),
     "road": vice_road,
+    "kraken": kraken,
+    "laserdino": laserdino,
 }
 
 if __name__ == "__main__":

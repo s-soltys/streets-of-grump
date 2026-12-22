@@ -393,7 +393,7 @@ test('everything is loaded at boot, so no later scene shows a loading screen', a
     const loader = game.scene.getScene('SceneLoaderScene');
     let loaderStarts = 0;
     loader.sys.events.on('start', () => loaderStarts++);
-    const art = ['boss-duke', 'enemy-corner', 'enemy-spati', 'race-hazards', 'vertical-hazards', 'boss-necromancer', 'ending-outline'];
+    const art = ['boss-duke', 'enemy-corner', 'enemy-spati', 'race-kraken', 'race-laserdino', 'boss-necromancer', 'ending-outline'];
     const missing = art.filter(key => !game.textures.exists(key));
     const press = () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13 }));
@@ -818,4 +818,56 @@ test('the Samurai Abstinence Patrol fights as a pair, offers a truce and only lo
 test('ghosts stay out of every world before the fleet', async () => {
   const source = await readFile('src/data/worlds.ts', 'utf8');
   assert.ok(!source.slice(0, source.indexOf("id: 'w4-1'")).includes('ghostwriter'));
+});
+
+test('the Kraken stamps the spot where a rider stood, and only that spot', async t => {
+  const { page } = await openGame(browser, t, '?stage=w2-r&boss=1');
+  const run = moves => page.evaluate(moves => {
+    const s = current();
+    const bike = s.bikes[0];
+    const untouched = () => { bike.invulnMs = bike.graceInvulnMs = 0; s.clearAllEnemyHazards(); };
+    for (let i = 0; i < 600 && !s.boss; i++) step(1);
+    s.boss.attackState = 'idle';
+    s.boss.attackTimerMs = 0;
+    s.boss.cycleIndex = 1;
+    untouched();
+    bike.x = 150;
+    bike.y = s.laneYs[2];
+    step(1);
+    const state = s.boss.attackState;
+    const arms = s.arms.length;
+    if (moves) bike.y = s.laneYs[4];
+    let hits = 0;
+    const damage = s.damagePlayerBike;
+    s.damagePlayerBike = () => { hits++; };
+    step(130);
+    s.damagePlayerBike = damage;
+    return { state, arms, hits, left: s.arms.length, face: s.boss.sprite.texture.key };
+  }, moves);
+  assert.deepEqual(await run(false), { state: 'stamp', arms: 1, hits: 1, left: 0, face: 'race-kraken' });
+  assert.deepEqual(await run(true), { state: 'stamp', arms: 1, hits: 0, left: 0, face: 'race-kraken' });
+});
+
+test('the Laser Dinosaur fires down two lanes and sends sharks that can be shot', async t => {
+  const { page } = await openGame(browser, t, '?stage=w3-r&boss=1');
+  const fight = await page.evaluate(() => {
+    const s = current();
+    const seen = { states: new Set(), frames: new Set(), sharks: 0, gap: 0 };
+    s.damagePlayerSkiff = () => {};
+    for (let i = 0; i < 900; i++) {
+      step(1);
+      const b = s.boss;
+      if (!b) continue;
+      seen.states.add(b.attackState);
+      seen.frames.add(Number(b.sprite.frame.name));
+      if (b.attackState === 'beam_fire') seen.gap = s.laneXs[b.beamLanes[1]] - s.laneXs[b.beamLanes[0]];
+      const sharks = s.obstacles.filter(o => !o.dead && o.sprite?.texture.key === 'race-lasershark');
+      seen.sharks = Math.max(seen.sharks, sharks.filter(o => o.destructible).length);
+    }
+    return { ...seen, states: [...seen.states], frames: [...seen.frames] };
+  });
+  assert.ok(fight.states.includes('beam_fire') && fight.states.includes('pillar_barrage'), fight.states.join(', '));
+  assert.ok([0, 2, 3].every(f => fight.frames.includes(f)), fight.frames.join(', '));
+  assert.equal(fight.sharks, 3);
+  assert.equal(fight.gap, 72);
 });

@@ -14,7 +14,10 @@ import {
 } from '../config/display';
 import { pickBanterPayload } from '../data/banter';
 import { FIGHTER_MAP } from '../data/characters';
-import { HERO_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
+import { HERO_FRAMES, ITEM_FRAMES,
+  LASER_DINO_FRAMES,
+  LASER_SHARK_FRAMES
+} from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
 import { playerGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
@@ -71,7 +74,7 @@ import type {
  * - Special / Dodge: turbo ram (3.5s CD, 450ms surge, 380ms invuln) through road blocks & helicopters
  * - Boost pads -> coin chains, heart shield orb (70px bullet-clear), Irn-Bru (+45 HP),
  *   live 600ms driver swap + 5 HP/s bench regen & independent 2P rejoin
- * - HMS SUBTEXT airship boss (440/540 HP, twin beams, road block barrage, phase 2 radial ring +
+ * - LASER DINOSAUR on a hijacked airship (440/540 HP, twin beams, road block barrage, phase 2 radial ring +
  *   flank helicopters; kill +4500 or escape at 55s +1500)
  */
 
@@ -259,7 +262,11 @@ interface VerticalProjectile {
   visual: Phaser.GameObjects.GameObject;
 }
 
-interface WarshipBoss {
+/** Height the dinosaur holds, and how far below it the cannons end. */
+const DINO_Y = 126;
+const DINO_MUZZLE_DY = 60;
+
+interface DinoBoss {
   active: boolean;
   defeated: boolean;
   escaped: boolean;
@@ -338,7 +345,7 @@ export class VerticalRaceScene extends Phaser.Scene {
   private pickups: VerticalPickup[] = [];
   private enemies: VerticalEnemy[] = [];
   private projectiles: VerticalProjectile[] = [];
-  private boss: WarshipBoss | null = null;
+  private boss: DinoBoss | null = null;
   private schedule: ScheduledBeat[] = [];
   private readonly hitSetPool: Set<number>[] = [];
   private readonly targetCursor = { next: 0 };
@@ -1004,7 +1011,7 @@ export class VerticalRaceScene extends Phaser.Scene {
 
     // --- 37-55s: PURSUIT WARSHIP Mini-Boss ---
     add(this.bossStartSec, () => {
-      this.spawnWarship();
+      this.spawnLaserDino();
     });
 
     this.schedule.sort((a, b) => a.atSec - b.atSec);
@@ -1031,14 +1038,17 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.safeSfx('boss_warning');
     this.safeSfx('golem_roar');
     this.setMusicIntensity(1);
-    this.bossBanner = 'WARNING! HMS SUBTEXT';
-    this.bossTagline = 'THE FLEET HAS NOTICED YOU';
+    this.bossBanner = `WARNING! ${this.raceConfig.bossName}`;
+    this.bossTagline = 'HE HIJACKED HMS SUBTEXT';
     this.bossHudKey = this.raceConfig.bossHudKey ?? 'hud-jk';
     this.bossBannerMs = 3000;
     this.addShake(3.8, 300);
     // Fire boss_golem banter cleanly at t=37.2s (3200ms after 34.0s warning) AFTER 3000ms banner clears!
     this.trackTimer(3200, () => {
-      this.emitBanter(pickBanterPayload('boss_phase', 'golem', 'arin'));
+      this.emitBanter(pickBanterPayload('boss_phase', 'golem'));
+    });
+    this.trackTimer(6400, () => {
+      this.emitBanter(pickBanterPayload('boss_phase', 'dino_artist'));
     });
   }
 
@@ -1098,7 +1108,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     });
   }
 
-  private spawnObsidianPillar(laneIdx: number, startY = SPAWN_TOP_Y): void {
+  private spawnObsidianPillar(laneIdx: number, startY = SPAWN_TOP_Y, shark = false): void {
     const x = this.laneXs[clamp(laneIdx, 0, this.laneXs.length - 1)];
     const shadow = this.hasSoftShadow
       ? this.add.image(x + 4, startY + 14, 'shadow-soft').setDisplaySize(44, 16).setAlpha(0.55).setDepth(STAGE_DEPTHS.ROAD_FX + 5)
@@ -1112,9 +1122,9 @@ export class VerticalRaceScene extends Phaser.Scene {
     let sprite: Phaser.GameObjects.Sprite | null = null;
     if (this.hasVerticalHazards) {
       sprite = this.add
-        .sprite(x, startY, 'vertical-hazards', 0)
+        .sprite(x, startY, shark ? 'race-lasershark' : 'vertical-hazards', 0)
         .setOrigin(0.5, 0.5)
-        .setScale(0.62)
+        .setScale(shark ? 1 : 0.62)
         .setDepth(STAGE_DEPTHS.ROAD_FX + 12);
       visual = sprite;
     } else {
@@ -1131,7 +1141,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       x,
       y: startY,
       halfW: 19,
-      halfH: 22,
+      halfH: shark ? 34 : 22,
       hp: 30,
       maxHp: 30,
       destructible: true,
@@ -1485,7 +1495,7 @@ export class VerticalRaceScene extends Phaser.Scene {
 
   // ==================== PURSUIT WARSHIP MINI-BOSS ====================
 
-  private spawnWarship(): void {
+  private spawnLaserDino(): void {
     if (this.boss) return;
     const isHard = settingsStore.get().difficulty === 'hard';
     const isCoop = this.skiffs.length > 1;
@@ -1493,7 +1503,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     const maxHp = isCoop ? Math.round(baseHp * 1.25) : baseHp;
 
     const startX = CENTER_X;
-    const startY = 30;
+    const startY = -90;
     const shadow = this.hasSoftShadow
       ? this.add.image(startX, startY + 28, 'shadow-soft').setDisplaySize(108, 28).setAlpha(0.65).setDepth(STAGE_DEPTHS.ROAD_FX + 10)
       : this.add.ellipse(startX, startY + 28, 102, 24, 0x05050a, 0.5).setDepth(STAGE_DEPTHS.ROAD_FX + 10);
@@ -1503,20 +1513,9 @@ export class VerticalRaceScene extends Phaser.Scene {
       .setDepth(STAGE_DEPTHS.ROAD_FX + 22);
 
     const visual = this.add.container(startX, startY).setDepth(STAGE_DEPTHS.ROAD_FX + 24);
-    let sprite: Phaser.GameObjects.Sprite | null = null;
-    if (this.hasVerticalHazards) {
-      sprite = this.add
-        .sprite(0, 0, 'vertical-hazards', 8)
-        .setOrigin(0.5)
-        .setScale(1.08);
-      visual.add(sprite);
-    } else {
-      const shoulders = this.add.rectangle(0, -6, 98, 52, 0x1f1735).setStrokeStyle(3, 0xc084fc);
-      const core = this.add.circle(0, 0, 14, 0xef4444).setStrokeStyle(2, 0xffcf44);
-      const eyeL = this.add.rectangle(-18, -16, 10, 6, 0xffcf44);
-      const eyeR = this.add.rectangle(18, -16, 10, 6, 0xffcf44);
-      visual.add([shoulders, core, eyeL, eyeR]);
-    }
+    const sprite = this.add.sprite(0, 0, 'race-laserdino', LASER_DINO_FRAMES.idle);
+    visual.add(sprite);
+    this.safeSfx('golem_roar');
 
     this.boss = {
       active: true,
@@ -1525,7 +1524,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       x: startX,
       y: startY,
       targetX: CENTER_X,
-      targetY: 118,
+      targetY: DINO_Y,
       hp: maxHp,
       maxHp,
       flashMs: 0,
@@ -1544,12 +1543,8 @@ export class VerticalRaceScene extends Phaser.Scene {
       halo
     };
 
-    const bossHudName =
-      this.raceConfig.bossName && this.raceConfig.bossName.length <= 14
-        ? this.raceConfig.bossName
-        : 'HMS SUBTEXT';
     this.hudBuilder.setEnemy(
-      bossHudName,
+      this.raceConfig.bossName ?? 'LASER DINOSAUR',
       maxHp,
       maxHp,
       2,
@@ -1559,7 +1554,15 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.lastHudEnemyTimerMs = 99999;
   }
 
-  private updateWarship(dtSec: number, dtMs: number): void {
+  private dinoFrame(b: DinoBoss): number {
+    if (b.attackState === 'beam_telegraph') return LASER_DINO_FRAMES.charge;
+    if (b.attackState === 'beam_fire' || b.attackState === 'radial_ring') return LASER_DINO_FRAMES.fire;
+    if (b.phase2Triggered) return LASER_DINO_FRAMES.battered;
+    // The haircut lifts in the wind now and then, and he is proud of it.
+    return b.attackState === 'pillar_barrage' || b.animMs % 2200 < 420 ? LASER_DINO_FRAMES.smirk : LASER_DINO_FRAMES.idle;
+  }
+
+  private updateLaserDino(dtSec: number, dtMs: number): void {
     const b = this.boss;
     if (!b || !b.active || b.defeated || b.escaped) return;
 
@@ -1572,7 +1575,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       }
     }
 
-    // Pace horizontally inside x=136..344 at y=118
+    // Pace horizontally inside x=136..344
     if (b.attackState === 'idle') {
       const target = pickLivingPlayer(this.skiffs, this.targetCursor);
       const desiredX = target ? target.x : CENTER_X + Math.sin(this.raceTimeSec * 1.4) * 90;
@@ -1588,10 +1591,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     b.shadow.setPosition(Math.round(b.x), Math.round(b.y + 30));
     b.halo.setPosition(Math.round(b.x), Math.round(b.y + 6));
 
-    if (b.sprite && this.hasVerticalHazards) {
-      const overdriveVisual = b.phase2Triggered || b.attackState === 'beam_fire' || b.attackState === 'radial_ring';
-      b.sprite.setFrame(overdriveVisual ? 9 : 8);
-    }
+    b.sprite?.setFrame(this.dinoFrame(b));
 
     // Phase 2 Escalation at <= 50% HP: GOLEM OVERDRIVE! + radial orb ring + 2 flank Gargoyles!
     if (!b.phase2Triggered && b.hp <= b.maxHp * 0.5) {
@@ -1601,9 +1601,9 @@ export class VerticalRaceScene extends Phaser.Scene {
       this.safeSfx('boss_transform');
       this.addShake(4.2, 320);
       this.triggerHitZoom(1.04, 150);
-      this.spawnPopup('MAYDAY, MAYDAY!', b.x, b.y + 42, 0xf472b6);
-      this.emitBanter(pickBanterPayload('boss_phase', 'golem_p2', 'brian'));
-      this.fireWarshipRadialRing(b);
+      this.spawnPopup('NOT THE HAIR!', b.x, b.y + 94, 0xf472b6);
+      this.emitBanter(pickBanterPayload('boss_phase', 'golem_p2'));
+      this.fireRadialRing(b);
       this.warnAndSpawnGargoyle(0);
       this.trackTimer(340, () => this.warnAndSpawnGargoyle(4));
     }
@@ -1627,10 +1627,10 @@ export class VerticalRaceScene extends Phaser.Scene {
         b.attackState = 'beam_telegraph';
         b.attackTimerMs = GOLEM_BEAM_TELEGRAPH_MS;
         b.beamHitMask = 0;
-        this.buildWarshipBeamVisuals(b, false);
+        this.buildBeamVisuals(b, false);
         this.safeSfx('boss_alert');
       } else if (moveIdx === 1) {
-        // 2. Obsidian Fist-Barrage: drops 3 shootable Pillars (always leaves 2 safe lanes!)
+        // 2. Three shootable sharks with lasers on their heads (always leaves 2 safe lanes!)
         b.attackState = 'pillar_barrage';
         b.attackTimerMs = 1050;
         const chosen = GOLEM_PILLAR_PATTERNS[b.cycleIndex % GOLEM_PILLAR_PATTERNS.length];
@@ -1640,7 +1640,7 @@ export class VerticalRaceScene extends Phaser.Scene {
           const laneIdx = chosen[i];
           this.trackTimer(i * 150, () => {
             if (this.boss && !this.boss.defeated && !this.boss.escaped) {
-              this.warnAndSpawnPillar(laneIdx);
+              this.addTopWarning([laneIdx], '!', 0xffcf44, () => this.spawnObsidianPillar(laneIdx, SPAWN_TOP_Y, true));
             }
           });
         }
@@ -1648,7 +1648,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         // 3. Phase 2 Slow 8-Way Radial Arcane Orb Ring (wide >= 42px gaps!)
         b.attackState = 'radial_ring';
         b.attackTimerMs = 950;
-        this.fireWarshipRadialRing(b);
+        this.fireRadialRing(b);
       }
     } else if (b.attackState === 'beam_telegraph') {
       const windup = clamp(1 - b.attackTimerMs / GOLEM_BEAM_TELEGRAPH_MS, 0, 1);
@@ -1662,7 +1662,7 @@ export class VerticalRaceScene extends Phaser.Scene {
       if (b.attackTimerMs <= 0) {
         b.attackState = 'beam_fire';
         b.attackTimerMs = 560;
-        this.buildWarshipBeamVisuals(b, true);
+        this.buildBeamVisuals(b, true);
         this.safeSfx('rift_laser');
         this.addShake(3.2, 220);
       }
@@ -1682,7 +1682,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         }
       }
       if (b.attackTimerMs <= 0) {
-        this.clearWarshipBeamVisuals(b);
+        this.clearBeamVisuals(b);
         b.attackState = 'idle';
         b.attackTimerMs = b.phase2Triggered ? 950 : 1220;
       }
@@ -1691,12 +1691,8 @@ export class VerticalRaceScene extends Phaser.Scene {
       b.attackTimerMs = b.phase2Triggered ? 950 : 1220;
     }
 
-    const bossHudName =
-      this.raceConfig.bossName && this.raceConfig.bossName.length <= 14
-        ? this.raceConfig.bossName
-        : 'HMS SUBTEXT';
     this.hudBuilder.setEnemy(
-      bossHudName,
+      this.raceConfig.bossName ?? 'LASER DINOSAUR',
       Math.max(0, b.hp),
       b.maxHp,
       2,
@@ -1706,7 +1702,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.lastHudEnemyTimerMs = 99999;
   }
 
-  private fireWarshipRadialRing(b: WarshipBoss): void {
+  private fireRadialRing(b: DinoBoss): void {
     this.safeSfx('rift_laser');
     const count = 8;
     const speed = 115;
@@ -1719,10 +1715,10 @@ export class VerticalRaceScene extends Phaser.Scene {
     }
   }
 
-  private buildWarshipBeamVisuals(b: WarshipBoss, firing: boolean): void {
-    this.clearWarshipBeamVisuals(b);
+  private buildBeamVisuals(b: DinoBoss, firing: boolean): void {
+    this.clearBeamVisuals(b);
     const cont = this.add.container(0, 0).setDepth(STAGE_DEPTHS.POPUP - 10);
-    const startY = b.y + 22;
+    const startY = b.y + DINO_MUZZLE_DY;
     const spanH = GAME_HEIGHT - startY;
     const midY = startY + spanH * 0.5;
 
@@ -1734,13 +1730,13 @@ export class VerticalRaceScene extends Phaser.Scene {
           .setStrokeStyle(1, 0xffcf44, 0.95)
           .setScale(0.45, 1);
         const rail = this.add.rectangle(lx, midY, 2, spanH, 0xffcf44, 0.85);
-        const mark1 = this.add.bitmapText(lx, 174, FONT_SMALL, 'LASER!', 8).setOrigin(0.5).setTint(0xffcf44);
-        const mark2 = this.add.bitmapText(lx, 268, FONT_SMALL, 'LASER!', 8).setOrigin(0.5).setTint(0xff4c4c);
+        const mark1 = this.add.bitmapText(lx, 220, FONT_SMALL, 'LAZER!', 8).setOrigin(0.5).setTint(0xffcf44);
+        const mark2 = this.add.bitmapText(lx, 290, FONT_SMALL, 'LAZER!', 8).setOrigin(0.5).setTint(0xff4c4c);
         b.beamTelegraphBands.push(band);
         cont.add([band, rail, mark1, mark2]);
       } else {
-        const glow = this.add.rectangle(lx, midY, 36, spanH, 0xc084fc, 0.46);
-        const core = this.add.rectangle(lx, midY, 16, spanH, 0xff4c4c, 0.92);
+        const glow = this.add.rectangle(lx, midY, 34, spanH, 0x0ea5e9, 0.5);
+        const core = this.add.rectangle(lx, midY, 16, spanH, 0x22d3ee, 0.95);
         const hot = this.add.rectangle(lx, midY, 6, spanH, 0xffffff, 0.95);
         cont.add([glow, core, hot]);
       }
@@ -1748,7 +1744,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     b.beamVisuals = cont;
   }
 
-  private clearWarshipBeamVisuals(b: WarshipBoss): void {
+  private clearBeamVisuals(b: DinoBoss): void {
     b.beamTelegraphBands.length = 0;
     if (b.beamVisuals) {
       b.beamVisuals.destroy(true);
@@ -1756,27 +1752,24 @@ export class VerticalRaceScene extends Phaser.Scene {
     }
   }
 
-  private defeatWarship(killerPlayerIndex: 0 | 1): void {
+  private defeatLaserDino(killerPlayerIndex: 0 | 1): void {
     const b = this.boss;
     if (!b || b.defeated || b.escaped) return;
     b.defeated = true;
     b.hp = 0;
     this.damageBatcher.flushAll(this.onFlushDamageNumber);
-    const bossHudName =
-      this.raceConfig.bossName && this.raceConfig.bossName.length <= 14
-        ? this.raceConfig.bossName
-        : 'HMS SUBTEXT';
     this.hudBuilder.setEnemy(
-      bossHudName,
+      this.raceConfig.bossName ?? 'LASER DINOSAUR',
       0,
       b.maxHp,
       2,
       true,
       this.raceConfig.bossHudKey ?? 'hud-jk'
     );
-    this.clearWarshipBeamVisuals(b);
+    this.clearBeamVisuals(b);
     this.clearAllEnemyHazards();
     this.fadeOutRemainingRoadProps();
+    b.sprite?.setFrame(LASER_DINO_FRAMES.beaten);
 
     this.awardScore(killerPlayerIndex, 4500, b.x, b.y + 18);
     if (this.skiffs.length > 1) {
@@ -1850,7 +1843,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     const b = this.boss;
     if (b && !b.defeated && !b.escaped) {
       b.escaped = true;
-      this.clearWarshipBeamVisuals(b);
+      this.clearBeamVisuals(b);
       this.trackTween({
         targets: [b.visual, b.shadow, b.halo],
         y: '-=90',
@@ -1884,7 +1877,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     } else {
       fmSynth.playTrack('stage_clear');
     }
-    this.bossBanner = killedBoss ? 'SUBTEXT IS DOWN!' : 'RAMP REACHED!';
+    this.bossBanner = killedBoss ? 'DINO IS DOWN!' : 'RAMP REACHED!';
     this.bossTagline = 'NEXT STOP: THE FLEET';
     this.bossHudKey = undefined;
     this.bossBannerMs = killedBoss ? 1250 : 950;
@@ -2202,7 +2195,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     this.updateStarGates(dtSec, dtMs);
     this.updatePickups(dtSec, dtMs);
     this.updateEnemies(dtSec, dtMs);
-    this.updateWarship(dtSec, dtMs);
+    this.updateLaserDino(dtSec, dtMs);
     this.updateProjectiles(dtSec, dtMs);
     this.updateSparks(dtSec, dtMs);
     this.damageBatcher.update(dtMs, this.onFlushDamageNumber);
@@ -2627,6 +2620,11 @@ export class VerticalRaceScene extends Phaser.Scene {
       }
       if (ob.halo && 'y' in ob.halo) {
         (ob.halo as Phaser.GameObjects.Ellipse).y = Math.round(ob.y + (ob.kind === 'obsidian_pillar' ? 2 : 0));
+      }
+
+      if (ob.sprite?.texture.key === 'race-lasershark') {
+        const near = this.skiffs.some((sk) => !sk.downWaiting && Math.abs(sk.x - ob.x) < 40 && sk.y > ob.y && sk.y - ob.y < 110);
+        ob.sprite.setFrame(near ? LASER_SHARK_FRAMES.bite : LASER_SHARK_FRAMES.swim[Math.floor(ob.y / 22) & 1]);
       }
 
       if (ob.y > DESPAWN_BOTTOM_Y + ob.halfH) {
@@ -3086,7 +3084,7 @@ export class VerticalRaceScene extends Phaser.Scene {
     // 1. Pursuit warship Boss
     const b = this.boss;
     if (b && b.active && !b.defeated && !b.escaped && !(pr.hitIds && pr.hitIds.has(-999))) {
-      if (Math.abs(pr.x - b.x) <= 48 && Math.abs(pr.y - b.y) <= 42) {
+      if (Math.abs(pr.x - b.x) <= 50 && Math.abs(pr.y - b.y) <= 62) {
         pr.hitIds?.add(-999);
         b.hp = Math.max(0, b.hp - pr.damage);
         b.flashMs = 70;
@@ -3102,7 +3100,7 @@ export class VerticalRaceScene extends Phaser.Scene {
         this.registerComboHit(pr.playerIndex);
         if (b.hp <= 0) {
           this.damageBatcher.flushTarget(-999, this.onFlushDamageNumber);
-          this.defeatWarship(pr.playerIndex);
+          this.defeatLaserDino(pr.playerIndex);
         }
         if (!pr.piercing) {
           this.destroyProjectile(pr);

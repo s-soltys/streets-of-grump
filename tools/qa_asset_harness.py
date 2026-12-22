@@ -129,6 +129,10 @@ WORLD_SPRITE_SPECS: List[Tuple[str, Tuple[int, int], bool, Optional[Tuple[int, i
     ("race-hazards.png", (576, 192), True, None),
     ("vertical-bikes.png", (256, 256), True, None),
     ("vertical-hazards.png", (480, 192), True, None),
+    ("race-kraken.png", (576, 288), True, (3, 2)),
+    ("race-kraken-arms.png", (448, 224), True, (4, 2)),
+    ("race-laserdino.png", (480, 320), True, (3, 2)),
+    ("race-lasershark.png", (256, 88), True, (4, 1)),
 ]
 
 # The Birthday Heist enemies walk on three drawn poses (step, passing, other step). The passing pose

@@ -474,6 +474,15 @@ export const RACE_HAZARD_FRAMES = {
   pursuit_turret: [10, 11]
 } as const;
 
+/** race-kraken.png, 3x2 of 192x144. The neck stands at x 150 and is cut off at the lower edge. */
+export const KRAKEN_FRAMES = { idle: [0, 1], breath: 2, spit: 3, roar: 4, beaten: 5 } as const;
+/** race-kraken-arms.png, 4x2 of 112x112, standing at x 56. */
+export const KRAKEN_ARM_FRAMES = { hole: 0, rise: 1, curl: [2, 3], stamp: 4, bus: 5, splash: 6, water: 7 } as const;
+/** race-laserdino.png, 3x2 of 160x160. The two cannons sit 34 px left and right of the middle. */
+export const LASER_DINO_FRAMES = { idle: 0, smirk: 1, charge: 2, fire: 3, battered: 4, beaten: 5 } as const;
+/** race-lasershark.png, 4x1 of 64x88, nose down. */
+export const LASER_SHARK_FRAMES = { swim: [0, 1], bite: 2, broken: 3 } as const;
+
 export const PROP_FRAMES = {
   phone_booth: [0, 1, 2],
   trash_bin: [3, 4],

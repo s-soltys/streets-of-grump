@@ -56,6 +56,7 @@ import {
   RACE_BIKE_FRAMES,
   RACE_BIKES_SHEET,
   RACE_HAZARD_FRAMES,
+  KRAKEN_FRAMES,
   RACE_HAZARDS_SHEET,
   SEAGULL_SHEET
 } from '../data/spriteFrames';
@@ -1037,7 +1038,7 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     sizeBadgeLabel: `RACE · ${RACE_HAZARDS_SHEET.frameWidth}×${RACE_HAZARDS_SHEET.frameHeight} · 12F`,
     paletteHex: ['#a855f7', '#22d3ee', '#facc15', '#ef4444', '#64748b'],
     appearanceBrief:
-      'The Brexit tunnel: concrete barrier, red tape gate, ramp, gold coins, red bus and courier rivals, form-dropping drone, tape mine and the toll booth boss.',
+      'The Brexit tunnel: concrete barrier, red tape gate, ramp, gold coins, red bus and courier rivals, form-dropping drone, tape mine and an old toll booth.',
     promptAnchor:
       'Modern-retro 32-bit arcade racing hazards, side view',
     defaultAnim: 'pursuit_turret',
@@ -1125,7 +1126,7 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
     sizeBadgeLabel: 'SHMUP · 96×96 · 10F',
     paletteHex: ['#a855f7', '#22d3ee', '#10b981', '#facc15', '#ef4444'],
     appearanceBrief:
-      'Police road block, spike strip, boost pad, palm and heart orbs, helicopter, hover turret and the airship at the end of the ramp.',
+      'Police road block, spike strip, boost pad, palm and heart orbs, helicopter, hover turret and the airship without its dinosaur.',
     promptAnchor:
       'Top-down 32-bit arcade police chase hazards',
     defaultAnim: 'airship',
@@ -1149,6 +1150,52 @@ const WORLD_SHOWCASE_SPECS: ResolvedSpriteSpec[] = [
       turret: 'hover turret',
       airship: 'airship 2f'
     }
+  },
+  {
+    id: 'race-kraken',
+    name: 'THE KRAKEN (6F)',
+    category: 'world',
+    roleLabel: 'Boss of the Brexit race',
+    worldTag: 'W2-R Brexit · 3×2 Sheet',
+    textureKey: 'race-kraken',
+    frameWidth: 192,
+    frameHeight: 144,
+    footAnchorY: 143,
+    cols: 3,
+    rows: 2,
+    targetHeightPx: 128,
+    sizeBadgeKind: 'world',
+    sizeBadgeLabel: 'BOSS · 192×144 · 6F',
+    paletteHex: ['#2f5a57', '#8fb5ae', '#e2c23c', '#1b1a20', '#a85a52'],
+    appearanceBrief:
+      'Green-grey sea beast from the video "Release the Kraken": heavy-lidded yellow eyes, scaly ridge, ear fins, smug look, plus a tiny bowler hat.',
+    promptAnchor: 'Side view facing left, neck cut off at the lower edge',
+    defaultAnim: 'idle',
+    animations: { all_6: [0, 1, 2, 3, 4, 5], idle: [...KRAKEN_FRAMES.idle], breath: [2], spit: [3], roar: [4], beaten: [5] },
+    animLabels: { all_6: 'all 6f', idle: 'idle 2f', breath: 'deep breath', spit: 'water jet', roar: 'roar', beaten: 'beaten' }
+  },
+  {
+    id: 'race-laserdino',
+    name: 'LASER DINOSAUR (6F)',
+    category: 'world',
+    roleLabel: 'Boss of the sky highway',
+    worldTag: 'W3-R Getaway · 3×2 Sheet',
+    textureKey: 'race-laserdino',
+    frameWidth: 160,
+    frameHeight: 160,
+    footAnchorY: 155,
+    cols: 3,
+    rows: 2,
+    targetHeightPx: 150,
+    sizeBadgeKind: 'world',
+    sizeBadgeLabel: 'BOSS · 160×160 · 6F',
+    paletteHex: ['#d0317e', '#e8b62c', '#1f3358', '#cdb893', '#22d3ee'],
+    appearanceBrief:
+      'The pink dinosaur Arin drew for "Dinosaur Laser Fight": blonde bowl cut, huge clenched teeth, two laser cannons, riding a hijacked airship.',
+    promptAnchor: 'Seen from the front and above, nose down',
+    defaultAnim: 'idle',
+    animations: { all_6: [0, 1, 2, 3, 4, 5], idle: [0, 1], charge: [2], fire: [3], battered: [4], beaten: [5] },
+    animLabels: { all_6: 'all 6f', idle: 'idle / smirk', charge: 'charging', fire: 'firing', battered: 'second phase', beaten: 'beaten' }
   },
   {
     id: 'world-props',

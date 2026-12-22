@@ -14,7 +14,10 @@ import {
 } from '../config/display';
 import { pickBanterPayload } from '../data/banter';
 import { FIGHTER_MAP } from '../data/characters';
-import { HERO_FRAMES, ITEM_FRAMES } from '../data/spriteFrames';
+import { HERO_FRAMES, ITEM_FRAMES,
+  KRAKEN_ARM_FRAMES,
+  KRAKEN_FRAMES
+} from '../data/spriteFrames';
 import { getStageDef } from '../data/worlds';
 import { playerGlyph, gamepadToast } from '../systems/GamepadToast';
 import { InputManager } from '../systems/InputManager';
@@ -89,7 +92,12 @@ const RAMP_LAUNCH_VZ = 500;
 const GRAVITY_Z = 1000;
 const PICKUP_SPEED_PX = 185;
 const MAGNET_RADIUS_PX = 52;
-const BOSS_LASER_TELEGRAPH_MS = 1050;
+const JET_TELEGRAPH_MS = 1050;
+/** From the first crack in the road to the blow. */
+const ARM_SLAM_MS = 1150;
+const ARM_GONE_MS = 1950;
+/** The stamp lands this far left of the hole. */
+const ARM_REACH = 60;
 const HIT_ZOOM_COOLDOWN_MS = 350;
 
 const WARNING_X = 450;
@@ -99,6 +107,10 @@ const DESPAWN_LEFT_X = -96;
 const DESPAWN_RIGHT_X = 544;
 
 const DEFAULT_BOSS_WARN_SEC = 40.0;
+/** Column of the neck inside a Kraken frame, and where the hole in the road is, seen from the boss position. */
+const KRAKEN_NECK_X = 150;
+const KRAKEN_HOLE_DX = 36;
+const KRAKEN_HOLE_DY = 18;
 const DEFAULT_ESCAPE_CLEAR_SEC = 62.0;
 
 const FIGHTER_BIKE_ROW: Readonly<Record<FighterId, number>> = {
@@ -259,7 +271,7 @@ interface RaceProjectile {
   visual: Phaser.GameObjects.GameObject;
 }
 
-interface PursuitBoss {
+interface KrakenBoss {
   active: boolean;
   defeated: boolean;
   escaped: boolean;
@@ -272,18 +284,31 @@ interface PursuitBoss {
   maxHp: number;
   flashMs: number;
   animMs: number;
+  roarMs: number;
   phase2Triggered: boolean;
-  attackState: 'idle' | 'laser_telegraph' | 'laser_fire' | 'mine_volley';
+  attackState: 'idle' | 'jet_telegraph' | 'jet_fire' | 'mine_volley' | 'stamp';
   attackTimerMs: number;
   cycleIndex: number;
-  laserLanes: number[];
-  laserVisuals: Phaser.GameObjects.Container | null;
-  laserTelegraphBands: Phaser.GameObjects.Rectangle[];
-  laserHitMask: number;
+  jetLanes: number[];
+  jetVisuals: Phaser.GameObjects.Container | null;
+  jetTelegraphBands: Phaser.GameObjects.Rectangle[];
+  jetHitMask: number;
   visual: Phaser.GameObjects.Container;
-  sprite: Phaser.GameObjects.Sprite | null;
-  shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
+  sprite: Phaser.GameObjects.Sprite;
+  shadow: Phaser.GameObjects.Ellipse;
   halo: Phaser.GameObjects.Ellipse;
+}
+
+/** One tentacle that comes up through the road and brings its stamp (or a bus) down on a marked spot. */
+interface KrakenArm {
+  x: number;
+  y: number;
+  ageMs: number;
+  bus: boolean;
+  slammed: boolean;
+  visual: Phaser.GameObjects.Container;
+  arm: Phaser.GameObjects.Sprite;
+  mark: Phaser.GameObjects.Ellipse;
 }
 
 interface SpeedLine {
@@ -336,7 +361,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
   private pickups: RacePickup[] = [];
   private enemies: RaceEnemy[] = [];
   private projectiles: RaceProjectile[] = [];
-  private boss: PursuitBoss | null = null;
+  private boss: KrakenBoss | null = null;
+  private arms: KrakenArm[] = [];
   private schedule: ScheduledEncounter[] = [];
   private readonly hitSetPool: Set<number>[] = [];
   private readonly targetCursor = { next: 0 };
@@ -462,6 +488,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.enemies = [];
     this.projectiles = [];
     this.boss = null;
+    this.arms.length = 0;
     this.schedule = [];
     this.speedLines = [];
     this.sparks = [];
@@ -629,6 +656,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.sparks.length = 0;
     this.hitSetPool.length = 0;
     this.boss = null;
+    this.arms.length = 0;
     this.schedule.length = 0;
     this.arcRingStreaks.clear();
     this.hudBuilder.clearEnemy();
@@ -974,9 +1002,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.triggerBossWarning();
     });
 
-    // --- 43.2-62s: Climactic Chase Boss - RETCON PURSUIT TURRET ---
+    // --- 43.2-62s: Climactic Chase Boss - THE KRAKEN ---
     add(this.bossEnterSec, () => {
-      this.spawnPursuitBoss();
+      this.spawnKrakenBoss();
     });
 
     this.schedule.sort((a, b) => a.atSec - b.atSec);
@@ -1004,13 +1032,16 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.setMusicIntensity(1);
     const bossLabel = this.raceConfig.bossName;
     this.bossBanner = `WARNING! ${bossLabel}`;
-    this.bossTagline = 'CUSTOMS CONTROL - PLEASE FORM A QUEUE';
+    this.bossTagline = 'NOW WORKING FOR CUSTOMS';
     this.bossHudKey = this.raceConfig.bossHudKey ?? 'hud-jk';
     this.bossBannerMs = 3100;
     this.addShake(3.2, 240);
     // Delay banter until after the 3100ms bossBanner clears so HudScene never wipes it on frame 0
     this.trackTimer(3200, () => {
-      this.emitBanter(pickBanterPayload('boss_phase', 'turret'));
+      this.emitBanter(pickBanterPayload('boss_phase', 'kraken'));
+    });
+    this.trackTimer(6400, () => {
+      this.emitBanter(pickBanterPayload('boss_phase', 'kraken_guilt'));
     });
   }
 
@@ -1564,9 +1595,9 @@ export class HorizontalRaceScene extends Phaser.Scene {
     });
   }
 
-  // ==================== RETCON PURSUIT TURRET CHASE BOSS ====================
+  // ==================== THE KRAKEN ====================
 
-  private spawnPursuitBoss(): void {
+  private spawnKrakenBoss(): void {
     if (this.boss) return;
     const isHard = settingsStore.get().difficulty === 'hard';
     const isCoop = this.bikes.length > 1;
@@ -1575,36 +1606,19 @@ export class HorizontalRaceScene extends Phaser.Scene {
       : (this.raceConfig.bossHp ?? 420);
     const maxHp = isCoop ? Math.round(baseHp * 1.25) : baseHp;
 
-    const startX = 530;
+    const startX = 560;
     const startY = this.laneYs[2];
-    const shadow = this.hasSoftShadow
-      ? this.add.image(startX, startY + 14, 'shadow-soft').setDisplaySize(90, 24).setAlpha(0.72).setDepth(startY - 2)
-      : this.add.ellipse(startX, startY + 14, 86, 20, 0x05050a, 0.52).setDepth(startY - 2);
+    const shadow = this.add.ellipse(startX, startY + 14, 96, 22, 0x05050a, 0.8).setDepth(startY - 2);
     const halo = this.add
-      .ellipse(startX, startY + 12, 96, 24, 0xff4c4c, 0.22)
-      .setStrokeStyle(2, 0xffcf44, 0.85)
+      .ellipse(startX, startY + 14, 112, 26, 0x38bdf8, 0.22)
+      .setStrokeStyle(2, 0x8be4ff, 0.85)
       .setDepth(startY - 1);
 
-    const visual = this.add.container(startX, startY - 26).setDepth(startY + 14);
-    let sprite: Phaser.GameObjects.Sprite | null = null;
-
-    if (this.hasRaceHazards) {
-      sprite = this.add
-        .sprite(0, 0, 'race-hazards', 10)
-        .setOrigin(0.5)
-        .setScale(1.3);
-      visual.add(sprite);
-    } else {
-      // Menacing Retcon Quill Pursuit Gunship Turret fallback
-      const backWing = this.add.triangle(16, -24, -22, 16, 26, -18, 22, 22, 0x1f2937).setStrokeStyle(2, 0xffcf44);
-      const lowWing = this.add.triangle(16, 24, -22, -16, 26, 18, 22, -22, 0x1f2937).setStrokeStyle(2, 0xffcf44);
-      const hull = this.add.ellipse(0, 0, 74, 46, 0x1e1636).setStrokeStyle(3, 0xe879f9);
-      const barrelTop = this.add.rectangle(-34, -10, 28, 8, 0x475569).setStrokeStyle(1, 0xffcf44);
-      const barrelBot = this.add.rectangle(-34, 10, 28, 8, 0x475569).setStrokeStyle(1, 0xffcf44);
-      const eyeCore = this.add.circle(-14, 0, 11, 0xef4444).setStrokeStyle(2, 0xffcf44);
-      const quillCrest = this.add.triangle(8, -28, -8, 12, 16, -12, 14, 12, 0xffcf44);
-      visual.add([backWing, lowWing, hull, barrelTop, barrelBot, eyeCore, quillCrest]);
-    }
+    const sprite = this.add.sprite(0, 0, 'race-kraken', KRAKEN_FRAMES.idle[0]).setOrigin(KRAKEN_NECK_X / 192, 1);
+    const splash = this.add.sprite(-2, 6, 'race-kraken-arms', KRAKEN_ARM_FRAMES.splash).setOrigin(0.5, 0.92).setScale(1.25, 0.8);
+    const visual = this.add.container(startX, startY, [sprite, splash]).setDepth(startY + 14);
+    this.safeSfx('golem_roar');
+    this.addShake(4, 420);
 
     this.boss = {
       active: true,
@@ -1612,21 +1626,22 @@ export class HorizontalRaceScene extends Phaser.Scene {
       escaped: false,
       x: startX,
       y: startY,
-      z: 24,
+      z: 0,
       targetX: 412,
       targetY: startY,
       hp: maxHp,
       maxHp,
       flashMs: 0,
       animMs: 0,
+      roarMs: 900,
       phase2Triggered: false,
       attackState: 'idle',
       attackTimerMs: 1100,
       cycleIndex: 0,
-      laserLanes: [],
-      laserVisuals: null,
-      laserTelegraphBands: [],
-      laserHitMask: 0,
+      jetLanes: [],
+      jetVisuals: null,
+      jetTelegraphBands: [],
+      jetHitMask: 0,
       visual,
       sprite,
       shadow,
@@ -1644,14 +1659,23 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.lastHudEnemyTimerMs = 99999;
   }
 
-  private updatePursuitBoss(dtSec: number, dtMs: number): void {
+  private krakenFrame(b: KrakenBoss): number {
+    if (b.roarMs > 0 || b.attackState === 'stamp') return KRAKEN_FRAMES.roar;
+    if (b.attackState === 'jet_fire') return KRAKEN_FRAMES.spit;
+    if (b.attackState === 'jet_telegraph') return KRAKEN_FRAMES.breath;
+    if (b.attackState === 'mine_volley') return KRAKEN_FRAMES.spit;
+    return KRAKEN_FRAMES.idle[Math.floor(b.animMs / 620) % 2];
+  }
+
+  private updateKrakenBoss(dtSec: number, dtMs: number): void {
     const b = this.boss;
     if (!b || !b.active || b.defeated || b.escaped) return;
 
     b.animMs += dtMs;
+    b.roarMs = Math.max(0, b.roarMs - dtMs);
     if (b.flashMs > 0) {
       b.flashMs = Math.max(0, b.flashMs - dtMs);
-      if (b.flashMs <= 0 && b.sprite) {
+      if (b.flashMs <= 0) {
         b.sprite.clearTint();
         b.sprite.setTintMode(Phaser.TintModes.MULTIPLY);
       }
@@ -1667,22 +1691,19 @@ export class HorizontalRaceScene extends Phaser.Scene {
       }
     }
 
-    const lerpRate = b.attackState === 'laser_fire' ? 1.5 : 4.2;
+    const lerpRate = b.attackState === 'jet_fire' ? 1.5 : 4.2;
     b.x += (b.targetX - b.x) * Math.min(1, lerpRate * dtSec);
     b.y += (b.targetY - b.y) * Math.min(1, lerpRate * dtSec);
 
-    const hoverBob = Math.sin(b.animMs * 0.007) * 4;
-    b.visual.setPosition(Math.round(b.x), Math.round(b.y - b.z + hoverBob));
+    // The neck sways in its hole; the water at its foot hides the cut edge.
+    const holeX = Math.round(b.x + KRAKEN_HOLE_DX);
+    const holeY = Math.round(b.y + KRAKEN_HOLE_DY);
+    b.visual.setPosition(holeX, holeY);
     b.visual.setDepth(b.y + 14);
-    b.shadow.setPosition(Math.round(b.x), Math.round(b.y + 12));
-    b.shadow.setDepth(b.y - 2);
-    b.halo.setPosition(Math.round(b.x), Math.round(b.y + 11));
-    b.halo.setDepth(b.y - 1);
-
-    if (b.sprite && this.hasRaceHazards) {
-      const firing = b.attackState === 'laser_fire' || b.attackState === 'mine_volley';
-      b.sprite.setFrame(firing ? 11 : 10);
-    }
+    b.sprite.setAngle(Math.sin(b.animMs * 0.0032) * 2);
+    b.shadow.setPosition(holeX, holeY).setDepth(b.y - 2);
+    b.halo.setPosition(holeX, holeY).setDepth(b.y - 1);
+    b.sprite.setFrame(this.krakenFrame(b));
 
     // 50% HP Phase Escalation: summon 2 Swooping Rift Drones + overdrive audio!
     if (!b.phase2Triggered && b.hp <= b.maxHp * 0.5) {
@@ -1691,85 +1712,90 @@ export class HorizontalRaceScene extends Phaser.Scene {
       this.safeSfx('boss_transform');
       this.addShake(3.8, 260);
       this.triggerHitZoom(1.04, 150);
-      this.spawnPopup('EXTRA PAPERWORK!', b.x - 44, b.y - 62, 0xf472b6);
+      b.roarMs = 900;
+      this.spawnPopup('EXTRA PAPERWORK!', b.x - 44, b.y - 124, 0xf472b6);
       this.warnAndSpawnDrone(0);
       this.trackTimer(350, () => this.warnAndSpawnDrone(4));
     }
 
-    // Attack state machine: alternates (1) 2-Lane Laser Sweep, (2) 3-Lane Rift Mines
+    // Attacks in turn: water jet over two lanes, three balls of red tape, stamps from below
     b.attackTimerMs -= dtMs;
 
     if (b.attackState === 'idle' && b.attackTimerMs <= 0) {
-      const useLaser = b.cycleIndex % 2 === 0;
+      const move = b.cycleIndex % 3;
       b.cycleIndex += 1;
 
-      if (useLaser) {
+      if (move === 0) {
         // Pick 2 adjacent lanes around target player (fairly alternating P1/P2 in co-op!)
         const targetBike = pickLivingPlayer(this.bikes, this.targetCursor);
         const nearest = targetBike ? this.nearestLaneIndex(targetBike.y) : 2;
         const l0 = clamp(nearest, 0, this.laneYs.length - 2);
-        b.laserLanes.length = 2;
-        b.laserLanes[0] = l0;
-        b.laserLanes[1] = l0 + 1;
+        b.jetLanes.length = 2;
+        b.jetLanes[0] = l0;
+        b.jetLanes[1] = l0 + 1;
         b.targetY = (this.laneYs[l0] + this.laneYs[l0 + 1]) * 0.5;
-        b.attackState = 'laser_telegraph';
-        b.attackTimerMs = BOSS_LASER_TELEGRAPH_MS;
-        b.laserHitMask = 0;
-        this.buildBossLaserVisuals(b, false);
+        b.attackState = 'jet_telegraph';
+        b.attackTimerMs = JET_TELEGRAPH_MS;
+        b.jetHitMask = 0;
+        this.buildJetVisuals(b, false);
         this.safeSfx('boss_alert');
+      } else if (move === 1) {
+        b.attackState = 'stamp';
+        b.attackTimerMs = b.phase2Triggered ? 1900 : 1500;
+        this.stampPlayers(b.phase2Triggered);
       } else {
         // 3-Lane arcing shootable Rift Mines (always leaves 2 safe lanes!)
         b.attackState = 'mine_volley';
         b.attackTimerMs = 1050;
-        const chosen = BOSS_MINE_PATTERNS[b.cycleIndex % BOSS_MINE_PATTERNS.length];
+        const chosen = BOSS_MINE_PATTERNS[Math.floor(b.cycleIndex / 3) % BOSS_MINE_PATTERNS.length];
         this.safeSfx('rift_laser');
         for (let i = 0; i < chosen.length; i++) {
           const ln = chosen[i];
           this.trackTimer(i * 140, () => {
             if (this.boss && !this.boss.defeated && !this.boss.escaped) {
-              this.spawnRiftMine(this.boss.x - 28, this.boss.y - 16, ln);
+              this.spawnRiftMine(this.boss.x - 66, this.boss.y - 44, ln);
             }
           });
         }
       }
-    } else if (b.attackState === 'laser_telegraph') {
-      const windupProgress = clamp(1 - b.attackTimerMs / BOSS_LASER_TELEGRAPH_MS, 0, 1);
+    } else if (b.attackState === 'jet_telegraph') {
+      const windupProgress = clamp(1 - b.attackTimerMs / JET_TELEGRAPH_MS, 0, 1);
       const bandScaleY = 0.45 + 0.55 * windupProgress;
-      for (let bi = 0; bi < b.laserTelegraphBands.length; bi++) {
-        b.laserTelegraphBands[bi].setScale(1, bandScaleY);
+      for (let bi = 0; bi < b.jetTelegraphBands.length; bi++) {
+        b.jetTelegraphBands[bi].setScale(1, bandScaleY);
       }
-      if (b.laserVisuals) {
-        b.laserVisuals.setAlpha(Math.floor(b.animMs / 65) % 2 === 0 ? 0.92 : 0.42);
+      if (b.jetVisuals) {
+        b.jetVisuals.setAlpha(Math.floor(b.animMs / 65) % 2 === 0 ? 0.92 : 0.42);
       }
       if (b.attackTimerMs <= 0) {
-        b.attackState = 'laser_fire';
+        b.attackState = 'jet_fire';
         b.attackTimerMs = 560;
-        this.buildBossLaserVisuals(b, true);
+        this.buildJetVisuals(b, true);
         this.safeSfx('rift_laser');
         this.addShake(3.0, 220);
       }
-    } else if (b.attackState === 'laser_fire') {
+    } else if (b.attackState === 'jet_fire') {
       // Check active laser collision against living bikes (dodgeable by lane change or Turbo!)
       for (let i = 0; i < this.bikes.length; i++) {
         const bike = this.bikes[i];
         const pBit = 1 << bike.playerIndex;
-        if (bike.downWaiting || (b.laserHitMask & pBit) !== 0) continue;
+        if (bike.downWaiting || (b.jetHitMask & pBit) !== 0) continue;
         if (bike.turboInvulnMs > 0 || bike.invulnMs > 0 || bike.graceInvulnMs > 0) continue;
-        for (let li = 0; li < b.laserLanes.length; li++) {
-          const ly = this.laneYs[b.laserLanes[li]];
+        for (let li = 0; li < b.jetLanes.length; li++) {
+          const ly = this.laneYs[b.jetLanes[li]];
           if (Math.abs(bike.y - ly) <= 13 && bike.x < b.x - 16) {
-            b.laserHitMask |= pBit;
+            b.jetHitMask |= pBit;
             this.damagePlayerBike(bike, 16);
             break;
           }
         }
       }
       if (b.attackTimerMs <= 0) {
-        this.clearBossLaserVisuals(b);
+        this.clearJetVisuals(b);
         b.attackState = 'idle';
         b.attackTimerMs = b.phase2Triggered ? 950 : 1250;
       }
-    } else if (b.attackState === 'mine_volley' && b.attackTimerMs <= 0) {
+    } else if ((b.attackState === 'mine_volley' || b.attackState === 'stamp') && b.attackTimerMs <= 0) {
       b.attackState = 'idle';
       b.attackTimerMs = b.phase2Triggered ? 950 : 1250;
     }
@@ -1786,48 +1812,119 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.lastHudEnemyTimerMs = 99999;
   }
 
-  private buildBossLaserVisuals(b: PursuitBoss, firing: boolean): void {
-    this.clearBossLaserVisuals(b);
-    const cont = this.add.container(0, 0).setDepth(STAGE_DEPTHS.POPUP - 10);
-    const beamEndX = Math.max(24, b.x - 32);
+  /** Marks the spot of every living bike; in the second phase another arm waits one lane further. */
+  private stampPlayers(second: boolean): void {
+    for (const bike of this.bikes) {
+      if (bike.downWaiting) continue;
+      this.spawnKrakenArm(bike.x, bike.y, false);
+      if (!second) continue;
+      const lane = this.nearestLaneIndex(bike.y);
+      const next = lane >= 2 ? lane - 1 : lane + 1;
+      this.trackTimer(420, () => {
+        if (this.boss && !this.boss.defeated && !this.boss.escaped) this.spawnKrakenArm(bike.x, this.laneYs[next], true);
+      });
+    }
+    this.safeSfx('boss_alert');
+  }
 
-    for (let i = 0; i < b.laserLanes.length; i++) {
-      const ly = this.laneYs[b.laserLanes[i]] - 10;
-      if (!firing) {
-        const band = this.add
-          .rectangle(beamEndX * 0.5, ly, beamEndX, 18, 0xef4444, 0.36)
-          .setStrokeStyle(1, 0xffcf44, 0.95)
-          .setScale(1, 0.45);
-        const centerLine = this.add.rectangle(beamEndX * 0.5, ly, beamEndX, 2, 0xffcf44, 0.85);
-        const mark1 = this.add
-          .bitmapText(180, ly, FONT_SMALL, '<< FORMS >>', 8)
-          .setOrigin(0.5)
-          .setTint(0xffcf44);
-        const mark2 = this.add
-          .bitmapText(Math.min(320, beamEndX - 42), ly, FONT_SMALL, '<< FORMS >>', 8)
-          .setOrigin(0.5)
-          .setTint(0xff4c4c);
-        b.laserTelegraphBands.push(band);
-        cont.add([band, centerLine, mark1, mark2]);
-      } else {
-        const glow = this.add.rectangle(beamEndX * 0.5, ly, beamEndX, 22, 0xe879f9, 0.48);
-        const core = this.add.rectangle(beamEndX * 0.5, ly, beamEndX, 10, 0xff4c4c, 0.92);
-        const hot = this.add.rectangle(beamEndX * 0.5, ly, beamEndX, 4, 0xffffff, 0.95);
-        cont.add([glow, core, hot]);
+  private spawnKrakenArm(x: number, y: number, bus: boolean): void {
+    const mark = this.add.ellipse(x, y + 4, 68, 24, 0xe63946, 0.3).setStrokeStyle(2, 0xffcf44, 0.95).setDepth(y - 3);
+    const holeX = x + ARM_REACH;
+    const hole = this.add.sprite(0, 0, 'race-kraken-arms', KRAKEN_ARM_FRAMES.hole).setOrigin(0.5, 0.98);
+    // Only the part above the broken road moves.
+    const arm = this.add.sprite(0, -12, 'race-kraken-arms', KRAKEN_ARM_FRAMES.rise).setOrigin(0.5, 0.87).setVisible(false);
+    arm.setCrop(0, 0, 112, 98);
+    const visual = this.add.container(holeX, y + 12, [hole, arm]).setDepth(y + 20);
+    this.arms.push({ x, y, ageMs: 0, bus, slammed: false, visual, arm, mark });
+  }
+
+  private updateKrakenArms(dtMs: number): void {
+    for (const a of this.arms) {
+      a.ageMs += dtMs;
+      const t = a.ageMs;
+      a.mark.setAlpha(Math.floor(t / 90) % 2 === 0 ? 1 : 0.55);
+      a.arm.setVisible(t > 480 && t < ARM_GONE_MS - 130);
+      const held = t > 640 && t < ARM_GONE_MS - 300;
+      a.arm.setFrame(held ? (a.bus ? KRAKEN_ARM_FRAMES.bus : KRAKEN_ARM_FRAMES.stamp) : KRAKEN_ARM_FRAMES.rise);
+      a.arm.setCrop(0, 0, 112, 98);
+      const swing = clamp((t - ARM_SLAM_MS + 90) / 90, 0, 1);
+      a.arm.setAngle(held ? (t < ARM_SLAM_MS - 90 ? 8 : 8 - 66 * swing) : 0);
+      if (t >= ARM_SLAM_MS && !a.slammed) {
+        a.slammed = true;
+        a.mark.setVisible(false);
+        this.safeSfx('boss_slam');
+        this.addShake(3.2, 160);
+        this.spawnFx('shock_ring', a.x, a.y, 0xffcf44, 0.9);
+        this.spawnPopup(a.bus ? 'BUS REPLACEMENT!' : 'DENIED!', a.x, a.y - 40, 0xff4c4c);
+        for (const bike of this.bikes) {
+          if (bike.downWaiting || bike.z > 26 || bike.turboInvulnMs > 0 || bike.invulnMs > 0 || bike.graceInvulnMs > 0) continue;
+          if (Math.abs(bike.x - a.x) <= 34 && Math.abs(bike.y - a.y) <= 14) this.damagePlayerBike(bike, 16);
+        }
       }
     }
-    b.laserVisuals = cont;
-  }
-
-  private clearBossLaserVisuals(b: PursuitBoss): void {
-    b.laserTelegraphBands.length = 0;
-    if (b.laserVisuals) {
-      b.laserVisuals.destroy(true);
-      b.laserVisuals = null;
+    for (let i = this.arms.length - 1; i >= 0; i--) {
+      if (this.arms[i].ageMs < ARM_GONE_MS) continue;
+      this.removeKrakenArm(i);
     }
   }
 
-  private defeatPursuitBoss(killerPlayerIndex: 0 | 1): void {
+  private removeKrakenArm(index: number): void {
+    const [a] = this.arms.splice(index, 1);
+    a.visual.destroy(true);
+    a.mark.destroy();
+  }
+
+  private buildJetVisuals(b: KrakenBoss, firing: boolean): void {
+    this.clearJetVisuals(b);
+    const cont = this.add.container(0, 0).setDepth(STAGE_DEPTHS.POPUP - 10);
+    const mouthX = b.x - (firing ? 84 : 66);
+    const mouthY = b.y - 42;
+
+    for (let i = 0; i < b.jetLanes.length; i++) {
+      const ly = this.laneYs[b.jetLanes[i]] - 6;
+      if (!firing) {
+        const band = this.add
+          .rectangle(mouthX * 0.5, ly, mouthX, 18, 0x0ea5e9, 0.36)
+          .setStrokeStyle(1, 0x8be4ff, 0.95)
+          .setScale(1, 0.45);
+        const mark = this.add
+          .bitmapText(200, ly, FONT_SMALL, '<< SPLASH >>', 8)
+          .setOrigin(0.5)
+          .setTint(0xffffff);
+        b.jetTelegraphBands.push(band);
+        cont.add([band, mark]);
+        continue;
+      }
+      // Out of the mouth, down to the lane, then along the road.
+      const bendX = mouthX - 34;
+      const jet = this.add.graphics();
+      for (const [width, color, alpha] of [[22, 0x1d6fa5, 0.75], [15, 0x5cc4ee, 0.95], [6, 0xe8f9ff, 0.95]] as const) {
+        jet.fillStyle(color, alpha);
+        jet.fillRect(0, ly - width / 2, bendX, width);
+        jet.fillTriangle(bendX, ly - width / 2, bendX, ly + width / 2, mouthX, mouthY);
+      }
+      cont.add(jet);
+      for (let n = 0; n < 5; n++) {
+        const drop = this.add
+          .sprite(bendX - n * 62, ly, 'race-kraken-arms', KRAKEN_ARM_FRAMES.water)
+          .setOrigin(0.5, 0.82)
+          .setScale(0.62);
+        cont.add(drop);
+        this.trackTween({ targets: drop, x: drop.x - 140, duration: 560 });
+      }
+    }
+    b.jetVisuals = cont;
+  }
+
+  private clearJetVisuals(b: KrakenBoss): void {
+    b.jetTelegraphBands.length = 0;
+    if (b.jetVisuals) {
+      b.jetVisuals.destroy(true);
+      b.jetVisuals = null;
+    }
+  }
+
+  private defeatKrakenBoss(killerPlayerIndex: 0 | 1): void {
     const b = this.boss;
     if (!b || b.defeated || b.escaped) return;
     b.defeated = true;
@@ -1841,9 +1938,11 @@ export class HorizontalRaceScene extends Phaser.Scene {
       true,
       this.raceConfig.bossHudKey ?? 'hud-jk'
     );
-    this.clearBossLaserVisuals(b);
+    this.clearJetVisuals(b);
     this.clearAllEnemyHazards();
     this.fadeOutRemainingRoadProps();
+    b.sprite.setFrame(KRAKEN_FRAMES.beaten).setAngle(0);
+    this.safeSfx('golem_roar');
 
     this.awardScore(killerPlayerIndex, 4000, b.x - 32, b.y - 54);
     if (this.bikes.length > 1) {
@@ -1916,7 +2015,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
     const b = this.boss;
     if (b && !b.defeated && !b.escaped) {
       b.escaped = true;
-      this.clearBossLaserVisuals(b);
+      this.clearJetVisuals(b);
       this.trackTween({
         targets: [b.visual, b.shadow, b.halo],
         x: '+=120',
@@ -1964,8 +2063,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     } else {
       fmSynth.playTrack('stage_clear');
     }
-    this.bossBanner = killedBoss ? 'TOLL BOOTH CLOSED!' : 'YOU HAVE LEFT!';
-    this.bossTagline = 'WELCOME TO FANTASY REALM';
+    this.bossBanner = killedBoss ? 'BACK IN THE SEA!' : 'YOU HAVE LEFT!';
+    this.bossTagline = 'NEXT STOP: THE CLIFFS';
     this.bossHudKey = undefined;
     this.bossBannerMs = killedBoss ? 1250 : 950;
     // Delay wave_clear banter until after bossBanner clears so HudScene never wipes it
@@ -2026,6 +2125,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private clearAllEnemyHazards(): void {
+    for (let i = this.arms.length - 1; i >= 0; i--) this.removeKrakenArm(i);
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
       if (p.owner === 'enemy' && !p.dead) {
@@ -2290,7 +2390,8 @@ export class HorizontalRaceScene extends Phaser.Scene {
     this.updateStarRings(dtSec, dtMs);
     this.updatePickups(dtSec, dtMs);
     this.updateEnemies(dtSec, dtMs);
-    this.updatePursuitBoss(dtSec, dtMs);
+    this.updateKrakenBoss(dtSec, dtMs);
+    this.updateKrakenArms(dtMs);
     this.updateProjectiles(dtSec, dtMs);
     this.updateSparks(dtSec, dtMs);
     this.damageBatcher.update(dtMs, this.onFlushDamageNumber);
@@ -3131,17 +3232,15 @@ export class HorizontalRaceScene extends Phaser.Scene {
   }
 
   private resolvePlayerProjectileHits(pr: RaceProjectile): void {
-    // 1. Retcon Pursuit Turret Boss
+    // 1. The Kraken: the head is wide and hangs to the left of the neck
     const b = this.boss;
     if (b && b.active && !b.defeated && !b.escaped && !(pr.hitIds && pr.hitIds.has(-999))) {
-      if (Math.abs(pr.x - b.x) <= 44 && Math.abs(pr.y - b.y) <= 38) {
+      if (pr.x >= b.x - 62 && pr.x <= b.x + 50 && Math.abs(pr.y - b.y) <= 38) {
         pr.hitIds?.add(-999);
         b.hp = Math.max(0, b.hp - pr.damage);
         b.flashMs = 70;
-        if (b.sprite) {
-          b.sprite.setTint(0xffffff);
-          b.sprite.setTintMode(Phaser.TintModes.FILL);
-        }
+        b.sprite.setTint(0xffffff);
+        b.sprite.setTintMode(Phaser.TintModes.FILL);
         this.safeSfx('hit_light');
         this.spawnSparks(pr.x, pr.y - pr.z - 12, 0xffcf44, 3);
         if (true) {
@@ -3150,7 +3249,7 @@ export class HorizontalRaceScene extends Phaser.Scene {
         this.registerComboHit(pr.playerIndex);
         if (b.hp <= 0) {
           this.damageBatcher.flushTarget(-999, this.onFlushDamageNumber);
-          this.defeatPursuitBoss(pr.playerIndex);
+          this.defeatKrakenBoss(pr.playerIndex);
         }
         if (!pr.piercing) {
           this.destroyProjectile(pr);

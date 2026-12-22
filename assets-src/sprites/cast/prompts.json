@@ -1232,6 +1232,45 @@
     0.25,
     0.5
    ]
+  },
+  "kraken": {
+   "kind": "grid",
+   "cols": 3,
+   "rows": 2,
+   "what": "the SAME giant sea monster in every cell, with exactly the design of the green-grey creature on the LEFT side of the reference: long smooth snout like a sea dragon or horse, dark teal skin on top, pale teal lower jaw and throat, a pointed scaly ridge where the two colours meet, small pointed ear fins with brown inside, slanted heavy-lidded eyes with yellow iris and slit pupil, smug bored look. A tiny black bowler hat sits on top of its huge head. Only the head and one long thick curved neck are drawn, the neck rising from the bottom edge of the cell and always cut off straight at the same height. Always strict side view facing LEFT, same size and same neck position in every cell. Row 1: (1) calm, mouth closed, smug half-closed eyes; (2) the same pose with the head raised a little and the eyes looking down; (3) taking a huge breath, cheeks and throat puffed up like a balloon, eyes wide. Row 2: (4) mouth wide open toward the LEFT as if spitting, neck stretched forward, NO water drawn; (5) furious roar, teeth visible, eyes wide open, hat tilted; (6) beaten, dizzy, eyes crossed, tongue hanging out, head drooping. Art style like the fighters on the RIGHT side of the reference, which come from the same game: grounded early 1990s arcade sprites, soft shaded volumes in many small tones, real skin and scale texture, slightly dark colours without pure white, thin contours in a dark shade of the neighbouring colour, no thick black outlines. Do not draw the people on the right.",
+   "ref": "file:assets-src/reference/kraken.png",
+   "ref2": "cast:style-heroes",
+   "crop": null,
+   "key": "magenta"
+  },
+  "kraken-arms": {
+   "kind": "grid",
+   "cols": 4,
+   "rows": 2,
+   "what": "parts of a giant kraken: thick muscular tentacles, dark teal skin on the outside, pale teal underside with round suckers, the same colours as the creature on the LEFT side of the reference. Row 1, one tentacle breaking up through a road, a ring of broken grey asphalt chunks at its base, same base position and size in all four cells: (1) only the pointed tip and cracked asphalt; (2) half risen, straight; (3) fully risen and tall, curled back to the right, ready to strike; (4) fully risen, whipping over toward the LEFT. Row 2: (5) the tall tentacle holding a huge wooden rubber stamp; (6) the tall tentacle holding a small red double-decker bus; (7) a round splash of white and light blue sea water; (8) a flying ball of light blue sea water with a short tail to the right. Art style like the fighters on the RIGHT side of the reference, which come from the same game: grounded early 1990s arcade sprites, soft shaded volumes in many small tones, real skin and scale texture, slightly dark colours without pure white, thin contours in a dark shade of the neighbouring colour, no thick black outlines. Do not draw the people on the right.",
+   "ref": "file:assets-src/reference/kraken.png",
+   "ref2": "cast:style-heroes",
+   "crop": null,
+   "key": "magenta"
+  },
+  "laserdino": {
+   "kind": "grid",
+   "cols": 3,
+   "rows": 2,
+   "what": "the SAME character in every cell: the pink dinosaur from the LEFT side of the reference, with exactly its design: magenta-pink skin, paler pink belly, long heavy snout with two nostrils, big angry white eyes with heavy lids, huge clenched jagged white teeth, and a shiny yellow blonde bowl haircut like a helmet. He is a big heavy theropod dinosaur who sits astride the nose of a police airship in cream and navy blue, holding on with his short arms. One big grey laser cannon is strapped to each side of him, both pointing straight DOWN. Seen from the front and from high above, as in a vertical scrolling shoot-em-up: he looks DOWN out of the picture at the player, everything is symmetrical, the airship body goes up behind him and its tail fins are at the top. Same size and position in every cell. Row 1: (1) mean clenched-teeth grin; (2) the same with the mouth closed in a smug smile and the hair bouncing up; (3) charging: both cannons glow cyan at the muzzle, eyes narrow. Row 2: (4) firing: bright cyan flash at both muzzles, mouth wide open in a roar; (5) furious and battered: airship torn and smoking, hair messy, teeth bared; (6) beaten: eyes crossed, tongue out, hair askew, airship burning. Art style like the fighters on the RIGHT side of the reference, which come from the same game: grounded early 1990s arcade sprites, soft shaded volumes in many small tones, real skin and scale texture, slightly dark colours without pure white, thin contours in a dark shade of the neighbouring colour, no thick black outlines. Do not draw the people on the right.",
+   "ref": "file:assets-src/reference/laserdino.png",
+   "ref2": "cast:style-heroes",
+   "crop": null,
+   "key": "green"
+  },
+  "lasershark": {
+   "kind": "grid",
+   "cols": 4,
+   "rows": 1,
+   "what": "the SAME robot shark in strict TOP-DOWN view from above, nose pointing straight DOWN, tail at the top, whole animal visible: worn riveted steel plates over grey-blue shark skin, red glowing eyes, a small grey laser cannon strapped to its head. (1) jaws closed, tail bent left; (2) jaws closed, tail bent right; (3) jaws wide open, tail bent left; (4) broken, sparks and dents. Style: grounded early 1990s arcade sprites like the vehicles of the reference, soft shaded volumes in many tones, slightly dark colours, thin contours.",
+   "ref": "cast:race-vice",
+   "crop": null,
+   "key": "green"
   }
  },
  "mid": "Scenery layer for a 2D side-scrolling arcade beat-em-up, crisp detailed 32-bit pixel art, rich colours, cinematic light. {where} Wide 16:9 image made of EXACTLY TWO full-width horizontal strips of equal height stacked on top of each other with one hard straight cut in the middle; the lower strip continues the upper strip to the right. Each strip is a flat straight-on view of: {mid}\nSCALE IS CRITICAL: this stands directly behind fighters. A normal door or a standing person would fill 60 percent of the height of its strip. So show only the ground floor and the lower part of the first floor of buildings, large and close, few big objects instead of many small ones. The base of everything runs along the bottom edge of its strip.\n{sky}\nNo characters, no people, no user interface, no real brand logos, no large text. The left and right ends of both strips are plain so that the layer can repeat.",

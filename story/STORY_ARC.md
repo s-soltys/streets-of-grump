@@ -14,13 +14,13 @@ The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss ent
 | W1-4 | Kottbusser Tor | Rematch, then his father arrives. Ends over spaghetti | Baki, Yujiro |
 | W2-1 | Hielanman's Umbrella, Glasgow | Rain and a frozen haddock | Auld Jock |
 | W2-2 | Royal Exchange Square | The statue has a cone on its head. Nobody mentions it | The Duke: mounted, then on foot |
-| W2-R | Channel tunnel | The Brexit, a race | Customs Control |
+| W2-R | Channel tunnel | The Brexit, a race. The band once released him, now he works for customs | The Kraken |
 | W2-3 | Clifftop | Short fight, then she writes the crew into other games | Rowling, human |
 | W3-1, 2 | Orcrimmar | The raid has planned for six hours | Leeroy Jenkins |
 | W3-3, 4 | Green Grill Zone | Robots, then the first trailer design | Ugly Sonic |
 | W3-5 | Crystal temple | Final Fantasy and Zelda in one budget | The Tutorial, an owl |
 | W3-6 | Cathedral | A girl in a crystal, but it is a different kidnapping. Afterwards Ninja Brian finishes him with Danny as a club, in a cutscene | The Necromancer |
-| W3-7, R | Vice-ish City | Lucia and Jason lend the car, the car can fly | HMS Subtext |
+| W3-7, R | Vice-ish City | Lucia and Jason lend the car, the car can fly | The Laser Dinosaur, on the hijacked HMS Subtext |
 | W4-1 | The armada | Boarding party | Samurai Abstinence Patrol: Arin Neverbone and Samurai Barry |
 | W4-2 | The bridge | She looks normal, then she does not | Rowling, then Rowling Uncut |
 | W4-2, second half | On the way to the car | The deck bursts open: one giant head and the Unavoidable Chin Move | The Epilogue |
@@ -39,6 +39,9 @@ The story as it plays today. Dialogue lives in `src/data/cutscenes.ts`, boss ent
 - Jimothy never speaks. His lines are short actions between asterisks. The joke is what he eats, steals and ignores, never how he is built.
 - The Necromancer and his skeleton horse come from the Ninja Sex Party video "The Mystic Crystal": short messy hair, black war paint across the eyes, plum cloak, silver medallion, white crystal in the hand. No crown, no beard. The princess in the crystal is never the birthday girl.
 - The Samurai Abstinence Patrol is the band's old rival and only appears as a pair. Arin Neverbone: all in pink, red headband, one blonde streak, open palm, never draws his sword. Samurai Barry: red and black armour, golden horns with a padlock.
+- The Kraken comes from the Ninja Sex Party video "Release the Kraken": green-grey sea beast, heavy-lidded yellow eyes, always smug. The bowler hat is ours, because of customs. In the video King Danny releases him and he destroys Danny's own kingdom.
+- The Laser Dinosaur comes from "Dinosaur Laser Fight" (2011), which Arin animated: pink, angry, huge teeth, blonde bowl cut. The sharks belong to him.
+- Neither of them speaks. Bosses of the vehicle stages roar.
 - Ghosts and guests from everywhere belong to World 4 only.
 - The Epilogue fights with her chin only. She throws nothing.
 - The crows belong to the ritual. Other scenes do not mention or show them.

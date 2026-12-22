@@ -272,7 +272,8 @@ const BREXIT_RACE: HorizontalRaceConfig = {
   bossChaseStartSec: 40,
   bossHp: 420,
   bossHpHard: 520,
-  bossName: 'CUSTOMS CONTROL',
+  bossName: 'THE KRAKEN',
+  bossHudKey: 'hud-kraken',
   skyKey: 'sky-brexit',
   roadKey: 'road-brexit',
   music: 'rift_highway',
@@ -286,7 +287,7 @@ const BREXIT_RACE: HorizontalRaceConfig = {
     { atDist: 12400, atSec: 25, kind: 'enemy', lane: 2, enemyKind: 'rift_drone', count: 2 },
     { atDist: 14600, atSec: 29, kind: 'hazard', lane: 2, hazardKind: 'rift_barrier' },
     { atDist: 16800, atSec: 33, kind: 'enemy', lane: 2, enemyKind: 'rival_biker', count: 3 },
-    { atDist: 20000, atSec: 40, kind: 'boss_chase', lane: 2, enemyKind: 'pursuit_turret' }
+    { atDist: 20000, atSec: 40, kind: 'boss_chase', lane: 2, enemyKind: 'kraken' }
   ]
 };
 
@@ -584,7 +585,8 @@ const GETAWAY_RACE: VerticalRaceConfig = {
   bossStartSec: 37,
   bossHp: 440,
   bossHpHard: 540,
-  bossName: 'HMS SUBTEXT',
+  bossName: 'LASER DINOSAUR',
+  bossHudKey: 'hud-laserdino',
   events: [
     { atDist: 800, atSec: 2, lane: 2, kind: 'boost_pad', xNorm: 0.5, count: 4 },
     { atDist: 2400, atSec: 6, lane: 1, kind: 'page_swarm', xNorm: 0.275, count: 5 },
