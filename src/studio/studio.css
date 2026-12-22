@@ -2670,3 +2670,189 @@ dialog::backdrop {
 .ctrl-label[hidden] {
   display: none;
 }
+
+/* DECISIONS: open questions for the owner of the game */
+.decisions-head p {
+  max-width: 70ch;
+  margin: 0 0 0.7rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.decisions-head .controls-row {
+  align-items: center;
+}
+
+.decisions-text {
+  margin-top: 0.6rem;
+  font-size: 0.8rem;
+}
+
+.decisions-text summary {
+  cursor: pointer;
+  color: var(--accent-cyan);
+}
+
+.decisions-result {
+  display: block;
+  width: 100%;
+  margin-top: 0.4rem;
+  padding: 0.5rem;
+  font: inherit;
+  color: var(--text-main);
+  background: #0d101c;
+  border: 1px solid var(--border-dim);
+}
+
+.decisions-group {
+  margin: 1.6rem 0 0.7rem;
+  font-size: 1rem;
+  color: var(--accent-cyan);
+}
+
+.decisions-grid {
+  columns: 27rem;
+  column-gap: 0.9rem;
+}
+
+.decision-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 0.9rem;
+  padding: 0.9rem;
+  break-inside: avoid;
+  background: var(--bg-card);
+  border: 2px solid var(--border-dim);
+}
+
+.decision-card.is-decided {
+  border-color: var(--accent-green);
+}
+
+.decision-card h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  color: var(--accent-amber);
+}
+
+.decision-card p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.decision-card .decision-why {
+  color: var(--text-muted);
+}
+
+.decision-picture {
+  margin: 0;
+}
+
+.decision-picture img {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border-dim);
+}
+
+.decision-picture .is-crisp {
+  width: auto;
+  max-width: 100%;
+  image-rendering: pixelated;
+}
+
+.decision-picture figcaption {
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.decision-options {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.decision-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  background: #121629;
+  border: 1px solid var(--border-dim);
+  cursor: pointer;
+}
+
+.decision-option:hover {
+  border-color: var(--accent-cyan);
+}
+
+.decision-option.is-chosen {
+  background: #16302a;
+  border-color: var(--accent-green);
+}
+
+.decision-option input {
+  margin: 0.2rem 0 0;
+  accent-color: var(--accent-green);
+}
+
+.decision-pick {
+  margin-left: 0.5rem;
+  font-size: 0.66rem;
+  color: var(--accent-green);
+}
+
+.decision-text {
+  display: block;
+  color: #dce2f4;
+}
+
+.decision-note {
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--text-main);
+  background: #0d101c;
+  border: 1px solid var(--border-dim);
+}
+
+.decision-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.9rem;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.decision-foot code {
+  overflow-wrap: anywhere;
+}
+
+.decision-foot a {
+  color: var(--accent-cyan);
+}
+
+.decision-clear {
+  margin-left: auto;
+  padding: 0;
+  font: inherit;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.is-decided .decision-clear {
+  visibility: visible;
+}

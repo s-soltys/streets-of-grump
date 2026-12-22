@@ -321,7 +321,7 @@ const W2_3 = brawler({
   title: 'ROUGH DRAFT',
   subtitle: 'THE EDGE OF SCOTLAND',
   visuals: buildStageTemplate('glasgow_cliff'),
-  music: 'boss',
+  music: 'glasgow_street',
   bossMusic: 'boss',
   worldClearAfter: 2,
   props: [

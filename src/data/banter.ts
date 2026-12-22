@@ -82,7 +82,7 @@ export const IN_STAGE_BANTER: readonly BanterEntry[] = [
   { id: 'assist_danny', trigger: 'assist_call', key: 'danny', ...DANNY, text: 'DRIVE-BY STARLIGHT! YOU GOT THIS, PAL!', mood: 2 },
   { id: 'assist_brian', trigger: 'assist_call', key: 'brian', ...BRIAN, text: '... (BLINKS BEHIND THEM. STRIKES. GONE.)', mood: 2 },
   { id: 'assist_arin', trigger: 'assist_call', key: 'arin', ...ARIN, text: 'GRUMP DROP! YOU OWED ME ONE FOR THAT!', mood: 2 },
-  { id: 'assist_jimothy', trigger: 'assist_call', key: 'jimothy', ...JIMOTHY, text: '*IS SUDDENLY VERY ROUND*', mood: 2 },
+  { id: 'assist_jimothy', trigger: 'assist_call', key: 'jimothy', ...JIMOTHY, text: '*LEAVES HIS SNACK. THIS IS PERSONAL.*', mood: 2 },
 
   // ---- weapon_pickup (11) ----
   { id: 'wpn_cone_bat', trigger: 'weapon_pickup', key: 'cone_bat', ...DANNY, text: 'TRAFFIC MANAGEMENT! NICE SWING!', mood: 1 },

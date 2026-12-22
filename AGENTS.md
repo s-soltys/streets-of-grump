@@ -38,6 +38,7 @@ CI runs steps 1-4 (`npm run verify:checks`) and 5-6 (`npm run verify:game`) at t
 
 - **Gate 4A BMFont ASCII Safety:** All code, strings, and comments under `src/{scenes,entities,systems,data,config}/` (including `src/systems/VisualFlags.ts`) must contain only printable ASCII (`32..126`).
 - **Studio Isolation:** Never import from `src/studio/` in game runtime modules.
+- **Open decisions:** A change that needs the owner's taste goes into `src/studio/decisions.ts` as a card (how it is now, options, one recommendation). Dev Studio shows it under DECISIONS (`/studio/?tab=decisions`). Delete the card once the answer is built. The site is public, so nothing private goes there.
 - **Story:** follow the rules in `story/STORY_ARC.md` when touching dialogue, bosses or art.
 - **Visual Pitch Workflow:** Follow `docs/VISUAL_PITCH_WORKFLOW.md` when resolving Batch 01+ decisions or adding new feature-flagged visual pitches in Dev Studio.
 - **Prerequisites for full `npm run verify`:** Node.js 22, Python 3.12 with `numpy` and `pillow`, `ffmpeg` on `PATH`, and Playwright Chromium headless shell (`npx playwright install chromium --only-shell`).

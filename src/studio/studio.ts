@@ -85,6 +85,7 @@ import {
   type InspectorCharacterSpec
 } from './characterInspector';
 import { VISUAL_PITCHES } from './pitchCatalog';
+import { initDecisionsTab } from './decisionsTab';
 import { initVisualPitchesTab } from './visualPitches';
 import type {
   EnemyType,
@@ -157,7 +158,7 @@ function subscribeVramTelemetry(listener: () => void): void {
 // Shared Studio Activity, Reduced-Motion & Game Launch URL Helpers
 // ---------------------------------------------------------------------------
 
-type StudioTabId = 'tab-characters' | 'tab-screens' | 'tab-audio' | 'tab-story' | 'tab-pitches' | 'tab-flags';
+type StudioTabId = 'tab-characters' | 'tab-screens' | 'tab-audio' | 'tab-story' | 'tab-pitches' | 'tab-decisions' | 'tab-flags';
 
 let activeTabId: StudioTabId = 'tab-characters';
 const tabChangeListeners = new Set<(tabId: StudioTabId) => void>();
@@ -337,7 +338,7 @@ function initTabs(): void {
     });
   });
 
-  // Optional ?tab=flags|audio|screens|story|characters deep link
+  // Optional ?tab=decisions|flags|audio|screens|story|characters deep link
   const requestedTab = new URLSearchParams(window.location.search).get('tab');
   const matched = requestedTab ? tabs.find((t) => t.id === `tab-${requestedTab}`) : undefined;
   activate(matched ?? tabs[0]);
@@ -5408,6 +5409,7 @@ initVisualPitchesTab({
   subscribeReducedMotion,
   onFlagsChanged: syncAllGameLinks
 });
+initDecisionsTab();
 initFlagsTab();
 initVramTelemetryStrip();
 initArcadeRecordsCard();

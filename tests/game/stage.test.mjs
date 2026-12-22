@@ -949,3 +949,25 @@ test('photo mode hides the ending text, and Start on a pad only closes it', asyn
   });
   assert.deepEqual(seen, { open: [true, false, 'EndingScene'], closed: [false, true, 'EndingScene'] });
 });
+
+test('Studio lists the open decisions, keeps the answers and hands them over as text', async t => {
+  const { page } = await openGame(browser, t);
+  await page.goto('https://cabinet.test/studio/index.html?tab=decisions');
+  const cards = await page.locator('.decision-card').count();
+  assert.ok(cards > 0);
+  assert.equal(await page.locator('.decision-pick').count(), cards);
+  assert.equal(await page.locator('#tab-decisions-badge').innerText(), String(cards));
+  const first = page.locator('.decision-card').first();
+  const id = (await first.getAttribute('id')).replace('decision-', '');
+  await first.locator('input[type=radio]').last().check();
+  await first.locator('.decision-note').fill('later');
+  await page.reload();
+  assert.equal(await page.locator('#tab-decisions-badge').innerText(), String(cards - 1));
+  assert.equal(await first.locator('input[type=radio]').last().isChecked(), true);
+  const text = () => page.locator('.decisions-result').inputValue();
+  assert.match(await text(), new RegExp(`- ${id}: .*Note: later`));
+  await page.getByRole('button', { name: /RECOMMENDED/ }).click();
+  assert.equal((await text()).match(/^- /gm).length, cards);
+  assert.equal(await page.locator('#tab-decisions-badge').isVisible(), false);
+  assert.equal(await first.locator('input[type=radio]').last().isChecked(), true);
+});
