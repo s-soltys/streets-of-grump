@@ -15,13 +15,18 @@ const git = (args, options = {}) =>
 
 export const gitPath = name => resolve(REPO, git(['rev-parse', '--git-path', name]).trim());
 
-/** One id for the content of the folder, new files included and ignored files left out. The real index is not touched. */
+/**
+ * One id for the content of the folder, new files included and ignored files left out.
+ * Everything git writes for it goes to a temporary folder: Codex may not write to `.git` in its sandbox.
+ */
 export function folderTree() {
   const dir = mkdtempSync(join(tmpdir(), 'sog-index-'));
   try {
     const index = join(dir, 'index');
     if (existsSync(gitPath('index'))) copyFileSync(gitPath('index'), index);
-    const options = { env: { ...env, GIT_INDEX_FILE: index } };
+    const objects = join(dir, 'objects');
+    mkdirSync(objects);
+    const options = { env: { ...env, GIT_INDEX_FILE: index, GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: gitPath('objects') } };
     git(['add', '-A'], options);
     return git(['write-tree'], options).trim();
   } finally {

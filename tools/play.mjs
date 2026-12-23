@@ -51,7 +51,11 @@ export function buildGame(ref = null) {
 }
 
 let browser;
-export const getBrowser = () => (browser ??= chromium.launch({ args: ['--enable-unsafe-swiftshader'] }));
+export const getBrowser = () => (browser ??= chromium.launch({ args: ['--enable-unsafe-swiftshader'] }).catch(error => {
+  if (!/Permission denied|not permitted|EPERM/.test(error.message)) throw error;
+  console.error('The browser may not start inside this sandbox. Ask to run the same command outside the sandbox.');
+  process.exit(1);
+}));
 
 export async function closeGame() {
   await (await browser)?.close();

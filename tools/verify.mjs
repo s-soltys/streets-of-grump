@@ -15,7 +15,13 @@ if (args.includes('--commit') && !ref) throw new Error('--commit needs a commit'
 
 const listFile = gitPath('sog-verified');
 const passed = () => (existsSync(listFile) ? readFileSync(listFile, 'utf8').split('\n').filter(Boolean) : []);
-const remember = tree => writeFileSync(listFile, [...passed().filter(id => id !== tree), tree].slice(-50).join('\n') + '\n');
+const remember = tree => {
+  try {
+    writeFileSync(listFile, [...passed().filter(id => id !== tree), tree].slice(-50).join('\n') + '\n');
+  } catch {
+    console.log('==> Passed. This sandbox does not let me write to .git, so the next run will check the same state again.');
+  }
+};
 
 const steps = cwd => {
   // The same two scripts as the two CI jobs. Change the steps in package.json.
