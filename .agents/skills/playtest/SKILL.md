@@ -11,6 +11,7 @@ description: Look at the game or measure something in it without a window. Use a
 npm run shot -- --list                       # every name
 npm run shot -- w1-1 w2-r title              # stages, races, cutscenes, screens
 npm run shot -- w1-4:boss w4-2:boss2         # boss fights
+npm run shot -- w1-2:talk                    # what the boss and the hero say before the fight
 npm run shot -- w1-3:wave2                   # a later wave with its enemies
 npm run shot -- w1-1:tour                    # the whole stage without enemies: props, pickups, backdrop
 npm run shot -- w1-1:x960                    # one place of it

@@ -2,6 +2,7 @@
 //
 //   npm run shot -- w1-1 w2-r               stages, 3 seconds in
 //   npm run shot -- w1-4:boss w4-2:boss2    boss fights
+//   npm run shot -- w1-2:talk               what the boss and the hero say before the fight (:talk2 for the second boss)
 //   npm run shot -- w1-3:wave2              a later wave with its enemies
 //   npm run shot -- w1-1:tour               the whole stage without enemies, one picture per screen
 //   npm run shot -- jk_ritual title         cutscenes and screens (--list shows every name)
@@ -51,7 +52,7 @@ const screens = {
 };
 
 if (list) {
-  console.log(`Screens    ${Object.keys(screens).join(' ')}\nStages     ${stages.join(' ')}   (add :boss, :wave2 or :tour)\nCutscenes  ${cutscenes.join(' ')}`);
+  console.log(`Screens    ${Object.keys(screens).join(' ')}\nStages     ${stages.join(' ')}   (add :boss, :talk, :wave2 or :tour)\nCutscenes  ${cutscenes.join(' ')}`);
   process.exit(0);
 }
 
@@ -82,9 +83,22 @@ const goTo = x => async g => {
     for (const f of fighters) f.worldX = camera.scrollX + 28;
   }, x);
 };
-/** `w1-1:tour` stands for `w1-1:x0 w1-1:x480 ...` up to the end of the stage. */
-async function tour(name) {
-  const [, id, frames = ''] = /^(.*):tour(@\d+)?$/.exec(name);
+/** Waits until line 1 (the boss) or 2 (the hero) is fully typed. */
+const hearLine = n => async g => {
+  const heard = () => g.page.evaluate(step => {
+    const { entrance } = current().bossDirector ?? {};
+    return entrance?.step === step && entrance.body.text === entrance.def.lines[step === 'lineA' ? 0 : 1].text;
+  }, n === 1 ? 'lineA' : 'lineB');
+  for (let i = 0; i < 200; i++) {
+    if (await heard()) return;
+    await g.advance(4);
+  }
+  throw new Error('nobody talks here');
+};
+/** One name can stand for several pictures: `:talk` for both lines, `:tour` for `:x0 :x480 ...` up to the end of the stage. */
+async function expand(name) {
+  if (/:talk\d?$/.test(name)) return [`${name}/1`, `${name}/2`];
+  const [, id, frames = ''] = /^(.*):tour(@\d+)?$/.exec(name) ?? [];
   if (!stages.includes(id)) return [name];
   const length = await withGame(`?stage=${id}`, async g => {
     await onFoot(g);
@@ -103,6 +117,10 @@ function plan(name) {
   if (stages.includes(id) && (!part || /^boss\d?$/.test(part))) {
     return { name, query: `?stage=${id}${part ? `&boss=${part.slice(4) || 1}&corvid=1` : ''}`, frames: wait(part ? 240 : 180) };
   }
+  const [, second, line] = /^talk(\d?)\/([12])$/.exec(part) ?? [];
+  if (stages.includes(id) && line) {
+    return { name, query: `?stage=${id}&boss=${second || 1}`, begin: hearLine(Number(line)), frames: wait(2) };
+  }
   if (stages.includes(id) && /^(wave|x)\d+$/.test(part)) {
     const number = Number(part.replace(/\D+/, ''));
     return part[0] === 'x'
@@ -115,7 +133,7 @@ function plan(name) {
 const everything = [...Object.keys(screens), ...stages, ...cutscenes];
 if (!args.length && !all && !ref) fail('Say what to look at, for example: npm run shot -- w1-1 w2-r   (or --all, --list, --compare origin/main)');
 const names = [];
-for (const name of args.length ? args : everything) names.push(...(/:tour(@\d+)?$/.test(name) ? await tour(name) : [name]));
+for (const name of args.length ? args : everything) names.push(...await expand(name));
 const plans = names.map(plan);
 
 /** Runs `job` over `items`, four at a time. */
