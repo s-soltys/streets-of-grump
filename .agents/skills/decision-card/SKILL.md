@@ -9,7 +9,8 @@ description: Put a question of taste in front of the owner as a card in Dev Stud
 
 - A bug or a clear improvement: build it, no card.
 - Answered in `docs/TASTE.md` or `story/STORY_ARC.md`: do that.
-- Everything else that players see or hear and where people could disagree: a card.
+- Everything else that players see, hear or feel and where people could disagree: a card. How hard a fight is belongs here too.
+- You would leave it as it is? Still a card, with that as the recommendation. An answer in chat gets lost.
 
 ## Write one
 

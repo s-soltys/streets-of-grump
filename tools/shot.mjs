@@ -2,6 +2,8 @@
 //
 //   npm run shot -- w1-1 w2-r               stages, 3 seconds in
 //   npm run shot -- w1-4:boss w4-2:boss2    boss fights
+//   npm run shot -- w1-3:wave2              a later wave with its enemies
+//   npm run shot -- w1-1:tour               the whole stage without enemies, one picture per screen
 //   npm run shot -- jk_ritual title         cutscenes and screens (--list shows every name)
 //   npm run shot -- w1-1@600                after 600 frames
 //   npm run shot -- "?stage=w1-1&hero=arin&weapon=berlin_smg@60"    any address of the game
@@ -13,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildGame, closeGame, getBrowser, withGame } from './play.mjs';
-import { REPO } from './tree.mjs';
+import { REPO, commitTree } from './tree.mjs';
 
 const args = process.argv.slice(2);
 const flag = name => args.includes(name) && args.splice(args.indexOf(name), 1).length > 0;
@@ -23,6 +25,11 @@ let ref = null;
 if (args.includes('--compare')) {
   [, ref] = args.splice(args.indexOf('--compare'), 2);
   if (!ref) fail('--compare needs a branch or commit, for example origin/main');
+  try {
+    commitTree(ref);
+  } catch {
+    fail(`There is no commit called "${ref}" here. HEAD compares with the last commit.`);
+  }
 }
 
 function fail(message) {
@@ -44,26 +51,72 @@ const screens = {
 };
 
 if (list) {
-  console.log(`Screens    ${Object.keys(screens).join(' ')}\nStages     ${stages.join(' ')}   (add :boss for the boss fight)\nCutscenes  ${cutscenes.join(' ')}`);
+  console.log(`Screens    ${Object.keys(screens).join(' ')}\nStages     ${stages.join(' ')}   (add :boss, :wave2 or :tour)\nCutscenes  ${cutscenes.join(' ')}`);
   process.exit(0);
+}
+
+const onFoot = async g => {
+  if (!await g.page.evaluate(() => Boolean(current().cameraDirector))) throw new Error('only stages on foot have waves and a tour');
+};
+/** Starts wave `n` right away, as if the ones before it were cleared. */
+const startWave = n => async g => {
+  await onFoot(g);
+  const waves = await g.page.evaluate(k => {
+    const { fighters, cameraDirector: camera } = current();
+    const wave = camera.waves[k - 1];
+    if (wave) {
+      for (const f of fighters) f.worldX = wave.lockMinX + 80;
+      camera.jumpToBossWave(k - 1);
+    }
+    return camera.waves.length;
+  }, n);
+  if (n < 1 || n > waves) throw new Error(`this stage has ${waves} waves`);
+};
+/** Moves hero and camera to `x`. No wave starts, so nobody is in the way. */
+const goTo = x => async g => {
+  await onFoot(g);
+  await g.page.evaluate(left => {
+    const { fighters, cameraDirector: camera } = current();
+    camera.currentWaveIndex = camera.waves.length;
+    camera.scrollX = Math.min(left, camera.stageLength - camera.viewWidth);
+    for (const f of fighters) f.worldX = camera.scrollX + 28;
+  }, x);
+};
+/** `w1-1:tour` stands for `w1-1:x0 w1-1:x480 ...` up to the end of the stage. */
+async function tour(name) {
+  const [, id, frames = ''] = /^(.*):tour(@\d+)?$/.exec(name);
+  if (!stages.includes(id)) return [name];
+  const length = await withGame(`?stage=${id}`, async g => {
+    await onFoot(g);
+    return g.page.evaluate(() => current().cameraDirector.stageLength);
+  }).catch(error => fail(`${name}: ${error.message}`));
+  return Array.from({ length: Math.ceil(length / 480) }, (_, i) => `${id}:x${Math.min(i * 480, length - 480)}${frames}`);
 }
 
 function plan(name) {
   const [, what, frames] = /^(.*?)(?:@(\d+))?$/.exec(name);
-  const [id, boss] = what.split(':');
+  const [id, part] = what.split(':');
   const wait = fallback => (frames ? Number(frames) : fallback);
   if (what.startsWith('?')) return { name, query: what, frames: wait(180) };
   if (screens[what]) return { name, ...screens[what], frames: wait(150) };
   if (cutscenes.includes(what)) return { name, query: `?cutscene=${what}`, frames: wait(150) };
-  if (stages.includes(id) && (!boss || /^boss\d?$/.test(boss))) {
-    return { name, query: `?stage=${id}${boss ? `&boss=${boss.slice(4) || 1}&corvid=1` : ''}`, frames: wait(boss ? 240 : 180) };
+  if (stages.includes(id) && (!part || /^boss\d?$/.test(part))) {
+    return { name, query: `?stage=${id}${part ? `&boss=${part.slice(4) || 1}&corvid=1` : ''}`, frames: wait(part ? 240 : 180) };
+  }
+  if (stages.includes(id) && /^(wave|x)\d+$/.test(part)) {
+    const number = Number(part.replace(/\D+/, ''));
+    return part[0] === 'x'
+      ? { name, query: `?stage=${id}`, begin: goTo(number), frames: wait(420) }
+      : { name, query: `?stage=${id}`, begin: startWave(number), frames: wait(240) };
   }
   return fail(`I do not know "${name}". npm run shot -- --list shows every name.`);
 }
 
 const everything = [...Object.keys(screens), ...stages, ...cutscenes];
 if (!args.length && !all && !ref) fail('Say what to look at, for example: npm run shot -- w1-1 w2-r   (or --all, --list, --compare origin/main)');
-const plans = (args.length ? args : everything).map(plan);
+const names = [];
+for (const name of args.length ? args : everything) names.push(...(/:tour(@\d+)?$/.test(name) ? await tour(name) : [name]));
+const plans = names.map(plan);
 
 /** Runs `job` over `items`, four at a time. */
 async function inParallel(items, job) {

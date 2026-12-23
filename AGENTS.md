@@ -7,17 +7,18 @@ A 480x360 couch co-op beat 'em up made with Phaser 4, TypeScript and Vite. The r
 | When | Command | Time |
 | --- | --- | --- |
 | After every change | `npm run check` (types, unit tests, text and catalogue checks) | under 10 s |
-| After every change a player can see | `npm run shot -- w1-1` takes a picture. `npm run shot -- --compare origin/main` shows every scene that looks different | 5 to 90 s |
-| Before a push | `npm run verify`, the same steps as CI | about 2 min |
+| After every change a player can see, a single line of text included | `npm run shot -- w1-1` takes a picture of the start, `w1-3:wave2` of a later wave, `w1-1:tour` of the whole stage. `npm run shot -- --compare origin/main` shows every scene that looks different | 5 to 90 s |
+| At the end of every task, pushed or not | `npm run verify`, the same steps as CI | about 2 min |
 
 - Open the pictures in `.shots/` and look at them. A green test does not say that something looks right. `npm run shot -- --list` names every scene.
 - `git commit` runs `check` and `git push` runs `verify`. A state that already passed is not checked twice.
+- The owner works on a Mac: `sed -i` needs `''` after it, and there is no `timeout`. Use your edit tool instead of `sed`.
 - Setup: Node 22, Python 3.12 with `numpy` and `pillow`, `ffmpeg`, and `npx playwright install chromium --only-shell`.
 
 ## Finishing a task
 
 1. `npm run verify` passes.
-2. Commit and push to `origin/main`, unless the owner asked for a pull request or wants to keep it local.
+2. Commit. Then push to `origin/main`, unless the owner asked for a pull request or wants to keep it local.
 3. Say in plain words what changed, what you checked and what you did not check.
 
 Never use `--no-verify` or `SKIP_VERIFY=1` unless the owner asks for it.
@@ -35,7 +36,7 @@ Never use `--no-verify` or `SKIP_VERIFY=1` unless the owner asks for it.
 
 - Build clear fixes without asking.
 - Read `docs/TASTE.md` before you change anything people see or hear. If the owner corrects you on taste, update it in the same commit.
-- Other questions of taste become a card in `src/studio/decisions.ts`: how it is now, the options, one recommendation. The owner answers in Dev Studio under DECISIONS. Delete the card once its answer is built.
+- Other questions of taste become a card in `src/studio/decisions.ts`: how it is now, the options, one recommendation. How hard a fight is counts as taste. Write the card right away, also when your advice is to change nothing. The owner answers in Dev Studio under DECISIONS. Delete the card once its answer is built.
 
 ## Long jobs
 
@@ -59,6 +60,7 @@ Keep a plan in `.agents/plans/<task>.md` (git-ignored) if a job may outlast one 
 ## Tests and CI
 
 - CI runs `verify:checks` and `verify:game` side by side. Change the steps in `package.json`, not in `.github/workflows/deploy-pages.yml`.
+- One game test: `npm run build && node --test --test-name-pattern="<part of its name>" tests/game/stage.test.mjs`. It plays the last build, so build again after every change.
 - The files in `tests/game/` run in parallel. Put a long new test into the file that finishes first.
 - A pull request needs a green `build` check. A direct push to `main` lands before CI has run, so look at the run afterwards (`gh run list --branch main`). The site is only deployed when it is green. Force pushes are blocked.
 - Python packages for CI are pinned in `tools/requirements-ci.txt`.

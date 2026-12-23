@@ -1,9 +1,11 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import assert from 'node:assert/strict';
 
 /** `root` is the build to play. tools/play.mjs uses it to compare two versions of the game. */
 export async function openGame(browser, t, query = '', settings = null, root = resolve('dist')) {
+  assert.ok(existsSync(resolve(root, 'index.html')), 'These tests play the built game, and there is no build. Run `npm run build` first, and again after every change.');
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));

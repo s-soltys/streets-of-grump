@@ -11,6 +11,9 @@ description: Look at the game or measure something in it without a window. Use a
 npm run shot -- --list                       # every name
 npm run shot -- w1-1 w2-r title              # stages, races, cutscenes, screens
 npm run shot -- w1-4:boss w4-2:boss2         # boss fights
+npm run shot -- w1-3:wave2                   # a later wave with its enemies
+npm run shot -- w1-1:tour                    # the whole stage without enemies: props, pickups, backdrop
+npm run shot -- w1-1:x960                    # one place of it
 npm run shot -- w1-1@600                     # after 600 frames, 60 per second
 npm run shot -- "?stage=w1-1&hero=arin&weapon=lead_pipe&demoHp=30@120"
 ```
@@ -22,7 +25,10 @@ The command prints the path of a sheet in `.shots/`. Open it and look. Name what
 ```bash
 npm run shot -- --compare origin/main        # all scenes, about 90 seconds
 npm run shot -- --compare HEAD~3 w1-1 w1-2   # some scenes, any commit
+npm run shot -- --compare HEAD w1-1:tour     # pickups and props that are not at the start
 ```
+
+Without names it compares the start of every scene and nothing that comes later.
 
 Only scenes that differ are listed, with before, after and difference. Every scene on the list should be one you meant to change. A few soft dots in the difference are weather particles: they move when code asks for random numbers in another order.
 

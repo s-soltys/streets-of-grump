@@ -171,6 +171,7 @@ REQUIRED_V3_SFX = (
 )
 
 BANTER_MAX_CHARS = 46
+BOSS_LINE_MAX_WIDTH_PX = 366  # BossEntrance.ts: box of 440, minus portrait and margins
 CUTSCENE_MAX_CHARS = 104
 CUTSCENE_TARGET_CHARS = 96
 CUTSCENE_MAX_WRAPPED_ROWS = 4
@@ -2892,6 +2893,29 @@ def check_integrity(verbose: bool = False) -> GateResult:
             res.infos.append(
                 f"  [PASS] IN_STAGE_BANTER ({len(banter_texts)} lines)  "
                 f"100% ASCII 32..126, maxLen={banter_max_len}/{BANTER_MAX_CHARS}"
+            )
+
+    # 4b. The two lines of a boss entrance are never wrapped, so each one has to fit its box
+    entrance_src = strip_ts_comments_preserve_lines((SRC_DIR / "data" / "bossEntrances.ts").read_text(encoding="utf-8"))
+    entrance_lines = [line for groups in re.findall(
+        r"\bboss\((?:'[^']*',\s*){3}0x[0-9a-fA-F]+,\s*'([^']*)'|\b(?:danny|brian|arin|jimothy)\('([^']*)'\)|\btext:\s*'([^']*)'",
+        entrance_src,
+    ) for line in groups if line]
+    entrance_adv = _load_bmfont_advances(FONT_DIR / "arcade-font-12.xml")
+    entrance_widths = {line: sum(entrance_adv.get(ord(ch), 10) for ch in line) for line in entrance_lines}
+    too_wide = [line for line, width in entrance_widths.items() if width > BOSS_LINE_MAX_WIDTH_PX]
+    for line in too_wide:
+        res.failures.append(
+            f"src/data/bossEntrances.ts: {entrance_widths[line]} px is wider than the box ({BOSS_LINE_MAX_WIDTH_PX} px): '{line}'"
+        )
+    if not entrance_lines:
+        res.failures.append("src/data/bossEntrances.ts: found no lines, so the check has to follow the new format")
+    elif not too_wide:
+        res.passed += 1
+        if verbose:
+            res.infos.append(
+                f"  [PASS] BOSS ENTRANCES ({len(entrance_lines)} lines)  "
+                f"widest={max(entrance_widths.values())}/{BOSS_LINE_MAX_WIDTH_PX} px"
             )
 
     # 5. Cutscene lines in src/data/cutscenes.ts: printable ASCII (32..126) & box-fit wrap safety

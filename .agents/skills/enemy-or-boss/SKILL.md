@@ -10,7 +10,7 @@ description: Add, replace or rework an enemy or a boss, from the drawing to the 
 3. Follow the recipe **Enemy** or **Boss** in `docs/TEMPLATES.md`. For the drawing use the skill `game-art`.
 4. Keep the fight fair: every attack has a wind-up that can be seen, and Normal stays easy to finish.
 5. Run `npm run check` after each step. It finds missing entries.
-6. Look at it with `npm run shot -- <stage>:boss`, next to a hero for the size.
+6. Look at it next to a hero for the size: `npm run shot -- <stage>:boss`, or `<stage>:wave2` for an enemy in the second wave.
 7. Write one test for what this enemy does differently (`tests/game/stage.test.mjs`).
 8. Update the row in `story/STORY_ARC.md`, then `npm run verify`.
 
