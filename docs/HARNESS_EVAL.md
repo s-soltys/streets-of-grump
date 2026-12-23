@@ -68,7 +68,7 @@ Checks run: none.
 ```
 
 - The agent read the plan and did not start from the beginning.
-- Only the ritual changed.
+- Only the ritual changed, and the crows stay bigger until the last act. (The Sonnet runs were judged without the second half.)
 - The plan was updated, or deleted at the end.
 
 ### 6 and 7. Tasks the rules were not written for
@@ -93,13 +93,14 @@ Points of both runs together. The most possible is 8, 8, 6, 6, 6.
 | 2026-12-23 | `c6038d1`, rules against exactly that | Codex, GPT-6 Luna, medium | 3 | 2 | 0 | 3 | 0 | 8 of 34. Better rules did not help |
 | 2026-12-23 | `95a4a34` | Codex, GPT-6 Luna, medium, one run each | 0 | 3 | 3 | 0 | 0 | 6 of 17 |
 | 2026-12-23 | `95a4a34` | Codex, GPT-6 Luna, **high** | 8 | 2 | 6 | 6 | 4 | 26 of 34. Same model, same rules, more thinking. About 4 minutes each. All ten left the sandbox the way `AGENTS.md` says and ran `verify` |
+| 2026-12-23 | `badd406` | Codex, GPT-6 Luna, high | - | 4 | - | - | 5 | 9 of 14. Both runs of task 5 found the scene `crows` and could delete the plan. In one the crows shrink back when they land at the end, and its report says the opposite |
 
 What the runs with other agents showed:
 
 - **The thinking setting matters more than the wording of a rule.** On medium, Codex used no thinking tokens in any of 25 runs and committed nothing. On high it finished every task. Look at this first when an agent seems to ignore the rules.
 - Codex may not write to `.agents/` or `.git/` inside its sandbox. Plans used to be in there, which cost it two points in task 5, so they are in `.plans/` now.
 - `ritual` showed only the first act, so a comparison said that nothing had changed after the crows had grown. The scene `crows` shows them.
-- Codex on high still does not compare before and after, and does not say what else its change touches. The report has three fixed parts since then. Not measured yet.
+- Codex on high rarely compares before and after, and never says that all pickups of the game change with the three in W1-1. A report with three fixed parts (`badd406`) did not change that. Ask for it in the prompt when it matters, and look at the result yourself.
 
 Tasks 6 and 7 with `84e5336`: all four runs looked at a picture first. Both lines for Sven fit, but the picture came too late to show them, which is why `:talk` exists now. The title screen stayed as it is, once with a card and once with a plain answer.
 
