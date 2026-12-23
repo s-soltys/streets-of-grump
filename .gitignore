@@ -15,4 +15,4 @@ assets-src/reference/
 
 # Pictures of npm run shot, and plans of running jobs
 .shots/
-.agents/plans/
+.plans/

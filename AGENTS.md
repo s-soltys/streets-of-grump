@@ -22,7 +22,7 @@ Carry the task through to a result. If something is open, choose what fits the d
 
 1. `npm run verify` passes.
 2. Commit. Then push to `origin/main`, unless the owner asked for a pull request or wants to keep it local.
-3. Read `git show --stat`, then say in plain words what changed, what you checked and what you did not check. Name only what is really there.
+3. Read `git show --stat`, then report in plain words and name only what is really there. Three parts: **Changed**, with everything else that uses the same code. **Checked**. **Not checked**.
 
 Never use `--no-verify` or `SKIP_VERIFY=1` unless the owner asks for it.
 
@@ -43,7 +43,7 @@ Never use `--no-verify` or `SKIP_VERIFY=1` unless the owner asks for it.
 
 ## Long jobs
 
-Keep a plan in `.agents/plans/<task>.md` (git-ignored) if a job may outlast one session: the goal, what the owner decided, what is done, what is next, which checks ran. Update it after each step and read it first when you continue. Delete it at the end.
+Keep a plan in `.plans/<task>.md` (git-ignored) if a job may outlast one session: the goal, what the owner decided, what is done, what is next, which checks ran. Update it after each step and read it first when you continue. Delete it at the end.
 
 ## Where to look
 

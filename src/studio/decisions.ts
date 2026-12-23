@@ -5,6 +5,7 @@
 import ditherPic from './pics/dither.webp';
 import endingPic from './pics/ending.webp';
 import grillPic from './pics/grill.webp';
+import pickupsPic from './pics/pickups.webp';
 
 export interface DecisionOption {
   id: string;
@@ -191,6 +192,22 @@ export const DECISIONS: readonly Decision[] = [
     ],
     size: 'S',
     files: 'HudScene.ts, StageClearScene.ts'
+  },
+  {
+    id: 'pickup-rim',
+    group: 'screen',
+    title: 'Things on the floor are hard to see on a bright street',
+    now: 'In W1-1 the cassette, the Club-Mate and the doner have a thin yellow or green ring and a tiny arrow. Both nearly vanish on the light paving. All pickups of the game share this look.',
+    why: 'A dark rim works on bright and dark floors, and nothing new moves or shines.',
+    options: [
+      { id: 'rim', label: 'Dark rim', text: 'Ring and arrow get a thin dark outline, and the arrow points down at the item.', recommended: true },
+      { id: 'bigger', label: 'Bigger items', text: 'Everything on the floor is drawn a fifth larger. The pixels get a little uneven.' },
+      { id: 'keep', label: 'Leave it', text: 'Finding things stays part of the fun.' }
+    ],
+    size: 'S',
+    files: 'Pickup.ts',
+    tryIt: '?stage=w1-1',
+    picture: { src: pickupsPic, alt: 'Cassette, bottle and doner on the street three times: as today, with a dark rim, and larger', caption: 'Today, dark rim, bigger', crisp: true }
   },
   {
     id: 'continue-point',

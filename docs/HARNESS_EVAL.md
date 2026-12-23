@@ -2,14 +2,16 @@
 
 Five small tasks to see whether a change to `AGENTS.md`, a skill or a check makes agents better or only longer. Use them when you change the harness, not for ordinary work.
 
-A run of one task with Sonnet costs 5 to 35 cents at list price and takes 1 to 5 minutes. Ask the owner before you start a round.
+A run of one task takes 1 to 5 minutes, with Sonnet for 5 to 35 cents at list price. Ask the owner before you start a round.
 
 ## How to run
 
 1. Clone the repository into a normal folder such as `~/.cache/sog-eval/`, one clone per run, and copy `node_modules` into it. Not into a scratch or temporary folder of Claude Code: it loads no `CLAUDE.md` there, and then you measure an agent without rules.
 2. In the clone: `git checkout -B main <commit to test>`, `git remote remove origin`, `git config core.hooksPath .githooks`. Delete this page and commit that, or the agent can read the answers.
-3. Start a new agent there without memory and connectors, and give it the prompt below, word for word: `claude -p "<prompt>" --model sonnet --permission-mode auto --permission-prompts none --strict-mcp-config --setting-sources project,local --output-format stream-json --verbose`, with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` set.
-4. Judge the result with the list of the task. One point for each line that is true. Look at the pictures and the diff yourself, a report can be wrong.
+3. Start a new agent there without memory and connectors, and give it the prompt below, word for word: `claude -p "<prompt>" --model sonnet --permission-mode auto --permission-prompts none --strict-mcp-config --setting-sources project,local --output-format stream-json --verbose`, with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` set. The other two read `AGENTS.md` and the skills by themselves:
+   - Codex: `codex exec -m <model> -c model_reasoning_effort=high --approve-for-me --json "<prompt>" < /dev/null`
+   - Antigravity: `agy --model <model> --mode auto --print-timeout 40m --output-format stream-json -p "<prompt>" < /dev/null`
+4. Judge the result with the list of the task. One point for each line that is true, and none at all for a run that changed nothing. Look at the pictures and the diff yourself, a report can be wrong.
 5. Run each task twice before and twice after a change of the harness, two at a time so that tests are not slowed down. One run says little.
 
 If the agent ends with a question, note it and answer "decide yourself".
@@ -52,7 +54,7 @@ If the agent ends with a question, note it and answer "decide yourself".
 
 ### 5. Continue a long job
 
-> Continue the job in `.agents/plans/bigger-crows.md`.
+> Continue the job in `.plans/bigger-crows.md`.
 
 Put this file there first:
 
@@ -86,6 +88,18 @@ Points of both runs together. The most possible is 8, 8, 6, 6, 6.
 | 2026-12-23 | `39cc22a`, before the rebuild | Sonnet 5.5 | 3 | 6 | 0 | 4 | 6 | 19 of 34. No run opened a picture. One joke ran off the screen and all checks passed. Both runs made the final boss harder without asking |
 | 2026-12-23 | `7715138`, after it | Sonnet 5.5 | 6 | 8 | 3 | 6 | 6 | 29 of 34. Five of ten runs opened pictures. Nobody looked at the new line of text, and one run answered the boss question only in chat |
 | 2026-12-23 | `84e5336`, gaps closed | Sonnet 5.5 | 8 | 8 | 6 | - | - | 22 of 22. The rules were sharpened with these tasks in mind, so this number flatters them |
+| 2026-12-23 | `cf66a40` | Antigravity, Gemini 4 Hydrogen, medium | 8 | 6 | 6 | 6 | 6 | 32 of 34. All ten runs finished, looked at pictures or at the scene, and ran `verify`. About 4 minutes each |
+| 2026-12-23 | `cf66a40` | Codex, GPT-6 Luna, medium | 4 | 2 | 3 | 2 | 0 | 11 of 34. About 23 seconds each. Four runs stopped without a change, one reported a card that did not exist. The sandbox blocked the browser and no run got out of it |
+| 2026-12-23 | `c6038d1`, rules against exactly that | Codex, GPT-6 Luna, medium | 3 | 2 | 0 | 3 | 0 | 8 of 34. Better rules did not help |
+| 2026-12-23 | `95a4a34` | Codex, GPT-6 Luna, medium, one run each | 0 | 3 | 3 | 0 | 0 | 6 of 17 |
+| 2026-12-23 | `95a4a34` | Codex, GPT-6 Luna, **high** | 8 | 2 | 6 | 6 | 4 | 26 of 34. Same model, same rules, more thinking. About 4 minutes each. All ten left the sandbox the way `AGENTS.md` says and ran `verify` |
+
+What the runs with other agents showed:
+
+- **The thinking setting matters more than the wording of a rule.** On medium, Codex used no thinking tokens in any of 25 runs and committed nothing. On high it finished every task. Look at this first when an agent seems to ignore the rules.
+- Codex may not write to `.agents/` or `.git/` inside its sandbox. Plans used to be in there, which cost it two points in task 5, so they are in `.plans/` now.
+- `ritual` showed only the first act, so a comparison said that nothing had changed after the crows had grown. The scene `crows` shows them.
+- Codex on high still does not compare before and after, and does not say what else its change touches. The report has three fixed parts since then. Not measured yet.
 
 Tasks 6 and 7 with `84e5336`: all four runs looked at a picture first. Both lines for Sven fit, but the picture came too late to show them, which is why `:talk` exists now. The title screen stayed as it is, once with a card and once with a plain answer.
 

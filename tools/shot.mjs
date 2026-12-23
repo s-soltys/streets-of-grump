@@ -47,6 +47,7 @@ const screens = {
   select: { query: '?scene=CharacterSelectScene' },
   clear: { query: '?scene=StageClearScene' },
   ritual: { query: '?scene=CorvidRitualScene' },
+  crows: { query: '?scene=CorvidRitualScene', wait: 700 }, // the second act, when they sit on their perches
   map: { query: '', begin: open('WorldMapScene', { nextCutsceneId: 'glasgow_street', clearedWorld: 1 }) },
   ending: { query: '', begin: open('EndingScene', {}) }
 };
@@ -112,7 +113,7 @@ function plan(name) {
   const [id, part] = what.split(':');
   const wait = fallback => (frames ? Number(frames) : fallback);
   if (what.startsWith('?')) return { name, query: what, frames: wait(180) };
-  if (screens[what]) return { name, ...screens[what], frames: wait(150) };
+  if (screens[what]) return { name, ...screens[what], frames: wait(screens[what].wait ?? 150) };
   if (cutscenes.includes(what)) return { name, query: `?cutscene=${what}`, frames: wait(150) };
   if (stages.includes(id) && (!part || /^boss\d?$/.test(part))) {
     return { name, query: `?stage=${id}${part ? `&boss=${part.slice(4) || 1}&corvid=1` : ''}`, frames: wait(part ? 240 : 180) };
