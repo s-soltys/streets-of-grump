@@ -390,11 +390,23 @@ test('cabinet fits handheld and desktop viewports without clipping', async t => 
   const { page } = await openGame(browser, t);
   for (const [width, height] of [[320, 240], [480, 360], [390, 844], [1366, 768]]) {
     await page.setViewportSize({ width, height });
-    await page.waitForFunction(() => {
-      const parent = document.getElementById('game-container').getBoundingClientRect();
-      const canvas = game.canvas.getBoundingClientRect();
-      return Math.abs(canvas.height - parent.height) <= 2 && Math.abs(canvas.width - parent.width) <= 5;
-    });
+    // The canvas follows the window a few frames later. Until then the old size looks just as finished.
+    await page.evaluate(wanted => new Promise(done => {
+      let before = '';
+      let calm = 0;
+      let frames = 0;
+      const look = () => {
+        const parent = document.getElementById('game-container').getBoundingClientRect();
+        const canvas = game.canvas.getBoundingClientRect();
+        const fits = Math.abs(canvas.height - parent.height) <= 2 && Math.abs(canvas.width - parent.width) <= 5;
+        const now = `${canvas.width}x${canvas.height}`;
+        calm = innerWidth === wanted && fits && now === before ? calm + 1 : 0;
+        before = now;
+        if (calm >= 6 || ++frames > 600) done();
+        else requestAnimationFrame(look);
+      };
+      look();
+    }), width);
     const canvas = await page.locator('canvas').boundingBox();
     assert.ok(canvas.x >= 0 && canvas.y >= 0 && canvas.x + canvas.width <= width && canvas.y + canvas.height <= height);
     assert.ok(Math.abs(canvas.width - canvas.height * 4 / 3) < 2);

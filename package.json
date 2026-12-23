@@ -14,9 +14,11 @@
     "test": "node --test tests/*.test.mjs",
     "test:game": "node --test tests/game/*.test.mjs",
     "qa:audio": "python3 tools/qa_audio_audit.py --all",
+    "check": "tsc --noEmit && node --test --test-reporter=dot tests/*.test.mjs && python3 tools/qa_asset_harness.py --strict --only ascii,integrity",
+    "shot": "node tools/shot.mjs",
     "verify:checks": "npm run typecheck && npm test && npm run qa:assets -- --strict && npm run qa:audio",
     "verify:game": "npm run build && npm run test:game",
-    "verify": "npm run verify:checks && npm run verify:game",
+    "verify": "node tools/verify.mjs",
     "hooks:install": "git config core.hooksPath .githooks",
     "prepare": "git config core.hooksPath .githooks || true"
   },

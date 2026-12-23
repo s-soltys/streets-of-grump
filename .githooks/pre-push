@@ -1,22 +1,15 @@
 #!/usr/bin/env bash
+# Every pushed commit must have passed npm run verify. A state that already passed is not checked again.
 set -euo pipefail
 
 if [[ "${SKIP_VERIFY:-0}" == "1" ]]; then
-  echo "WARNING: SKIP_VERIFY=1 set — bypassing pre-push CI verification (npm run verify)." >&2
+  echo "WARNING: SKIP_VERIFY=1 set, npm run verify is skipped." >&2
   exit 0
 fi
 
 ZERO_SHA="0000000000000000000000000000000000000000"
-has_non_delete=0
 while read -r _local_ref local_sha _remote_ref _remote_sha; do
   if [[ -n "${local_sha:-}" && "${local_sha}" != "${ZERO_SHA}" ]]; then
-    has_non_delete=1
+    node tools/verify.mjs --commit "${local_sha}" < /dev/null
   fi
 done
-
-if [[ "${has_non_delete}" -eq 0 ]]; then
-  exit 0
-fi
-
-echo "==> Running pre-push CI verification (npm run verify)..."
-npm run verify

@@ -60,7 +60,7 @@ export const DECISIONS: readonly Decision[] = [
       { id: 'keep', label: 'Leave it', text: 'The races stay a break between the fights.' }
     ],
     size: 'L',
-    files: 'BaseRaceScene.ts, HorizontalRaceScene.ts, VerticalRaceScene.ts, docs/IMPROVEMENT_PLAN.md (R1 to R3)',
+    files: 'BaseRaceScene.ts, HorizontalRaceScene.ts, VerticalRaceScene.ts, docs/archive/IMPROVEMENT_PLAN.md (R1 to R3)',
     tryIt: '?stage=w2-r'
   },
   {

@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import assert from 'node:assert/strict';
 
-export async function openGame(browser, t, query = '', settings = null) {
+/** `root` is the build to play. tools/play.mjs uses it to compare two versions of the game. */
+export async function openGame(browser, t, query = '', settings = null, root = resolve('dist')) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -10,7 +11,6 @@ export async function openGame(browser, t, query = '', settings = null) {
     await page.close();
     assert.deepEqual(errors, []);
   });
-  const root = resolve('dist');
   await page.route('https://cabinet.test/**', async route => {
     const name = new URL(route.request().url()).pathname.slice(1) || 'index.html';
     const file = resolve(root, name);
@@ -27,6 +27,28 @@ export async function openGame(browser, t, query = '', settings = null) {
   });
   await page.addInitScript(() => {
     let seed = 8723;
+    // How many real frames the browser fits in while the game loads is luck. So clocks stand still during that time,
+    // every loading frame starts with the same chance, and the loop stops in the very frame that opens the first scene.
+    let clock = Date.now();
+    const start = clock;
+    Date.now = () => Math.round(clock);
+    performance.now = () => 1000 + clock - start;
+    window.passTime = ms => { clock += ms; return performance.now(); };
+    let phaser;
+    Object.defineProperty(window, 'game', {
+      get: () => phaser,
+      set: created => {
+        phaser = created;
+        const { loop } = created;
+        const begin = loop.start.bind(loop);
+        loop.start = callback => begin(() => {
+          seed = 8723;
+          loop.now = loop.time = performance.now();
+          callback(loop.time, 1000 / 60);
+          if (created.scene.getScenes(true).some(s => s.scene.key !== 'BootScene' && s.scene.key !== 'SceneLoaderScene')) loop.sleep();
+        });
+      }
+    });
     Math.random = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
@@ -56,18 +78,14 @@ export async function openGame(browser, t, query = '', settings = null) {
     await page.addInitScript(values => localStorage.setItem('streets-of-grump-settings-v1', JSON.stringify(values)), settings);
   }
   await page.goto('https://cabinet.test/' + query);
-  await page.waitForFunction(() => window.game?.scene.getScenes(true).some(s => s.scene.key !== 'BootScene' && s.scene.key !== 'SceneLoaderScene'));
+  await page.waitForFunction(() => window.game && !game.loop.running && game.scene.getScenes(true).some(s => s.scene.key !== 'BootScene' && s.scene.key !== 'SceneLoaderScene'));
   await page.evaluate(() => {
-    game.loop.sleep();
-    let time = game.loop.time;
-    // Phaser's tweens read the wall clock. Without this a fade would last as long as the computer needs for the frames.
-    let clock = Date.now();
-    Date.now = () => clock;
+    // Phaser's tweens read the wall clock, so it has to follow the frames as well.
     window.step = (frames = 1) => {
       for (let i = 0; i < frames; i++) {
         const changing = game.scene._queue.length > 0;
-        clock += 1000 / 60;
-        game.headlessStep(time += 1000 / 60, 1000 / 60);
+        game.loop.now = game.loop.time = passTime(1000 / 60);
+        game.headlessStep(game.loop.time, 1000 / 60);
         // Drawing every frame would be slow, but the frames around a scene change must survive a real render:
         // art unloaded too early throws here, and in the browser that freezes the game for good.
         if (changing || game.scene._queue.length > 0) {

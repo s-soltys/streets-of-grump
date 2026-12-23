@@ -21,10 +21,12 @@ It is a `480x360` beat 'em up in the style of the 16-bit *Streets of Rage* games
 
 ## Documentation & Templates
 
-- [`docs/TEMPLATES.md`](docs/TEMPLATES.md): recipes for new heroes, giant bosses, weapons and stages.
-- [`story/STORY_ARC.md`](story/STORY_ARC.md): the story stop by stop, its rules, and how to make more art. [`story/CHARACTER_BIBLES.md`](story/CHARACTER_BIBLES.md): visual briefs, palettes and size classes.
-- [`docs/QUALITY_GATES.md`](docs/QUALITY_GATES.md): what the checks look at.
-- Kept for history: [game audit](docs/GAME_AUDIT.md), [improvement plan](docs/IMPROVEMENT_PLAN.md), [refactor proposals](docs/PROPOSED_REFACTORS.md).
+- [`AGENTS.md`](AGENTS.md): the rules for AI agents, and the shortest way into the repository for people.
+- [`docs/TASTE.md`](docs/TASTE.md): what this game should look, sound and feel like, and what was tried and turned down.
+- [`docs/TEMPLATES.md`](docs/TEMPLATES.md): recipes for new heroes, enemies, bosses, weapons and stages.
+- [`story/STORY_ARC.md`](story/STORY_ARC.md): the story stop by stop, its rules, and how to make more art. [`story/CHARACTER_BIBLES.md`](story/CHARACTER_BIBLES.md): visual briefs and palettes.
+- [`docs/QUALITY_GATES.md`](docs/QUALITY_GATES.md): what the checks protect and how to fix a failure.
+- [`docs/archive/`](docs/archive/README.md): older reviews and plans, kept for history.
 
 ## Play Locally
 
@@ -60,7 +62,18 @@ npx playwright install chromium --only-shell
 npm run verify
 ```
 
-`npm run verify` checks types, runs unit tests, checks assets and audio, builds the web game and Studio, then runs the Chromium tests. It never publishes. A local `.githooks/pre-push` hook runs `npm run verify` automatically before `git push` (wired by `npm install` or `npm run hooks:install`). For a shorter loop, `npm test` runs the unit tests. Run `npm run test:game` after `npm run build`. It includes two scripted Normal co-op campaigns.
+`npm run verify` checks types, runs unit tests, checks assets and audio, builds the web game and Studio, then runs the Chromium tests, which include two scripted Normal co-op campaigns. It never publishes. A state that already passed is not checked again; `npm run verify -- --force` does it anyway.
+
+For a shorter loop:
+
+```bash
+npm run check                           # types, unit tests, text and catalogue checks: under 10 seconds
+npm run shot -- w1-1 w4-2:boss          # pictures of scenes in .shots/, no window needed
+npm run shot -- --compare origin/main   # every scene that looks different from the pushed state
+npm run test:game                       # the Chromium tests alone, after npm run build
+```
+
+`npm install` (or `npm run hooks:install`) sets up the git hooks: a commit runs `check`, a push runs `verify`.
 
 ## Controls
 

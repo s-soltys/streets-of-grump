@@ -1,6 +1,6 @@
 # Streets of Grump improvement plan
 
-> **Kept for history.** This plan belongs to the audit of 20 December 2026. The agreed direction still holds, the open items may not. The current rules are in [`AGENTS.md`](../AGENTS.md), [`TEMPLATES.md`](TEMPLATES.md) and [`QUALITY_GATES.md`](QUALITY_GATES.md).
+> **Kept for history.** This plan belongs to the audit of 20 December 2026. The agreed direction still holds, the open items may not. The current rules are in [`AGENTS.md`](../../AGENTS.md), [`TEMPLATES.md`](../TEMPLATES.md) and [`QUALITY_GATES.md`](../QUALITY_GATES.md).
 
 Birthday Edition · Baseline `8e0ed9d` · 20 December 2026 · [Original audit and test evidence](GAME_AUDIT.md)
 
@@ -17,7 +17,7 @@ The steering targets, retry rules and grading weights below are proposed playtes
 
 ## Implementation progress
 
-The first pass covers architecture, desktop co-op and score accounting. The original audit describes the game before these changes. See the [controls and verification guide](../README.md#controls) for setup.
+The first pass covers architecture, desktop co-op and score accounting. The original audit describes the game before these changes. See the [controls and verification guide](../../README.md#controls) for setup.
 
 | Area | Implemented | Still to check or build |
 |---|---|---|

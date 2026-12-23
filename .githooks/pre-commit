@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# The quick check, a few seconds. The full one runs before a push.
+set -euo pipefail
+
+if [[ "${SKIP_VERIFY:-0}" == "1" ]]; then
+  echo "WARNING: SKIP_VERIFY=1 set, the quick check is skipped." >&2
+  exit 0
+fi
+
+echo "==> npm run check"
+if ! out="$(npm run --silent check 2>&1)"; then
+  printf '%s\n' "${out}" >&2
+  exit 1
+fi

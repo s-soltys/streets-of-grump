@@ -43,4 +43,4 @@ The game reads standard HTML5 Gamepad API buttons out of the box (including 4-bu
 | **Start** (button 9) | Start / Pause / Confirm |
 
 ## 4. Expanding With Future Characters, Bosses & Worlds
-All 4 worlds are playable out of the box! To drop in future **Heroes `#5–#6`**, **Giant `colossus` (`208×208`) Bosses**, **Weapons**, or **more worlds**, follow the complete data-driven recipes in [`docs/TEMPLATES.md`](../docs/TEMPLATES.md) and [`story/CHARACTER_BIBLES.md`](../story/CHARACTER_BIBLES.md).
+All 4 worlds are playable out of the box. The recipes for new heroes, enemies, bosses, weapons and stages are in [`docs/TEMPLATES.md`](../docs/TEMPLATES.md).

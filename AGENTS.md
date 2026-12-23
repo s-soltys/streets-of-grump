@@ -1,59 +1,64 @@
-# Streets of Grump — AI Agent Harness & Repo Rules
+# Streets of Grump: rules for agents
 
-## Default Session Completion Policy (Commit & Push)
+A 480x360 couch co-op beat 'em up made with Phaser 4, TypeScript and Vite. The repository and the site are public. This page is a map. The details are in the files it names, so open the one you need before you start.
 
-**At the end of a coding session / completed task, generally commit and push your verified changes to `origin/main` by default** — unless the user explicitly asks to keep edits local or open a pull request instead.
+## Commands
 
-1. Run `npm run verify` locally (must pass completely).
-2. Stage and commit changes with clean, descriptive commit message(s).
-3. Push to `origin/main` (`.githooks/pre-push` will automatically gate the push with `npm run verify`).
+| When | Command | Time |
+| --- | --- | --- |
+| After every change | `npm run check` (types, unit tests, text and catalogue checks) | under 10 s |
+| After every change a player can see | `npm run shot -- w1-1` takes a picture. `npm run shot -- --compare origin/main` shows every scene that looks different | 5 to 90 s |
+| Before a push | `npm run verify`, the same steps as CI | about 2 min |
 
-## Mandatory Pre-Push Verification
+- Open the pictures in `.shots/` and look at them. A green test does not say that something looks right. `npm run shot -- --list` names every scene.
+- `git commit` runs `check` and `git push` runs `verify`. A state that already passed is not checked twice.
+- Setup: Node 22, Python 3.12 with `numpy` and `pillow`, `ffmpeg`, and `npx playwright install chromium --only-shell`.
 
-**ALWAYS run `npm run verify` locally before pushing to `main` or opening/updating a pull request.**
+## Finishing a task
 
-This command replicates the exact CI gate defined in `.github/workflows/deploy-pages.yml` (jobs `checks` and `game`):
+1. `npm run verify` passes.
+2. Commit and push to `origin/main`, unless the owner asked for a pull request or wants to keep it local.
+3. Say in plain words what changed, what you checked and what you did not check.
 
-```bash
-npm run verify
-```
+Never use `--no-verify` or `SKIP_VERIFY=1` unless the owner asks for it.
 
-Which runs, in order:
-1. `npm run typecheck` (`tsc --noEmit`)
-2. `npm test` (`node --test tests/*.test.mjs`)
-3. `npm run qa:assets -- --strict` (`python3 tools/qa_asset_harness.py --strict`)
-4. `npm run qa:audio` (`python3 tools/qa_audio_audit.py --all`)
-5. `npm run build` (`vite build`)
-6. `npm run test:game` (`node --test tests/game/*.test.mjs`)
+## Hard rules
 
-CI runs steps 1-4 (`npm run verify:checks`) and 5-6 (`npm run verify:game`) at the same time. Change the steps in `package.json`, not in the workflow. The files in `tests/game/` run in parallel, so put a long new test into the file that finishes first. Python packages for CI are pinned in `tools/requirements-ci.txt`.
+- Text in `src/{scenes,entities,systems,data,config}/` is printable ASCII only. The bitmap font has nothing else.
+- Game code never imports from `src/studio/`.
+- A change to a feature or flag includes its tests in `tests/`.
+- Never edit `src/audio/trackManifest.ts` by hand. The tools in `tools/music/` write it.
+- API keys come from an environment variable of the one command that needs them. Never put one in a file, a log or a chat.
+- GitHub Pages serves the `gh-pages` branch. Do not change that source, or the pull request previews break.
 
-### Strict Rules
-- **Do not push failing code** or bypass checks with `--no-verify` or `SKIP_VERIFY=1` unless the user explicitly instructs you to.
-- When refactoring or deleting features/flags (e.g., `?vf=`), update affected unit and Playwright tests in `tests/` as part of the same change so `npm run verify` stays green.
-- A local git hook at `.githooks/pre-push` enforces `npm run verify` automatically before `git push` (installed via `npm install` / `npm run hooks:install`).
-- GitHub repository ruleset **Protect main (CI verify)** requires the `build` status check (GitHub Actions) on `main`, which passes only when `checks` and `game` pass, and blocks branch deletion and force-pushes.
+## Decide or ask
 
-## Key Repository Invariants
+- Build clear fixes without asking.
+- Read `docs/TASTE.md` before you change anything people see or hear. If the owner corrects you on taste, update it in the same commit.
+- Other questions of taste become a card in `src/studio/decisions.ts`: how it is now, the options, one recommendation. The owner answers in Dev Studio under DECISIONS. Delete the card once its answer is built.
 
-- **Gate 4A BMFont ASCII Safety:** All code, strings, and comments under `src/{scenes,entities,systems,data,config}/` (including `src/systems/VisualFlags.ts`) must contain only printable ASCII (`32..126`).
-- **Studio Isolation:** Never import from `src/studio/` in game runtime modules.
-- **Open decisions:** A change that needs the owner's taste goes into `src/studio/decisions.ts` as a card (how it is now, options, one recommendation). Dev Studio shows it under DECISIONS (`/studio/?tab=decisions`). Delete the card once the answer is built. The site is public, so nothing private goes there.
-- **Story:** follow the rules in `story/STORY_ARC.md` when touching dialogue, bosses or art.
-- **Visual Pitch Workflow:** Follow `docs/VISUAL_PITCH_WORKFLOW.md` when resolving Batch 01+ decisions or adding new feature-flagged visual pitches in Dev Studio.
-- **Prerequisites for full `npm run verify`:** Node.js 22, Python 3.12 with `numpy` and `pillow`, `ffmpeg` on `PATH`, and Playwright Chromium headless shell (`npx playwright install chromium --only-shell`).
+## Long jobs
 
-## Music Pipeline & PR Previews
+Keep a plan in `.agents/plans/<task>.md` (git-ignored) if a job may outlast one session: the goal, what the owner decided, what is done, what is next, which checks ran. Update it after each step and read it first when you continue. Delete it at the end.
 
-- **Music:** follow `docs/MUSIC_PIPELINE.md`. `assets-src/music/briefs.json` is the source of truth; ship cues via `tools/music/ingest_music.py` (never hand-edit `src/audio/trackManifest.ts`). Each cue must be unmistakably inspired by its named act(s) (Pet Shop Boys, NSP, TWRP, ...), instrumental only, and clearly different from every other cue in genre/tempo/palette. Audition at `/music-lab/`.
-- **API keys:** only via the `GEMINI_API_KEY` env var of the single command that needs it; never write keys to the repo, logs, or chat.
-- **PR previews:** GitHub Pages serves the `gh-pages` branch. `main` deploys to its root; each same-repo PR deploys to `/pr-preview/pr-<N>/` and is removed when the PR closes. Do not switch Pages back to "GitHub Actions" source or the previews break.
+## Where to look
 
-## Visual Direction & User Steering Preferences
+| Topic | File |
+| --- | --- |
+| What the owner likes and has turned down | `docs/TASTE.md` |
+| Story, bosses, dialogue, commands for making art | `story/STORY_ARC.md` |
+| How each character looks | `story/CHARACTER_BIBLES.md` |
+| Adding a hero, enemy, boss, weapon or stage | `docs/TEMPLATES.md` |
+| A check failed, or Phaser 4 traps | `docs/QUALITY_GATES.md` |
+| Music | `docs/MUSIC_PIPELINE.md` |
+| Visual ideas behind a switch in Dev Studio | `docs/VISUAL_PITCH_WORKFLOW.md` |
+| Step-by-step guides for common jobs | `.agents/skills/` |
 
-Use these preferences from the user's Batch 01 resolution when designing future pitches or polish passes:
+`docs/archive/` is history. Nothing in it is a rule.
 
-- **Avoid UI bloat & information overload:** Do not clutter the playfield with extra floor grids, telegraph lanes, extra HUD frames, sweat icons, or busy text popups over gameplay.
-- **Subtle, UI-aligned combat juice:** Keep squash-and-stretch very subtle and align impact/KO effects with the crisp pixel-snapped retro UI palette (`#05060e`, `#ffcf44`, `#48e0f0`, `#e63946`).
-- **Clean modern-retro bloom:** Favor scanline-free flat crisp pixels with rich luminous bloom rather than dark CRT scanlines or barrel curvature.
-- **Focus areas for future batches:** Prioritize animation craft (living idles, knockdown arcs, weapon stances, boss aura), background presentation & stage length/pacing, and bold almost-new gameplay/visual features (e.g. floor reflections, debris/ripples, finisher spotlight, tag choreography).
+## Tests and CI
+
+- CI runs `verify:checks` and `verify:game` side by side. Change the steps in `package.json`, not in `.github/workflows/deploy-pages.yml`.
+- The files in `tests/game/` run in parallel. Put a long new test into the file that finishes first.
+- `main` is protected: the `build` check must pass, and force pushes are blocked. Python packages for CI are pinned in `tools/requirements-ci.txt`.
+- Every pull request from this repository gets a preview at `/pr-preview/pr-<number>/`.
