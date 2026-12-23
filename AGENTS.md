@@ -60,5 +60,6 @@ Keep a plan in `.agents/plans/<task>.md` (git-ignored) if a job may outlast one 
 
 - CI runs `verify:checks` and `verify:game` side by side. Change the steps in `package.json`, not in `.github/workflows/deploy-pages.yml`.
 - The files in `tests/game/` run in parallel. Put a long new test into the file that finishes first.
-- `main` is protected: the `build` check must pass, and force pushes are blocked. Python packages for CI are pinned in `tools/requirements-ci.txt`.
+- A pull request needs a green `build` check. A direct push to `main` lands before CI has run, so look at the run afterwards (`gh run list --branch main`). The site is only deployed when it is green. Force pushes are blocked.
+- Python packages for CI are pinned in `tools/requirements-ci.txt`.
 - Every pull request from this repository gets a preview at `/pr-preview/pr-<number>/`.
