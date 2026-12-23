@@ -1,4 +1,5 @@
-// Prints what the game really loads, as JSON: { core, sheets: [{ path, frameWidth, frameHeight }], scenes: { label: [path] }, stages, cutscenes }.
+// Prints what the game really loads and says, as JSON:
+// { core, sheets: [{ path, frameWidth, frameHeight }], scenes: { label: [path] }, stages, panels, lines: { banter, entrances, cutscenes } }.
 // The asset harness reads this instead of guessing from the TypeScript source.
 import { build } from 'esbuild';
 
@@ -8,6 +9,8 @@ const bundle = await build({
       export * from './src/systems/AssetRegistry';
       export * from './src/data/worlds';
       export * from './src/data/cutscenes';
+      export * from './src/data/banter';
+      export * from './src/data/bossEntrances';
     `,
     resolveDir: new URL('..', import.meta.url).pathname.replaceAll('%20', ' ')
   },
@@ -16,7 +19,7 @@ const bundle = await build({
   write: false,
   logLevel: 'error'
 });
-const { CORE_ASSETS, STREAMABLE_ASSETS, getRequiredAssetsForScene, ALL_STAGES, CUTSCENES } = await import(
+const { CORE_ASSETS, STREAMABLE_ASSETS, getRequiredAssetsForScene, ALL_STAGES, CUTSCENES, IN_STAGE_BANTER, BOSS_ENTRANCES } = await import(
   'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64')
 );
 
@@ -39,6 +42,11 @@ process.stdout.write(
     stages: ALL_STAGES.map(({ id, walkMinY, walkMaxY, visuals, props, waves }) => ({
       id, walkMinY, walkMaxY, visuals, props, waves: waves.length
     })),
-    panels: [...new Set(Object.values(CUTSCENES).map((c) => c.panelKey))]
+    panels: [...new Set(Object.values(CUTSCENES).map((c) => c.panelKey))],
+    lines: {
+      banter: IN_STAGE_BANTER.map(({ id, text }) => ({ id, text })),
+      entrances: Object.entries(BOSS_ENTRANCES).flatMap(([id, def]) => def.lines.map(({ text }) => ({ id, text }))),
+      cutscenes: Object.values(CUTSCENES).flatMap(({ id, lines }) => lines.map(({ text }, i) => ({ id: `${id} #${i + 1}`, text })))
+    }
   })
 );

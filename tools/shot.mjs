@@ -11,9 +11,9 @@
 //   npm run shot -- --compare origin/main   before, after and difference of everything that looks different
 //   npm run shot -- --compare HEAD w1-1     the same for one stage
 //
-// Sheets go to .shots/, which git ignores. For anything that needs key presses, write a few lines with tools/play.mjs.
+// Sheets go to .shots/, which git ignores. Every run has names of its own, and sheets older than a day are removed. For anything that needs key presses, write a few lines with tools/play.mjs.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildGame, closeGame, getBrowser, withGame } from './play.mjs';
 import { REPO, commitTree } from './tree.mjs';
@@ -213,8 +213,13 @@ async function difference(page, before, after) {
 }
 
 const out = join(REPO, '.shots');
-rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+for (const name of readdirSync(out)) {
+  const old = Date.now() - (statSync(join(out, name), { throwIfNoEntry: false })?.mtimeMs ?? 0) > 24 * 3600 * 1000;
+  if (old) rmSync(join(out, name), { recursive: true, force: true });
+}
+// Two agents may look at once, so nobody may write over the picture of the other.
+const run = `${new Date().toTimeString().slice(0, 8).replaceAll(':', '')}-${process.pid}`;
 const now = buildGame();
 const after = await inParallel(plans, p => look(p, now));
 const broken = plans.filter((_, i) => after[i].error);
@@ -241,13 +246,13 @@ if (ref) {
     cells.push({ label: `${p.name}  ${ref}`, src: before[i] }, { label: 'now', src: after[i] }, { label: 'difference', src });
   }
   await page.close();
-  for (let i = 0; i < cells.length; i += PER_SHEET) files.push(await sheet(join(out, `compare-${i / PER_SHEET + 1}.png`), cells.slice(i, i + PER_SHEET), 3));
+  for (let i = 0; i < cells.length; i += PER_SHEET) files.push(await sheet(join(out, `compare-${run}-${i / PER_SHEET + 1}.png`), cells.slice(i, i + PER_SHEET), 3));
   console.log(`${plans.length - same} of ${plans.length} pictures differ from ${ref}.`);
 } else {
   const cells = plans.map((p, i) => ({ label: p.name + (after[i].error ? ': error' : ''), src: after[i].error ? null : after[i] }));
   for (let i = 0; i < cells.length; i += PER_SHEET) {
     const part = cells.slice(i, i + PER_SHEET);
-    files.push(await sheet(join(out, `shot-${i / PER_SHEET + 1}.png`), part, Math.min(3, part.length)));
+    files.push(await sheet(join(out, `shot-${run}-${i / PER_SHEET + 1}.png`), part, Math.min(3, part.length)));
   }
 }
 await closeGame();

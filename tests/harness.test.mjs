@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import test from 'node:test';
+import { build } from 'esbuild';
 
 const root = resolve(import.meta.dirname, '..');
 const read = file => readFileSync(join(root, file), 'utf8');
@@ -80,21 +81,40 @@ test('every skill can be found by every agent', () => {
   }
 });
 
+const gameCode = readdirSync(join(root, 'src'), { recursive: true })
+  .map(name => join('src', name)).filter(name => name.endsWith('.ts') && !name.startsWith('src/studio'));
+
 test('the game never imports from Dev Studio', () => {
   const found = [];
-  const walk = folder => {
-    for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      const path = join(folder, entry.name);
-      const name = relative(root, path);
-      if (entry.isDirectory()) {
-        if (name !== 'src/studio') walk(path);
-      } else if (/\.ts$/.test(name)) {
-        for (const [, from] of readFileSync(path, 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
-          if (relative(root, resolve(dirname(path), from)).startsWith('src/studio')) found.push(`${name}: ${from}`);
-        }
-      }
+  for (const name of gameCode) {
+    for (const [, from] of read(name).matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+      if (relative(root, resolve(root, dirname(name), from)).startsWith('src/studio')) found.push(`${name}: ${from}`);
     }
-  };
-  walk(join(root, 'src'));
+  }
   assert.deepEqual(found, []);
+});
+
+test('the game avoids two calls that break it in Phaser 4', () => {
+  const found = [];
+  for (const name of gameCode) {
+    const code = read(name).replace(/\/\*[\s\S]*?\*\/|(?<!:)\/\/.*/g, comment => comment.replace(/[^\n]/g, ''));
+    code.split('\n').forEach((line, i) => {
+      if (/\.setTintFill\(|\btweens\.killAll\(/.test(line)) found.push(`${name}:${i + 1} ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(found, [], 'docs/QUALITY_GATES.md says under "Phaser 4 traps" what to write instead');
+});
+
+test('every decision card has two or three options and one recommendation', async () => {
+  const bundle = await build({
+    entryPoints: [join(root, 'src/studio/decisions.ts')], loader: { '.webp': 'empty' }, format: 'esm', bundle: true, write: false
+  });
+  const { DECISIONS } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  const wrong = [];
+  for (const { id, options } of DECISIONS) {
+    const recommended = options.filter(option => option.recommended).length;
+    if (options.length < 2 || options.length > 3 || recommended !== 1) wrong.push(`${id}: ${options.length} options, ${recommended} recommended`);
+  }
+  assert.deepEqual(wrong, []);
+  assert.equal(new Set(DECISIONS.map(card => card.id)).size, DECISIONS.length, 'two cards have the same id');
 });

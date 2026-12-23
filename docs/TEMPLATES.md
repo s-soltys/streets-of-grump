@@ -73,6 +73,16 @@ The biggest job here: 64 or more frames, and most systems know the heroes by nam
 
 Look at it in a hero's hand with `npm run shot -- "?stage=w1-1&hero=danny&weapon=lead_pipe"`.
 
+## Prop
+
+Bins, crates and phone booths that break. The three stages of a prop are frames of one sheet.
+
+1. Placing one: a line in `props` of the stage in `src/data/worlds.ts`, with `drop` for what falls out.
+2. How props look in the game (outline, tint, shadow, hits needed): `src/entities/Prop.ts`. Every prop of the game shares it, so look at more than one stage.
+3. A new one: the id in `PropType` in `src/types/game.ts`, its frames in `PROP_FRAMES` and the size in `PROPS_SHEET` in `src/data/spriteFrames.ts`, and its pictures at the end of `public/assets/sprites/props.png` (cells of 72x96, feet at 88). Then run `python3 tools/measure_ground_contacts.py`, so that the shadow sits right.
+
+Look at them with `npm run shot -- w1-1:tour`, and before and after with `npm run shot -- --compare HEAD w1-1:tour`. What lies on the floor to be picked up is `src/entities/Pickup.ts`, and all pickups share it.
+
 ## Stage
 
 1. **Layers:** jobs of kind `stage` and `mid` in `prompts.json`. Add the sky and road bands to `BANDS` in `tools/build_stage_layers.py` and run it with the name.

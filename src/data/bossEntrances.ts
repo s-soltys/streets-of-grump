@@ -27,7 +27,7 @@ const boss = (name: string, epithet: string, portrait: string, accentColor: numb
   lines: [{ speaker: name, portraitKey: `portrait-${portrait}`, accentColor, text: line }, answer]
 });
 
-const ENTRANCES: Readonly<Record<string, BossEntranceDef>> = {
+export const BOSS_ENTRANCES: Readonly<Record<string, BossEntranceDef>> = {
   sven: boss('SVEN', 'GUARDIAN OF THE DOOR', 'boss_sven', 0x38bdf8, 'NAECHSTER.', arin('HE SAYS WE ARE NEXT!')),
   baki: boss('BAKI HANMA', 'SON OF OGRE', 'boss_baki', 0xf59e0b, 'HOLD ON TO THE POLE.', arin('WE HAVE A VALID TICKET!')),
   'baki@w1-4': boss('BAKI HANMA', 'SON OF OGRE', 'boss_baki', 0xf59e0b, 'YOU CAME BACK. GOOD.', brian('...')),
@@ -53,5 +53,5 @@ const ENTRANCES: Readonly<Record<string, BossEntranceDef>> = {
 };
 
 export function getBossEntrance(type: EnemyType, stageId: string): BossEntranceDef | undefined {
-  return ENTRANCES[`${type}@${stageId}`] ?? ENTRANCES[type];
+  return BOSS_ENTRANCES[`${type}@${stageId}`] ?? BOSS_ENTRANCES[type];
 }

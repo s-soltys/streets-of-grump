@@ -26,10 +26,10 @@ The command prints the path of a sheet in `.shots/`. Open it and look. Name what
 ```bash
 npm run shot -- --compare origin/main        # all scenes, about 90 seconds
 npm run shot -- --compare HEAD~3 w1-1 w1-2   # some scenes, any commit
-npm run shot -- --compare HEAD w1-1:tour     # pickups and props that are not at the start
+npm run shot -- --compare HEAD w1-1:tour     # your uncommitted changes against the last commit, whole stage
 ```
 
-Without names it compares the start of every scene and nothing that comes later.
+Without names it compares the start of every scene and nothing that comes later. For pickups and props further on, name the stage with `:tour`.
 
 Only scenes that differ are listed, with before, after and difference. Every scene on the list should be one you meant to change. A few soft dots in the difference are weather particles: they move when code asks for random numbers in another order.
 

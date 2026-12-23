@@ -53,7 +53,7 @@ export function buildGame(ref = null) {
 let browser;
 export const getBrowser = () => (browser ??= chromium.launch({ args: ['--enable-unsafe-swiftshader'] }).catch(error => {
   if (!/Permission denied|not permitted|EPERM/.test(error.message)) throw error;
-  console.error('The browser may not start inside this sandbox. Ask to run the same command outside the sandbox.');
+  console.error('This sandbox does not let the browser start, but the same command works outside it. Run it again with approval. In Codex: sandbox_permissions "require_escalated".');
   process.exit(1);
 }));
 

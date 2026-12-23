@@ -13,14 +13,16 @@ A 480x360 couch co-op beat 'em up made with Phaser 4, TypeScript and Vite. The r
 - Open the pictures in `.shots/` and look at them. A green test does not say that something looks right. `npm run shot -- --list` names every scene.
 - `git commit` runs `check` and `git push` runs `verify`. A state that already passed is not checked twice.
 - The owner works on a Mac: `sed -i` needs `''` after it, and there is no `timeout`. Use your edit tool instead of `sed`.
-- Codex blocks the browser and `.git` in its sandbox. Ask to run `npm run shot`, `npm run verify` and `git commit` outside it.
+- Codex in a sandbox: the browser and `.git` are blocked. Run `npm run shot`, `npm run verify` and `git commit` with `sandbox_permissions: "require_escalated"` from the start. A blocked step still has to be done.
 - Setup: Node 22, Python 3.12 with `numpy` and `pillow`, `ffmpeg`, and `npx playwright install chromium --only-shell`.
 
 ## Finishing a task
 
+Carry the task through to a result. If something is open, choose what fits the documents and say so in the report. Stop with a question only if a wrong choice could not be undone.
+
 1. `npm run verify` passes.
 2. Commit. Then push to `origin/main`, unless the owner asked for a pull request or wants to keep it local.
-3. Say in plain words what changed, what you checked and what you did not check.
+3. Read `git show --stat`, then say in plain words what changed, what you checked and what you did not check. Name only what is really there.
 
 Never use `--no-verify` or `SKIP_VERIFY=1` unless the owner asks for it.
 

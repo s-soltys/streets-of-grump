@@ -24,7 +24,7 @@ python3 tools/qa_audio_audit.py --all                              # music
 | `stages` | Road, sky and middle layers repeat without a visible seam, and enough sky shows through the middle layer | `python3 tools/build_stage_layers.py <stage>` |
 | `sanctuary` | The ravens at the ritual sit on their perches, away from the banner | `PERCH_SLOTS` in `src/scenes/CorvidRitualScene.ts` |
 | `race` | Vehicles do not jitter when they change lanes, and roads and walls repeat | Rebuild the race sheet |
-| `budget` | Graphics memory in low-memory mode, and texture size | See "Low-memory mode" below |
+| `budget` | No texture is wider or higher than every graphics card can load | Split the sheet |
 
 `python3 tools/measure_ground_contacts.py` writes `src/data/groundContacts.ts` again after a change to the props or items sheet. Without it, shadows sit in the wrong place.
 
@@ -33,7 +33,7 @@ Red cloth is ignored when a head or hip is measured, because Danny's cape and Br
 ## Text and catalogues
 
 - `ascii`: the bitmap font has printable ASCII only. Any other character in `src/{scenes,entities,systems,data,config}/` shows up as a gap. Comments are skipped.
-- `integrity`: text fits its box, and lists match the files. A banter line holds 46 characters. A cutscene line holds 104 on at most four rows, so aim for 96. Every music cue, sound and picture that is named has to exist, and the other way round.
+- `integrity`: text fits its box, and lists match the files. A banter line holds 46 characters. A boss entrance line is never wrapped and holds 366 px, about 38 characters. A cutscene line holds 104 characters on at most four rows, so aim for 96. Every music cue, sound and picture that is named has to exist, and the other way round.
 
 ## Sound
 
@@ -41,11 +41,11 @@ Red cloth is ignored when a head or hip is measured, because Danny's cape and Br
 
 ## Low-memory mode
 
-The game loads everything once at boot. Only a machine with 1 GB of memory or less (or `?stream=1`) loads art per scene. The `budget` limits are for that mode.
+The game loads everything once at boot. Only a machine with 1 GB of memory or less (or `?stream=1`) loads art per scene. The `budget` check reports how much memory that mode needs and never fails because of it, because desktop quality comes first.
 
 ## Phaser 4 traps
 
-These have all broken the game before and no check finds them:
+These have all broken the game before. A test finds the second and the third, nothing finds the others:
 
 - In shutdown handlers and delayed callbacks the camera may be gone. Write `this.cameras?.main?.`.
 - `setTintFill()` no longer exists. Use `sprite.setTintMode(Phaser.TintModes.FILL)` with `sprite.setTint(color)`. Undo it with `sprite.clearTint()` and `sprite.setTintMode(Phaser.TintModes.MULTIPLY)`.

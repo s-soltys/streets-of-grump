@@ -25,10 +25,10 @@ lesson from Waves 1-6 (see docs/QUALITY_GATES.md):
                    2D H+V wrap on floor-*.png).
   4A. ascii      : Phaser 4 BMFont ASCII Safety Gate (scans src/{scenes,entities,systems,
                    data,config}/ excluding comments & Studio-only DOM strings).
-  4B. budget     : Pi Zero 2 W VRAM & Texture Ceiling Gate (active RGBA8 VRAM <= 72 MB
-                   HARD FAIL / 64 MB WARN; single-texture max dim <= 1280px).
+  4B. budget     : Texture size (<= 4096 px a side, which every graphics card can load). Reports the
+                   memory that low-memory mode needs, but never fails because of it.
   5.  integrity  : Audio Catalog (21/21 tracks + 21/21 audio/*.mp3 <-> trackManifest.ts parity,
-                   65/65 SFX incl. 5 v3.0 weapon SFX), Banter (<=46 chars) & Cutscene ASCII/wrap,
+                   65/65 SFX incl. 5 v3.0 weapon SFX), every banter, boss and cutscene line fits its box,
                    BootScene <-> public/assets/{art,sprites,font} parity (audio/*.mp3 lazy-streamed).
 
 Usage:
@@ -157,9 +157,8 @@ VERTICAL_ROAD_ASSETS = {"road-vice-sky.png"}
 # Additional runtime RGBA sprite families audited for 0.0% chroma fringe
 EXTRA_CHROMA_SPRITE_GLOBS = ("biker-*.png", "enemy-*.png", "miniboss-*.png", "corvid-fx.png", "mutation-*.png")
 
-VRAM_WARN_MB = 64.0
-VRAM_HARD_FAIL_MB = 72.0
-MAX_TEXTURE_DIM = 1280
+LOW_MEMORY_MODE_MB = 72.0  # what a Raspberry Pi Zero 2 W can take. Only reported: the desktop game never gets worse for it
+MAX_TEXTURE_DIM = 4096  # the side length that every WebGL graphics card can load
 STUDIO_AUDIO_MAX_MIB = 13.0  # keep in sync with tools/qa_audio_audit.py MAX_TOTAL_MIB
 
 REQUIRED_V3_SFX = (
@@ -173,7 +172,6 @@ REQUIRED_V3_SFX = (
 BANTER_MAX_CHARS = 46
 BOSS_LINE_MAX_WIDTH_PX = 366  # BossEntrance.ts: box of 440, minus portrait and margins
 CUTSCENE_MAX_CHARS = 104
-CUTSCENE_TARGET_CHARS = 96
 CUTSCENE_MAX_WRAPPED_ROWS = 4
 CUTSCENE_BODY_MAX_WIDTH_PX = 322
 
@@ -2564,7 +2562,7 @@ def check_ascii(verbose: bool = False) -> GateResult:
 
 
 # ---------------------------------------------------------------------------
-# Gate 4B: Pi Zero 2 W VRAM & Single-Texture Ceiling Gate
+# Gate 4B: Texture size, and a report on low-memory mode
 # ---------------------------------------------------------------------------
 
 def is_active_runtime_png(path: Path) -> bool:
@@ -2602,7 +2600,7 @@ def _compute_peak_streaming_vram(
 
 
 def check_budget(verbose: bool = False) -> GateResult:
-    res = GateResult("Gate 4B: Pi Zero 2 W VRAM & Texture Budget", key="budget")
+    res = GateResult("Gate 4B: Texture Size & Low-Memory Report", key="budget")
     total_vram_bytes = 0
     total_disk_bytes = 0
     active_count = 0
@@ -2635,8 +2633,8 @@ def check_budget(verbose: bool = False) -> GateResult:
                 max_dim_name = f"{path.relative_to(ASSETS_DIR).as_posix()} ({w}x{h})"
             if dim > MAX_TEXTURE_DIM:
                 res.failures.append(
-                    f"{path.relative_to(ASSETS_DIR).as_posix()}: single-texture dimension "
-                    f"{w}x{h} exceeds {MAX_TEXTURE_DIM}px Pi Zero 2 W WebGL ceiling!"
+                    f"{path.relative_to(ASSETS_DIR).as_posix()}: {w}x{h} is over {MAX_TEXTURE_DIM} px, "
+                    f"and some graphics cards cannot load that"
                 )
 
     core_pngs, _ = _collect_asset_registry_pngs()
@@ -2645,15 +2643,6 @@ def check_budget(verbose: bool = False) -> GateResult:
     peak_vram_mb = peak_vram_b / (1024.0 * 1024.0)
     total_vram_mb = total_vram_bytes / (1024.0 * 1024.0)
     disk_mb = total_disk_bytes / (1024.0 * 1024.0)
-
-    if peak_vram_mb > VRAM_HARD_FAIL_MB:
-        res.failures.append(
-            f"Peak concurrent streaming RGBA8 VRAM {peak_vram_mb:.2f} MB ({peak_scene}) > {VRAM_HARD_FAIL_MB:.0f} MB HARD FAIL!"
-        )
-    elif peak_vram_mb > VRAM_WARN_MB:
-        res.warnings.append(
-            f"Peak concurrent streaming RGBA8 VRAM {peak_vram_mb:.2f} MB ({peak_scene}) > {VRAM_WARN_MB:.0f} MB WARN ceiling"
-        )
 
     if not res.failures:
         res.passed += 1
@@ -2664,15 +2653,14 @@ def check_budget(verbose: bool = False) -> GateResult:
         "peak_vram_mb": round(peak_vram_mb, 2),
         "peak_scene": peak_scene,
         "vram_mb": round(total_vram_mb, 2),
-        "vram_warn_mb": VRAM_WARN_MB,
-        "vram_fail_mb": VRAM_HARD_FAIL_MB,
+        "low_memory_mode_mb": LOW_MEMORY_MODE_MB,
         "disk_mb": round(disk_mb, 2),
         "max_dim_px": max_dim_seen,
         "max_dim_asset": max_dim_name,
     }
     res.infos.append(
         f"  Active PNGs: {active_count} | Peak Streaming VRAM: {peak_vram_mb:.2f} MB ({peak_scene}, "
-        f"core={core_vram_mb:.2f} MB) / {VRAM_HARD_FAIL_MB:.0f} MB | Catalog total: {total_vram_mb:.2f} MB | "
+        f"core={core_vram_mb:.2f} MB) / {LOW_MEMORY_MODE_MB:.0f} MB in low-memory mode | Catalog total: {total_vram_mb:.2f} MB | "
         f"Disk PNG: {disk_mb:.2f} MB | Max texture: {max_dim_name}"
     )
     if verbose:
@@ -2871,90 +2859,38 @@ def check_integrity(verbose: bool = False) -> GateResult:
         if verbose:
             res.infos.append("  [PASS] Runtime audio string literals: 0 invalid SFX/MusicTrack references")
 
-    # 4. IN_STAGE_BANTER printable ASCII (32..126) & length <= 46 chars
-    banter_path = SRC_DIR / "data" / "banter.ts"
-    banter_src = strip_ts_comments_preserve_lines(banter_path.read_text(encoding="utf-8"))
-    banter_texts = re.findall(r"\btext:\s*'([^']*)'", banter_src)
-    banter_ok = bool(banter_texts)
-    banter_max_len = 0
-    for idx, line in enumerate(banter_texts, 1):
-        banter_max_len = max(banter_max_len, len(line))
-        if any(ord(ch) < 32 or ord(ch) > 126 for ch in line):
-            banter_ok = False
-            res.failures.append(f"src/data/banter.ts entry #{idx}: non-ASCII character in '{line[:40]}'")
-        if len(line) > BANTER_MAX_CHARS:
-            banter_ok = False
-            res.failures.append(
-                f"src/data/banter.ts entry #{idx}: length {len(line)} > {BANTER_MAX_CHARS} chars ('{line}')"
-            )
-    if banter_ok:
-        res.passed += 1
-        if verbose:
-            res.infos.append(
-                f"  [PASS] IN_STAGE_BANTER ({len(banter_texts)} lines)  "
-                f"100% ASCII 32..126, maxLen={banter_max_len}/{BANTER_MAX_CHARS}"
-            )
-
-    # 4b. The two lines of a boss entrance are never wrapped, so each one has to fit its box
-    entrance_src = strip_ts_comments_preserve_lines((SRC_DIR / "data" / "bossEntrances.ts").read_text(encoding="utf-8"))
-    entrance_lines = [line for groups in re.findall(
-        r"\bboss\((?:'[^']*',\s*){3}0x[0-9a-fA-F]+,\s*'([^']*)'|\b(?:danny|brian|arin|jimothy)\('([^']*)'\)|\btext:\s*'([^']*)'",
-        entrance_src,
-    ) for line in groups if line]
-    entrance_adv = _load_bmfont_advances(FONT_DIR / "arcade-font-12.xml")
-    entrance_widths = {line: sum(entrance_adv.get(ord(ch), 10) for ch in line) for line in entrance_lines}
-    too_wide = [line for line, width in entrance_widths.items() if width > BOSS_LINE_MAX_WIDTH_PX]
-    for line in too_wide:
-        res.failures.append(
-            f"src/data/bossEntrances.ts: {entrance_widths[line]} px is wider than the box ({BOSS_LINE_MAX_WIDTH_PX} px): '{line}'"
-        )
-    if not entrance_lines:
-        res.failures.append("src/data/bossEntrances.ts: found no lines, so the check has to follow the new format")
-    elif not too_wide:
-        res.passed += 1
-        if verbose:
-            res.infos.append(
-                f"  [PASS] BOSS ENTRANCES ({len(entrance_lines)} lines)  "
-                f"widest={max(entrance_widths.values())}/{BOSS_LINE_MAX_WIDTH_PX} px"
-            )
-
-    # 5. Cutscene lines in src/data/cutscenes.ts: printable ASCII (32..126) & box-fit wrap safety
-    cutscene_path = SRC_DIR / "data" / "cutscenes.ts"
-    cutscene_src = strip_ts_comments_preserve_lines(cutscene_path.read_text(encoding="utf-8"))
-    cutscene_texts = re.findall(r"\btext:\s*'([^']*)'", cutscene_src)
+    # 4. Every line the game says fits its box. The lines come from the game's own data, not from a search in the source.
+    # The ascii gate checks the characters.
     adv12 = _load_bmfont_advances(FONT_DIR / "arcade-font-12.xml")
-    cutscene_ok = bool(cutscene_texts)
-    cs_max_len = 0
-    cs_max_rows = 0
-    over_target_96 = 0
-    for idx, line in enumerate(cutscene_texts, 1):
-        cs_max_len = max(cs_max_len, len(line))
-        rows = _count_wrapped_bmfont_rows(line, adv12, CUTSCENE_BODY_MAX_WIDTH_PX)
-        cs_max_rows = max(cs_max_rows, rows)
-        if len(line) > CUTSCENE_TARGET_CHARS:
-            over_target_96 += 1
-        if any(ord(ch) < 32 or ord(ch) > 126 for ch in line):
-            cutscene_ok = False
-            res.failures.append(f"src/data/cutscenes.ts line #{idx}: non-ASCII character in '{line[:40]}'")
-        if len(line) > CUTSCENE_MAX_CHARS or rows > CUTSCENE_MAX_WRAPPED_ROWS:
-            cutscene_ok = False
-            res.failures.append(
-                f"src/data/cutscenes.ts line #{idx}: overflow risk (len={len(line)} [<=104], "
-                f"rows={rows} [<={CUTSCENE_MAX_WRAPPED_ROWS}]): '{line[:56]}...'"
-            )
-    if cutscene_ok:
-        res.passed += 1
-        if verbose:
-            extra_note = (
-                f" ({over_target_96} legacy Wave 3/4 lines 97..{cs_max_len}ch still <=4 rows)"
-                if over_target_96
-                else ""
-            )
-            res.infos.append(
-                f"  [PASS] CUTSCENES ({len(cutscene_texts)} lines)        "
-                f"100% ASCII 32..126, maxLen={cs_max_len}/{CUTSCENE_MAX_CHARS}, "
-                f"maxRows={cs_max_rows}/{CUTSCENE_MAX_WRAPPED_ROWS}{extra_note}"
-            )
+
+    def width(text: str) -> int:
+        return sum(adv12.get(ord(ch), 10) for ch in text)
+
+    def rows(text: str) -> int:
+        return _count_wrapped_bmfont_rows(text, adv12, CUTSCENE_BODY_MAX_WIDTH_PX)
+
+    for kind, file, measure, limit in (
+        ("banter", "banter.ts", lambda t: (len(t) > BANTER_MAX_CHARS, f"{len(t)} characters"), f"{BANTER_MAX_CHARS} characters"),
+        # A boss entrance line is never wrapped.
+        ("entrances", "bossEntrances.ts", lambda t: (width(t) > BOSS_LINE_MAX_WIDTH_PX, f"{width(t)} px"), f"{BOSS_LINE_MAX_WIDTH_PX} px"),
+        (
+            "cutscenes",
+            "cutscenes.ts",
+            lambda t: (len(t) > CUTSCENE_MAX_CHARS or rows(t) > CUTSCENE_MAX_WRAPPED_ROWS, f"{len(t)} characters on {rows(t)} rows"),
+            f"{CUTSCENE_MAX_CHARS} characters on {CUTSCENE_MAX_WRAPPED_ROWS} rows",
+        ),
+    ):
+        lines = scene_assets()["lines"][kind]
+        too_long = [(line, measure(line["text"])[1]) for line in lines if measure(line["text"])[0]]
+        for line, size in too_long:
+            res.failures.append(f"src/data/{file} {line['id']}: {size}, the box holds {limit}: '{line['text']}'")
+        if not lines:
+            res.failures.append(f"src/data/{file}: found no lines to check")
+        elif not too_long:
+            res.passed += 1
+            if verbose:
+                longest = max(lines, key=lambda line: len(line["text"]))
+                res.infos.append(f"  [PASS] {kind}: {len(lines)} lines, longest has {measure(longest['text'])[1]} (box: {limit})")
 
     # 6. BootScene.ts + AssetRegistry.ts <-> public/assets/{art,sprites,font} active PNG parity (0 missing, 0 orphaned)
     #    Note: public/assets/audio/*.mp3 are intentionally lazy-streamed by fmSynth.ts and ignored here.
@@ -2994,11 +2930,7 @@ def check_integrity(verbose: bool = False) -> GateResult:
         "studio_mp3_count": len(manifest_entries),
         "studio_mp3_mib": round(audio_total_mib, 2),
         "sfx_count": len(sfx_union),
-        "banter_lines": len(banter_texts),
-        "banter_max_len": banter_max_len,
-        "cutscene_lines": len(cutscene_texts),
-        "cutscene_max_len": cs_max_len,
-        "cutscene_max_rows": cs_max_rows,
+        **{f"{kind}_lines": len(lines) for kind, lines in scene_assets()["lines"].items()},
         "boot_png_parity_count": len(boot_pngs),
     }
 

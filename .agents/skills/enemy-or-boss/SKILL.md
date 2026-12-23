@@ -12,6 +12,6 @@ description: Add, replace or rework an enemy or a boss, from the drawing to the 
 5. Run `npm run check` after each step. It finds missing entries.
 6. Look at it next to a hero for the size: `npm run shot -- <stage>:boss`, or `<stage>:wave2` for an enemy in the second wave.
 7. Write one test for what this enemy does differently (`tests/game/stage.test.mjs`).
-8. Update the row in `story/STORY_ARC.md`, then `npm run verify`.
+8. For a boss, update its row in `story/STORY_ARC.md`. Then `npm run verify`.
 
 If the owner has not chosen between several ideas, build none of them. Make a card with the skill `decision-card`.
