@@ -13,7 +13,7 @@ A 480x360 couch co-op beat 'em up made with Phaser 4, TypeScript and Vite. The r
 - Open the pictures in `.shots/` and look at them. A green test does not say that something looks right. `npm run shot -- --list` names every scene.
 - `git commit` runs `check` and `git push` runs `verify`. A state that already passed is not checked twice.
 - The owner works on a Mac: `sed -i` needs `''` after it, and there is no `timeout`. Use your edit tool instead of `sed`.
-- Codex in a sandbox: the browser and `.git` are blocked. Run `npm run shot`, `npm run verify` and `git commit` with `sandbox_permissions: "require_escalated"` from the start. A blocked step still has to be done.
+- Codex in a sandbox: run `npm run shot`, `npm run verify` and `git commit` yourself, with `sandbox_permissions: "require_escalated"`. Inside it the browser and `.git` are blocked. Everything else works inside, `npm run check` too.
 - Setup: Node 22, Python 3.12 with `numpy` and `pillow`, `ffmpeg`, and `npx playwright install chromium --only-shell`.
 
 ## Finishing a task
