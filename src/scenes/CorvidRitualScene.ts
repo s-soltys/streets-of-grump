@@ -477,6 +477,70 @@ export class CorvidRitualScene extends Phaser.Scene {
   // ACT 1: U8 EXPRESS AFTERMATH & RESCUE -> GUIDE RAVEN TO SANCTUARY
   // =========================================================================
 
+  private spawnRescueFeather(x: number, y: number, driftX: number, spinDir: number): void {
+    if (!this.textures.exists('corvid-fx')) return;
+    const frame = Math.random() < 0.5 ? 0 : 1;
+    const fth = this.trackEphemeralFx(
+      this.add.sprite(x, y, 'corvid-fx', frame).setScale(0.82)
+    );
+    this.phaseContainer.add(fth);
+    this.trackTween({
+      targets: fth,
+      y: y + 58,
+      x: x + driftX,
+      angle: 115 * spinDir,
+      alpha: 0,
+      duration: 940,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        if (fth.active) fth.destroy();
+      }
+    });
+  }
+
+  private spawnRescueEscortCrow(
+    startX: number,
+    startY: number,
+    endX: number,
+    endY: number,
+    apexLift: number,
+    scale: number,
+    delayMs: number,
+    durationMs: number
+  ): void {
+    this.trackTimer(delayMs, () => {
+      if (this.phase !== 'rescue') return;
+      const birdKey = this.getSanctuaryBirdKey();
+      const goingLeft = endX < startX;
+      const escort = this.add
+        .sprite(startX, startY, birdKey, birdKey === 'corvid-sanctuary' ? 10 : 2)
+        .setScale(scale)
+        .setFlipX(goingLeft)
+        .setTint(0xa8b4e6);
+      this.playBirdAnim(escort, 'fly');
+      this.phaseContainer.add(escort);
+
+      const state = { t: 0 };
+      this.trackTween({
+        targets: state,
+        t: 1,
+        duration: durationMs,
+        ease: 'Sine.easeInOut',
+        onUpdate: () => {
+          if (!escort.active) return;
+          const p = state.t;
+          escort.x = Math.round(Phaser.Math.Linear(startX, endX, p));
+          escort.y = Math.round(Phaser.Math.Linear(startY, endY, p) - Math.sin(p * Math.PI) * apexLift);
+          const tilt = (0.5 - p) * 16 * (goingLeft ? -1 : 1);
+          escort.setAngle(Math.round(tilt));
+        },
+        onComplete: () => {
+          if (escort.active) escort.destroy();
+        }
+      });
+    });
+  }
+
   private startRescuePhase(): void {
     this.phase = 'rescue';
     this.phaseGuardMs = 300;
@@ -520,24 +584,38 @@ export class CorvidRitualScene extends Phaser.Scene {
       rescuers.push(PLAYABLE_IDS[(PLAYABLE_IDS.indexOf(fallenIds[0]) + 1) % PLAYABLE_IDS.length]);
     }
 
-    const fallenSprites: Phaser.GameObjects.Sprite[] = [];
+    // Space the squad cleanly across the left/center platform so nobody stacks and the
+    // guide crow has clear landing space on the right side (x ~ 372).
+    const squadActors: Array<{
+      id: FighterId;
+      sprite: Phaser.GameObjects.Sprite;
+      shadow: Phaser.GameObjects.Image | Phaser.GameObjects.Ellipse;
+      targetX: number;
+      y: number;
+      isFallen: boolean;
+    }> = [];
+
+    const fallenPositions = fallenIds.length === 1 ? [216] : [182, 246];
     fallenIds.forEach((fid, idx) => {
-      const fx = fallenIds.length === 1 ? CENTER_X : 192 + idx * 96;
-      const sh = this.createGroundedShadow(fx, 280, 58, 15);
-      const sp = this.add.sprite(fx, 278, FIGHTER_MAP[fid].textureKey, HERO_FRAMES.knockdown[0]);
+      const fx = fallenPositions[idx] ?? 182 + idx * 60;
+      const fy = 278 + (idx % 2) * 4;
+      const sh = this.createGroundedShadow(fx, fy + 2, 58, 15);
+      const sp = this.add.sprite(fx, fy, FIGHTER_MAP[fid].textureKey, HERO_FRAMES.knockdown[0]);
       sp.setOrigin(0.5, footOriginY);
       this.phaseContainer.add([sh, sp]);
-      fallenSprites.push(sp);
+      squadActors.push({ id: fid, sprite: sp, shadow: sh, targetX: fx, y: fy, isFallen: true });
     });
 
-    const rescueLabel = this.add.bitmapText(CENTER_X, 316, FONT_MED, '', 12).setOrigin(0.5).setTint(0xc084fc);
-    this.phaseContainer.add(rescueLabel);
+    const rescuerSlots =
+      fallenIds.length === 1 ? [146, 278, 86] : [116, 304, 72];
+    const rescuerStartXs =
+      fallenIds.length === 1 ? [-48, GAME_WIDTH + 48, -92] : [-48, GAME_WIDTH + 48, -96];
 
     rescuers.forEach((rid, idx) => {
-      const fromLeft = idx % 2 === 0;
-      const startX = fromLeft ? -48 : GAME_WIDTH + 48;
-      const targetX = fromLeft ? 156 : GAME_WIDTH - 156;
-      const ry = 274 + idx * 10;
+      const targetX = rescuerSlots[idx] ?? 80 + idx * 54;
+      const startX = rescuerStartXs[idx] ?? (targetX < CENTER_X ? -48 : GAME_WIDTH + 48);
+      const fromLeft = startX < targetX;
+      const ry = idx === 1 ? 274 : 282;
 
       const sh = this.createGroundedShadow(startX, ry + 2, 50, 13);
       const sp = this.add.sprite(startX, ry, FIGHTER_MAP[rid].textureKey, HERO_FRAMES.walk[0]);
@@ -547,75 +625,329 @@ export class CorvidRitualScene extends Phaser.Scene {
         sp.play(`${FIGHTER_MAP[rid].textureKey}:walk`);
       }
       this.phaseContainer.add([sh, sp]);
+      squadActors.push({ id: rid, sprite: sp, shadow: sh, targetX, y: ry, isFallen: false });
 
       this.trackTween({
         targets: [sp, sh],
         x: targetX,
-        duration: 880,
+        duration: 860 + idx * 60,
         ease: 'Power2',
         onComplete: () => {
-          if (this.phase !== 'rescue') return;
+          if (this.phase !== 'rescue' || !sp.active) return;
           if (this.anims.exists(`${FIGHTER_MAP[rid].textureKey}:idle`)) {
             sp.play(`${FIGHTER_MAP[rid].textureKey}:idle`);
           }
-          if (idx === 0) {
-            const names = rescuers.map((r) => FIGHTER_MAP[r].shortName).join(' & ');
-            rescueLabel.setText(`${names}: TO ALEXANDERPLATZ!`);
-            fallenSprites.forEach((fs, fi) => {
-              fs.setTexture(FIGHTER_MAP[fallenIds[fi]].textureKey, HERO_FRAMES.pickup[0]);
-            });
-            fmSynth.sfx('corvid_caw');
-            fmSynth.sfx('crow_wing_flap');
-
-            // Guide raven swooping across the tunnel in graceful curved flight, shedding sacred feathers
-            const birdKey = this.getSanctuaryBirdKey();
-            const swooper = this.add.sprite(-36, 148, birdKey, birdKey === 'corvid-sanctuary' ? 10 : 2).setScale(1.06);
-            this.playBirdAnim(swooper, 'fly');
-            this.phaseContainer.add(swooper);
-
-            this.trackTween({
-              targets: swooper,
-              x: GAME_WIDTH + 48,
-              duration: 1320,
-              ease: 'Sine.easeInOut',
-              onUpdate: (tw) => {
-                const p = tw.progress;
-                swooper.y = Math.round(148 - Math.sin(p * Math.PI) * 52 - p * 26);
-                swooper.setAngle(Math.round((0.5 - p) * 20));
-              }
-            });
-
-            if (this.textures.exists('corvid-fx')) {
-              for (let f = 0; f < 3; f++) {
-                this.trackTimer(240 + f * 260, () => {
-                  if (this.phase !== 'rescue' || !swooper.active) return;
-                  const fth = this.trackEphemeralFx(
-                    this.add.sprite(swooper.x - 8, swooper.y + 4, 'corvid-fx', f % 2).setScale(0.8)
-                  );
-                  this.phaseContainer.add(fth);
-                  this.trackTween({
-                    targets: fth,
-                    y: fth.y + 52,
-                    x: fth.x - 18,
-                    angle: 110 * (f % 2 === 0 ? 1 : -1),
-                    alpha: 0,
-                    duration: 900,
-                    onComplete: () => {
-                      if (fth.active) fth.destroy();
-                    }
-                  });
-                });
-              }
-            }
-
-            this.trackTimer(1480, () => {
-              if (this.phase === 'rescue') this.startCouncilPhase();
-            });
-          }
+          // Face the fallen teammate(s) on arrival
+          const focusX = fallenPositions[0] ?? 216;
+          sp.setFlipX(targetX > focusX + 8);
         }
       });
     });
 
+    const rescueLabel = this.add.bitmapText(CENTER_X, 322, FONT_MED, '', 12).setOrigin(0.5).setTint(0xc084fc);
+    this.phaseContainer.add(rescueLabel);
+
+    // Compact overhead callout pill used only for the crow's short beckoning prompts (not a dialogue box!)
+    const calloutContainer = this.add.container(376, 206).setAlpha(0);
+    const calloutBg = this.add
+      .rectangle(0, 0, 128, 22, 0x130d24, 0.94)
+      .setStrokeStyle(1, 0xc084fc, 0.95);
+    const calloutTail = this.add
+      .triangle(0, 14, -5, -4, 5, -4, 0, 5, 0x130d24)
+      .setStrokeStyle(1, 0xc084fc, 0.9);
+    const calloutText = this.add
+      .bitmapText(0, 0, FONT_SMALL, '', 8)
+      .setOrigin(0.5)
+      .setTint(0xfacc15);
+    calloutContainer.add([calloutTail, calloutBg, calloutText]);
+    this.phaseContainer.add(calloutContainer);
+
+    const showCallout = (message: string, anchorX: number, anchorY: number, boxCenterOffsetX = 0): void => {
+      if (this.phase !== 'rescue' || !calloutContainer.active) return;
+      calloutText.setText(message);
+      const boxW = Math.max(96, Math.ceil(calloutText.width) + 18);
+      calloutBg.setSize(boxW, 22);
+      const desiredX = Math.round(anchorX + boxCenterOffsetX);
+      const clampedX = Phaser.Math.Clamp(desiredX, Math.ceil(boxW / 2) + 10, GAME_WIDTH - Math.ceil(boxW / 2) - 10);
+      const clampedY = Phaser.Math.Clamp(Math.round(anchorY), 48, 232);
+      calloutContainer.setPosition(clampedX, clampedY);
+      calloutTail.setX(Phaser.Math.Clamp(Math.round(anchorX - clampedX), -boxW / 2 + 12, boxW / 2 - 12));
+      calloutContainer.setScale(0.92);
+      this.trackTween({
+        targets: calloutContainer,
+        alpha: 1,
+        scale: 1,
+        duration: 160,
+        ease: 'Back.easeOut'
+      });
+    };
+
+    const hideCallout = (durationMs = 180): void => {
+      if (!calloutContainer.active) return;
+      this.trackTween({
+        targets: calloutContainer,
+        alpha: 0,
+        duration: durationMs,
+        ease: 'Quad.easeIn'
+      });
+    };
+
+    // High escort crows sweep past first and last so the scene feels led by the flock
+    this.spawnRescueEscortCrow(-40, 102, GAME_WIDTH + 52, 84, 24, 0.72, 1380, 1850);
+    this.spawnRescueEscortCrow(-48, 126, GAME_WIDTH + 56, 98, 26, 0.78, 4680, 1950);
+    this.spawnRescueEscortCrow(-36, 96, GAME_WIDTH + 56, 86, 20, 0.74, 6750, 1800);
+
+    // Beat 1 (~1.05s): Lead guide crow swoops in low over the heroes, circles back overhead,
+    // and flares down to perch on the platform just right of the crew.
+    this.trackTimer(1050, () => {
+      if (this.phase !== 'rescue') return;
+      const birdKey = this.getSanctuaryBirdKey();
+      const isRich = birdKey === 'corvid-sanctuary';
+      const guideShadow = this.add.ellipse(-36, 282, 22, 6, 0x05060e, 0.42);
+      const guideCrow = this.add
+        .sprite(-36, 114, birdKey, isRich ? 10 : 2)
+        .setOrigin(0.5, isRich ? RAVEN_FOOT_ORIGIN_Y : 0.85)
+        .setScale(1.08);
+      this.playBirdAnim(guideCrow, 'fly');
+      this.phaseContainer.add([guideShadow, guideCrow]);
+
+      // Ensure callout stays above the bird
+      this.phaseContainer.bringToTop(calloutContainer);
+
+      fmSynth.sfx('corvid_caw');
+      fmSynth.sfx('crow_wing_flap');
+
+      // Waypoints: enter upper-left -> swoop low right over heads -> loop high right ->
+      // pass back left over heads -> turn right and flare down to perch at (390, 278).
+      const path = new Phaser.Curves.Path(-36, 118);
+      path.splineTo([
+        new Phaser.Math.Vector2(138, 152),
+        new Phaser.Math.Vector2(304, 158),
+        new Phaser.Math.Vector2(400, 128),
+        new Phaser.Math.Vector2(292, 102),
+        new Phaser.Math.Vector2(154, 126),
+        new Phaser.Math.Vector2(246, 158),
+        new Phaser.Math.Vector2(354, 206),
+        new Phaser.Math.Vector2(390, 278)
+      ]);
+
+      const flightState = { t: 0, lastX: -36, lastY: 118, landAnimPlayed: false };
+      let prevFallenUp = false;
+
+      // Shed feathers as the crow cuts over the heroes
+      [340, 740, 1220, 1680].forEach((ms, fi) => {
+        this.trackTimer(ms, () => {
+          if (this.phase !== 'rescue' || !guideCrow.active) return;
+          this.spawnRescueFeather(guideCrow.x - 6, guideCrow.y + 4, fi % 2 === 0 ? -18 : 16, fi % 2 === 0 ? 1 : -1);
+        });
+      });
+
+      // Second caw as the crow loops back over their heads
+      this.trackTimer(1080, () => {
+        if (this.phase === 'rescue') fmSynth.sfx('crow_wing_flap');
+      });
+
+      this.trackTween({
+        targets: flightState,
+        t: 1,
+        duration: 2150,
+        ease: 'Sine.easeInOut',
+        onUpdate: () => {
+          if (!guideCrow.active) return;
+          const pt = path.getPoint(flightState.t);
+          const vx = pt.x - flightState.lastX;
+          const vy = pt.y - flightState.lastY;
+          flightState.lastX = pt.x;
+          flightState.lastY = pt.y;
+
+          guideCrow.setPosition(Math.round(pt.x), Math.round(pt.y));
+          if (Math.abs(vx) > 0.25) guideCrow.setFlipX(vx < 0);
+          guideCrow.setAngle(Math.round(Phaser.Math.Clamp(vy * 2.1 * (guideCrow.flipX ? -1 : 1), -16, 16)));
+
+          // Grounded shadow tracks directly beneath the bird, darkening as it descends
+          const heightFactor = Phaser.Math.Clamp((278 - pt.y) / 180, 0, 1);
+          guideShadow.setPosition(Math.round(pt.x), 282);
+          guideShadow.setScale(1.1 - heightFactor * 0.48, 1);
+          guideShadow.setAlpha(0.54 - heightFactor * 0.24);
+
+          // Heroes turn to track the crow flying overhead!
+          for (const actor of squadActors) {
+            if (!actor.sprite.active) continue;
+            if (!actor.isFallen || prevFallenUp) {
+              actor.sprite.setFlipX(pt.x < actor.sprite.x - 10);
+            }
+          }
+
+          // Fallen hero(es) stir and push up as the crow loops overhead
+          if (flightState.t >= 0.46 && !prevFallenUp) {
+            prevFallenUp = true;
+            for (const actor of squadActors) {
+              if (!actor.isFallen || !actor.sprite.active) continue;
+              actor.sprite.stop();
+              actor.sprite.setFrame(HERO_FRAMES.pickup[0]);
+              this.trackTimer(520, () => {
+                if (this.phase !== 'rescue' || !actor.sprite.active) return;
+                const idleKey = `${FIGHTER_MAP[actor.id].textureKey}:idle`;
+                if (this.anims.exists(idleKey)) actor.sprite.play(idleKey, true);
+              });
+            }
+          }
+
+          // Flare wings into landing touch right before hitting the platform
+          if (flightState.t >= 0.88 && !flightState.landAnimPlayed) {
+            flightState.landAnimPlayed = true;
+            this.playBirdAnim(guideCrow, 'land');
+          }
+        },
+        onComplete: () => {
+          if (this.phase !== 'rescue' || !guideCrow.active) return;
+          guideCrow.setPosition(390, 278).setAngle(0).setFlipX(true);
+          guideShadow.setPosition(390, 282).setScale(1, 1).setAlpha(0.52);
+          this.playBirdAnim(guideCrow, 'idle');
+
+          // Everyone faces the crow on the right
+          for (const actor of squadActors) {
+            if (actor.sprite.active) actor.sprite.setFlipX(false);
+          }
+
+          // Beat 2 (~3.3s): Crow tilts curiously, caws, and asks the heroes to follow!
+          this.trackTimer(140, () => {
+            if (this.phase !== 'rescue' || !guideCrow.active) return;
+            this.playBirdAnim(guideCrow, 'tilt');
+          });
+          this.trackTimer(420, () => {
+            if (this.phase !== 'rescue' || !guideCrow.active) return;
+            this.playBirdAnim(guideCrow, 'caw');
+            fmSynth.sfx('corvid_caw');
+            showCallout('CAW! FOLLOW ME.', guideCrow.x, guideCrow.y - 68, -6);
+          });
+
+          // Beat 3 (~4.8s): Crow hops slightly closer, caws again, and beckons toward Alexanderplatz
+          this.trackTimer(1720, () => {
+            if (this.phase !== 'rescue' || !guideCrow.active) return;
+            this.playBirdAnim(guideCrow, 'hop');
+            const hopStart = guideCrow.x;
+            const hopTarget = 374;
+            const hopState = { t: 0 };
+            this.trackTween({
+              targets: hopState,
+              t: 1,
+              duration: 260,
+              ease: 'Quad.easeOut',
+              onUpdate: () => {
+                if (!guideCrow.active) return;
+                const nx = Phaser.Math.Linear(hopStart, hopTarget, hopState.t);
+                const arc = Math.sin(hopState.t * Math.PI) * 8;
+                guideCrow.setPosition(Math.round(nx), Math.round(278 - arc));
+                guideShadow.setPosition(Math.round(nx), 282);
+              },
+              onComplete: () => {
+                if (this.phase !== 'rescue' || !guideCrow.active) return;
+                guideCrow.setPosition(hopTarget, 278);
+                this.playBirdAnim(guideCrow, 'caw');
+                fmSynth.sfx('corvid_caw');
+                showCallout('TO ALEXANDERPLATZ!', guideCrow.x, guideCrow.y - 78, 12);
+              }
+            });
+          });
+
+          // Beat 4 (~6.2s): Crow lifts off toward the right exit, pauses mid-air to glance back once,
+          // then darts off-screen leading the heroes out.
+          this.trackTimer(3080, () => {
+            if (this.phase !== 'rescue' || !guideCrow.active) return;
+            hideCallout(140);
+            guideCrow.setFlipX(false);
+            this.playBirdAnim(guideCrow, 'liftoff');
+            fmSynth.sfx('crow_wing_flap');
+            this.spawnRescueFeather(guideCrow.x, guideCrow.y - 12, -16, 1);
+
+            const liftoffState = { t: 0 };
+            const sx = guideCrow.x;
+            const sy = guideCrow.y;
+            this.trackTween({
+              targets: liftoffState,
+              t: 1,
+              duration: 460,
+              ease: 'Cubic.easeOut',
+              onUpdate: () => {
+                if (!guideCrow.active) return;
+                const p = liftoffState.t;
+                const nx = Phaser.Math.Linear(sx, 408, p);
+                const ny = Phaser.Math.Linear(sy, 178, p) - Math.sin(p * Math.PI) * 14;
+                guideCrow.setPosition(Math.round(nx), Math.round(ny));
+                guideShadow.setPosition(Math.round(nx), 282);
+                guideShadow.setScale(1 - p * 0.45, 1);
+                guideShadow.setAlpha(0.5 - p * 0.24);
+              },
+              onComplete: () => {
+                if (this.phase !== 'rescue' || !guideCrow.active) return;
+                // Brief mid-air glance back toward the heroes
+                guideCrow.setFlipX(true);
+                this.playBirdAnim(guideCrow, 'fly');
+                showCallout('THIS WAY!', guideCrow.x - 10, guideCrow.y - 50);
+                fmSynth.sfx('corvid_caw');
+
+                this.trackTween({
+                  targets: guideCrow,
+                  y: 170,
+                  duration: 240,
+                  yoyo: true,
+                  ease: 'Sine.easeInOut'
+                });
+
+                this.trackTimer(460, () => {
+                  if (this.phase !== 'rescue' || !guideCrow.active) return;
+                  hideCallout(180);
+                  guideCrow.setFlipX(false);
+                  fmSynth.sfx('crow_wing_flap');
+                  this.spawnRescueFeather(guideCrow.x - 4, guideCrow.y, -22, -1);
+                  this.trackTween({
+                    targets: guideCrow,
+                    x: GAME_WIDTH + 56,
+                    y: 132,
+                    duration: 760,
+                    ease: 'Quad.easeIn',
+                    onUpdate: () => {
+                      if (!guideCrow.active) return;
+                      guideShadow.setPosition(Math.round(guideCrow.x), 282);
+                      guideShadow.setAlpha(Math.max(0, 0.26 - (guideCrow.x - 408) / 360));
+                    }
+                  });
+                });
+              }
+            });
+          });
+
+          // Beat 5 (~6.75s): Heroes follow the crow off the right side to Alexanderplatz!
+          this.trackTimer(3550, () => {
+            if (this.phase !== 'rescue') return;
+            const names = rescuers.map((r) => FIGHTER_MAP[r].shortName).join(' & ');
+            rescueLabel.setText(`${names}: FOLLOW IT!`);
+            fmSynth.sfx('crow_flock');
+
+            squadActors.forEach((actor, idx) => {
+              if (!actor.sprite.active) return;
+              actor.sprite.setFlipX(false);
+              const walkKey = `${FIGHTER_MAP[actor.id].textureKey}:walk`;
+              if (this.anims.exists(walkKey)) actor.sprite.play(walkKey, true);
+              const dist = GAME_WIDTH + 68 - actor.sprite.x;
+              const speedPxPerSec = 148;
+              this.trackTween({
+                targets: [actor.sprite, actor.shadow],
+                x: GAME_WIDTH + 68,
+                delay: idx * 70,
+                duration: Math.max(900, Math.round((dist / speedPxPerSec) * 1000)),
+                ease: 'Sine.easeIn'
+              });
+            });
+          });
+
+          this.trackTimer(5850, () => {
+            if (this.phase === 'rescue') this.startCouncilPhase();
+          });
+        }
+      });
+    });
   }
 
   // =========================================================================
