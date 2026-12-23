@@ -79,7 +79,7 @@ PORTRAIT_INSIDE_ROI_MIN_MAD = 2.0
 PORTRAIT_INSIDE_ROI_MAX_MAD = 36.0
 PORTRAIT_F3_MIN_MAD = 3.0
 
-# Known character tight facial ROIs matching tools/stabilize_portraits.py:
+# The mouth region of every talking portrait. Nothing outside it may move:
 # (cx, cy, rx, ry, power, clamp_box)
 PORTRAIT_ROIS: Dict[str, Tuple[float, float, float, float, float, Tuple[int, int, int, int]]] = {
     "portrait-danny-anim.png": (58.5, 71.0, 15.0, 8.5, 2.2, (42, 62, 75, 81)),
@@ -351,13 +351,13 @@ def check_portraits(verbose: bool = False) -> GateResult:
             ok = False
             res.failures.append(
                 f"{path.name}: f0->f1 leaked outside facial ROI "
-                f"(outROI_MAD={out_mad_01:.2f} != 0.00). Run `python3 tools/stabilize_portraits.py`."
+                f"(outROI_MAD={out_mad_01:.2f} != 0.00). Set the mouth region in PORTRAIT_ROIS and rebuild the portrait."
             )
         if out_mad_02 > PORTRAIT_OUTSIDE_ROI_MAX_MAD:
             ok = False
             res.failures.append(
                 f"{path.name}: f0->f2 leaked outside facial ROI "
-                f"(outROI_MAD={out_mad_02:.2f} != 0.00). Run `python3 tools/stabilize_portraits.py`."
+                f"(outROI_MAD={out_mad_02:.2f} != 0.00). Set the mouth region in PORTRAIT_ROIS and rebuild the portrait."
             )
         if not (0.0 < in_mad_01 < in_mad_02 <= PORTRAIT_INSIDE_ROI_MAX_MAD):
             ok = False
@@ -715,7 +715,7 @@ def count_visible_smear_pixels(
 def measure_torso_width(mask: bytearray, fw: int, fh: int, min_y: int, max_y: int) -> float:
     """
     Measure 3/4 oblique shoulder/torso horizontal span across [28%..56%] of sprite
-    height, matching tools/extract_ai_sprites.py's canonical `_measure_torso_width`.
+    height.
     """
     sh = max(1, max_y - min_y + 1)
     y0 = min(fh - 1, min_y + int(sh * 0.28))

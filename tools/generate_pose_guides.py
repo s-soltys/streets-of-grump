@@ -1069,7 +1069,7 @@ def build_weapons_guide(hero: str) -> Tuple[Image.Image, List[Dict[str, Any]]]:
 def compute_hero_guide_sockets(hero: str) -> Dict[str, Any]:
     """
     Compute exact mannequin (near_hand, far_hand) guide sockets across all 5 pose-guide sheets
-    for a hero without requiring disk I/O (used directly by extract_ai_sprites.py as well!).
+    for a hero without requiring disk I/O.
     """
     _, j_walk = build_walk10_guide(hero)
     _, j_loco = build_loco_guide(hero)

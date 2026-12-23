@@ -85,7 +85,3 @@ Races have their own scenes, `HorizontalRaceScene.ts` and `VerticalRaceScene.ts`
 ## Music and sounds
 
 Music: [`MUSIC_PIPELINE.md`](MUSIC_PIPELINE.md). A sound effect is code: a name in `SfxName`, a case in the switch and an entry in `SFX_CATALOG`, all in `src/audio/sfx.ts`. The `integrity` check compares the three.
-
-## Tools that no longer run
-
-These built the first versions of the art from files on another computer. Do not use them, not even as a starting point: `extract_ai_sprites`, `extract_boss_portraits`, `extract_boss_walks`, `extract_corvid_sanctuary`, `extract_enemy_boss_v3`, `extract_race_assets`, `extract_vertical_race_assets`, `extract_world_assets`, `process_art`, `stabilize_portraits`. The last one overwrites Arin's and Brian's portraits before it stops.

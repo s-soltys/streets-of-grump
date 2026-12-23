@@ -33,8 +33,6 @@ python3 tools/generate_story_concepts.py --jimothy --backend agy <picture>    # 
 | Sky, middle, road | `python3 tools/build_stage_layers.py <stage>` |
 | Scenes, map, title, ending, race art | `python3 tools/build_story_art.py <name>` |
 
-`docs/TEMPLATES.md` ends with a list of old tools that no longer run. Leave them alone.
-
 ## Look at it
 
 Open every new picture, enlarged, next to the brief and the reference. Usual mistakes:
